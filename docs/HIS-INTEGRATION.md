@@ -1,0 +1,36 @@
+# Intégration HIS
+
+## État actuel
+
+ProxUI expose un catalogue descriptif des services gérés par HIS via
+`GET /api/his/services`. La réponse indique explicitement
+`executionReady: false` : aucune commande n'est lancée depuis cette API.
+
+Les identifiants du catalogue correspondent aux flags `ENABLE_*` et aux IDs
+d'invités définis dans HIS. Le catalogue sert de contrat d'interface pour
+construire les écrans de services sans présenter une exécution inexistante.
+
+## Architecture d'exécution cible
+
+L'exécution devra passer par un agent dédié sur l'hôte Proxmox, distinct du
+backend ProxUI :
+
+1. ProxUI crée un job typé (service, opération, paramètres validés).
+2. L'agent authentifie la requête (mTLS ou HMAC avec anti-rejeu), puis vérifie
+   une allowlist stricte de services, opérations et paramètres.
+3. L'agent appelle uniquement des wrappers HIS prédéfinis ; aucun champ ne
+   peut contenir une commande, un chemin arbitraire ou des arguments shell.
+4. Les jobs et leurs transitions sont persistés et audités. Les opérations
+   destructrices exigent une confirmation explicite distincte.
+5. Les logs sont expurgés des secrets avant leur retour à ProxUI.
+
+Le backend ProxUI ne doit jamais recevoir un shell root, une clé SSH root,
+un socket Docker de l'hôte ou un accès général à l'API d'exécution Proxmox.
+
+## Prochaines étapes
+
+- Définir le protocole signé et l'identité de l'agent.
+- Implémenter les wrappers HIS sans shell libre.
+- Ajouter le stockage des jobs, l'audit et la récupération des journaux.
+- Ajouter les formulaires frontend à partir de schémas de paramètres versionnés.
+- Tester l'agent dans un environnement de préproduction avant toute activation.
