@@ -61,8 +61,8 @@ L’agent maintient un registre compilé/configuré de couples autorisés `servi
 Exemple de principe (pseudo-code, non exécutable) :
 
 ```text
-("swag", "status")       -> wrapper_sw ag_status
-("swag", "reconfigure") -> wrapper_s wag_reconfigure
+("swag", "status")       -> wrapper_swag_status
+("swag", "reconfigure") -> wrapper_swag_reconfigure
 ("proxui", "status")    -> wrapper_proxui_status
 ```
 
