@@ -7,8 +7,16 @@ ProxUI expose un catalogue descriptif des services gérés par HIS via
 `executionReady: false` : aucune commande n'est lancée depuis cette API.
 
 Les identifiants du catalogue correspondent aux flags `ENABLE_*` et aux IDs
-d'invités définis dans HIS. Le catalogue sert de contrat d'interface pour
-construire les écrans de services sans présenter une exécution inexistante.
+d'invités définis dans HIS. Les modes par défaut distinguent les choix demandés
+à l'installation (`prompt`), les valeurs `skip`, et les options booléennes.
+Le catalogue sert de contrat d'interface pour construire les écrans de services
+sans présenter une exécution inexistante.
+
+Un premier contrat Zod est défini dans `backend/src/services/his/contracts.ts`.
+Il limite les identifiants et opérations, refuse les propriétés inconnues et
+interdit tout paramètre libre. Une confirmation explicite est exigée pour
+`remove`, `cleanup` ou le mode `remove`. Ce contrat n'est volontairement pas
+exposé par une route HTTP : il ne déclenche encore aucun job.
 
 ## Architecture d'exécution cible
 
