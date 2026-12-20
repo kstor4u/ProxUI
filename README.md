@@ -1,6 +1,6 @@
-# ProxOS
+# ProxUI
 
-ProxOS is an independent web application for managing Proxmox VE through its API, with a clear, French-first interface for homelabs.
+ProxUI is an independent web application for managing Proxmox VE through its API, with a clear, French-first interface for homelabs.
 
 > **Early development:** the MVP foundation is implemented, but this project is not yet production-ready. Review the security and deployment documentation before exposing an instance to any network.
 
