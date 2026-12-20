@@ -69,6 +69,7 @@ Exemple de principe (pseudo-code, non exécutable) :
 Les noms ci-dessus sont illustratifs : le mapping réel doit être vérifié dans les fonctions HIS avant activation.
 
 - Aucun `bash -c`, `eval`, `source` d’un fichier fourni par le client, `exec` d’une chaîne, interpolation shell de paramètres ou exécution d’un chemin transmis.
+- **Point d’audit HIS :** le lanceur actuel `install.sh --run <fonction> [arguments...]` charge les modules puis invoque directement la fonction nommée dans les arguments. Il s’agit d’une interface d’administration locale puissante, pas d’une API distante sûre. L’agent ne doit jamais transmettre une valeur distante à cette position, ni exposer ce mécanisme tel quel. Il devra appeler uniquement des wrappers locaux codés en dur, chacun appelant explicitement une fonction HIS auditée avec des arguments validés.
 - Les wrappers appellent des fonctions HIS prédéfinies après chargement d’une configuration locale maîtrisée par l’administrateur.
 - Le binaire/script HIS et sa version doivent être identifiés ; une mise à jour du dépôt ne doit pas changer silencieusement les opérations autorisées.
 - Chaque wrapper déclare son niveau de risque, ses préconditions, ses effets de bord, son timeout, et si un redémarrage ou une confirmation est requis.
