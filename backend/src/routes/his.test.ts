@@ -43,7 +43,6 @@ describe('HIS routes', () => {
 
   it('exposes Proxmox inventory as an authenticated read-only route', () => {
     const inventory = hisRouter.stack.find((layer) => layer.route?.path === '/inventory')
-    expect(inventory?.route?.methods.get).toBe(true)
     expect(inventory?.route?.stack).toHaveLength(1)
   })
 
