@@ -42,6 +42,7 @@ describe('HIS lifecycle plan', () => {
   it('requires explicit backup review and a second phrase for removal', () => {
     const removal = { ...intent, operation: 'remove' as const }
     const plan = buildHisLifecyclePlan({ intent: removal, runtimeEntries: [runtime], servers: [server] })
+    expect(plan.status).toBe('reviewable')
     expect(plan.requiresSecondConfirmation).toBe(true)
     expect(plan.preconditions.find((item) => item.code === 'backup-reviewed')?.state).toBe('acknowledgement-required')
   })
