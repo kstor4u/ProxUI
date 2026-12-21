@@ -14,6 +14,7 @@ import { discoverEmbeddedHisComponents } from '../services/his/runtime-discovery
 import { reconcileHisInventory } from '../services/his/inventory.js'
 import { findDuplicateHisRuntimeInstances, resolveHisRuntimeState } from '../services/his/runtime.js'
 import { approveHisOperationPlan, cancelHisOperationPlan, createHisOperationPlan, getHisOperationPlan, HisOrchestrationError, rejectHisOperationPlan, requestHisPlanExecution } from '../services/his/orchestration.js'
+import { createHisPostconditionReceipt, HisReconciliationError, markHisPlanAmbiguous, reconcileHisOperationPlan } from '../services/his/reconciliation.js'
 import {
   getHisAgentStatus,
   getHisStatusJob,
@@ -34,6 +35,21 @@ const hisApprovalSchema = z.object({
   acknowledgeRisks: z.literal(true),
   backupReviewed: z.boolean().optional(),
   secondConfirmation: z.string().max(128).optional(),
+}).strict()
+
+
+const evidenceRefSchema = z.string().regex(/^(ticket|change|incident):[A-Z0-9._-]{3,64}$/)
+const evidenceSummarySchema = z.string().min(12).max(500).regex(/^[^\\r\\n]+$/)
+  .refine(value => !/-----BEGIN|Bearer\\s|(?:token|secret|password)\\s*[:=]/i.test(value))
+const ambiguitySchema = z.object({
+  confirmation: z.string().max(128),
+  evidenceRef: evidenceRefSchema,
+  summary: evidenceSummarySchema,
+}).strict()
+const reconciliationSchema = z.object({
+  decision: z.enum(['confirmed-applied', 'confirmed-not-applied', 'still-ambiguous']),
+  evidenceRef: evidenceRefSchema,
+  summary: evidenceSummarySchema,
 }).strict()
 
 const hisSimulationSchema = z.object({
@@ -155,6 +171,62 @@ hisRouter.post('/plans/:planId/cancel', requireAdmin, asyncHandler(async (req, r
 }))
 
 // Explicit fixed route, permanently fail-closed until a separately reviewed gate.
+
+hisRouter.post('/plans/:planId/mark-ambiguous', requireAdmin, asyncHandler(async (req, res) => {
+  const parsed = ambiguitySchema.safeParse(req.body)
+  if (!parsed.success || !req.session.userId) { res.status(400).json({ error: 'Déclaration d’ambiguïté HIS invalide.' }); return }
+  try {
+    const plan = await markHisPlanAmbiguous({ ownerId: req.session.userId, planId: req.params.planId, ...parsed.data })
+    await recordAuditEvent(req, { action: 'his.plan.ambiguous', targetType: 'service', targetId: req.params.planId, targetLabel: String(plan.intentId), details: { evidenceRef: parsed.data.evidenceRef } })
+    res.setHeader('Cache-Control', 'no-store')
+    res.json({ plan, executionAvailable: false })
+  } catch (error) {
+    if (error instanceof HisReconciliationError) {
+      const status = error.code === 'not_found' ? 404 : error.code === 'invalid' ? 400 : error.code === 'conflict' ? 409 : 422
+      res.status(status).json({ error: error.message })
+      return
+    }
+    throw error
+  }
+}))
+
+hisRouter.post('/plans/:planId/postconditions', requireAdmin, asyncHandler(async (req, res) => {
+  if (!req.session.userId || (req.body !== undefined && (req.body === null || typeof req.body !== 'object' || Array.isArray(req.body) || Object.keys(req.body).length > 0))) {
+    res.status(400).json({ error: 'Requête de preuve de postcondition invalide.' }); return
+  }
+  try {
+    const receipt = await createHisPostconditionReceipt(req.session.userId, req.params.planId)
+    await recordAuditEvent(req, { action: 'his.plan.postcondition', targetType: 'service', targetId: req.params.planId, targetLabel: receipt.serviceId, details: { result: receipt.result, evidenceDigest: receipt.evidenceDigest } })
+    res.setHeader('Cache-Control', 'no-store')
+    res.status(201).json({ receipt })
+  } catch (error) {
+    if (error instanceof HisReconciliationError) {
+      const status = error.code === 'not_found' ? 404 : error.code === 'invalid' ? 400 : error.code === 'conflict' ? 409 : 422
+      res.status(status).json({ error: error.message })
+      return
+    }
+    throw error
+  }
+}))
+
+hisRouter.post('/plans/:planId/reconcile', requireAdmin, asyncHandler(async (req, res) => {
+  const parsed = reconciliationSchema.safeParse(req.body)
+  if (!parsed.success || !req.session.userId) { res.status(400).json({ error: 'Décision de réconciliation HIS invalide.' }); return }
+  try {
+    const plan = await reconcileHisOperationPlan({ ownerId: req.session.userId, planId: req.params.planId, ...parsed.data })
+    await recordAuditEvent(req, { action: 'his.plan.reconcile', targetType: 'service', targetId: req.params.planId, targetLabel: String(plan.intentId), details: { decision: parsed.data.decision, evidenceRef: parsed.data.evidenceRef } })
+    res.setHeader('Cache-Control', 'no-store')
+    res.json({ plan, executionAvailable: false })
+  } catch (error) {
+    if (error instanceof HisReconciliationError) {
+      const status = error.code === 'not_found' ? 404 : error.code === 'invalid' ? 400 : error.code === 'conflict' ? 409 : 422
+      res.status(status).json({ error: error.message })
+      return
+    }
+    throw error
+  }
+}))
+
 hisRouter.post('/plans/:planId/execute', requireAdmin, asyncHandler(async (req, res) => {
   try { await requestHisPlanExecution(req.session.userId!, req.params.planId) } catch (error) {
     if (error instanceof HisOrchestrationError && error.code === 'execution_disabled') {
