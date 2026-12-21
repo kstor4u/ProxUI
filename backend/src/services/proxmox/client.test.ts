@@ -83,6 +83,32 @@ describe('ProxmoxClient', () => {
     ])
   })
 
+
+  it('reads node network configuration through the read-only Proxmox API', async () => {
+    const request = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
+      data: [
+        { iface: 'vmbr0', type: 'bridge', active: 1, autostart: 1, address: '192.168.1.10', bridge_ports: 'enp3s0' },
+        { iface: 'vmbr1', type: 'bridge', active: 0, autostart: 0 },
+      ],
+    })))
+    const client = new ProxmoxClient(credentials, request, 8_000, allowedCidrs)
+    await expect(client.getNodeNetwork('pve-1')).resolves.toMatchObject([
+      { iface: 'vmbr0', type: 'bridge', address: '192.168.1.10' },
+      { iface: 'vmbr1', active: 0 },
+    ])
+    expect(request).toHaveBeenCalledWith(
+      'https://192.168.1.10:8006/api2/json/nodes/pve-1/network',
+      expect.objectContaining({ method: 'GET', redirect: 'error' }),
+    )
+  })
+
+  it('rejects invalid node names before reading network configuration', () => {
+    const request = vi.fn<typeof fetch>()
+    const client = new ProxmoxClient(credentials, request, 8_000, allowedCidrs)
+    expect(() => client.getNodeNetwork('bad/node')).toThrow('Identifiant de nœud')
+    expect(request).not.toHaveBeenCalled()
+  })
+
   it('reads QEMU and LXC guest configuration from their API paths', async () => {
     const request = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(new Response(JSON.stringify({ data: { name: 'router', cores: 4, memory: 4096, net0: 'virtio=AA:BB:CC:DD:EE:FF,bridge=vmbr0' } })))

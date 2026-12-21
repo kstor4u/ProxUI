@@ -35,6 +35,19 @@ function publicGuestConfig(config: Record<string, unknown>, type: ProxmoxGuestTy
   ).map(([key, value]) => [key, typeof value === 'string' ? value.slice(0, 2048) : value]))
 }
 
+
+function publicNodeNetwork(item: Record<string, unknown>) {
+  const result: Record<string, string | number | boolean> = {}
+  const fields = ['iface', 'type', 'active', 'autostart', 'bridge_ports', 'address', 'netmask', 'gateway', 'cidr', 'comments', 'method', 'method6', 'vlan_id', 'vlan_raw_device']
+  for (const field of fields) {
+    const value = item[field]
+    if (typeof value === 'string') result[field] = value.slice(0, 256)
+    else if (typeof value === 'number' && Number.isFinite(value)) result[field] = value
+    else if (typeof value === 'boolean') result[field] = value
+  }
+  return result
+}
+
 function publicConnection(connection: any) {
   return {
     id: String(connection._id),
@@ -177,6 +190,55 @@ proxmoxRouter.get('/servers/:id/resources', asyncHandler(async (req, res) => {
   } catch (error) {
     connection.lastCheckedAt = new Date(); connection.lastStatus = 'offline'; await connection.save()
     const message = error instanceof ProxmoxApiError ? error.message : 'Impossible de récupérer les ressources Proxmox.'
+    res.status(502).json({ error: message })
+  }
+}))
+
+
+proxmoxRouter.get('/servers/:id/infrastructure', asyncHandler(async (req, res) => {
+  if (!isValidObjectId(req.params.id)) { res.status(400).json({ error: 'Identifiant serveur invalide.' }); return }
+  const connection = await ServerConnection.findOne({ _id: req.params.id, ownerId: req.session.userId })
+    .select('+encryptedTokenSecret +encryptionIv +encryptionAuthTag')
+  if (!connection) { res.status(404).json({ error: 'Serveur introuvable.' }); return }
+  try {
+    const tokenSecret = decryptSecret({ ciphertext: connection.encryptedTokenSecret, iv: connection.encryptionIv, authTag: connection.encryptionAuthTag })
+    const client = new ProxmoxClient({ baseUrl: connection.baseUrl, username: connection.username, tokenId: connection.tokenId, tokenSecret }, fetch, 8_000, env.PROXMOX_ALLOWED_CIDRS)
+    const nodes = await client.getNodes()
+    const inventory = await mapWithConcurrency(nodes, 3, async (node) => {
+      if (!/^[A-Za-z0-9._-]{1,64}$/.test(node.node)) throw new ProxmoxApiError('Proxmox a renvoyé un nom de nœud invalide.')
+      const [storageResult, networkResult] = await Promise.allSettled([
+        client.getNodeStorage(node.node),
+        client.getNodeNetwork(node.node),
+      ])
+      const storage = storageResult.status === 'fulfilled' ? storageResult.value : []
+      const network = networkResult.status === 'fulfilled'
+        ? networkResult.value.filter(item => typeof item.iface === 'string' && /^[A-Za-z0-9_.:-]{1,64}$/.test(item.iface)).map(item => publicNodeNetwork(item as unknown as Record<string, unknown>))
+        : []
+      return {
+        node: node.node,
+        status: node.status,
+        storage,
+        network,
+        storageError: storageResult.status === 'rejected' ? 'Inventaire du stockage indisponible sur ce nœud.' : undefined,
+        networkError: networkResult.status === 'rejected' ? 'Configuration réseau indisponible sur ce nœud.' : undefined,
+      }
+    })
+    connection.lastCheckedAt = new Date()
+    connection.lastStatus = 'online'
+    await connection.save()
+    res.setHeader('Cache-Control', 'no-store')
+    res.json({
+      server: { id: String(connection._id), name: connection.name },
+      nodes: inventory,
+      partial: inventory.some(node => Boolean(node.storageError || node.networkError)),
+      fetchedAt: new Date().toISOString(),
+      readOnly: true,
+    })
+  } catch (error) {
+    connection.lastCheckedAt = new Date()
+    connection.lastStatus = 'offline'
+    await connection.save()
+    const message = error instanceof ProxmoxApiError ? error.message : 'Impossible de récupérer l’inventaire infrastructure Proxmox.'
     res.status(502).json({ error: message })
   }
 }))

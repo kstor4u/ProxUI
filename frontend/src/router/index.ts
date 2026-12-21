@@ -6,6 +6,7 @@ const router = createRouter({
   routes: [
     { path: '/login', name: 'login', component: () => import('../views/LoginView.vue'), meta: { guestOnly: true } },
     { path: '/', name: 'dashboard', component: () => import('../views/DashboardView.vue'), meta: { requiresAuth: true } },
+    { path: '/infrastructure', name: 'infrastructure', component: () => import('../views/InfrastructureView.vue'), meta: { requiresAuth: true } },
     { path: '/users', name: 'users', component: () => import('../views/UsersView.vue'), meta: { requiresAuth: true, requiresAdmin: true } },
     { path: '/audit', name: 'audit', component: () => import('../views/AuditView.vue'), meta: { requiresAuth: true, requiresAdmin: true } },
     { path: '/his', name: 'his', component: () => import('../views/HisView.vue'), meta: { requiresAuth: true } },
