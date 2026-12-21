@@ -1,4 +1,4 @@
-# Boucle autonome ProxOS : GitHub, Codex et pilote technique IA
+# Boucle autonome ProxUI : GitHub, Codex et pilote technique IA
 
 ## Rôles
 
@@ -11,11 +11,11 @@ Le pilote utilise l'API OpenAI Responses. C'est une exécution API distincte de 
 
 ## Déclenchement
 
-`.github/workflows/branch-monitor.yml` surveille `codex/proxos` toutes les cinq minutes et publie les changements d'état CI.
+`.github/workflows/branch-monitor.yml` surveille `main` toutes les cinq minutes sur `main` et publie les changements d'état CI.
 
-`.github/workflows/ai-technical-pilot.yml` s'exécute toutes les quinze minutes ou manuellement. Il n'appelle l'API que lorsque l'état des PR ouvertes, de l'issue #3 ou du dernier CI de `codex/proxos` a changé. Il collecte les métadonnées des PR, les fichiers modifiés et des extraits de diff limités, l'issue #3 et le dernier CI. Il publie ensuite un rapport dans l'issue « ProxOS AI technical pilot » et transmet au plus une tâche à Codex si une action sûre est possible.
+`.github/workflows/ai-technical-pilot.yml` s'exécute manuellement uniquement (activation volontaire). Il n'appelle l'API que lorsque l'état des PR ouvertes, de l'issue #3 ou du dernier CI de `codex/proxos` a changé. Il collecte les métadonnées des PR, les fichiers modifiés et des extraits de diff limités, l'issue #3 et le dernier CI. Il publie ensuite un rapport dans l'issue « ProxUI AI technical pilot » et transmet au plus une tâche à Codex si une action sûre est possible.
 
-Le modèle par défaut est `gpt-6.3-astra`. La variable de dépôt `PROXOS_PILOT_MODEL` permet de le remplacer.
+Le pilote IA est désactivé par défaut et ne s'exécute que sur déclenchement manuel. Il nécessite un secret `OPENAI_API_KEY` et entraîne une consommation facturée séparément par l'API OpenAI. Aucun appel n'est effectué par la planification tant qu'une planification n'est pas explicitement réactivée. La variable de dépôt `PROXOS_PILOT_MODEL` permet de le remplacer.
 
 ## Activation
 
@@ -25,7 +25,7 @@ Le modèle par défaut est `gpt-6.3-astra`. La variable de dépôt `PROXOS_PILOT
 4. Fusionner la PR qui ajoute ce workflow.
 5. Lancer éventuellement « ProxOS AI technical pilot » manuellement dans l'onglet Actions.
 
-Sans `OPENAI_API_KEY`, le workflow s'arrête proprement avec un avertissement et n'appelle pas l'API.
+Sans `OPENAI_API_KEY`, le workflow s'arrête proprement et n'appelle pas l'API.
 
 ## Garde-fous
 
