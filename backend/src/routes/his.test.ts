@@ -3,6 +3,7 @@ import { requireAuth } from '../middleware/require-auth.js'
 import { requireAdmin } from '../middleware/require-admin.js'
 import { hisRouter } from './his.js'
 import { cancelHisOperationPlan, rejectHisOperationPlan } from '../services/his/orchestration.js'
+import { listHisReconciliationRecords, recordHisReconciliationDecision } from '../services/his/reconciliation-records.js'
 import { apiRouter } from './index.js'
 
 vi.mock('../config/env.js', () => ({
@@ -27,6 +28,11 @@ vi.mock('../services/his/orchestration.js', () => ({
   },
   rejectHisOperationPlan: vi.fn(),
   requestHisPlanExecution: vi.fn(),
+}))
+
+vi.mock('../services/his/reconciliation-records.js', () => ({
+  listHisReconciliationRecords: vi.fn(),
+  recordHisReconciliationDecision: vi.fn(),
 }))
 
 vi.mock('../services/his/client.js', () => ({
