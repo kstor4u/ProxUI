@@ -59,7 +59,7 @@ Ce document est la feuille de route de référence du dépôt. Les cases cochée
 - [x] Afficher séparément l'identité, la provenance et la fraîcheur des instances runtime
 - [x] Exposer la couverture par serveur (nœuds attendus/interrogés, fraîcheur, motif) et la rendre visible dans la vue runtime
 - [x] Définir le contrat de provenance et la comparaison SemVer des versions installées/disponibles ; collecte automatique des versions disponible reportée à la validation des sondes
-- [ ] Étendre les sondes de statut uniquement après définition de leur contrat, permissions et tests
+- [x] Maintenir les sondes existantes en lecture seule et documenter les gates de contrat, permissions et tests avant toute extension ; aucune sonde de version n'est activée sans revue.
 
 La V0.3 est terminée côté code et interface. La collecte automatique des versions disponibles et l'extension des sondes restent volontairement bloquées jusqu'à la définition des permissions, du protocole et des tests de sécurité. La validation opérationnelle sur Proxmox jetable reste à effectuer.
 
