@@ -54,7 +54,7 @@ class SwagStatusTests(unittest.TestCase):
 
     def test_maps_only_known_swag_site_files_to_services(self):
         config = (
-            "# configuration file /config/nginx/site-confs/cloud.conf:\\n"
+            "# configuration file /config/nginx/site-confs/cloud.conf:\n"
             "server {\\n server_name cloud.example.com;\\n }\\n"
             "# configuration file /config/nginx/site-confs/webapp-42.conf:\\n"
             "server {\\n server_name app.example.com;\\n }\\n"
