@@ -321,3 +321,12 @@ Cette sonde ne teste ni l'API Ollama, ni l'inférence, ni le GPU, ni le endpoint
 L'audit de `ct/50-wireguard.sh` confirme l'unité `wg-quick@wg0`. La sonde `agent/wrappers/wireguard_status.py` lit uniquement son état systemd. Elle n'exécute jamais `wg show`, `wg-homelab status`, les listes de pairs, les tests de sortie VPN ou Tor. Elle ne révèle donc ni clés publiques, ni adresses VPN, ni endpoints, ni handshakes, ni noms de pairs.
 
 Cette vérification ne prouve pas qu'un tunnel distant fonctionne, que l'UDP est accessible, ni que le routage ou le DNS sont corrects. Les tests sont simulés. Les deux sondes restent candidates, non installées et non autorisées à distance.
+
+
+### Résultat CI — sondes IA et WireGuard
+
+Le workflow HIS `50705712622`, déclenché sur le commit des tests WireGuard, est terminé avec succès. Il exécute la validation de syntaxe Bash, l'ensemble des tests des sondes de l'agent et la validation du MANIFEST. Ce run inclut donc les sondes IA et WireGuard présentes sur `main` à cet instant. Cela reste une validation logicielle simulée, pas un test sur CT réel.
+
+### Portail — pas de sonde distincte
+
+L'audit de `ct/25-portal.sh` confirme que le portail est un ensemble de pages HTML statiques et d'une configuration Nginx intégrés au CT SWAG 101 ; il ne possède ni CT, ni conteneur, ni service systemd autonome. Son état est déjà partiellement couvert par la sonde SWAG, qui vérifie le conteneur principal. Une sonde « portal » séparée serait trompeuse sans test HTTP spécifique du virtual host et sans vérifier la configuration Nginx. Pas de wrapper Portal créé à ce stade.
