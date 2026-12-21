@@ -6,7 +6,7 @@ The Vue frontend communicates with the ProxUI API over HTTPS (REST) and Socket.I
 
 The browser must never receive Proxmox API credentials and must never call a Proxmox node directly.
 
-## Initial modules
+## Application modules
 
 - `proxmox`: typed API client, node inventory, validated QEMU/LXC provisioning from active storage, templates and optional ISO boot, guest operations, snapshots, backups and task tracking.
 - `his`: optional adapter for selected HIS capabilities; no arbitrary shell execution.
@@ -17,6 +17,16 @@ The browser must never receive Proxmox API credentials and must never call a Pro
 The authenticated `GET /api/proxmox/overview` endpoint aggregates read-only node, VM, container, CPU and memory summaries for the current user's registered servers. It limits per-request concurrency and returns partial results when a node is unavailable; it never includes Proxmox credentials or guest configuration.
 
 Telegram storage alerts use one subscription per mapped ProxUI account. Warning and critical thresholds are configurable through the private bot chat and apply only to servers owned by that account.
+
+## HIS installer boundary
+
+The canonical HIS source lives in `installer/` in this repository. The modular Bash files and `MANIFEST` remain the editable source; `build.sh` creates the legacy monolithic installer in the same order. Keep the existing shell loading semantics and local installer interface compatible.
+
+ProxUI is the UI/orchestration layer; HIS remains the installation/configuration engine. The UI catalogue is checked against the installer answer schema. Do not duplicate installer business logic in the backend.
+
+The optional HIS agent is a separate mTLS service on the Proxmox host. Its remote protocol currently exposes only a fixed set of read-only status probes. The backend validates target addresses, certificates, response schemas and service capabilities. Install, reconfigure, remove and arbitrary shell execution are not remotely available. Agent installation, certificate provisioning, firewall changes and service activation are separate operational steps and remain gated by `installer/docs/HIS_AGENT_PREPROD_VALIDATION.md`.
+
+The former standalone HIS repository is historical only. New development must happen in `ProxUI/installer/`.
 
 ## Host network boundary
 
