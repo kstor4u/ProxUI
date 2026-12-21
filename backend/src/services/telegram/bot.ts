@@ -515,7 +515,7 @@ async function scanProxmoxEvents(): Promise<void> {
               } else if (nodeStateTransition(previous.state, node.status)) {
                 await sendMessage(subscription.telegramUserId,
                   (node.status === 'online' ? '✅ Nœud revenu en ligne' : '⚠️ Nœud hors ligne') +
-                  '\\n' + server.name + ' · ' + node.node)
+                  '\n' + server.name + ' · ' + node.node)
                 await TelegramEventState.updateOne({ _id: stateId }, { $set: { state: node.status, updatedAt: new Date() } }, { upsert: true })
               }
             }
@@ -541,7 +541,7 @@ async function scanProxmoxEvents(): Promise<void> {
                 if (isTaskCompletion(task.status)) {
                   await sendMessage(subscription.telegramUserId,
                     (task.exitStatus === 'OK' ? '✅ Tâche Proxmox terminée' : '⚠️ Tâche Proxmox terminée avec anomalie') +
-                    '\\n' + server.name + ' · ' + task.node + ' · ' + task.action +
+                    '\n' + server.name + ' · ' + task.node + ' · ' + task.action +
                     ' · ' + task.guestType.toUpperCase() + ' ' + task.vmid +
                     (task.exitStatus ? '\\nRésultat : ' + task.exitStatus.slice(0, 160) : ''))
                   task.notificationSentAt = new Date()
