@@ -113,3 +113,17 @@ La préparation logicielle V0.4 (contrats, planification, revue, persistance, co
 ## V0.6 — Fiabilité, observabilité et préflight HIS contrôlé
 
 La définition détaillée, les critères de sortie et l'ordre de livraison sont décrits dans [`docs/ROADMAP_V06.md`](ROADMAP_V06.md). La V0.6 privilégie les preuves et la lecture seule ; elle ne vaut pas autorisation d'exécution mutante.
+
+
+## V0.7 — Catalogue, supervision applicative et exploitation unifiée
+
+L'audit comparatif des projets ArgoBox, PegaProx, Proxmox Datacenter Manager, Runtipi, umbrelOS, Cosmos et Portainer est consigné dans [`docs/COMPETITIVE_AUDIT.md`](COMPETITIVE_AUDIT.md).
+
+La V0.7 reprend les meilleures idées de ces projets sans dupliquer leurs périmètres :
+- [ ] **V0.7-A — Catalogue HIS :** recherche, catégories, fiches détaillées, compatibilité, dépendances, paramètres typés et permissions/impacts visibles avant approbation.
+- [ ] **V0.7-B — Supervision applicative :** vue nœud → invité → service, santé/version/fraîcheur distinctes, historique des transitions et sondes fixes supplémentaires après revue.
+- [ ] **V0.7-C — Sauvegarde/restauration par service :** données couvertes, cohérence, rétention, prévisualisation des effets et plan de restauration vérifiable.
+- [ ] **V0.7-D — Accès réseau applicatif :** inventaire read-only des domaines, routes, certificats et points d'entrée ; mutations réseau dans une tranche indépendante.
+- [ ] **V0.7-E — Assistant opérateur :** diagnostic read-only et propositions de plans, approbation humaine obligatoire via le workflow existant.
+
+**Priorité :** catalogue, puis supervision, puis sauvegarde/restauration, puis accès réseau, enfin assistant opérateur. La V0.7 ne réactive pas par elle-même l'exécution distante mutante. PDM/PegaProx restent les références d'administration avancée des hyperviseurs ; ProxUI se concentre sur la coordination entre infrastructure, services HIS et exploitation.
