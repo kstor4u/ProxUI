@@ -9,9 +9,11 @@ import { AuditLog } from '../../models/AuditLog.js'
 import { TelegramBotState } from '../../models/TelegramBotState.js'
 import { TelegramAlertSubscription } from '../../models/TelegramAlertSubscription.js'
 import { TelegramAlertState } from '../../models/TelegramAlertState.js'
+import { TelegramEventState } from '../../models/TelegramEventState.js'
 import { decryptSecret } from '../security/crypto.js'
 import { ProxmoxApiError, ProxmoxClient, type ProxmoxGuestType } from '../proxmox/client.js'
 import { DEFAULT_STORAGE_ALERT_THRESHOLDS, parseStorageAlertThresholds, storageAlertSeverity } from './alerts.js'
+import { nodeStateTransition, isTaskCompletion } from './events.js'
 
 interface TelegramUpdate {
   update_id: number
@@ -303,6 +305,7 @@ async function confirmGuestAction(chatId: number, telegramUserId: number, user: 
   let trackingWarning = false
   try {
     await ProxmoxTask.create({
+      notificationEligibleAt: new Date(),
       ownerId: user._id,
       serverId: connection._id,
       node: pending.node,
@@ -458,6 +461,103 @@ async function scanStorageAlerts(): Promise<void> {
   }
 }
 
+
+async function configureEventNotifications(chatId: number, user: TelegramUser, kind: 'nodes' | 'tasks', enabled: boolean) {
+  const field = kind === 'nodes' ? 'notifyNodeChanges' : 'notifyTaskCompletion'
+  await TelegramAlertSubscription.findOneAndUpdate(
+    { userId: user._id },
+    {
+      $set: { telegramUserId: chatId, [field]: enabled, updatedAt: new Date() },
+      $setOnInsert: { enabled: false },
+    },
+    { upsert: true, new: true, setDefaultsOnInsert: false },
+  )
+  await sendMessage(chatId, (kind === 'nodes' ? 'Notifications des nœuds ' : 'Notifications de fin de tâches ') +
+    (enabled ? 'activées.' : 'désactivées.') + ' Détection toutes les 5 minutes.')
+}
+
+let eventScanRunning = false
+
+async function scanProxmoxEvents(): Promise<void> {
+  if (eventScanRunning) return
+  eventScanRunning = true
+  try {
+    const subscriptions = await TelegramAlertSubscription.find({
+      $or: [{ notifyNodeChanges: true }, { notifyTaskCompletion: true }],
+    }).lean()
+    for (const subscription of subscriptions) {
+      const user = await User.findById(subscription.userId).select('email role').lean().exec() as TelegramUser | null
+      if (!user) continue
+      const servers = await ServerConnection.find({ ownerId: subscription.userId })
+        .select('+encryptedTokenSecret +encryptionIv +encryptionAuthTag')
+      for (const server of servers) {
+        try {
+          const tokenSecret = decryptSecret({
+            ciphertext: server.encryptedTokenSecret,
+            iv: server.encryptionIv,
+            authTag: server.encryptionAuthTag,
+          })
+          const client = new ProxmoxClient({
+            baseUrl: server.baseUrl,
+            username: server.username,
+            tokenId: server.tokenId,
+            tokenSecret,
+          }, fetch, 8_000, env.PROXMOX_ALLOWED_CIDRS)
+
+          if (subscription.notifyNodeChanges) {
+            const nodes = await client.getNodes()
+            for (const node of nodes) {
+              if (!/^[A-Za-z0-9._-]{1,64}$/.test(node.node) || !['online', 'offline'].includes(node.status)) continue
+              const stateId = ['node', String(subscription.userId), String(server._id), node.node].join(':')
+              const previous = await TelegramEventState.findById(stateId).lean().exec() as { state?: string } | null
+              if (!previous) {
+                await TelegramEventState.updateOne({ _id: stateId }, { $set: { state: node.status, updatedAt: new Date() } }, { upsert: true })
+              } else if (nodeStateTransition(previous.state, node.status)) {
+                await sendMessage(subscription.telegramUserId,
+                  (node.status === 'online' ? '✅ Nœud revenu en ligne' : '⚠️ Nœud hors ligne') +
+                  '\n' + server.name + ' · ' + node.node)
+                await TelegramEventState.updateOne({ _id: stateId }, { $set: { state: node.status, updatedAt: new Date() } }, { upsert: true })
+              }
+            }
+          }
+
+          if (subscription.notifyTaskCompletion) {
+            const tasks = await ProxmoxTask.find({
+              ownerId: subscription.userId,
+              serverId: server._id,
+              notificationEligibleAt: { $ne: null },
+              notificationSentAt: null,
+            }).sort({ createdAt: 1 }).limit(25)
+            for (const task of tasks) {
+              try {
+                if (task.status === 'running') {
+                  const status = await client.getTaskStatus(task.node, task.taskId)
+                  task.status = status.status
+                  task.exitStatus = status.exitstatus ?? null
+                  task.lastCheckedAt = new Date()
+                  if (status.status === 'stopped' && !task.finishedAt) task.finishedAt = new Date()
+                  await task.save()
+                }
+                if (isTaskCompletion(task.status)) {
+                  await sendMessage(subscription.telegramUserId,
+                    (task.exitStatus === 'OK' ? '✅ Tâche Proxmox terminée' : '⚠️ Tâche Proxmox terminée avec anomalie') +
+                    '\n' + server.name + ' · ' + task.node + ' · ' + task.action +
+                    ' · ' + task.guestType.toUpperCase() + ' ' + task.vmid +
+                    (task.exitStatus ? '\\nRésultat : ' + task.exitStatus.slice(0, 160) : ''))
+                  task.notificationSentAt = new Date()
+                  await task.save()
+                }
+              } catch { /* Retry this task on the next scan; do not expose task logs. */ }
+            }
+          }
+        } catch { /* A server failure must not stop other subscriptions. */ }
+      }
+    }
+  } finally {
+    eventScanRunning = false
+  }
+}
+
 async function processMessage(update: TelegramUpdate): Promise<void> {
   const message = update.message
   const telegramUserId = message?.from?.id
@@ -480,6 +580,8 @@ async function processMessage(update: TelegramUpdate): Promise<void> {
           '/storage SERVER_ID — capacité des stockages et alertes\n' +
           '/alerts on|off — activer ou couper les alertes de stockage\n' +
           '/alerts thresholds [AVERTISSEMENT CRITIQUE] — consulter ou modifier les seuils\n' +
+          '/events nodes on|off — notifications de changement des nœuds\\n' +
+          '/events tasks on|off — notifications de fin des tâches\\n' +
           '/tasks SERVER_ID — tâches récentes\n' +
           '/startvm SERVER_ID NODE qemu|lxc VMID — démarrer (admin)\n' +
           '/shutdownvm SERVER_ID NODE qemu|lxc VMID — arrêt propre (admin)\n' +
@@ -513,6 +615,13 @@ async function processMessage(update: TelegramUpdate): Promise<void> {
           break
         }
         await configureAlerts(message.chat.id, user, args[0] === 'on')
+        break
+      case '/events':
+        if ((args[0] !== 'nodes' && args[0] !== 'tasks') || (args[1] !== 'on' && args[1] !== 'off') || args.length !== 2) {
+          await sendMessage(message.chat.id, 'Syntaxe : /events nodes|tasks on|off')
+          break
+        }
+        await configureEventNotifications(message.chat.id, user, args[0], args[1] === 'on')
         break
       case '/storage':
         if (!args[0]) { await sendMessage(message.chat.id, 'Syntaxe : /storage SERVER_ID'); break }
@@ -579,7 +688,7 @@ async function pollTelegram(): Promise<void> {
 export function startTelegramBot(): void {
   if (!env.TELEGRAM_BOT_TOKEN || polling) return
   polling = true
-  setTimeout(() => { void scanStorageAlerts() }, 10_000)
-  setInterval(() => { void scanStorageAlerts() }, 5 * 60_000)
+  setTimeout(() => { void scanStorageAlerts(); void scanProxmoxEvents() }, 10_000)
+  setInterval(() => { void scanStorageAlerts(); void scanProxmoxEvents() }, 5 * 60_000)
   void pollTelegram().catch(() => { polling = false })
 }
