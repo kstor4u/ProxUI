@@ -43,6 +43,7 @@ def build_target_preflight_handler(
     if (
         not isinstance(expected_target["serverId"], str)
         or not re.fullmatch(r"[a-f0-9]{24}", expected_target["serverId"])
+        or not isinstance(expected_target["guestType"], str)
         or expected_target["guestType"] not in {"ct", "vm"}
         or type(expected_target["guestId"]) is not int
         or not 1 <= expected_target["guestId"] <= 999999999
