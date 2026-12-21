@@ -63,10 +63,10 @@ Ce document est la feuille de route de référence du dépôt. Les cases cochée
 
 ## V0.4 — Préparation et orchestration contrôlée du cycle de vie HIS
 
-- [ ] Décrire les opérations install, reconfigure, update et remove dans un modèle déclaratif strict
+- [x] Définir un contrat strict d'intention déclarative install/reconfigure/update/remove, avec identité cible, risques, préconditions, effets et approbation dérivés côté serveur (sans API ni exécution). Les capacités non déclarées au catalogue restent refusées.
 - [ ] Construire un plan d'exécution explicite à partir du catalogue, des dépendances et de l'état runtime
 - [ ] Ajouter prévisualisation des changements, préconditions, risques et conséquences
-- [ ] Introduire approbation humaine explicite et confirmation renforcée avant toute mutation
+- [ ] Introduire un workflow d'approbation humaine persisté, lié au digest du plan et confirmation renforcée avant toute mutation (le contrat d'intention impose déjà une approbation conceptuelle).
 - [ ] Définir une API d'exécution à commandes fixes, sans shell arbitraire ni entrée libre
 - [ ] Ajouter idempotence, verrouillage, journalisation, annulation et reprise contrôlée des opérations
 - [ ] Tester le moteur sur environnement jetable avec scénarios d'échec et de récupération
