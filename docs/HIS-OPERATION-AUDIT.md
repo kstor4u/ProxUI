@@ -223,3 +223,18 @@ Cette sonde ne vérifie pas la validité des certificats, la configuration Nginx
 ### Périmètre restant
 
 Les sondes disponibles dans HIS sont toujours des programmes isolés de développement : ProxUI CT 114, Docker VM 103 (alimentation, moteur Docker, applications Compose) et SWAG CT 101. Elles ne sont ni installées ni joignables à distance. Le catalogue ProxUI reste strictement en lecture seule.
+
+
+### Résultats CI des sondes et candidate MONITOR (21 décembre 2026)
+
+- HIS run `50701021409` : **success** pour les tests de la sonde applicative Docker, après correction de la fixture.
+- ProxUI run `50700994458` : **success** pour backend, frontend et validation des images/Compose.
+- HIS run `50702547622` : **success** ; les étapes incluent la suite `python3 -m unittest discover -s agent/tests -v`, la syntaxe Bash et le MANIFEST. Cette exécution couvre la sonde SWAG ajoutée juste avant ce run.
+
+Une nouvelle candidate `agent/wrappers/monitor_status.py` est ajoutée dans HIS pour le CT 110 :
+- CT et chemin Compose fixes (`/opt/monitor/docker-compose.yml`) ;
+- allowlist des services optionnels `uptime-kuma`, `ntfy`, `homepage` ;
+- seuls les services effectivement renvoyés par Compose sont présentés, car leur activation est indépendante ;
+- état normalisé, healthcheck pris en compte, pas de métadonnées de conteneur ni de logs.
+
+La CI des commits MONITOR est en cours au moment de cette mise à jour. La sonde reste candidate jusqu'à succès CI et validation live. Elle ne confirme pas l'accessibilité HTTP des applications.
