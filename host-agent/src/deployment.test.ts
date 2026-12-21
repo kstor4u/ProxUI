@@ -19,6 +19,10 @@ describe('host agent deployment contract', () => {
     expect(service).toContain('HOST_AGENT_SOCKET_PATH=/run/proxos-network-agent/agent.sock')
     expect(service).toContain('RestrictAddressFamilies=AF_UNIX')
     expect(service).toContain('CapabilityBoundingSet=')
+    expect(service).toContain('MemoryMax=128M')
+    expect(service).toContain('TasksMax=32')
+    expect(service).toContain('CPUQuota=50%')
+    expect(service).toContain('LimitNOFILE=128')
 
     expect(overlay).toContain('HOST_NETWORK_SOCKET_PATH: /run/proxos-network-agent/agent.sock')
     expect(overlay).toContain('PROXOS_NETWORK_AGENT_GID')
