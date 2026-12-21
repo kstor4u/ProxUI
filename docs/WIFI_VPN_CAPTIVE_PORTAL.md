@@ -1,0 +1,33 @@
+# Wi-Fi, portail captif et VPN — périmètre V0.5
+
+## Décision de sécurité
+
+La V0.5 livre la conception et les diagnostics en lecture seule. Elle n'active aucune modification réseau de l'hôte ProxOS. L'interface principale, le backend et l'agent HIS ne doivent jamais devenir un proxy shell ou un proxy D-Bus général.
+
+La conception détaillée et ses contraintes d'architecture sont maintenues dans [HOST_NETWORK_DESIGN.md](HOST_NETWORK_DESIGN.md). La validation de l'agent de diagnostic sur VM jetable est définie dans [HOST_NETWORK_VM_VALIDATION.md](HOST_NETWORK_VM_VALIDATION.md).
+
+## Matrice fonctionnelle
+
+| Domaine | V0.5 | Non livré / gate |
+| --- | --- | --- |
+| État réseau hôte | Lecture NetworkManager, interfaces, adresses et connectivité | Aucun changement de profil, d'adresse ou de route |
+| Wi-Fi | Détection du type d'interface et état réseau | Scan, ajout de profil, connexion/déconnexion et stockage de secrets non implémentés |
+| Portail captif | Détection de l'état portail/captive portal lorsque NetworkManager le signale | Aucun contournement, aucune acceptation automatique ; navigateur isolé non implémenté |
+| WireGuard | Architecture décrite, clés privées conservées côté hôte | Création de tunnel, activation, routage et kill switch non implémentés |
+| OpenVPN | Option documentée pour une étude ultérieure | Pas un prérequis V0.5, aucun moteur ni import de profil |
+| Réseau Proxmox | Inventaire par nœud des interfaces et bridges ; configuration réseau de l'invité dans le workflow admin existant | Aucun changement de bridge ou de réseau hôte depuis la vue Infrastructure |
+| Stockages Proxmox | Inventaire capacité/type/contenu par nœud | Aucune création/suppression/activation/modification de storage |
+
+## Conditions avant toute fonction d'écriture
+
+1. Agent local séparé, compte système non privilégié et interface typée à routes fixes.
+2. Permissions D-Bus/Polkit exactes documentées et validées pour chaque version supportée.
+3. Transaction réseau avec profil candidat, échéance de rollback, confirmation depuis une nouvelle connexion et récupération après crash/redémarrage.
+4. Retour automatique à l'état antérieur si la confirmation n'arrive pas ; procédure de récupération locale si le rollback échoue.
+5. Tests unitaires simulés, tests d'intégration sur VM Linux jetable, vérification que le réseau n'a pas changé en dehors du scénario demandé.
+6. Revue de sécurité indépendante et GO humain explicite avant activation.
+7. Pour le portail captif interactif : navigateur jetable isolé, egress strict, isolation des plages de gestion Proxmox, de l'API, de MongoDB et de l'agent ; si cette isolation ne peut pas être démontrée, conserver la détection seule.
+
+## État
+
+La V0.5 ne prétend pas livrer la gestion Wi-Fi/VPN/portail captif en écriture. Elle livre un état sûr et observable, le périmètre de conception et les gates d'implémentation. Le runbook de validation VM reste à exécuter par un opérateur ayant accès à un environnement jetable.
