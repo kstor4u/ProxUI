@@ -156,6 +156,17 @@ def _load_ed25519_key(key_path: Path, required_uid: int) -> None:
         raise ManifestVerificationError("signing_key_algorithm_invalid")
 
 
+def validate_key_directory(key_directory: str | Path, required_uid: int = 0) -> Path:
+    """Validate the root-owned keyring and every installed Ed25519 public key."""
+    directory = _validate_key_directory(key_directory, required_uid)
+    key_files = sorted(directory.glob("*.pub.pem"))
+    if not key_files:
+        raise ManifestVerificationError("key_directory_empty")
+    for key_path in key_files:
+        _load_ed25519_key(key_path, required_uid)
+    return directory
+
+
 def verify_signed_manifest(
     manifest: Any,
     *,
