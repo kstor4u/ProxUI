@@ -386,3 +386,20 @@ sudo systemctl status --no-pager his-agent.service
 Confirm that the service starts, the database remains root-owned mode 0600, and the expected job records can be queried. Preserve the pre-restore database until the exercise is signed off.
 
 Recovery is deliberately fail-closed for V2 operations: an operation restored in `running` or `cancel_requested` state becomes `reconciliation_required` and is never automatically requeued. Do not manually edit status rows to force a retry. V1 status jobs are read-only and may be safely recovered by their existing job-store policy. After restore, verify that no lifecycle mutation worker has started and that both V2 preflight flags remain at the approved state (normally `0` outside the disposable test window).
+
+## 14. Isolated agent load and failure tests
+
+The agent CI runs the Python unit/integration suite without contacting a Proxmox host:
+
+```bash
+python3 -m unittest discover -s installer/agent/tests -v
+```
+
+The V2 SQLite operation store includes a bounded concurrency stress test with eight simultaneous contenders:
+
+- Eight concurrent submissions of the exact same signed manifest produce exactly one new operation; the remaining submissions are idempotent reads of that same operation.
+- Eight concurrent attempts to claim that operation produce exactly one running claim; all other claim attempts receive a transition conflict.
+- Restart tests prove that `running` and `cancel_requested` V2 operations become `reconciliation_required` and are never automatically requeued.
+- Additional isolated tests cover digest mismatch, nonce replay, expired manifests, cancellation receipts, ambiguous outcomes and the dedicated preflight route's target/replay/cancellation boundaries.
+
+These checks validate deterministic store concurrency and fail-closed recovery. They are not a production load benchmark and do not replace the disposable-Proxmox pre-production matrix in Sections 10–13. Preserve CI run IDs and job conclusions with the release evidence.
