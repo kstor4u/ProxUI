@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { vi } from 'vitest'
+vi.mock('./runtime-registry.js', () => ({ listHisRuntimeEntries: vi.fn() }))
+vi.mock('./proxmox-inventory.js', () => ({ fetchHisProxmoxServerInventories: vi.fn() }))
 import { buildHisLifecyclePlan } from './orchestration.js'
 import type { HisProxmoxServerInventory } from './inventory.js'
 import type { HisRuntimeRegistryEntry } from './runtime.js'
