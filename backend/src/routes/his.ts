@@ -42,7 +42,7 @@ const evidenceRefSchema = z.string().regex(/^(ticket|change|incident):[A-Z0-9._-
 const evidenceSummarySchema = z.string().min(12).max(500).refine(value =>
   !value.includes(String.fromCharCode(10)) && !value.includes(String.fromCharCode(13)) &&
   !value.includes('-----BEGIN') && !value.toLowerCase().includes('bearer ') &&
-  !/(?:token|secret|password)\\s*[:=]/i.test(value),
+  !/(?:token|secret|password)\s*[:=]/i.test(value),
 )
 const ambiguitySchema = z.object({
   confirmation: z.string().max(128),
