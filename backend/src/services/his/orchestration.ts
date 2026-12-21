@@ -9,7 +9,6 @@ import { listHisRuntimeEntries } from './runtime-registry.js'
 import { fetchHisProxmoxServerInventories } from './proxmox-inventory.js'
 import type { HisProxmoxServerInventory } from './inventory.js'
 import type { HisRuntimeRegistryEntry } from './runtime.js'
-import { findDuplicateHisRuntimeInstances } from './runtime.js'
 
 export type HisPreconditionState = 'passed' | 'failed' | 'unknown' | 'acknowledgement-required'
 export interface HisPlanPrecondition {
@@ -90,7 +89,7 @@ export function buildHisLifecyclePlan(input: {
     entry.guest.serverId === target.serverId && entry.guest.id === target.guestId &&
     entry.guest.type === target.guestType,
   )
-  const duplicates = findDuplicateHisRuntimeInstances(input.runtimeEntries)
+  const duplicateTargetIdentity = input.runtimeEntries.filter((entry) => entry.instanceId === target.instanceId && entry.guest.serverId === target.serverId).length > 1
   const guestMatches = server?.guests.filter((guest) =>
     guest.vmid === target.guestId && guest.type === target.guestType,
   ) ?? []
@@ -99,7 +98,7 @@ export function buildHisLifecyclePlan(input: {
     { code: 'target-owned', state: server ? 'passed' : 'failed', detail: server ? 'Serveur appartenant au compte et inclus dans l’inventaire.' : 'Serveur absent de l’inventaire du compte.' },
     { code: 'guest-type-matches-catalogue', state: expectedType ? (expectedType === target.guestType ? 'passed' : 'failed') : 'unknown', detail: expectedType ? 'Type d’invité cohérent avec le catalogue.' : 'Type d’invité non déterminable depuis le catalogue.' },
     { code: 'inventory-fresh', state: inventoryComplete ? 'passed' : 'unknown', detail: inventoryComplete ? 'Inventaire complet du serveur disponible.' : 'Inventaire partiel, hors ligne ou incomplet.' },
-    { code: 'runtime-instance-unambiguous', state: runtimeMatches.length === 1 && !duplicates.includes(target.instanceId) ? 'passed' : runtimeMatches.length > 1 || duplicates.includes(target.instanceId) ? 'failed' : intent.operation === 'install' ? 'passed' : 'failed', detail: runtimeMatches.length === 1 ? 'Instance runtime exacte et unique.' : intent.operation === 'install' ? 'Nouvelle instance : aucun runtime existant requis.' : 'Instance runtime exacte absente ou ambiguë.' },
+    { code: 'runtime-instance-unambiguous', state: runtimeMatches.length === 1 && !duplicateTargetIdentity ? 'passed' : runtimeMatches.length > 1 || duplicateTargetIdentity ? 'failed' : intent.operation === 'install' ? 'passed' : 'failed', detail: runtimeMatches.length === 1 ? 'Instance runtime exacte et unique.' : intent.operation === 'install' ? 'Nouvelle instance : aucun runtime existant requis.' : 'Instance runtime exacte absente ou ambiguë.' },
     { code: 'dependencies-resolved', state: 'passed', detail: 'Graphe de dépendances validé et ordre de déploiement calculé.' },
   ]
   if (intent.operation === 'install') {
