@@ -95,14 +95,11 @@ onMounted(async () => {
       <p class="eyebrow">{{ t("NOUVEAU COMPTE") }}</p>
       <h2>{{ t("Ajouter un utilisateur") }}</h2>
       <form class="user-create-form" @submit.prevent="createUser">
-        <label>Email
-          <input v-model.trim="email" type="email" required maxlength="254" autocomplete="off" placeholder="utilisateur@exemple.fr">
+        <label>{{ t("Email") }}<input v-model.trim="email" type="email" required maxlength="254" autocomplete="off" placeholder="utilisateur@exemple.fr">
         </label>
-        <label>Mot de passe provisoire
-          <input v-model="password" type="password" required minlength="12" maxlength="128" autocomplete="new-password" placeholder="12 caractères minimum">
+        <label>{{ t("Mot de passe provisoire") }}<input v-model="password" type="password" required minlength="12" maxlength="128" autocomplete="new-password" placeholder="12 caractères minimum">
         </label>
-        <label>Rôle
-          <select v-model="role">
+        <label>{{ t("Rôle") }}<select v-model="role">
             <option value="user">{{ t("Utilisateur") }}</option>
             <option value="admin">{{ t("Administrateur") }}</option>
           </select>
