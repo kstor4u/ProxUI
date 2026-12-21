@@ -205,8 +205,9 @@ def probe() -> dict:
             domains, cert_paths, routes = parse_nginx_inventory(config_dump)
             certificates, cert_partial = certificate_inventory(cert_paths)
             truncated = len(domains) == MAX_ROUTE_DOMAINS or len(cert_paths) == MAX_CERTIFICATES
+            route_partial = any(route["serviceId"] is None for route in routes)
             result["routeInventory"] = {
-                "status": "partial" if cert_partial or truncated else "complete",
+                "status": "partial" if cert_partial or truncated or route_partial else "complete",
                 "domains": domains,
                 "routes": routes,
                 "certificates": certificates,
