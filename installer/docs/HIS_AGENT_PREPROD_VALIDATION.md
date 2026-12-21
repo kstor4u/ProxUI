@@ -369,6 +369,7 @@ Restore only on the same disposable/pre-production environment first:
 ```bash
 sudo systemctl stop his-agent.service
 sudo cp -a /var/lib/his-agent/jobs.sqlite3 /root/his-agent-backups/jobs.sqlite3.before-restore
+sudo sh -c 'for suffix in -wal -shm; do file="/var/lib/his-agent/jobs.sqlite3${suffix}"; if [ -e "$file" ]; then mv "$file" "/root/his-agent-backups/jobs.sqlite3.before-restore${suffix}"; fi; done'
 sudo install -o root -g root -m 0600 /root/his-agent-backups/jobs.sqlite3 /var/lib/his-agent/jobs.sqlite3
 sudo python3 - <<'PY'
 import sqlite3
