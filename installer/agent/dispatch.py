@@ -220,6 +220,18 @@ def _validate_result(result: Any, service_id: str) -> None:
         domain_pattern = re.compile(r"^(?:[*][.])?(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(?:[.](?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?))+$")
         if any(not isinstance(domain, str) or not domain_pattern.fullmatch(domain) for domain in domains):
             raise DispatchError("wrapper_route_inventory_invalid")
+        if "routes" in inventory:
+            routes = inventory["routes"]
+            if not isinstance(routes, list) or len(routes) > 64:
+                raise DispatchError("wrapper_route_inventory_invalid")
+            allowed_route_services = {"docker", "monitor", "ai", "proxui", "portal", "webapps"}
+            for route in routes:
+                if not isinstance(route, dict) or set(route) != {"domain", "serviceId"}:
+                    raise DispatchError("wrapper_route_inventory_invalid")
+                if route["domain"] not in domains:
+                    raise DispatchError("wrapper_route_inventory_invalid")
+                if route["serviceId"] is not None and route["serviceId"] not in allowed_route_services:
+                    raise DispatchError("wrapper_route_inventory_invalid")
         certificates = inventory["certificates"]
         if not isinstance(certificates, list) or len(certificates) > 32:
             raise DispatchError("wrapper_route_inventory_invalid")
