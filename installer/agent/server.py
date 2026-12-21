@@ -29,6 +29,7 @@ from operation_store import OperationStore, OperationStoreError, manifest_digest
 from manifest_verifier import (
     MAX_MANIFEST_BYTES,
     ManifestVerificationError,
+    validate_key_directory,
     verify_signed_manifest,
 )
 
@@ -495,6 +496,12 @@ def serve() -> int:
     v2_key_directory = os.environ.get("HIS_AGENT_SIGNING_KEYS_DIR", "/etc/his-agent/keys")
     if v2_enabled and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", v2_instance_id):
         raise RuntimeError("v2_instance_id_required")
+
+    if v2_enabled:
+        try:
+            validate_key_directory(v2_key_directory, required_uid=0)
+        except ManifestVerificationError as exc:
+            raise RuntimeError("v2_signing_keyring_invalid") from exc
 
     try:
         port = int(port_text)
