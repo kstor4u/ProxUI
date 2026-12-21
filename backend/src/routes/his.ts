@@ -175,7 +175,7 @@ hisRouter.post('/plans/:planId/preflight', requireAdmin, asyncHandler(async (req
     const status = error instanceof HisAgentClientError
       ? error.code === 'not_configured' ? 503 : error.code === 'rejected' ? 422 : 502
       : 502
-    res.status(status).json({ error: error instanceof Error ? error.message : 'Préflight HIS impossible.' })
+    res.status(status).json({ error: error instanceof HisAgentClientError ? error.message : 'Préflight HIS impossible.' })
   }
 }))
 
@@ -201,7 +201,7 @@ hisRouter.get('/plans/:planId/preflight/:operationId', requireAdmin, asyncHandle
     const status = error instanceof HisAgentClientError
       ? error.code === 'not_configured' ? 503 : error.code === 'rejected' ? 404 : 502
       : 502
-    res.status(status).json({ error: error instanceof Error ? error.message : 'Préflight HIS introuvable.' })
+    res.status(status).json({ error: error instanceof HisAgentClientError ? error.message : 'Préflight HIS introuvable.' })
   }
 }))
 
