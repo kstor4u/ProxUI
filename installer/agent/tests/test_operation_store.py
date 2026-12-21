@@ -1,4 +1,6 @@
 import sys
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 import tempfile
 import unittest
 import uuid
@@ -62,6 +64,37 @@ class OperationStoreTests(unittest.TestCase):
         self.assertTrue(created)
         self.assertEqual(accepted["status"], "accepted")
         return self.store.queue(self.manifest["operationId"])
+
+    def test_concurrent_accept_and_specific_claim_have_single_winners(self):
+        contenders = 8
+        accept_barrier = Barrier(contenders)
+
+        def accept_same_manifest(_):
+            accept_barrier.wait(timeout=5)
+            return self.store.accept(self.manifest, self.digest)
+
+        with ThreadPoolExecutor(max_workers=contenders) as pool:
+            accepted = list(pool.map(accept_same_manifest, range(contenders)))
+        self.assertEqual(sum(1 for _, created in accepted if created), 1)
+        self.assertEqual({operation["operationId"] for operation, _ in accepted}, {self.manifest["operationId"]})
+
+        self.store.queue(self.manifest["operationId"])
+        claim_barrier = Barrier(contenders)
+
+        def claim_same_operation(_):
+            claim_barrier.wait(timeout=5)
+            try:
+                return self.store.claim_specific(self.manifest["operationId"])
+            except OperationStoreError as exc:
+                return exc.code
+
+        with ThreadPoolExecutor(max_workers=contenders) as pool:
+            claimed = list(pool.map(claim_same_operation, range(contenders)))
+        winners = [value for value in claimed if isinstance(value, dict)]
+        conflicts = [value for value in claimed if value == "operation_transition_conflict"]
+        self.assertEqual(len(winners), 1)
+        self.assertEqual(len(conflicts), contenders - 1)
+        self.assertEqual(self.store.get(self.manifest["operationId"])["status"], "running")
 
     def test_accept_is_idempotent_for_exact_manifest(self):
         first, created = self.store.accept(self.manifest, self.digest)
