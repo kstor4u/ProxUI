@@ -52,3 +52,21 @@ export function applyProxmoxGuestObservations(
 ): HisRuntimeRegistryEntry[] {
   return entries.map((entry) => applyProxmoxGuestObservation(entry, servers, observedAt))
 }
+
+/**
+ * Resolve the Proxmox node for an exact runtime identity.
+ * Ambiguous or incomplete inventories deliberately return undefined.
+ */
+export function findExactProxmoxGuestNode(
+  entry: HisRuntimeRegistryEntry,
+  servers: HisProxmoxServerInventory[],
+): string | undefined {
+  const matchingServers = servers.filter((server) => server.id === entry.guest.serverId)
+  if (matchingServers.length !== 1) return undefined
+  const matches = matchingServers[0].guests.filter((guest) =>
+    guest.serverId === entry.guest.serverId &&
+    guest.type === entry.guest.type &&
+    guest.vmid === entry.guest.id,
+  )
+  return matches.length === 1 ? matches[0].node : undefined
+}

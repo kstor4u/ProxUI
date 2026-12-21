@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { HisRuntimeRegistryEntry } from './runtime.js'
 import type { HisProxmoxServerInventory } from './inventory.js'
-import { applyProxmoxGuestObservation, applyProxmoxGuestObservations } from './runtime-proxmox.js'
+import { applyProxmoxGuestObservation, applyProxmoxGuestObservations, findExactProxmoxGuestNode } from './runtime-proxmox.js'
 
 const entry: HisRuntimeRegistryEntry = {
   schemaVersion: 1,
@@ -27,6 +27,14 @@ const server = (overrides: Partial<HisProxmoxServerInventory> = {}): HisProxmoxS
 })
 
 describe('Proxmox runtime guest observations', () => {
+  it('resolves the node only for one exact server/type/ID match', () => {
+    expect(findExactProxmoxGuestNode(entry, [server()])).toBe('pve-1')
+    expect(findExactProxmoxGuestNode(entry, [server({ guests: [] })])).toBeUndefined()
+    expect(findExactProxmoxGuestNode(entry, [server({ guests: [server().guests[0], server().guests[0]] })])).toBeUndefined()
+    expect(findExactProxmoxGuestNode(entry, [server(), server()])).toBeUndefined()
+    expect(findExactProxmoxGuestNode(entry, [])).toBeUndefined()
+  })
+
   it('updates only the guest dimension on an exact server/type/ID match', () => {
     const result = applyProxmoxGuestObservation(entry, [server()], '2026-12-21T12:00:00.000Z')
     expect(result.observations.guest).toEqual({

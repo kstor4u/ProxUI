@@ -108,7 +108,7 @@ type HisRuntimeEntry = {
   instanceId: string
   relation: 'standalone' | 'embedded'
   parentInstanceId?: string
-  guest: { serverId: string; type: 'ct' | 'vm'; id: number }
+  guest: { serverId: string; type: 'ct' | 'vm'; id: number; node?: string }
   source: 'his-installer' | 'his-agent'
   discoveredAt: string
   lastSeenAt: string
@@ -564,7 +564,7 @@ function serviceBackupTargets(service: HisService) {
     return serviceRuntimeEntries(service.id).map((entry) => ({
       serverId: entry.guest.serverId,
       serverName: inventory.value?.servers.find((server) => server.id === entry.guest.serverId)?.name ?? entry.guest.serverId,
-      node: '',
+      node: entry.guest.node ?? '',
       type: entry.guest.type === 'vm' ? 'qemu' as const : 'lxc' as const,
       vmid: entry.guest.id,
     }))
