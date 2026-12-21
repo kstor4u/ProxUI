@@ -34,7 +34,7 @@ hisRouter.get('/services', asyncHandler(async (_req, res) => {
 
 hisRouter.post('/services/:serviceId/status', requireAdmin, asyncHandler(async (req, res) => {
   const service = hisStatusServiceIdSchema.safeParse(req.params.serviceId)
-  if (!service.success || (req.body !== undefined && Object.keys(req.body).length > 0)) {
+  if (!service.success || (req.body !== undefined && (req.body === null || typeof req.body !== 'object' || Array.isArray(req.body) || Object.keys(req.body).length > 0))) {
     res.status(400).json({ error: 'Service ou paramètres de statut invalides.' })
     return
   }
