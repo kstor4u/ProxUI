@@ -1,10 +1,8 @@
 export type OverviewStatus = 'online' | 'offline' | 'partial' | 'unknown'
 
-export function overviewStatusLabel(status: OverviewStatus): string {
-  return status === 'online' ? 'En ligne'
-    : status === 'offline' ? 'Indisponible'
-      : status === 'partial' ? 'Partiel'
-        : 'Inconnu'
+export function overviewStatusLabel(status: OverviewStatus, locale: 'fr' | 'en' = 'fr'): string {
+  if (locale === 'en') return status === 'online' ? 'Online' : status === 'offline' ? 'Offline' : status === 'partial' ? 'Partial' : 'Unknown'
+  return status === 'online' ? 'En ligne' : status === 'offline' ? 'Indisponible' : status === 'partial' ? 'Partiel' : 'Inconnu'
 }
 
 export function overviewGuestCount(value: number | null | undefined): string {

@@ -1,9 +1,12 @@
 <script setup lang="ts">
+import { useI18n } from '../i18n'
+import LocaleSwitcher from '../components/LocaleSwitcher.vue'
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { api, apiError } from '../services/api'
 
+const { t, locale } = useI18n()
 interface AuditEvent {
   id: string
   actorEmail: string
@@ -72,12 +75,12 @@ async function loadEvents(nextPage = 1) {
     pages.value = Math.max(1, data.pagination.pages)
     total.value = data.pagination.total
   } catch (cause) {
-    error.value = apiError(cause, 'Impossible de charger le journal d’audit.')
+    error.value = apiError(cause, t('Impossible de charger le journal d’audit.'))
   } finally { loading.value = false }
 }
 
 function formatDate(value: string) {
-  return new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'medium' }).format(new Date(value))
+  return new Intl.DateTimeFormat(locale.value === 'en' ? 'en-US' : 'fr-FR', { dateStyle: 'medium', timeStyle: 'medium' }).format(new Date(value))
 }
 
 async function logout() {
@@ -91,14 +94,14 @@ onMounted(() => loadEvents())
   <main class="dashboard">
     <header class="topbar">
       <div>
-        <p class="eyebrow">PROXOS / ADMINISTRATION</p>
-        <h1>Journal d’audit</h1>
-        <p class="muted">Historique des connexions et des opérations sensibles.</p>
+        <p class="eyebrow">{{ t("PROXOS / ADMINISTRATION") }}</p>
+        <h1>{{ t("Journal d’audit") }}</h1>
+        <p class="muted">{{ t("Historique des connexions et des opérations sensibles.") }}</p>
       </div>
       <div class="topbar-actions">
-        <button class="text-button" type="button" @click="router.push('/')">Tableau de bord</button>
-        <button class="text-button" type="button" @click="router.push('/users')">Utilisateurs</button>
-        <button class="text-button" type="button" @click="logout">Déconnexion</button>
+        <button class="text-button" type="button" @click="router.push('/')">{{ t("Tableau de bord") }}</button>
+        <button class="text-button" type="button" @click="router.push('/users')">{{ t("Utilisateurs") }}</button>
+        <LocaleSwitcher /><button class="text-button" type="button" @click="logout">{{ t("Déconnexion") }}</button>
       </div>
     </header>
 
@@ -106,30 +109,30 @@ onMounted(() => loadEvents())
 
     <section class="panel audit-panel">
       <div class="section-heading">
-        <div><p class="eyebrow">TRAÇABILITÉ</p><h2>Événements enregistrés</h2></div>
-        <span class="muted">{{ total }} événement(s)</span>
+        <div><p class="eyebrow">{{ t("TRAÇABILITÉ") }}</p><h2>{{ t("Événements enregistrés") }}</h2></div>
+        <span class="muted">{{ total }} {{ t('événement(s)') }}</span>
       </div>
-      <p v-if="loading" class="muted" role="status">Chargement du journal…</p>
+      <p v-if="loading" class="muted" role="status">{{ t("Chargement du journal…") }}</p>
       <div v-else-if="events.length" class="audit-list">
         <article v-for="event in events" :key="event.id" class="audit-row">
           <div class="audit-event-main">
             <div class="audit-event-title">
-              <strong>{{ actionLabels[event.action] ?? event.action }}</strong>
-              <span v-if="detailsLabel(event)" class="audit-detail">{{ detailsLabel(event) }}</span>
+              <strong>{{ t(actionLabels[event.action] ?? event.action) }}</strong>
+              <span v-if="detailsLabel(event)" class="audit-detail">{{ t(detailsLabel(event)) }}</span>
             </div>
             <p class="audit-target">{{ event.targetLabel || event.targetId || event.targetType }}</p>
-            <small class="muted">Par {{ event.actorEmail }}<span v-if="event.ipAddress"> · {{ event.ipAddress }}</span></small>
+            <small class="muted">{{ t('Par') }} {{ event.actorEmail }}<span v-if="event.ipAddress"> · {{ event.ipAddress }}</span></small>
           </div>
           <time :datetime="event.createdAt">{{ formatDate(event.createdAt) }}</time>
         </article>
       </div>
-      <p v-else-if="!loading" class="muted">Aucun événement enregistré pour le moment.</p>
+      <p v-else-if="!loading" class="muted">{{ t("Aucun événement enregistré pour le moment.") }}</p>
       <div class="audit-pagination">
-        <button class="text-button" type="button" :disabled="page <= 1 || loading" @click="loadEvents(page - 1)">← Précédent</button>
-        <span class="muted">Page {{ page }} / {{ pages }}</span>
-        <button class="text-button" type="button" :disabled="page >= pages || loading" @click="loadEvents(page + 1)">Suivant →</button>
+        <button class="text-button" type="button" :disabled="page <= 1 || loading" @click="loadEvents(page - 1)">{{ t("← Précédent") }}</button>
+        <span class="muted">{{ t('Page') }} {{ page }} / {{ pages }}</span>
+        <button class="text-button" type="button" :disabled="page >= pages || loading" @click="loadEvents(page + 1)">{{ t("Suivant →") }}</button>
       </div>
     </section>
-    <p class="footer-note">ProxOS · Le journal est consultable par les administrateurs uniquement.</p>
+    <p class="footer-note">{{ t("ProxOS · Le journal est consultable par les administrateurs uniquement.") }}</p>
   </main>
 </template>

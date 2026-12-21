@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useI18n } from '../i18n'
+import LocaleSwitcher from '../components/LocaleSwitcher.vue'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import VChart from 'vue-echarts'
@@ -9,6 +11,7 @@ import { LegendComponent, TooltipComponent } from 'echarts/components'
 import { api, apiError } from '../services/api'
 import { useAuthStore } from '../stores/auth'
 
+const { t, locale } = useI18n()
 type HisMode = 'prompt' | 'keep' | 'run' | 'cleanup' | 'remove' | 'skip'
 type HisService = {
   id: string
@@ -317,7 +320,7 @@ async function createLifecyclePlan() {
     const response = await api.post<{ plan: HisLifecyclePlan }>('/his/plans', { idempotencyKey: crypto.randomUUID(), intent })
     lifecyclePlan.value = response.data.plan
   } catch (e) {
-    lifecycleError.value = e instanceof Error && e.message.startsWith('Choisis') ? e.message : apiError(e, 'Impossible de construire le plan de cycle de vie.')
+    lifecycleError.value = e instanceof Error && e.message.startsWith('Choisis') ? e.message : apiError(e, t('Impossible de construire le plan de cycle de vie.'))
   } finally {
     lifecycleLoading.value = false
   }
@@ -335,7 +338,7 @@ async function approveLifecyclePlan() {
     })
     lifecyclePlan.value = response.data.plan
   } catch (e) {
-    lifecycleError.value = apiError(e, 'Approbation refusée.')
+    lifecycleError.value = apiError(e, t('Approbation refusée.'))
   } finally {
     lifecycleLoading.value = false
   }
@@ -349,7 +352,7 @@ async function closeLifecyclePlan(action: 'reject' | 'cancel') {
     const response = await api.post<{ plan: HisLifecyclePlan }>('/his/plans/' + encodeURIComponent(plan._id) + '/' + action, {})
     lifecyclePlan.value = response.data.plan
   } catch (e) {
-    lifecycleError.value = apiError(e, 'Impossible de clôturer le plan.')
+    lifecycleError.value = apiError(e, t('Impossible de clôturer le plan.'))
   } finally {
     lifecycleLoading.value = false
   }
@@ -378,7 +381,7 @@ async function runSimulation() {
     })
     simulation.value = response.data
   } catch (e) {
-    simulationError.value = apiError(e, 'Impossible de calculer le plan HIS.')
+    simulationError.value = apiError(e, t('Impossible de calculer le plan HIS.'))
   } finally {
     simulationLoading.value = false
   }
@@ -405,7 +408,7 @@ async function loadRuntime() {
     runtime.value = response.data
   } catch (e) {
     runtime.value = null
-    runtimeError.value = apiError(e, 'Impossible de récupérer le registre runtime HIS.')
+    runtimeError.value = apiError(e, t('Impossible de récupérer le registre runtime HIS.'))
   } finally {
     runtimeLoading.value = false
   }
@@ -418,7 +421,7 @@ async function loadInventory() {
     inventory.value = response.data
   } catch (e) {
     inventory.value = null
-    inventoryError.value = apiError(e, 'Impossible de récupérer l’inventaire Proxmox.')
+    inventoryError.value = apiError(e, t('Impossible de récupérer l’inventaire Proxmox.'))
   } finally {
     inventoryLoading.value = false
   }
@@ -440,7 +443,7 @@ async function loadServices() {
   } catch (e) {
     statusReady.value = false
     statusServices.value = []
-    error.value = apiError(e, 'Impossible de charger le catalogue HIS.')
+    error.value = apiError(e, t('Impossible de charger le catalogue HIS.'))
   } finally {
     loading.value = false
   }
@@ -464,7 +467,7 @@ async function queryStatus(service: HisService) {
     statusJobs.value[service.id] = response.data.job
     void pollStatus(service.id, response.data.job.jobId)
   } catch (e) {
-    statusErrors.value[service.id] = apiError(e, 'Impossible de lancer la sonde de statut.')
+    statusErrors.value[service.id] = apiError(e, t('Impossible de lancer la sonde de statut.'))
     statusLoading.value[service.id] = false
   }
 }
@@ -492,7 +495,7 @@ async function pollStatus(serviceId: string, jobId: string, attempt = 0) {
     }, delay)
     pollTimers.set(serviceId, timer)
   } catch (e) {
-    statusErrors.value[serviceId] = apiError(e, 'Impossible de récupérer le résultat de la sonde.')
+    statusErrors.value[serviceId] = apiError(e, t('Impossible de récupérer le résultat de la sonde.'))
     statusLoading.value[serviceId] = false
   }
 }
@@ -508,98 +511,99 @@ onUnmounted(() => {
 <main class="dashboard">
   <header class="topbar">
     <div>
-      <p class="eyebrow">PROXUI / GESTION DES SERVICES</p>
-      <h1>Catalogue HIS</h1>
-      <p class="muted">Services et composants gérés par l’installateur HIS sur ton infrastructure.</p>
+      <p class="eyebrow">{{ t("PROXUI / GESTION DES SERVICES") }}</p>
+      <h1>{{ t("Catalogue HIS") }}</h1>
+      <p class="muted">{{ t("Services et composants gérés par l’installateur HIS sur ton infrastructure.") }}</p>
     </div>
     <div class="topbar-actions">
-      <button class="text-button" @click="router.push('/')">Vue d’ensemble</button>
-      <button v-if="auth.user?.role === 'admin'" class="text-button" @click="router.push('/audit')">Journal d’audit</button>
-      <button class="text-button" @click="loadPageData" :disabled="loading || inventoryLoading">{{ loading || inventoryLoading ? 'Chargement…' : 'Actualiser' }}</button>
+      <button class="text-button" @click="router.push('/')">{{ t("Vue d’ensemble") }}</button>
+      <button v-if="auth.user?.role === 'admin'" class="text-button" @click="router.push('/audit')">{{ t("Journal d’audit") }}</button>
+      <LocaleSwitcher />
+      <button class="text-button" @click="loadPageData" :disabled="loading || inventoryLoading">{{ t(loading || inventoryLoading ? 'Chargement…' : 'Actualiser') }}</button>
     </div>
   </header>
 
   <section class="welcome-card">
     <div>
-      <p class="eyebrow">INTÉGRATION HIS</p>
+      <p class="eyebrow">{{ t("INTÉGRATION HIS") }}</p>
       <h2>{{ services.length }} composants référencés</h2>
-      <p class="muted">Le catalogue décrit les possibilités connues de HIS. Il ne lance aucune commande.</p>
+      <p class="muted">{{ t("Le catalogue décrit les possibilités connues de HIS. Il ne lance aucune commande.") }}</p>
     </div>
-    <span class="role-label">{{ statusReady ? 'Sondes de statut actives' : 'Lecture seule' }}</span>
+    <span class="role-label">{{ t(statusReady ? 'Sondes de statut actives' : 'Lecture seule') }}</span>
   </section>
 
   <p v-if="!statusReady" class="notice" role="status">
-    {{ statusMessage || 'Agent HIS non configuré : les sondes de statut restent désactivées.' }}
+    {{ statusMessage || t('Agent HIS non configuré : les sondes de statut restent désactivées.') }}
     {{ executionMessage }}
   </p>
   <p v-else class="notice" role="status">{{ statusMessage }} Les opérations d’installation, reconfiguration et suppression restent désactivées.</p>
   <p v-if="error" class="notice error-notice" role="alert">{{ error }}</p>
-  <p v-if="loading && !services.length" class="muted">Chargement du catalogue…</p>
+  <p v-if="loading && !services.length" class="muted">{{ t("Chargement du catalogue…") }}</p>
   <section class="panel his-dependency-graph">
     <div class="section-heading">
-      <div><p class="eyebrow">CARTOGRAPHIE HIS</p><h2>Graphe des dépendances</h2></div>
-      <span class="role-label">Lecture seule</span>
+      <div><p class="eyebrow">{{ t("CARTOGRAPHIE HIS") }}</p><h2>{{ t("Graphe des dépendances") }}</h2></div>
+      <span class="role-label">{{ t("Lecture seule") }}</span>
     </div>
-    <p class="muted">Déplace les nœuds et zoome pour explorer les relations. Survole un lien pour lire sa justification. Les flèches des dépendances pointent vers le prérequis ; les flèches grises représentent uniquement l’ordre observé dans l’installateur.</p>
+    <p class="muted">{{ t("Déplace les nœuds et zoome pour explorer les relations. Survole un lien pour lire sa justification. Les flèches des dépendances pointent vers le prérequis ; les flèches grises représentent uniquement l’ordre observé dans l’installateur.") }}</p>
     <div class="dependency-legend">
-      <span><i class="legend-dot required"></i>Obligatoire</span>
-      <span><i class="legend-dot conditional"></i>Conditionnelle</span>
-      <span><i class="legend-dot integration"></i>Intégration</span>
-      <span><i class="legend-dot deployment"></i>Ordre observé</span>
+      <span><i class="legend-dot required"></i>{{ t("Obligatoire") }}</span>
+      <span><i class="legend-dot conditional"></i>{{ t("Conditionnelle") }}</span>
+      <span><i class="legend-dot integration"></i>{{ t("Intégration") }}</span>
+      <span><i class="legend-dot deployment"></i>{{ t("Ordre observé") }}</span>
     </div>
     <VChart class="dependency-chart" :option="dependencyGraphOption" autoresize />
-    <p class="muted dependency-note">Le socle Proxmox, réseau et stockage est commun à l’infrastructure et n’est pas représenté comme une dépendance entre services. Ce graphe ne déclenche aucune action.</p>
+    <p class="muted dependency-note">{{ t("Le socle Proxmox, réseau et stockage est commun à l’infrastructure et n’est pas représenté comme une dépendance entre services. Ce graphe ne déclenche aucune action.") }}</p>
   </section>
 
   <section class="panel his-inventory-overview">
     <div class="section-heading">
-      <div><p class="eyebrow">RAPPROCHEMENT PROXMOX</p><h2>Présence des machines</h2></div>
-      <span class="role-label">{{ inventory ? inventoryCoverageLabels[inventory.coverage] : inventoryLoading ? 'Interrogation…' : 'Indisponible' }}</span>
+      <div><p class="eyebrow">{{ t("RAPPROCHEMENT PROXMOX") }}</p><h2>{{ t("Présence des machines") }}</h2></div>
+      <span class="role-label">{{ t(inventory ? inventoryCoverageLabels[inventory.coverage] : inventoryLoading ? 'Interrogation…' : 'Indisponible') }}</span>
     </div>
     <p v-if="inventoryError" class="notice error-notice" role="alert">{{ inventoryError }}</p>
-    <p class="muted">Comparaison des identifiants CT/VM du catalogue HIS avec les invités des serveurs Proxmox enregistrés. La présence d’une machine ne prouve pas que son service est installé, fonctionnel ou à jour.</p>
+    <p class="muted">{{ t("Comparaison des identifiants CT/VM du catalogue HIS avec les invités des serveurs Proxmox enregistrés. La présence d’une machine ne prouve pas que son service est installé, fonctionnel ou à jour.") }}</p>
     <div v-if="inventory" class="his-inventory-servers">
       <span v-for="server in inventory.servers" :key="server.id" class="inventory-server">
-        {{ server.name }} · {{ server.status === 'online' ? 'Complet' : server.status === 'partial' ? 'Partiel' : 'Hors ligne' }} · {{ server.guestCount }} invités
+        {{ server.name }} · {{ t(server.status === 'online' ? 'Complet' : server.status === 'partial' ? 'Partiel' : 'Hors ligne') }} · {{ server.guestCount }} invités
       </span>
     </div>
-    <p v-else-if="!inventoryLoading && !inventoryError" class="muted">Aucun inventaire disponible.</p>
+    <p v-else-if="!inventoryLoading && !inventoryError" class="muted">{{ t("Aucun inventaire disponible.") }}</p>
   </section>
   <section class="panel his-runtime-overview">
     <div class="section-heading">
-      <div><p class="eyebrow">REGISTRE RUNTIME</p><h2>État réel des instances HIS</h2></div>
-      <span class="role-label">{{ runtime ? runtime.entries.length + ' instance(s)' : runtimeLoading ? 'Actualisation…' : 'Indisponible' }}</span>
+      <div><p class="eyebrow">{{ t("REGISTRE RUNTIME") }}</p><h2>{{ t("État réel des instances HIS") }}</h2></div>
+      <span class="role-label">{{ runtime ? runtime.entries.length + ' ' + t('instance(s)') : runtimeLoading ? t('Actualisation…') : t('Indisponible') }}</span>
     </div>
-    <p class="muted">Les états de l’invité, du service applicatif et de la version sont indépendants. Une VM/CT en fonctionnement ne signifie pas que son application est saine.</p>
+    <p class="muted">{{ t("Les états de l’invité, du service applicatif et de la version sont indépendants. Une VM/CT en fonctionnement ne signifie pas que son application est saine.") }}</p>
     <p v-if="runtimeError" class="notice error-notice" role="alert">{{ runtimeError }}</p>
-    <p v-if="runtime?.duplicateInstanceIds.length" class="notice" role="status">Identités runtime dupliquées : {{ runtime.duplicateInstanceIds.join(', ') }}. Aucun enregistrement n’est choisi automatiquement.</p>
+    <p v-if="runtime?.duplicateInstanceIds.length" class="notice" role="status">{{ t('Identités runtime dupliquées :') }} {{ runtime.duplicateInstanceIds.join(', ') }}. {{ t('Aucun enregistrement n’est choisi automatiquement.') }}</p>
     <div v-if="runtime" class="his-runtime-coverage">
-      <strong>Couverture de l’inventaire : {{ runtime.coverage.status === 'complete' ? 'complète' : runtime.coverage.status === 'partial' ? 'partielle' : 'indisponible' }}</strong>
-      <ul><li v-for="server in runtime.coverage.servers" :key="server.serverId">{{ server.serverName }} · {{ server.status === 'online' ? 'Complet' : server.status === 'partial' ? 'Partiel' : 'Hors ligne' }}<span v-if="server.expectedNodes !== undefined"> · Nœuds interrogés {{ server.queriedNodes ?? 0 }}/{{ server.expectedNodes }}</span><span v-if="server.observedAt"> · Observé {{ new Date(server.observedAt).toLocaleString() }}</span><span v-if="server.reason"> · {{ server.reason }}</span></li></ul>
+      <strong>{{ t('Couverture de l’inventaire :') }} {{ t(runtime.coverage.status === 'complete' ? 'complète' : runtime.coverage.status === 'partial' ? 'partielle' : 'indisponible') }}</strong>
+      <ul><li v-for="server in runtime.coverage.servers" :key="server.serverId">{{ server.serverName }} · {{ t(server.status === 'online' ? 'Complet' : server.status === 'partial' ? 'Partiel' : 'Hors ligne') }}<span v-if="server.expectedNodes !== undefined"> · {{ t('Nœuds interrogés') }} {{ server.queriedNodes ?? 0 }}/{{ server.expectedNodes }}</span><span v-if="server.observedAt"> · {{ t('Observé') }} {{ new Date(server.observedAt).toLocaleString(locale === 'en' ? 'en-US' : 'fr-FR') }}</span><span v-if="server.reason"> · {{ server.reason }}</span></li></ul>
     </div>
     <div v-if="runtime?.embeddedComponents.length" class="his-embedded-discovery">
-      <h3>Découverte des composants intégrés</h3>
+      <h3>{{ t("Découverte des composants intégrés") }}</h3>
       <article v-for="component in runtime.embeddedComponents" :key="component.serviceId + ':' + component.serverId">
-        <strong>{{ component.name }}</strong><span>{{ component.serverName }} · {{ component.guestType?.toUpperCase() ?? 'Invité' }} {{ component.guestId }}</span>
-        <span>{{ component.state === 'observed' ? 'Composant explicitement observé' : component.state === 'host-present-unverified' ? 'Hôte présent, composant non vérifié' : component.state === 'host-absent' ? 'Hôte absent' : component.state === 'ambiguous' ? 'Identité ambiguë' : component.state === 'orphaned' ? 'Entrée sans parent valide' : 'État inconnu' }}</span><small class="muted">{{ component.explanation }}</small>
+        <strong>{{ component.name }}</strong><span>{{ component.serverName }} · {{ component.guestType?.toUpperCase() ?? t('Invité') }} {{ component.guestId }}</span>
+        <span>{{ t(component.state === 'observed' ? 'Composant explicitement observé' : component.state === 'host-present-unverified' ? 'Hôte présent, composant non vérifié' : component.state === 'host-absent' ? 'Hôte absent' : component.state === 'ambiguous' ? 'Identité ambiguë' : component.state === 'orphaned' ? 'Entrée sans parent valide' : 'État inconnu') }}</span><small class="muted">{{ component.explanation }}</small>
       </article>
     </div>
     <div v-if="runtime?.entries.length" class="his-runtime-grid">
       <article v-for="entry in runtime.entries" :key="entry.instanceId + entry.guest.serverId" class="his-runtime-card">
         <div class="his-runtime-heading"><strong>{{ serviceName(entry.serviceId) }}</strong><small>{{ entry.instanceId }}</small></div>
         <div class="his-runtime-dimensions">
-          <div><span>Invité {{ entry.guest.type.toUpperCase() }} {{ entry.guest.id }}</span><strong :class="'runtime-' + entry.state.guest.freshness">{{ runtimeStateLabels[entry.state.guest.state] }} · {{ freshnessLabels[entry.state.guest.freshness] }}</strong></div>
-          <div><span>Service</span><strong :class="'runtime-' + entry.state.service.freshness">{{ runtimeStateLabels[entry.state.service.state] }} · {{ freshnessLabels[entry.state.service.freshness] }}</strong></div>
-          <div><span>Version</span><strong :class="'runtime-' + entry.state.version.freshness">{{ entry.state.version.value || 'Inconnue' }} · {{ freshnessLabels[entry.state.version.freshness] }}{{ entry.state.version.source ? ' · ' + entry.state.version.source : '' }}</strong></div>
+          <div><span>{{ t('Invité') }} {{ entry.guest.type.toUpperCase() }} {{ entry.guest.id }}</span><strong :class="'runtime-' + entry.state.guest.freshness">{{ t(runtimeStateLabels[entry.state.guest.state]) }} · {{ t(freshnessLabels[entry.state.guest.freshness]) }}</strong></div>
+          <div><span>{{ t("Service") }}</span><strong :class="'runtime-' + entry.state.service.freshness">{{ t(runtimeStateLabels[entry.state.service.state]) }} · {{ t(freshnessLabels[entry.state.service.freshness]) }}</strong></div>
+          <div><span>{{ t("Version") }}</span><strong :class="'runtime-' + entry.state.version.freshness">{{ entry.state.version.value || t('Inconnue') }} · {{ t(freshnessLabels[entry.state.version.freshness]) }}{{ entry.state.version.source ? ' · ' + entry.state.version.source : '' }}</strong></div>
         </div>
-        <small class="muted">Serveur {{ entry.guest.serverId }} · {{ entry.relation === 'embedded' ? 'Composant intégré' : 'Instance autonome' }} · Source {{ entry.source }} · Vu {{ new Date(entry.lastSeenAt).toLocaleString() }}</small>
+        <small class="muted">{{ t('Serveur') }} {{ entry.guest.serverId }} · {{ t(entry.relation === 'embedded' ? 'Composant intégré' : 'Instance autonome') }} · {{ t('Source') }} {{ entry.source }} · {{ t('Vu') }} {{ new Date(entry.lastSeenAt).toLocaleString(locale === 'en' ? 'en-US' : 'fr-FR') }}</small>
       </article>
     </div>
-    <p v-else-if="runtime && !runtimeLoading" class="muted">Aucune instance runtime déclarée par HIS.</p>
+    <p v-else-if="runtime && !runtimeLoading" class="muted">{{ t("Aucune instance runtime déclarée par HIS.") }}</p>
   </section>
   <section class="resource-inventory">
     <div class="section-heading">
-      <div><p class="eyebrow">INVENTAIRE LOGICIEL</p><h2>Services HIS</h2></div>
+      <div><p class="eyebrow">{{ t("INVENTAIRE LOGICIEL") }}</p><h2>{{ t("Services HIS") }}</h2></div>
       <small class="muted">{{ services.length }} entrées</small>
     </div>
     <div class="his-service-grid">
@@ -611,46 +615,46 @@ onUnmounted(() => {
               <span><h3>{{ service.name }}</h3><small class="muted">{{ service.id }}</small></span>
             </label>
           </div>
-          <span class="role-label">{{ riskLabels[service.risk] }}</span>
+          <span class="role-label">{{ t(riskLabels[service.risk]) }}</span>
         </div>
         <p>{{ service.description }}</p>
         <div class="his-service-meta">
-          <span>{{ kindLabels[service.kind] }}</span>
+          <span>{{ t(kindLabels[service.kind]) }}</span>
           <span>{{ guestLabel(service) }}</span>
-          <span v-if="service.configKey">Variable : <code>{{ service.configKey }}</code></span>
-          <span v-else-if="service.configSource === 'runtime-registry'">Configuration : registre dynamique des applications</span>
-          <span>Défaut HIS : {{ modeLabels[String(service.defaultMode)] ?? String(service.defaultMode) }}</span>
+          <span v-if="service.configKey">{{ t("Variable :") }}<code>{{ service.configKey }}</code></span>
+          <span v-else-if="service.configSource === 'runtime-registry'">{{ t("Configuration : registre dynamique des applications") }}</span>
+          <span>{{ t('Défaut HIS :') }} {{ t(modeLabels[String(service.defaultMode)] ?? String(service.defaultMode)) }}</span>
         </div>
         <div v-if="serviceInventory(service.id)" class="his-inventory-panel">
           <div class="his-inventory-result">
-            <strong :class="'inventory-state-' + serviceInventory(service.id)!.state">{{ inventoryStateLabels[serviceInventory(service.id)!.state] }}</strong>
+            <strong :class="'inventory-state-' + serviceInventory(service.id)!.state">{{ t(inventoryStateLabels[serviceInventory(service.id)!.state]) }}</strong>
             <small v-for="match in serviceInventory(service.id)!.matches" :key="match.serverId + match.node + match.type + match.vmid">
-              {{ match.serverName }} · {{ match.node }} · {{ match.type === 'vm' ? 'VM' : 'CT' }} {{ match.vmid }} · {{ proxmoxGuestState(match.status) }}
+              {{ match.serverName }} · {{ match.node }} · {{ match.type === 'vm' ? 'VM' : 'CT' }} {{ match.vmid }} · {{ t(proxmoxGuestState(match.status)) }}
             </small>
           </div>
           <p class="muted inventory-explanation">{{ serviceInventory(service.id)!.explanation }}</p>
         </div>
-        <p v-else-if="inventoryLoading" class="muted">Inventaire Proxmox en cours…</p>
+        <p v-else-if="inventoryLoading" class="muted">{{ t("Inventaire Proxmox en cours…") }}</p>
         <div v-if="canQueryStatus(service)" class="his-status-panel">
           <div class="his-status-actions">
             <button class="text-button" :disabled="statusLoading[service.id]" @click="queryStatus(service)">
-              {{ statusLoading[service.id] ? 'Interrogation…' : 'Interroger le statut' }}
+              {{ statusLoading[service.id] ? t('Interrogation…') : t('Interroger le statut') }}
             </button>
             <span v-if="statusJobs[service.id]" class="status-chip" :class="'status-' + statusJobs[service.id].status">
-              {{ jobStateLabels[statusJobs[service.id].status] }}
+              {{ t(jobStateLabels[statusJobs[service.id].status]) }}
             </span>
           </div>
           <p v-if="statusErrors[service.id]" class="status-error" role="alert">{{ statusErrors[service.id] }}</p>
           <template v-if="statusJobs[service.id]?.status === 'succeeded' && statusJobs[service.id]?.result">
             <div class="his-status-result">
               <strong :class="'state-' + statusJobs[service.id].result!.result.state">
-                {{ stateLabels[statusJobs[service.id].result!.result.state] }}
+                {{ t(stateLabels[statusJobs[service.id].result!.result.state]) }}
               </strong>
-              <small>Invité {{ statusJobs[service.id].result!.result.guestId }} · {{ new Date(statusJobs[service.id].result!.result.observedAt).toLocaleTimeString() }}</small>
+              <small>Invité {{ statusJobs[service.id].result!.result.guestId }} · {{ new Date(statusJobs[service.id].result!.result.observedAt).toLocaleTimeString(locale === 'en' ? 'en-US' : 'fr-FR') }}</small>
             </div>
             <ul v-if="statusJobs[service.id].result!.result.components.length" class="his-component-list">
               <li v-for="component in statusJobs[service.id].result!.result.components" :key="component.name">
-                <span>{{ component.name }}</span><strong :class="'state-' + component.state">{{ stateLabels[component.state] }}</strong>
+                <span>{{ component.name }}</span><strong :class="'state-' + component.state">{{ t(stateLabels[component.state]) }}</strong>
               </li>
             </ul>
           </template>
@@ -658,7 +662,7 @@ onUnmounted(() => {
         </div>
         <div v-else class="his-service-footer">
           <span class="muted">{{ service.configurable ? 'Paramétrable dans HIS' : 'Configuration fixe' }}</span>
-          <strong>{{ !statusReady ? 'Statut non disponible' : statusServiceIds.has(service.id) ? 'Sonde non annoncée par l’agent' : 'Sonde non exposée' }}</strong>
+          <strong>{{ t(!statusReady ? 'Statut non disponible' : statusServiceIds.has(service.id) ? 'Sonde non annoncée par l’agent' : 'Sonde non exposée') }}</strong>
         </div>
       </article>
     </div>
@@ -739,7 +743,7 @@ onUnmounted(() => {
     <div v-if="lifecyclePlan" class="his-simulation-result">
       <div class="simulation-banner"><strong>{{ lifecyclePlan.plan.status === 'reviewable' ? 'Plan prêt pour revue humaine' : 'Plan bloqué par des préconditions' }}</strong><span>{{ lifecyclePlan.status }} · {{ lifecyclePlan.plan.risk }}</span></div>
       <p class="muted">Empreinte SHA-256 : <code>{{ lifecyclePlan.planDigest }}</code></p>
-      <p class="muted">Expiration : {{ new Date(lifecyclePlan.expiresAt).toLocaleString() }} · Exécution : désactivée</p>
+      <p class="muted">{{ t('Expiration :') }} {{ new Date(lifecyclePlan.expiresAt).toLocaleString(locale === 'en' ? 'en-US' : 'fr-FR') }} · {{ t('Exécution : désactivée') }}</p>
       <h3>Préconditions</h3>
       <ul class="detail-list">
         <li v-for="item in lifecyclePlan.plan.preconditions" :key="item.code"><strong>{{ item.code }} · {{ lifecycleStateLabels[item.state] }}</strong><small>{{ item.detail }}</small></li>

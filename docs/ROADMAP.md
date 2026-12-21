@@ -91,10 +91,15 @@ La préparation logicielle V0.4 (contrats, planification, revue, persistance, co
 
 - [x] Interface Telegram avec allowlist d'identifiants, correspondance des rôles, confirmation et audit
 - [x] Alertes Telegram configurables pour les seuils de stockage
-- [ ] Notifications pour l'état des nœuds, les tâches et les autres événements
-- [ ] Gestion plus complète des stockages et du réseau
-- [ ] Internationalisation anglaise
-- [ ] Gestion Wi-Fi, portail captif et VPN : conception documentée ; diagnostics réseau en lecture seule disponibles en étape optionnelle, validation sur VM jetable encore requise. Les opérations d'écriture restent à concevoir et valider.
+- [x] Notifications Telegram configurables pour les transitions d'état des nœuds Proxmox et la fin des tâches créées par ProxUI ; activation séparée par utilisateur, déduplication persistante
+- [x] Inventaire détaillé par nœud des stockages et interfaces réseau Proxmox, avec résultats partiels et erreurs isolées
+- [x] Configuration admin des interfaces réseau des invités (bridge, pare-feu, VLAN) conservée
+- [x] Internationalisation FR/EN des principaux écrans et états de l'application, avec préférence persistée par navigateur
+- [x] Architecture Wi-Fi, portail captif et VPN documentée ; détection/diagnostics réseau hôte restent strictement en lecture seule
+- [ ] Modification de la configuration des stockages Proxmox et du réseau hôte : hors périmètre tant que les transactions de rollback, la récupération locale et la validation indépendante ne sont pas prouvées
+- [ ] Validation de l'agent réseau hôte sur VM Linux jetable selon docs/HOST_NETWORK_VM_VALIDATION.md
+
+**État V0.5 :** le périmètre logiciel sûr (notifications, inventaire stockage/réseau, FR/EN et conception réseau hôte) est intégré. Les fonctions de mutation du réseau hôte, Wi-Fi/VPN et portail captif interactif ne sont pas implémentées ; elles restent explicitement bloquées. La V0.5 ne vaut pas validation opérationnelle de l'agent réseau sur une machine réelle.
 
 ## Principes de livraison
 
