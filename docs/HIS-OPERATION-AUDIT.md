@@ -341,3 +341,8 @@ Le dispatcher associe lui-même chaque service à un nom de wrapper fixe. Il n'a
 Le test initial du dispatcher a échoué à cause d'un test qui générait deux UUID distincts pour comparer la corrélation ; le test a été corrigé pour conserver la même requête. Le run HIS `50705860888` est ensuite passé avec succès, y compris les 110 tests. Une limite spécifique de 70 secondes a ensuite été ajoutée pour la sonde multi-stacks Docker, dont les vérifications sont séquentielles ; le run correspondant est encore en attente au moment de cette note.
 
 Ce dispatcher n'est pas un agent réseau : aucune authentification, mTLS, anti-rejeu persistant, file de jobs, rate limiting, service systemd ou accès distant n'est présent. Il ne doit pas être installé ou exécuté avec des privilèges avant copie dans un répertoire root-owned, non modifiable par ProxUI, et revue de la chaîne de démarrage. Il reste une brique locale de développement.
+
+
+### Durcissement complémentaire du dispatcher
+
+Le dispatcher maintient maintenant une correspondance interne service → guest ID attendu. Il refuse une réponse de wrapper dont le guest ID ne correspond pas à cette correspondance, même si le reste du JSON est valide. Cela empêche une réponse mal étiquetée d'être présentée comme l'état du mauvais CT/VM. Un test négatif dédié a été ajouté. Le workflow déclenché sur ce dernier commit est en attente ; ne pas considérer ce durcissement comme CI-validé avant la fin de ce run.
