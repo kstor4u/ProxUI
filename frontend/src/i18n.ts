@@ -486,7 +486,7 @@ const english: Record<string, string> = {
   'Historique consultable des événements envoyés au canal Telegram associé à ton compte.': 'Searchable history of events sent to the Telegram channel linked to your account.',
   'PRÉFÉRENCES': 'PREFERENCES',
   'Inventaire lu depuis nginx -T ; aucune configuration ni aucun certificat ne sont modifiés.': 'Inventory read from nginx -T; no configuration or certificates are changed.',
-  'Aucun certificat Let’s Encrypt correspondant détecté.': 'No matching Let's Encrypt certificate detected.',
+  'Aucun certificat Let’s Encrypt correspondant détecté.': "No matching Let's Encrypt certificate detected.",
   'Expiration': 'Expiry',
   'Expiré': 'Expired',
   'Expire bientôt': 'Expiring soon',
