@@ -86,7 +86,7 @@ class OperationStoreTests(unittest.TestCase):
             try:
                 return self.store.claim_specific(self.manifest["operationId"])
             except OperationStoreError as exc:
-                return exc.code
+                return str(exc)
 
         with ThreadPoolExecutor(max_workers=contenders) as pool:
             claimed = list(pool.map(claim_same_operation, range(contenders)))
