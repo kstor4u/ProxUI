@@ -238,3 +238,6 @@ Une nouvelle candidate `agent/wrappers/monitor_status.py` est ajoutée dans HIS 
 - état normalisé, healthcheck pris en compte, pas de métadonnées de conteneur ni de logs.
 
 La CI des commits MONITOR est en cours au moment de cette mise à jour. La sonde reste candidate jusqu'à succès CI et validation live. Elle ne confirme pas l'accessibilité HTTP des applications.
+
+
+Le run HIS `50702631269` est maintenant **success** sur le commit documentaire qui inclut la sonde MONITOR et ses tests. Les étapes Bash, tests Python de toutes les sondes et validation MANIFEST sont passées. Le commit suivant ne fait que renommer l'étape CI pour indiquer qu'elle teste toutes les sondes ; son run est encore en file d'attente. La sonde MONITOR est donc validée par tests automatisés, mais pas sur le CT réel.
