@@ -146,3 +146,30 @@ Tests automatisés :
 Le run CI HIS `50700108911` (commit `5d468542`) est **success** : syntaxe Bash, tests de la sonde et validation du MANIFEST réussis. Un commit documentaire ultérieur `4ce35fa` a sa CI encore en attente au dernier contrôle.
 
 **Limites restantes :** sonde non installée, non appelée par ProxUI, pas de service agent, pas de listener réseau, pas de mTLS, pas de file de jobs. Les tests simulent les commandes ; ils ne prouvent pas encore le comportement sur un vrai hôte Proxmox. La sonde reste donc candidate et non autorisée en production.
+
+
+## Mise à jour des sondes isolées (21 décembre 2026)
+
+Depuis l'audit initial, HIS contient trois sondes candidates autonomes, toutes en lecture seule :
+
+| Sonde | Cible fixe | Observation | Limites |
+|---|---:|---|---|
+| `proxui_status.py` | CT 114 | État CT + état agrégé des services Compose ProxUI | N'expose pas les logs ni la sortie brute ; format Compose à valider en préproduction. |
+| `docker_vm_status.py` | VM 103 | État d'alimentation Proxmox de la VM Docker | Ne vérifie ni Docker Engine ni les applications. |
+| `docker_engine_status.py` | VM 103 | État systemd du service Docker via QEMU Guest Agent | La commande invitée fixe `systemctl is-active docker` est exécutée avec les privilèges du QGA (normalement root) ; elle ne doit pas être remplacée par une commande ou un nom d'unité fourni par le client. Ne vérifie pas les conteneurs. |
+
+Les trois sondes :
+- refusent les arguments CLI ;
+- utilisent des chemins et arguments codés en dur, sans shell ;
+- bornent le temps et la sortie des processus ;
+- terminent le groupe de processus enfant en cas de timeout/dépassement ;
+- renvoient un JSON réduit et des codes d'erreur fixes.
+
+Le statut Docker Engine s'appuie sur `qm guest exec`, documenté par Proxmox comme une exécution via QEMU Guest Agent avec une option de délai synchrone. La réponse JSON est contrôlée : processus terminé, sortie non tronquée, codes de retour autorisés et état de service strictement limité. Cela doit encore être confirmé sur la version Proxmox et la VM réelles.
+
+CI HIS :
+- sonde VM Docker : run `50700461143` success, tests `50700466022` success ;
+- durcissement des processus : runs `50700630383` et `50700633943` success ;
+- les premiers essais de la sonde QGA ont révélé un défaut de fixture de test ; les commits ultérieurs ont corrigé le fixture et durci le parseur. Ne pas considérer les runs en échec initiaux comme la validation finale.
+
+**Important :** ces sondes restent du code de développement. Elles ne sont ni installées sur l'hôte, ni exposées par un agent, ni appelées par ProxUI. Aucun service systemd, listener, mTLS, anti-rejeu ou endpoint d'exécution n'existe. Aucune action distante n'est autorisée.
