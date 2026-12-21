@@ -169,7 +169,7 @@ describe('HIS routes', () => {
       planDigest: 'b'.repeat(64),
       target: { serverId: 'cccccccccccccccccccccccc', guestType: 'ct', guestId: 101, instanceId: 'swag-main' },
     })
-    expect(response.status).toHaveBeenCalledWith(200)
+    await vi.waitFor(() => expect(response.status).toHaveBeenCalledWith(200))
   })
 
   it('mounts the HIS router in the API', () => {
