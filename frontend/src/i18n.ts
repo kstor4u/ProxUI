@@ -352,6 +352,7 @@ const english: Record<string, string> = {
   'Simuler une sélection': 'Simulate a selection',
   'PLANIFICATION SANS EXÉCUTION': 'PLANNING WITHOUT EXECUTION',
   'Sélectionne les services dans le catalogue, puis calcule leur ordre de déploiement et les dépendances ajoutées automatiquement.': 'Select services in the catalogue, then calculate their deployment order and automatically added dependencies.',
+  'Supprimer le compte': 'Delete account',
 }
 
 export function setLocale(next: AppLocale): void {
