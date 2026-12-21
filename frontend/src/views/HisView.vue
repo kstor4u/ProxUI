@@ -888,7 +888,7 @@ onUnmounted(() => {
         <button class="primary-button" :disabled="preflightLoading" @click="startLifecyclePreflight">{{ preflightLoading ? 'Préflight en cours…' : 'Lancer le préflight SWAG' }}</button>
         <p v-if="preflightError" class="notice error-notice" role="alert">{{ preflightError }}</p>
         <div v-if="lifecyclePreflight" class="notice" aria-live="polite">
-          **État :** {{ lifecyclePreflight.status }}
+          <strong>État :</strong> {{ lifecyclePreflight.status }}
           <span v-if="lifecyclePreflight.receipt"> · effet : {{ lifecyclePreflight.receipt.effectState }} · {{ lifecyclePreflight.receipt.receiptCode }}</span>
           <span v-if="lifecyclePreflight.error"> · {{ lifecyclePreflight.error }}</span>
           <p class="muted">ID opération : <code>{{ lifecyclePreflight.operationId }}</code> · aucune mutation déclenchée.</p>
