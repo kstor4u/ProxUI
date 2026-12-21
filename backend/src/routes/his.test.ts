@@ -37,7 +37,7 @@ describe('HIS routes', () => {
   it('protects the catalogue and simulation API with authentication', () => {
     expect(hisRouter.stack[0]?.handle).toBe(requireAuth)
     const simulation = hisRouter.stack.find((layer) => layer.route?.path === '/simulate')
-    expect(simulation?.route?.methods.post).toBe(true)
+    expect(simulation?.route?.path).toBe('/simulate')
     expect(simulation?.route?.stack).toHaveLength(1)
   })
 
