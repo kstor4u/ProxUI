@@ -9,7 +9,7 @@ import { HisDependencyError } from '../services/his/dependencies.js'
 import { simulateHisInstallSelection } from '../services/his/simulation.js'
 import { listHisRuntimeEntries } from '../services/his/runtime-registry.js'
 import { fetchHisProxmoxServerInventories } from '../services/his/proxmox-inventory.js'
-import { applyProxmoxGuestObservations } from '../services/his/runtime-proxmox.js'
+import { applyProxmoxGuestObservations, findExactProxmoxGuestNode } from '../services/his/runtime-proxmox.js'
 import { discoverEmbeddedHisComponents } from '../services/his/runtime-discovery.js'
 import { reconcileHisInventory } from '../services/his/inventory.js'
 import { findDuplicateHisRuntimeInstances, resolveHisRuntimeState } from '../services/his/runtime.js'
@@ -333,10 +333,14 @@ hisRouter.get('/runtime', asyncHandler(async (req, res) => {
       })),
     },
     embeddedComponents: discoverEmbeddedHisComponents(hisServices, entries, servers),
-    entries: observedEntries.map((entry) => ({
-      ...entry,
-      state: resolveHisRuntimeState(entry),
-    })),
+    entries: observedEntries.map((entry) => {
+      const node = findExactProxmoxGuestNode(entry, servers)
+      return {
+        ...entry,
+        guest: { ...entry.guest, ...(node ? { node } : {}) },
+        state: resolveHisRuntimeState(entry),
+      }
+    }),
     duplicateInstanceIds,
   })
 }))

@@ -63,6 +63,7 @@ vi.mock('../services/his/proxmox-inventory.js', () => ({
 
 vi.mock('../services/his/runtime-proxmox.js', () => ({
   applyProxmoxGuestObservations: vi.fn((entries: unknown[]) => entries),
+  findExactProxmoxGuestNode: vi.fn(() => undefined),
 }))
 
 vi.mock('../services/his/simulation.js', () => ({
