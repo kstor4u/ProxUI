@@ -343,7 +343,7 @@ onUnmounted(() => {
     <p class="muted dependency-note">Le socle Proxmox, réseau et stockage est commun à l’infrastructure et n’est pas représenté comme une dépendance entre services. Ce graphe ne déclenche aucune action.</p>
   </section>
 
-  <section v-else class="resource-inventory">
+  <section class="resource-inventory">
     <div class="section-heading">
       <div><p class="eyebrow">INVENTAIRE LOGICIEL</p><h2>Services HIS</h2></div>
       <small class="muted">{{ services.length }} entrées</small>
