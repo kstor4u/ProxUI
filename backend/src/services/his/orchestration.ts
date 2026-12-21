@@ -54,6 +54,10 @@ export class HisOrchestrationError extends Error {
 function digest(value: unknown): string {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex')
 }
+function lifecyclePlanDigest(intent: unknown, plan: HisLifecyclePlan): string {
+  const { generatedAt: _generatedAt, expiresAt: _expiresAt, ...stablePlan } = plan
+  return digest({ intent, plan: stablePlan })
+}
 function lockIdentity(serverId: string, guestType: string, guestId: number): string {
   return [serverId, guestType, guestId].join(':')
 }
@@ -101,6 +105,7 @@ export function buildHisLifecyclePlan(input: {
   if (intent.operation === 'install') {
     const service = hisServices.find((item) => item.id === intent.serviceId)!
     const embedded = service.kind === 'embedded'
+    if (!embedded) preconditions.push({ code: 'target-capacity-available', state: 'unknown', detail: 'La capacité CPU/RAM/stockage n’est pas encore vérifiée par un collecteur de capacité fiable ; validation manuelle requise avant toute exécution.' })
     const alreadyPresent = runtimeMatches.length > 0
     preconditions.push({
       code: 'target-not-already-present',
@@ -192,7 +197,7 @@ export async function createHisOperationPlan(ownerId: string, rawIntent: unknown
     fetchHisProxmoxServerInventories(ownerId),
   ])
   const plan = buildHisLifecyclePlan({ intent: parsed.data, runtimeEntries, servers })
-  const planDigest = digest({ intent: parsed.data, plan })
+  const planDigest = lifecyclePlanDigest(parsed.data, plan)
   const now = new Date()
   const expiresAt = new Date(now.getTime() + 30 * 60 * 1000)
   try {
@@ -224,6 +229,18 @@ export async function approveHisOperationPlan(input: {
   if (record.planDigest !== input.planDigest) throw new HisOrchestrationError('conflict', 'Le plan a changé ; approbation refusée.')
   if (record.status !== 'pending-approval') throw new HisOrchestrationError('conflict', 'Ce plan n’est plus en attente d’approbation.')
   const plan = record.plan as HisLifecyclePlan
+  const [freshRuntimeEntries, freshServers] = await Promise.all([
+    listHisRuntimeEntries(input.ownerId),
+    fetchHisProxmoxServerInventories(input.ownerId),
+  ])
+  const refreshedPlan = buildHisLifecyclePlan({
+    intent: record.intent as HisOperationIntentInput,
+    runtimeEntries: freshRuntimeEntries,
+    servers: freshServers,
+  })
+  if (lifecyclePlanDigest(record.intent, refreshedPlan) !== record.planDigest) {
+    throw new HisOrchestrationError('conflict', 'L’inventaire ou l’état runtime a changé depuis la prévisualisation ; recalcule le plan avant approbation.')
+  }
   if (!input.acknowledgeRisks) throw new HisOrchestrationError('blocked', 'La prise de connaissance des risques est obligatoire.')
   const unmet = plan.preconditions.filter((item) =>
     item.state === 'failed' || item.state === 'unknown' ||
