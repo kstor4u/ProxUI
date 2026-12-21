@@ -950,7 +950,7 @@ onUnmounted(() => {
           <strong>{{ t('Routes publiées via SWAG') }}</strong>
           <ul><li v-for="route in routesForService(service.id)" :key="route.domain"><code>{{ route.domain }}</code></li></ul>
         </div>
-        <div v-else class="his-service-footer">
+        <div v-if="!canQueryStatus(service)" class="his-service-footer">
           <span class="muted">{{ service.configurable ? 'Paramétrable dans HIS' : 'Configuration fixe' }}</span>
           <strong>{{ t(!statusReady ? 'Statut non disponible' : statusServiceIds.has(service.id) ? 'Sonde non annoncée par l’agent' : 'Sonde non exposée') }}</strong>
         </div>
