@@ -1,9 +1,10 @@
 [Unit]
 Description=HIS read-only mTLS status agent
-Documentation=https://github.com/kstor4u/HIS
+Documentation=https://github.com/kstor4u/ProxUI/tree/main/installer
 Wants=network-online.target
 After=network-online.target pve-cluster.service
 RequiresMountsFor=/opt/his/agent /etc/his-agent/tls /var/lib/his-agent
+
 ConditionPathIsExecutable=/usr/bin/python3
 ConditionPathIsExecutable=/usr/sbin/pct
 ConditionPathIsExecutable=/usr/sbin/qm
