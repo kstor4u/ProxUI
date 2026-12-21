@@ -83,12 +83,13 @@ export function buildHisLifecyclePlan(input: {
   }
   const { target } = intent
   const server = input.servers.find((item) => item.id === target.serverId)
-  const expectedType = expectedGuestType(intent.serviceId, target.guestId)
   const runtimeMatches = input.runtimeEntries.filter((entry) =>
     entry.serviceId === intent.serviceId && entry.instanceId === target.instanceId &&
     entry.guest.serverId === target.serverId && entry.guest.id === target.guestId &&
     entry.guest.type === target.guestType,
   )
+  const expectedType = expectedGuestType(intent.serviceId, target.guestId)
+    ?? (intent.serviceId === 'webapps' && runtimeMatches.length === 1 ? runtimeMatches[0].guest.type : undefined)
   const duplicateTargetIdentity = input.runtimeEntries.filter((entry) => entry.instanceId === target.instanceId && entry.guest.serverId === target.serverId).length > 1
   const guestMatches = server?.guests.filter((guest) =>
     guest.vmid === target.guestId && guest.type === target.guestType,
