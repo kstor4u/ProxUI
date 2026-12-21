@@ -9,6 +9,11 @@ const agent = vi.hoisted(() => ({
   ) => Reply,
 }))
 
+vi.mock('node:crypto', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:crypto')>()
+  return { ...actual, sign: vi.fn(() => Buffer.alloc(64, 7)) }
+})
+
 vi.mock('node:https', () => ({
   request: (url: URL, options: { method: string }, callback: (response: EventEmitter) => void) => {
     const request = new EventEmitter() as EventEmitter & Record<string, unknown>
@@ -42,6 +47,10 @@ vi.mock('../../config/env.js', () => ({
     HIS_AGENT_CERT_FILE: '/run/secrets/client.crt',
     HIS_AGENT_KEY_FILE: '/run/secrets/client.key',
     HIS_AGENT_ALLOWED_CIDRS: ['10.10.10.0/24'],
+    HIS_AGENT_V2_PREFLIGHT_ENABLED: true,
+    HIS_AGENT_V2_AUDIENCE: 'proxmos-lab-agent',
+    HIS_AGENT_V2_KEY_ID: 'proxui-test-2026',
+    HIS_AGENT_V2_SIGNING_KEY_FILE: '/run/secrets/v2-signing.key',
   },
 }))
 
@@ -51,7 +60,9 @@ import {
   assertJobMatches,
   getHisAgentStatus,
   getHisStatusJob,
+  getHisSwagPreflightOperation,
   resetHisJobReuseForTests,
+  submitHisSwagPreflight,
   submitHisStatusJob,
   type HisAgentJob,
 } from './client.js'
@@ -59,6 +70,24 @@ import {
 const JOB_A = '11111111-1111-4111-8111-111111111111'
 const JOB_B = '22222222-2222-4222-8222-222222222222'
 const NOW = '2026-12-21T10:00:00.000Z'
+
+const PLAN_ID = 'aaaaaaaaaaaaaaaaaaaaaaaa'
+const PLAN_DIGEST = 'b'.repeat(64)
+const PREFLIGHT_ID = '33333333-3333-4333-8333-333333333333'
+function v2Operation(overrides: Record<string, unknown> = {}) {
+  return {
+    operationId: PREFLIGHT_ID,
+    stepId: '44444444-4444-4444-8444-444444444444',
+    planId: PLAN_ID,
+    planDigest: PLAN_DIGEST,
+    manifestSha256: 'c'.repeat(64),
+    status: 'preflight_passed',
+    createdAt: NOW,
+    updatedAt: NOW,
+    receipt: { effectState: 'not_started', receiptCode: 'swag_live_status_running', observedAt: NOW },
+    ...overrides,
+  }
+}
 
 function job(overrides: Partial<HisAgentJob> & { jobId: string; requestId: string }): HisAgentJob {
   return {
@@ -70,6 +99,45 @@ describe('HIS agent client', () => {
   beforeEach(() => {
     agent.calls.length = 0
     resetHisJobReuseForTests()
+  })
+
+  it('signs and submits only the fixed SWAG reconfigure preflight manifest', async () => {
+    agent.handler = (_method, path, body) => {
+      expect(path).toBe('/v2/preflight/swag/reconfigure')
+      return { status: 200, json: v2Operation({ operationId: String(body?.operationId), planId: String(body?.planId), planDigest: String(body?.planDigest) }) }
+    }
+    const operation = await submitHisSwagPreflight({
+      planId: PLAN_ID,
+      planDigest: PLAN_DIGEST,
+      target: { serverId: 'd'.repeat(24), guestType: 'ct', guestId: 101, instanceId: 'swag-main' },
+    })
+    expect(operation.status).toBe('preflight_passed')
+    const manifest = agent.calls[0]?.body
+    expect(manifest).toMatchObject({
+      protocolVersion: 2,
+      issuer: 'proxui',
+      audience: 'proxmos-lab-agent',
+      serviceId: 'swag',
+      operation: 'reconfigure',
+      planId: PLAN_ID,
+      planDigest: PLAN_DIGEST,
+      parameters: {},
+      keyId: 'proxui-test-2026',
+    })
+    expect(manifest?.signature).toBe(Buffer.alloc(64, 7).toString('base64'))
+  })
+
+  it('polls a V2 preflight operation and binds it to the exact plan', async () => {
+    agent.handler = () => ({ status: 200, json: v2Operation() })
+    const operation = await getHisSwagPreflightOperation(PREFLIGHT_ID, { planId: PLAN_ID, planDigest: PLAN_DIGEST })
+    expect(operation.operationId).toBe(PREFLIGHT_ID)
+    expect(agent.calls[0]?.path).toBe('/v2/operations/' + PREFLIGHT_ID)
+  })
+
+  it('rejects a V2 preflight response for another plan digest', async () => {
+    agent.handler = () => ({ status: 200, json: v2Operation({ planDigest: 'e'.repeat(64) }) })
+    await expect(getHisSwagPreflightOperation(PREFLIGHT_ID, { planId: PLAN_ID, planDigest: PLAN_DIGEST }))
+      .rejects.toMatchObject({ code: 'response_invalid' })
   })
 
   it('reuses a probe that is still queued or running instead of submitting another', async () => {
