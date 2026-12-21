@@ -301,3 +301,10 @@ Les tests du wrapper couvrent CT arrêté, conteneur actif/absent/arrêté, éta
 L'audit de `ct/60-node.sh` confirme le fichier fixe `/opt/node/docker-compose.yml` et les services Compose `mongo` et `node`. La sonde autonome `agent/wrappers/node_status.py` vérifie l'état du CT puis l'état de ces deux services, avec une liste blanche stricte. Un service requis absent est signalé `not_found`, et les états arrêtés/dégradés ne peuvent pas produire un succès global.
 
 La sonde ne lit ni le contenu de l'application, ni les identifiants MongoDB, ni les données de base, ni les logs. Elle ne vérifie pas le endpoint HTTP `/health` ni la capacité réelle de MongoDB à répondre à des requêtes. Les tests sont simulés. Sonde candidate uniquement, pas installée et pas autorisée à distance.
+
+
+### XMRig (CT 105) — sonde systemd minimale
+
+L'audit de `ct/40-xmrig.sh` confirme l'unité systemd `xmrig` dans le CT 105. La sonde autonome `agent/wrappers/xmrig_status.py` vérifie le CT puis lit uniquement `ActiveState` de cette unité via une commande fixe `systemctl show`. Aucun argument n'est accepté ; aucune configuration de minage, adresse de pool, portefeuille, statistique, métrique ou journal n'est exposé.
+
+La sonde ne vérifie pas la connexion au pool, les shares acceptées, le hashrate ni le service de surveillance `xmrig-monitor`. Elle décrit uniquement l'état systemd du processus XMRig. Les tests sont simulés ; pas de validation live ni d'autorisation d'exécution distante.
