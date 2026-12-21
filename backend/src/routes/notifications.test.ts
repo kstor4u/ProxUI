@@ -20,9 +20,12 @@ describe('notification routes', () => {
   it('exposes owner-scoped history and preference endpoints only', () => {
     const routes = notificationsRouter.stack.filter(layer => layer.route)
     expect(routes.map(layer => layer.route?.path)).toEqual(['/', '/preferences', '/preferences'])
-    expect((routes[0]?.route as any)?.methods?.get).toBe(true)
-    expect((routes[1]?.route as any)?.methods?.get).toBe(true)
-    expect((routes[2]?.route as any)?.methods?.patch).toBe(true)
+    const listMethods = routes[0]?.route as unknown as { methods?: Record<string, boolean> }
+    const preferencesMethods = routes[1]?.route as unknown as { methods?: Record<string, boolean> }
+    const updateMethods = routes[2]?.route as unknown as { methods?: Record<string, boolean> }
+    expect(listMethods?.methods?.get).toBe(true)
+    expect(preferencesMethods?.methods?.get).toBe(true)
+    expect(updateMethods?.methods?.patch).toBe(true)
     for (const layer of routes) expect(layer.route?.stack).toHaveLength(1)
   })
 })
