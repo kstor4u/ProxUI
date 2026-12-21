@@ -72,7 +72,12 @@ export function buildHisLifecyclePlan(input: {
   now?: number
 }): HisLifecyclePlan {
   const now = input.now ?? Date.now()
-  const intent = buildHisOperationIntent(hisOperationIntentInputSchema.parse(input.intent))
+  let intent
+  try {
+    intent = buildHisOperationIntent(hisOperationIntentInputSchema.parse(input.intent))
+  } catch (error) {
+    throw new HisOrchestrationError('invalid', error instanceof Error ? error.message : 'Intention HIS non prise en charge.')
+  }
   const { target } = intent
   const server = input.servers.find((item) => item.id === target.serverId)
   const expectedType = expectedGuestType(intent.serviceId, target.guestId)
@@ -253,6 +258,10 @@ export async function getHisOperationPlan(ownerId: string, planId: string) {
   return record
 }
 
-export async function requestHisPlanExecution(): Promise<never> {
+export async function requestHisPlanExecution(ownerId: string, planId: string): Promise<never> {
+  const record = await HisOperationPlan.findOne({ _id: planId, ownerId })
+  if (!record) throw new HisOrchestrationError('not_found', 'Plan introuvable.')
+  record.journal.push({ at: new Date(), actorId: new Types.ObjectId(ownerId), event: 'execution-blocked', detail: 'Tentative refusée : la porte d’exécution reste fermée.', digest: record.planDigest })
+  await record.save()
   throw new HisOrchestrationError('execution_disabled', 'Exécution désactivée : validation préproduction Proxmox, revue sécurité et GO explicite requis.')
 }
