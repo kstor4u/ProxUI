@@ -261,7 +261,7 @@ type HisLifecyclePlan = {
     risk: string
     status: 'reviewable' | 'blocked'
     preconditions: Array<{ code: string; state: 'passed' | 'failed' | 'unknown' | 'acknowledgement-required'; detail: string }>
-    steps: Array<{ index: number; serviceId: string; operation: 'install' | 'reconfigure' | 'remove' | 'no-op'; target: { guestType: 'ct' | 'vm'; guestId: number }; reason: string }>
+    steps: Array<{ index: number; serviceId: string; operation: 'install' | 'reconfigure' | 'update' | 'remove' | 'no-op'; target: { guestType: 'ct' | 'vm'; guestId: number }; reason: string }>
     integrations: Array<{ service: string; requires: string }>
     impacts: string[]
     requiresSecondConfirmation: boolean
@@ -280,7 +280,7 @@ const lifecycleBackupReviewed = ref(false)
 const lifecycleSecondConfirmation = ref('')
 const lifecycleStateLabels = { passed: 'Validée', failed: 'Échec', unknown: 'Inconnue', 'acknowledgement-required': 'Confirmation requise' } as const
 const lifecycleService = computed(() => services.value.find((item) => item.id === lifecycleServiceId.value))
-const lifecycleOperations = computed(() => (lifecycleService.value?.operations ?? []).filter((item): item is 'install' | 'reconfigure' | 'remove' => ['install', 'reconfigure', 'remove'].includes(item) && !(item === 'install' && lifecycleService.value?.kind === 'dynamic'))
+const lifecycleOperations = computed(() => (lifecycleService.value?.operations ?? []).filter((item): item is 'install' | 'reconfigure' | 'remove' => ['install', 'reconfigure', 'remove'].includes(item) && !(item === 'install' && lifecycleService.value?.kind === 'dynamic')))
 const lifecycleRuntimeTargets = computed(() => runtime.value?.entries.filter((entry) => entry.serviceId === lifecycleServiceId.value) ?? [])
 const lifecycleCanApprove = computed(() => auth.user?.role === 'admin' && lifecyclePlan.value?.status === 'pending-approval' && lifecyclePlan.value.plan.status === 'reviewable' && lifecycleAcknowledged.value && lifecyclePlan.value.plan.preconditions.every((item) => item.state === 'passed' || (item.code === 'backup-reviewed' && item.state === 'acknowledgement-required' && lifecycleBackupReviewed.value)))
 function resetLifecyclePlan() {
