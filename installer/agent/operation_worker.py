@@ -128,11 +128,26 @@ class OperationWorker(threading.Thread):
                 _receipt("unknown", "wrapper_result_invalid"),
             )
             return
+        if outcome == "preflight_passed" and self._cancel_requested(operation_id):
+            outcome = "cancelled"
+            receipt = _receipt("not_started", "cancelled_during_preflight")
         if outcome == "failed" and error_code is None:
             error_code = "operation_failed"
         try:
             self._finish(operation_id, outcome, receipt, error_code)
         except OperationStoreError:
+            # A preflight has no side effects. If cancellation won the race
+            # against its terminal write, persist cancellation, not ambiguity.
+            if outcome == "preflight_passed" and self._cancel_requested(operation_id):
+                try:
+                    self._finish(
+                        operation_id,
+                        "cancelled",
+                        _receipt("not_started", "cancelled_during_preflight"),
+                    )
+                    return
+                except (OperationStoreError, sqlite3.Error):
+                    return
             # A malformed or contradictory wrapper result is ambiguous. Try to
             # persist that fact; if storage itself is unavailable, startup
             # recovery will make the same conservative transition.
