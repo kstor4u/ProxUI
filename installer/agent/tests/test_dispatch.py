@@ -192,7 +192,7 @@ class DispatcherTests(unittest.TestCase):
             "routeInventory": {
                 "status": "complete",
                 "domains": ["*.example.com", "app.example.com"],
-                "routes": [{"domain": "app.example.com", "serviceId": "docker"}],
+                "routes": [{"domain": "app.example.com", "serviceId": "docker", "certificateCoverage": "covered"}],
                 "certificates": [{"name": "default", "expiresAt": "2027-06-21T00:00:00+00:00", "state": "valid", "domains": ["app.example.com", "*.example.com"]}],
             },
         }
