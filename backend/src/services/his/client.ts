@@ -173,7 +173,8 @@ export async function submitHisSwagPreflight(input: {
   }
   try {
     const privateKey = readTlsFile(env.HIS_AGENT_V2_SIGNING_KEY_FILE, 'key')
-    const { signature: _signature, ...unsignedManifest } = manifest
+    const unsignedManifest = { ...manifest }
+    delete unsignedManifest.signature
     manifest.signature = sign(null, Buffer.from(canonicalJson(unsignedManifest), 'utf8'), privateKey).toString('base64')
   } catch (error) {
     if (error instanceof HisAgentClientError) throw error
