@@ -1,10 +1,16 @@
-name: HIS shell validation
+name: Installer (HIS) validation
 
 on:
   push:
-    branches: [main]
+    branches: [main, preprod]
+    paths: ["installer/**", ".github/workflows/installer-validation.yml"]
   pull_request:
+    paths: ["installer/**", ".github/workflows/installer-validation.yml"]
   workflow_dispatch:
+
+concurrency:
+  group: installer-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -13,6 +19,9 @@ jobs:
   bash:
     name: Bash syntax and manifest
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: installer
     steps:
       - name: Checkout
         uses: actions/checkout@v4

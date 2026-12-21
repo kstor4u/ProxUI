@@ -73,3 +73,9 @@ The project is under active development. See docs/ROADMAP.md for completed and o
 ## License
 
 No license has been selected yet. All rights remain with the copyright holders unless a license is added.
+
+## Installateur Proxmox (HIS)
+
+L'installateur du homelab et son agent mTLS vivent dans [`installer/`](installer/README.md) (anciennement dépôt HIS).
+Une seule branche porte l'UI et le script : `main` = production, `preprod` = serveur de préproduction.
+Le test `backend/src/services/his/installer-sync.test.ts` vérifie que le catalogue de l'UI reste aligné sur le schéma de l'installateur.

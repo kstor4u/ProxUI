@@ -1,0 +1,34 @@
+name: Installer (HIS) build
+
+on:
+  push:
+    branches: [main, preprod]
+    paths: ["installer/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Monolithe + zip modulaire
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: installer
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        shell: bash
+        run: |
+          set -euo pipefail
+          v=$(sed -n 's/^SCRIPT_VERSION="\{0,1\}\([0-9.]*\).*/\1/p' core/00-config.sh | head -1)
+          mkdir -p "$RUNNER_TEMP/out"
+          ./build.sh > "$RUNNER_TEMP/out/proxmox-homelab-install-v${v}.sh"
+          bash -n "$RUNNER_TEMP/out/proxmox-homelab-install-v${v}.sh"
+          git ls-files . | zip -q "$RUNNER_TEMP/out/homelab-modulaire-v${v}.zip" -@
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: homelab-installer-${{ env.VERSION }}
+          path: ${{ runner.temp }}/out/*
