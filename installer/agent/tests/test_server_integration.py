@@ -474,6 +474,27 @@ class MTLSAgentIntegrationTests(unittest.TestCase):
         self.assertEqual(status, 400)
         self.assertEqual(response["error"], "signature_invalid")
 
+    def test_swag_preflight_honors_cooperative_cancellation(self):
+        manifest = self.signed_v2_manifest(
+            serviceId="swag", operation="reconfigure", target=self.preflight_target(),
+        )
+        observation = {
+            "schemaVersion": 1, "serviceId": "swag", "operation": "status",
+            "guestId": 101, "state": "running",
+            "components": [{"name": "swag", "state": "running"}],
+            "observedAt": datetime.now(timezone.utc).isoformat(),
+        }
+
+        def cancel_during_probe():
+            self.v2_store.request_cancel(manifest["operationId"])
+            return observation
+
+        self.enable_preflight(status_probe=cancel_during_probe)
+        status, operation = self.post_preflight(manifest)
+        self.assertEqual(status, 200)
+        self.assertEqual(operation["status"], "cancelled")
+        self.assertEqual(operation["receipt"]["effectState"], "not_started")
+
     def test_swag_preflight_replay_returns_persisted_result_without_second_probe(self):
         calls = []
         self.enable_preflight(status_probe=lambda: (calls.append("status") or {
