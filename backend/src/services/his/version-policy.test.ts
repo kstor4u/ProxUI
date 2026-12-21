@@ -10,7 +10,7 @@ describe('HIS version evidence policy', () => {
     const now = Date.parse('2026-12-21T12:30:00.000Z')
     expect(compareHisVersions(evidence('1.2.3'), evidence('1.2.4'), now)).toBe('update-available')
     expect(compareHisVersions(evidence('1.2.4'), evidence('1.2.4'), now)).toBe('current')
-    expect(compareHisVersions(evidence('1.2.5'), evidence('1.2.4'), now)).toBe('behind')
+    expect(compareHisVersions(evidence('1.2.5'), evidence('1.2.4'), now)).toBe('installed-newer')
     expect(compareHisVersions(evidence('2.0.0-rc.1'), evidence('2.0.0'), now)).toBe('update-available')
   })
 
