@@ -13,7 +13,7 @@ import { applyProxmoxGuestObservations } from '../services/his/runtime-proxmox.j
 import { discoverEmbeddedHisComponents } from '../services/his/runtime-discovery.js'
 import { reconcileHisInventory } from '../services/his/inventory.js'
 import { findDuplicateHisRuntimeInstances, resolveHisRuntimeState } from '../services/his/runtime.js'
-import { approveHisOperationPlan, cancelHisOperationPlan, createHisOperationPlan, getHisOperationPlan, HisOrchestrationError, requestHisPlanExecution } from '../services/his/orchestration.js'
+import { approveHisOperationPlan, cancelHisOperationPlan, createHisOperationPlan, getHisOperationPlan, HisOrchestrationError, rejectHisOperationPlan, requestHisPlanExecution } from '../services/his/orchestration.js'
 import {
   getHisAgentStatus,
   getHisStatusJob,
@@ -121,7 +121,7 @@ hisRouter.post('/plans/:planId/approve', requireAdmin, asyncHandler(async (req, 
 }))
 
 hisRouter.post('/plans/:planId/reject', requireAdmin, asyncHandler(async (req, res) => {
-  if (!req.session.userId || req.body === null || typeof req.body !== 'object' || Object.keys(req.body).length !== 0) {
+  if (!req.session.userId || (req.body !== undefined && (req.body === null || typeof req.body !== 'object' || Object.keys(req.body).length !== 0))) {
     res.status(400).json({ error: 'Requête de rejet invalide.' }); return
   }
   try {
