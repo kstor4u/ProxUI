@@ -284,3 +284,52 @@ sudo systemctl restart his-agent.service
 ```
 
 Verify the route returns 404, then remove the preflight target file if the test is abandoned. Preserve sanitized test evidence and the exact configuration used. Any failure, unexpected state change or ambiguous result is NO-GO. Production activation remains a separate human decision after the complete disposable-host matrix and independent security review.
+
+
+## 12. ProxUI V2 signing key provisioning and rotation
+
+This section applies only after the ProxUI-side V2 preflight client is merged and independently reviewed. The V2 signing private key belongs exclusively to the ProxUI backend. Never place it on the Proxmox agent, in the repository, in a browser bundle, in a CI artifact or in a support log.
+
+### Initial key provisioning
+
+Generate an Ed25519 key pair on a trusted administration workstation:
+
+```bash
+umask 077
+openssl genpkey -algorithm ED25519 -out proxui-his-v2-private.pem
+openssl pkey -in proxui-his-v2-private.pem -pubout -out proxui-his-v2.pub.pem
+```
+
+Choose a key ID matching `[A-Za-z0-9][A-Za-z0-9._-]{0,63}`. Install only the public key on the disposable Proxmox host:
+
+```bash
+sudo install -o root -g root -m 0644 proxui-his-v2.pub.pem \
+  /etc/his-agent/keys/<KEY_ID>.pub.pem
+sudo stat -c '%U:%G %a %F' /etc/his-agent/keys/<KEY_ID>.pub.pem
+```
+
+Mount the private key into the ProxUI backend as a secret file, owned by the backend runtime UID and mode 0600 (or stricter). Set:
+
+- `HIS_AGENT_V2_PREFLIGHT_ENABLED=true`
+- `HIS_AGENT_V2_AUDIENCE` to the exact `HIS_AGENT_INSTANCE_ID` configured on the agent
+- `HIS_AGENT_V2_KEY_ID` to the installed public-key filename without `.pub.pem`
+- `HIS_AGENT_V2_SIGNING_KEY_FILE` to the absolute mounted private-key path
+
+The agent separately requires `HIS_AGENT_V2_ENABLED=1` and `HIS_AGENT_V2_PREFLIGHT_ENABLED=1`. The two sides must agree on audience and key ID. The backend validates ownership and private-key permissions before signing. Do not copy the private key to the Proxmox host.
+
+### Rotation
+
+1. Generate a new Ed25519 pair with a new key ID.
+2. Install the new public key root-owned on the agent while retaining the old public key.
+3. Mount the new private key in ProxUI and update `HIS_AGENT_V2_KEY_ID` and `HIS_AGENT_V2_SIGNING_KEY_FILE`.
+4. Restart the backend and confirm one signed preflight succeeds on the disposable host.
+5. Wait longer than the maximum signed-manifest lifetime (10 minutes) and verify there are no in-flight operations signed by the old key.
+6. Remove the old public key and restart the agent. Confirm manifests signed with the old key are rejected.
+
+Never overwrite a public-key file in place while requests are in flight. Use a new key ID for each rotation and preserve a protected copy of the old key until the rollback window has closed.
+
+### Revocation and emergency closure
+
+To revoke one mTLS client, remove its exact CN from the root-owned `HIS_ALLOWED_CLIENT_CN_FILE` (or the configured static allowlist) and verify the next request is rejected. To close V2 preflight completely, set both V2 flags to `0` on the agent and set `HIS_AGENT_V2_PREFLIGHT_ENABLED=false` on the backend, then restart both services. Keep the public-key directory intact for forensic review until the incident record is complete.
+
+Record key IDs, public-key fingerprints, certificate serials/expiry, audience, configuration change approvals and revocation timestamps. Never record private-key bytes or include private-key material in the report.
