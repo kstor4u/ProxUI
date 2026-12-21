@@ -14,7 +14,7 @@ import { discoverEmbeddedHisComponents } from '../services/his/runtime-discovery
 import { reconcileHisInventory } from '../services/his/inventory.js'
 import { findDuplicateHisRuntimeInstances, resolveHisRuntimeState } from '../services/his/runtime.js'
 import { approveHisOperationPlan, cancelHisOperationPlan, createHisOperationPlan, getHisOperationPlan, HisOrchestrationError, rejectHisOperationPlan, requestHisPlanExecution } from '../services/his/orchestration.js'
-import { createHisPostconditionReceipt, HisReconciliationError, markHisPlanAmbiguous, reconcileHisOperationPlan } from '../services/his/reconciliation.js'
+import { createHisPostconditionReceipt, HisReconciliationError, listHisPostconditionReceipts, markHisPlanAmbiguous, reconcileHisOperationPlan } from '../services/his/reconciliation.js'
 import {
   getHisAgentStatus,
   getHisStatusJob,
@@ -187,6 +187,22 @@ hisRouter.post('/plans/:planId/mark-ambiguous', requireAdmin, asyncHandler(async
     if (error instanceof HisReconciliationError) {
       const status = error.code === 'not_found' ? 404 : error.code === 'invalid' ? 400 : error.code === 'conflict' ? 409 : 422
       res.status(status).json({ error: error.message })
+      return
+    }
+    throw error
+  }
+}))
+
+
+hisRouter.get('/plans/:planId/postconditions', requireAdmin, asyncHandler(async (req, res) => {
+  if (!req.session.userId) { res.status(401).json({ error: 'Authentification requise.' }); return }
+  try {
+    const receipts = await listHisPostconditionReceipts(req.session.userId, req.params.planId)
+    res.setHeader('Cache-Control', 'no-store')
+    res.json({ receipts })
+  } catch (error) {
+    if (error instanceof HisReconciliationError) {
+      res.status(error.code === 'not_found' ? 404 : 400).json({ error: error.message })
       return
     }
     throw error
