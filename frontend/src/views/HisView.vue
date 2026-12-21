@@ -33,6 +33,9 @@ type HisService = {
   networkExposure: 'internal' | 'vpn' | 'public' | 'embedded' | 'variable'
   dataAccess: string[]
   reviewNotes: string[]
+  backupTarget: 'guest' | 'parent-guest' | 'dynamic-guest'
+  backupScope: string[]
+  restoreNotes: string[]
 }
 const router = useRouter()
 const auth = useAuthStore()
@@ -40,6 +43,7 @@ const services = ref<HisService[]>([])
 const catalogSearch = ref('')
 const catalogCategory = ref('all')
 const catalogHealth = ref('all')
+const backupTargetLabels: Record<HisService['backupTarget'], string> = { guest: 'Sauvegarde de l’invité Proxmox', 'parent-guest': 'Sauvegarde de l’invité parent', 'dynamic-guest': 'Sauvegarde de l’invité runtime exact' }
 const categoryLabels: Record<HisService['category'], string> = { network: 'Réseau', platform: 'Plateforme', storage: 'Stockage', security: 'Sécurité', monitoring: 'Supervision', compute: 'Calcul', communication: 'Communication', media: 'Média', productivity: 'Productivité' }
 const filteredServices = computed(() => {
   const query = catalogSearch.value.trim().toLocaleLowerCase()
@@ -790,8 +794,10 @@ onUnmounted(() => {
           <span>{{ t('Exposition :') }} {{ t(service.networkExposure === 'public' ? 'Publique' : service.networkExposure === 'vpn' ? 'VPN' : service.networkExposure === 'internal' ? 'Interne' : service.networkExposure === 'embedded' ? 'Intégrée' : 'Variable') }}</span>
           <span v-if="service.prerequisites.length">{{ t('Prérequis :') }} {{ service.prerequisites.map(serviceName).join(', ') }}</span>
         </div>
-        <details class="his-service-details"><summary>{{ t('Accès aux données et points de vigilance') }}</summary>
+        <details class="his-service-details"><summary>{{ t('Accès, sauvegarde et points de vigilance') }}</summary>
           <div><strong>{{ t('Données et ressources accessibles') }}</strong><ul><li v-for="item in service.dataAccess" :key="item">{{ t(item) }}</li></ul></div>
+          <div><strong>{{ t('Périmètre de sauvegarde à couvrir') }}</strong><p>{{ t(backupTargetLabels[service.backupTarget]) }}</p><ul><li v-for="item in service.backupScope" :key="item">{{ t(item) }}</li></ul><p class="muted">{{ t('Ce périmètre est une recommandation descriptive, pas une preuve de sauvegarde existante ou vérifiée.') }}</p></div>
+          <div><strong>{{ t('Précautions de restauration') }}</strong><ul><li v-for="item in service.restoreNotes" :key="item">{{ t(item) }}</li></ul></div>
           <div><strong>{{ t('À vérifier avant intervention') }}</strong><ul><li v-for="item in service.reviewNotes" :key="item">{{ t(item) }}</li></ul></div>
         </details>
         <div v-if="serviceRuntimeEntries(service.id).length" class="his-service-runtime">
