@@ -33,7 +33,7 @@ onMounted(async () => {
     <p v-if="loading" class="muted">{{ t("Lecture de l’état réseau…") }}</p>
     <p v-else-if="error" class="form-error" role="status">{{ error }}</p>
     <template v-else-if="status?.available">
-      <p class="muted">NetworkManager {{ status.networkManager?.version ?? 'version inconnue' }} · {{ hostNetworkLabel(status.networkManager?.state ?? 'unknown', locale) }}</p>
+      <p class="muted">NetworkManager {{ status.networkManager?.version ?? t('version inconnue') }} · {{ hostNetworkLabel(status.networkManager?.state ?? 'unknown', locale) }}</p>
       <p v-if="status.partial" class="muted" role="status">{{ t("Certaines interfaces ou adresses n’ont pas pu être lues.") }}</p>
       <div v-if="status.interfaces.length" class="table-wrap">
         <table>
