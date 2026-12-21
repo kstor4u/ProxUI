@@ -20,6 +20,7 @@ MAX_ACTIVE_OPERATIONS = 128
 OPERATION_RETENTION_SECONDS = 30 * 24 * 60 * 60
 MAX_MANIFEST_BYTES = 16 * 1024
 MAX_RECEIPT_BYTES = 8 * 1024
+MAX_MANIFEST_LIFETIME_SECONDS = 10 * 60
 
 STATES = frozenset({
     "accepted", "queued", "running", "cancel_requested",
@@ -96,11 +97,11 @@ def validate_manifest(manifest: Any) -> dict[str, Any]:
         raise OperationStoreError("target_type_invalid")
     if type(target["guestId"]) is not int or not 1 <= target["guestId"] <= 999999999:
         raise OperationStoreError("target_guest_invalid")
-    if not isinstance(target["instanceId"], str) or not 1 <= len(target["instanceId"]) <= 128:
+    if not isinstance(target["instanceId"], str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}", target["instanceId"]):
         raise OperationStoreError("target_instance_invalid")
     if "parentInstanceId" in target and (
         not isinstance(target["parentInstanceId"], str)
-        or not 1 <= len(target["parentInstanceId"]) <= 128
+        or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}", target["parentInstanceId"])
     ):
         raise OperationStoreError("target_parent_invalid")
     # Until a service-specific parameter schema and mapping are audited, no
@@ -190,6 +191,8 @@ class OperationStore:
         now = _utc_now()
         if expiry <= now:
             raise OperationStoreError("manifest_expired")
+        if (expiry - now).total_seconds() > MAX_MANIFEST_LIFETIME_SECONDS:
+            raise OperationStoreError("manifest_lifetime_too_long")
         encoded = _canonical_json(value).decode("utf-8")
         now_text = _iso(now)
         expiry_epoch = int(expiry.timestamp())
@@ -313,9 +316,9 @@ class OperationStore:
         receipt: dict[str, Any] | None = None,
         error_code: str | None = None,
     ) -> dict[str, Any]:
-        if outcome not in {"succeeded", "failed", "cancelled", "reconciliation_required"}:
+        if not isinstance(outcome, str) or outcome not in {"succeeded", "failed", "cancelled", "reconciliation_required"}:
             raise OperationStoreError("operation_outcome_invalid")
-        if outcome == "failed" and error_code not in {"operation_failed", "precondition_failed"}:
+        if outcome == "failed" and (not isinstance(error_code, str) or error_code not in {"operation_failed", "precondition_failed"}):
             raise OperationStoreError("operation_error_code_invalid")
         if outcome != "failed" and error_code is not None:
             raise OperationStoreError("operation_error_code_invalid")
