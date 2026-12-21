@@ -518,6 +518,7 @@ onUnmounted(() => {
     <div class="topbar-actions">
       <button class="text-button" @click="router.push('/')">{{ t("Vue d’ensemble") }}</button>
       <button v-if="auth.user?.role === 'admin'" class="text-button" @click="router.push('/audit')">{{ t("Journal d’audit") }}</button>
+      <LocaleSwitcher />
       <button class="text-button" @click="loadPageData" :disabled="loading || inventoryLoading">{{ t(loading || inventoryLoading ? 'Chargement…' : 'Actualiser') }}</button>
     </div>
   </header>
