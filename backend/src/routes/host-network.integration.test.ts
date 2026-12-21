@@ -1,0 +1,80 @@
+import express from 'express'
+import session from 'express-session'
+import { createServer } from 'node:http'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { csrfProtection } from '../middleware/csrf.js'
+import { hostNetworkRouter } from './host-network.js'
+
+const mockAccess = vi.hoisted(() => ({ role: 'admin', sessionVersion: 1 }))
+const mockStatus = vi.hoisted(() => vi.fn(async () => ({
+  apiVersion: 1 as const, available: false, partial: false, reason: 'agent-unavailable' as const,
+  observedAt: '2026-01-01T00:00:00.000Z', interfaces: [] as never[],
+})))
+
+vi.mock('../models/User.js', () => ({
+  User: {
+    findById: () => ({ select: () => ({ exec: async () => mockAccess }) }),
+  },
+}))
+vi.mock('../services/host-network/status.js', () => ({ getHostNetworkStatus: mockStatus }))
+vi.mock('../config/env.js', () => ({ env: { HOST_NETWORK_SOCKET_PATH: '' } }))
+
+const origin = 'https://proxos.example'
+let server: ReturnType<typeof createServer> | undefined
+
+async function startTestApp(): Promise<string> {
+  const app = express()
+  app.use(session({ secret: 'integration-test-secret-long-enough', resave: false, saveUninitialized: false }))
+  app.get('/test-session', (req, res, next) => {
+    mockAccess.role = req.query.role === 'user' ? 'user' : 'admin'
+    req.session.userId = 'test-user'
+    req.session.sessionVersion = 1
+    req.session.save((error) => error ? next(error) : res.sendStatus(204))
+  })
+  app.use(csrfProtection(origin))
+  app.use('/api/host-network', hostNetworkRouter)
+  server = createServer(app)
+  await new Promise<void>((resolve) => server!.listen(0, '127.0.0.1', resolve))
+  const address = server.address()
+  if (!address || typeof address === 'string') throw new Error('Test server did not bind a TCP port.')
+  return `http://127.0.0.1:${address.port}`
+}
+
+afterEach(async () => {
+  mockAccess.role = 'admin'
+  mockStatus.mockClear()
+  if (server) await new Promise<void>((resolve) => server!.close(() => resolve()))
+  server = undefined
+})
+
+describe('host network application authorization integration', () => {
+  it('requires a persisted admin role before querying the agent and permits admin reads', async () => {
+    const baseUrl = await startTestApp()
+
+    const anonymous = await fetch(`${baseUrl}/api/host-network/status`)
+    expect(anonymous.status).toBe(401)
+    expect(mockStatus).not.toHaveBeenCalled()
+
+    const login = await fetch(`${baseUrl}/test-session?role=user`)
+    const userCookie = login.headers.get('set-cookie')!.split(';')[0]!
+    const forbidden = await fetch(`${baseUrl}/api/host-network/status`, { headers: { Cookie: userCookie } })
+    expect(forbidden.status).toBe(403)
+    expect(mockStatus).not.toHaveBeenCalled()
+
+    const adminLogin = await fetch(`${baseUrl}/test-session?role=admin`)
+    const adminCookie = adminLogin.headers.get('set-cookie')!.split(';')[0]!
+    const allowed = await fetch(`${baseUrl}/api/host-network/status`, { headers: { Cookie: adminCookie } })
+    expect(allowed.status).toBe(200)
+    expect(await allowed.json()).toMatchObject({ available: false, reason: 'agent-unavailable' })
+    expect(mockStatus).toHaveBeenCalledOnce()
+  })
+
+  it('applies the application CSRF middleware to unsafe methods before route dispatch', async () => {
+    const baseUrl = await startTestApp()
+    const response = await fetch(`${baseUrl}/api/host-network/status`, {
+      method: 'POST', headers: { Origin: 'https://attacker.example', 'Content-Type': 'application/json' }, body: '{}',
+    })
+    expect(response.status).toBe(403)
+    expect(mockStatus).not.toHaveBeenCalled()
+  })
+})
