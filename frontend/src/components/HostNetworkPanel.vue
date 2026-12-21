@@ -4,7 +4,7 @@ import { onMounted, ref } from 'vue'
 import { api, apiError } from '../services/api'
 import { hostNetworkAvailabilityMessage, hostNetworkLabel, type HostNetworkStatus } from '../services/host-network'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const status = ref<HostNetworkStatus | null>(null)
 const error = ref('')
 const loading = ref(true)
@@ -28,12 +28,12 @@ onMounted(async () => {
         <p class="eyebrow">{{ t("HÔTE PROXOS") }}</p>
         <h2 id="host-network-heading">{{ t("État réseau (lecture seule)") }}</h2>
       </div>
-      <span v-if="status?.available" class="role-label">{{ hostNetworkLabel(status.networkManager?.connectivity ?? 'unknown') }}</span>
+      <span v-if="status?.available" class="role-label">{{ hostNetworkLabel(status.networkManager?.connectivity ?? 'unknown', locale) }}</span>
     </div>
     <p v-if="loading" class="muted">{{ t("Lecture de l’état réseau…") }}</p>
     <p v-else-if="error" class="form-error" role="status">{{ error }}</p>
     <template v-else-if="status?.available">
-      <p class="muted">NetworkManager {{ status.networkManager?.version ?? 'version inconnue' }} · {{ hostNetworkLabel(status.networkManager?.state ?? 'unknown') }}</p>
+      <p class="muted">NetworkManager {{ status.networkManager?.version ?? 'version inconnue' }} · {{ hostNetworkLabel(status.networkManager?.state ?? 'unknown', locale) }}</p>
       <p v-if="status.partial" class="muted" role="status">{{ t("Certaines interfaces ou adresses n’ont pas pu être lues.") }}</p>
       <div v-if="status.interfaces.length" class="table-wrap">
         <table>
@@ -41,8 +41,8 @@ onMounted(async () => {
           <tbody>
             <tr v-for="networkInterface in status.interfaces" :key="networkInterface.name">
               <td>{{ networkInterface.name }}</td>
-              <td>{{ hostNetworkLabel(networkInterface.kind) }}</td>
-              <td>{{ hostNetworkLabel(networkInterface.state) }}</td>
+              <td>{{ hostNetworkLabel(networkInterface.kind, locale) }}</td>
+              <td>{{ hostNetworkLabel(networkInterface.state, locale) }}</td>
               <td>{{ networkInterface.addresses.join(', ') || '—' }}</td>
             </tr>
           </tbody>
@@ -50,7 +50,7 @@ onMounted(async () => {
       </div>
       <p v-else class="muted">{{ t("Aucune interface gérée par NetworkManager.") }}</p>
     </template>
-    <p v-else class="muted" role="status">{{ hostNetworkAvailabilityMessage(status?.reason) }}</p>
+    <p v-else class="muted" role="status">{{ hostNetworkAvailabilityMessage(status?.reason, locale) }}</p>
   </section>
 </template>
 
