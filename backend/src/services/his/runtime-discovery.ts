@@ -65,11 +65,11 @@ export function discoverEmbeddedHisComponents(
       const validComponentEntries = parentInstance
         ? componentEntries.filter((entry) => entry.parentInstanceId === parentInstance.instanceId)
         : []
-      const state: HisEmbeddedDiscoveryState = componentEntries.length > 0 && !parentInstance
-        ? 'orphaned'
-        : parentEntries.length > 1 || componentEntries.length > 1 || guestMatches.length > 1
-          ? 'ambiguous'
-          : validComponentEntries.length === 1
+      const state: HisEmbeddedDiscoveryState = parentEntries.length > 1 || componentEntries.length > 1 || guestMatches.length > 1
+        ? 'ambiguous'
+        : componentEntries.length > 0 && (!parentInstance || validComponentEntries.length !== 1)
+          ? 'orphaned'
+          : parent && guestMatches.length === 1 && parentInstance && validComponentEntries.length === 1
             ? 'observed'
             : guestMatches.length > 0
               ? 'host-present-unverified'
