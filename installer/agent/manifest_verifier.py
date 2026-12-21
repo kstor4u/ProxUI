@@ -201,29 +201,38 @@ def verify_signed_manifest(
     key_path = directory / (value["keyId"] + ".pub.pem")
     _load_ed25519_key(key_path, required_uid)
     payload = canonical_manifest_payload(value)
+    signature_path: Path | None = None
+    payload_path: Path | None = None
     try:
         with tempfile.NamedTemporaryFile(prefix=".his-signature-", dir=directory, delete=False) as handle:
             signature_path = Path(handle.name)
             os.chmod(signature_path, 0o600)
             handle.write(signature)
-        try:
-            result = subprocess.run(
-                [
-                    OPENSSL_BIN, "pkeyutl", "-verify", "-pubin",
-                    "-inkey", str(key_path), "-rawin", "-sigfile", str(signature_path),
-                ],
-                input=payload,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL,
-                timeout=3,
-                check=False,
-                close_fds=True,
-                env={"PATH": "/usr/bin:/bin", "LANG": "C", "LC_ALL": "C"},
-            )
-        finally:
-            signature_path.unlink(missing_ok=True)
+        with tempfile.NamedTemporaryFile(prefix=".his-payload-", dir=directory, delete=False) as handle:
+            payload_path = Path(handle.name)
+            os.chmod(payload_path, 0o600)
+            handle.write(payload)
+        result = subprocess.run(
+            [
+                OPENSSL_BIN, "pkeyutl", "-verify", "-pubin",
+                "-inkey", str(key_path), "-rawin",
+                "-in", str(payload_path), "-sigfile", str(signature_path),
+            ],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            timeout=3,
+            check=False,
+            close_fds=True,
+            env={"PATH": "/usr/bin:/bin", "LANG": "C", "LC_ALL": "C"},
+        )
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise ManifestVerificationError("signature_verification_unavailable") from exc
+    finally:
+        if signature_path is not None:
+            signature_path.unlink(missing_ok=True)
+        if payload_path is not None:
+            payload_path.unlink(missing_ok=True)
     if result.returncode != 0:
         raise ManifestVerificationError("signature_invalid")
     return value
