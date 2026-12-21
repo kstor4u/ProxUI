@@ -114,7 +114,7 @@ export function buildHisLifecyclePlan(input: {
     integrations = dependencyPlan.integrations.map(({ service, requires }) => ({ service, requires }))
     steps = dependencyPlan.deploymentOrder.map((serviceId, index) => {
       const service = hisServices.find((item) => item.id === serviceId)!
-      const present = input.runtimeEntries.some((entry) => entry.serviceId === serviceId && entry.guest.serverId === target.serverId)
+      const present = input.runtimeEntries.some((entry) => entry.serviceId === serviceId && entry.guest.serverId === target.serverId && entry.guest.id === (service.guestId ?? target.guestId) && (service.kind === 'ct' || service.kind === 'vm' ? entry.guest.type === service.kind : true))
       const embedded = service.kind === 'embedded'
       return {
         index: index + 1,
@@ -186,7 +186,7 @@ export async function createHisOperationPlan(ownerId: string, rawIntent: unknown
   } catch (error) {
     // Concurrent retries with the same idempotency key return the winning record.
     const duplicate = await HisOperationPlan.findOne({ ownerId, idempotencyKey }).lean()
-    if (duplicate) return duplicate
+    if (duplicate) {\n      if (JSON.stringify(duplicate.intent) !== JSON.stringify(parsed.data)) throw new HisOrchestrationError('conflict', 'Cette clé d’idempotence est déjà associée à une autre intention.')\n      return duplicate\n    }
     throw error
   }
 }
@@ -221,7 +221,7 @@ export async function approveHisOperationPlan(input: {
   return record.toObject()
 }
 
-export async function cancelHisOperationPlan(ownerId: string, planId: string) {
+export async function rejectHisOperationPlan(ownerId: string, planId: string) {\n  const record = await HisOperationPlan.findOne({ _id: planId, ownerId })\n  if (!record) throw new HisOrchestrationError('not_found', 'Plan introuvable.')\n  if (record.status !== 'pending-approval') throw new HisOrchestrationError('conflict', 'Seul un plan en attente peut être rejeté.')\n  record.status = 'rejected'\n  record.journal.push({ at: new Date(), actorId: new Types.ObjectId(ownerId), event: 'rejected', detail: 'Plan rejeté par un administrateur ; aucune exécution lancée.', digest: record.planDigest })\n  await record.save()\n  return record.toObject()\n}\n\nexport async function cancelHisOperationPlan(ownerId: string, planId: string) {
   const record = await HisOperationPlan.findOne({ _id: planId, ownerId })
   if (!record) throw new HisOrchestrationError('not_found', 'Plan introuvable.')
   if (!['pending-approval', 'approved'].includes(record.status)) throw new HisOrchestrationError('conflict', 'Ce plan ne peut plus être annulé.')
