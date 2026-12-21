@@ -15,8 +15,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from server import AgentHandler, AgentHTTPServer, AllowedClients, RateLimiter, build_tls_context
-from operation_store import OperationStore
+from operation_store import OperationStore, manifest_digest
 from manifest_verifier import canonical_manifest_payload
+from swag_preflight import build_swag_reconfigure_preflight
 
 
 class FakeStore:
@@ -168,6 +169,9 @@ class MTLSAgentIntegrationTests(unittest.TestCase):
         self.httpd.v2_key_directory = self.v2_key_directory
         self.httpd.v2_audience = "proxui-test-agent"
         self.httpd.v2_required_uid = os.geteuid()
+        self.httpd.preflight_enabled = False
+        self.httpd.preflight_target = None
+        self.httpd.preflight_handler = None
         self.httpd.socket = self.server_context.wrap_socket(
             self.httpd.socket,
             server_side=True,
@@ -364,6 +368,139 @@ class MTLSAgentIntegrationTests(unittest.TestCase):
             body=json.dumps(manifest, separators=(",", ":")),
             headers={"Content-Type": "application/json"},
         )
+
+    def preflight_target(self):
+        return {
+            "serverId": "c" * 24,
+            "guestType": "ct",
+            "guestId": 101,
+            "instanceId": "swag-main",
+        }
+
+    def enable_preflight(self, *, status_probe=None):
+        self.enable_v2()
+        self.httpd.preflight_enabled = True
+        self.httpd.preflight_target = self.preflight_target()
+        observation = {
+            "schemaVersion": 1,
+            "serviceId": "swag",
+            "operation": "status",
+            "guestId": 101,
+            "state": "running",
+            "components": [{"name": "swag", "state": "running"}],
+            "observedAt": datetime.now(timezone.utc).isoformat(),
+        }
+        self.httpd.preflight_handler = build_swag_reconfigure_preflight(
+            self.preflight_target(),
+            status_probe=status_probe or (lambda: observation),
+        )
+
+    def post_preflight(self, manifest):
+        return self.request(
+            "POST", "/v2/preflight/swag/reconfigure",
+            body=json.dumps(manifest, separators=(",", ":")),
+            headers={"Content-Type": "application/json"},
+        )
+
+    def test_swag_preflight_route_is_disabled_by_default(self):
+        manifest = self.signed_v2_manifest(
+            serviceId="swag", operation="reconfigure", target=self.preflight_target(),
+        )
+        status, response = self.post_preflight(manifest)
+        self.assertEqual(status, 404)
+        self.assertEqual(response["error"], "not_found")
+
+    def test_swag_preflight_uses_only_pinned_target_and_read_only_status(self):
+        calls = []
+        self.enable_preflight(status_probe=lambda: (calls.append("status") or {
+            "schemaVersion": 1, "serviceId": "swag", "operation": "status",
+            "guestId": 101, "state": "running",
+            "components": [{"name": "swag", "state": "running"}],
+            "observedAt": datetime.now(timezone.utc).isoformat(),
+        }))
+        manifest = self.signed_v2_manifest(
+            serviceId="swag", operation="reconfigure", target=self.preflight_target(),
+        )
+        status, operation = self.post_preflight(manifest)
+        self.assertEqual(status, 200)
+        self.assertEqual(operation["status"], "preflight_passed")
+        self.assertEqual(operation["receipt"]["effectState"], "not_started")
+        self.assertEqual(operation["receipt"]["receiptCode"], "swag_live_status_running")
+        self.assertEqual(calls, ["status"])
+        self.assertIsNone(self.v2_store.claim_next())
+
+    def test_swag_preflight_rejects_target_mismatch_before_acceptance(self):
+        self.enable_preflight()
+        wrong = dict(self.preflight_target(), guestId=102)
+        manifest = self.signed_v2_manifest(
+            serviceId="swag", operation="reconfigure", target=wrong,
+        )
+        status, response = self.post_preflight(manifest)
+        self.assertEqual(status, 403)
+        self.assertEqual(response["error"], "preflight_target_mismatch")
+        self.assertIsNone(self.v2_store.get(manifest["operationId"]))
+
+    def test_swag_preflight_rejects_other_service_or_operation(self):
+        self.enable_preflight()
+        for overrides in (
+            {"serviceId": "docker", "operation": "reconfigure"},
+            {"serviceId": "swag", "operation": "install"},
+        ):
+            with self.subTest(overrides=overrides):
+                manifest = self.signed_v2_manifest(**overrides, target=self.preflight_target())
+                status, response = self.post_preflight(manifest)
+                self.assertEqual(status, 400)
+                self.assertEqual(response["error"], "preflight_operation_not_allowed")
+
+    def test_swag_preflight_probe_failure_is_not_started(self):
+        self.enable_preflight(status_probe=lambda: (_ for _ in ()).throw(RuntimeError("private detail")))
+        manifest = self.signed_v2_manifest(
+            serviceId="swag", operation="reconfigure", target=self.preflight_target(),
+        )
+        status, operation = self.post_preflight(manifest)
+        self.assertEqual(status, 200)
+        self.assertEqual(operation["status"], "failed")
+        self.assertEqual(operation["error"], "precondition_failed")
+        self.assertEqual(operation["receipt"]["effectState"], "not_started")
+        self.assertNotIn("private", json.dumps(operation))
+
+    def test_swag_preflight_rejects_tampered_signature(self):
+        self.enable_preflight()
+        manifest = self.signed_v2_manifest(
+            serviceId="swag", operation="reconfigure", target=self.preflight_target(),
+        )
+        manifest["target"]["guestId"] = 102
+        status, response = self.post_preflight(manifest)
+        self.assertEqual(status, 400)
+        self.assertEqual(response["error"], "signature_invalid")
+
+    def test_swag_preflight_replay_returns_persisted_result_without_second_probe(self):
+        calls = []
+        self.enable_preflight(status_probe=lambda: (calls.append("status") or {
+            "schemaVersion": 1, "serviceId": "swag", "operation": "status",
+            "guestId": 101, "state": "running",
+            "components": [{"name": "swag", "state": "running"}],
+            "observedAt": datetime.now(timezone.utc).isoformat(),
+        }))
+        manifest = self.signed_v2_manifest(
+            serviceId="swag", operation="reconfigure", target=self.preflight_target(),
+        )
+        self.assertEqual(self.post_preflight(manifest)[0], 200)
+        status, repeated = self.post_preflight(manifest)
+        self.assertEqual(status, 200)
+        self.assertEqual(repeated["status"], "preflight_passed")
+        self.assertEqual(calls, ["status"])
+
+    def test_swag_preflight_claims_only_its_operation(self):
+        self.enable_preflight()
+        unrelated = self.signed_v2_manifest()
+        self.v2_store.accept(unrelated, manifest_digest(unrelated))
+        self.v2_store.queue(unrelated["operationId"])
+        manifest = self.signed_v2_manifest(
+            serviceId="swag", operation="reconfigure", target=self.preflight_target(),
+        )
+        self.assertEqual(self.post_preflight(manifest)[0], 200)
+        self.assertEqual(self.v2_store.get(unrelated["operationId"])["status"], "queued")
 
     def test_v2_operation_intake_is_disabled_by_default(self):
         manifest = self.signed_v2_manifest()
