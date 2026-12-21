@@ -426,6 +426,17 @@ const english: Record<string, string> = {
   'Impossible de récupérer le résultat de la sonde.': 'Unable to retrieve the probe result.',
   'Impossible de charger l’inventaire stockage et réseau.': 'Unable to load the storage and network inventory.',
   'Impossible de charger les serveurs Proxmox.': 'Unable to load Proxmox servers.',
+
+  'Connexion réussie': 'Connection successful',
+  'Démarrage VM / CT': 'VM / CT started',
+  'Arrêt VM / CT': 'VM / CT shut down',
+  'Redémarrage VM / CT': 'VM / CT rebooted',
+  'Arrêt gracieux': 'Graceful shutdown',
+  'Création snapshot': 'Snapshot created',
+  'Suppression snapshot': 'Snapshot deleted',
+  'Restauration snapshot': 'Snapshot restored',
+  'Création sauvegarde': 'Backup created',
+  'Restauration sauvegarde': 'Backup restored',
 }
 
 export function setLocale(next: AppLocale): void {
