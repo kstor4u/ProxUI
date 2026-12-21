@@ -1,6 +1,6 @@
 # Host network management: proposal
 
-**Status:** architecture proposal for issue #3. This document does not enable host network access or change any network configuration.
+**Status:** architecture and phased plan for issue #3. The first read-only diagnostics stage is implemented as an optional agent and Compose overlay; it is not enabled by default and has not been validated on a real host. No Wi-Fi, VPN, route or other network-changing operation is implemented.
 
 ## Scope and current deployment
 
