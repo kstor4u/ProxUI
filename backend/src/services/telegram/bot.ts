@@ -612,7 +612,7 @@ async function scanOperationalEvents(subscription: {
   }).sort({ _id: 1 }).limit(25).lean()
   for (const event of events) {
     const title = auditEventTitle(event.action)
-    const target = (event.targetLabel || event.targetType || 'Proxmox').replace(/[\\r\\n]+/g, ' ').slice(0, 128)
+    const target = (event.targetLabel || event.targetType || 'Proxmox').split(String.fromCharCode(10)).join(' ').split(String.fromCharCode(13)).join(' ').slice(0, 128)
     const outcome = await deliverNotification({
       ownerId: userId,
       telegramUserId: subscription.telegramUserId,
@@ -620,7 +620,7 @@ async function scanOperationalEvents(subscription: {
       eventType: 'audit_event',
       eventKey: 'audit:' + String(event._id),
       title,
-      message: title + '\\n' + target,
+      message: title + String.fromCharCode(10) + target,
     })
     if (outcome !== 'sent' && outcome !== 'suppressed') break
     await TelegramEventState.updateOne(
@@ -758,6 +758,8 @@ async function processMessage(update: TelegramUpdate): Promise<void> {
           '/alerts thresholds [AVERTISSEMENT CRITIQUE] — consulter ou modifier les seuils\n' +
           '/events nodes on|off — notifications de changement des nœuds\n' +
           '/events tasks on|off — notifications de fin des tâches\n' +
+          '/events operations on|off — événements Proxmox importants\\n' +
+          '/events limit 1..60 — limite anti-bruit par heure\\n' +
           '/tasks SERVER_ID — tâches récentes\n' +
           '/startvm SERVER_ID NODE qemu|lxc VMID — démarrer (admin)\n' +
           '/shutdownvm SERVER_ID NODE qemu|lxc VMID — arrêt propre (admin)\n' +
