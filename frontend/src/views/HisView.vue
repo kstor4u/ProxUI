@@ -282,7 +282,12 @@ const lifecycleStateLabels = { passed: 'Validée', failed: 'Échec', unknown: 'I
 const lifecycleService = computed(() => services.value.find((item) => item.id === lifecycleServiceId.value))
 const lifecycleOperations = computed(() => (lifecycleService.value?.operations ?? []).filter((item): item is 'install' | 'reconfigure' | 'remove' => ['install', 'reconfigure', 'remove'].includes(item) && !(item === 'install' && lifecycleService.value?.kind === 'dynamic')))
 const lifecycleRuntimeTargets = computed(() => runtime.value?.entries.filter((entry) => entry.serviceId === lifecycleServiceId.value) ?? [])
-const lifecycleCanApprove = computed(() => auth.user?.role === 'admin' && lifecyclePlan.value?.status === 'pending-approval' && lifecyclePlan.value.plan.status === 'reviewable' && lifecycleAcknowledged.value && lifecyclePlan.value.plan.preconditions.every((item) => item.state === 'passed' || (item.code === 'backup-reviewed' && item.state === 'acknowledgement-required' && lifecycleBackupReviewed.value)))
+const lifecycleCanApprove = computed(() => auth.user?.role === 'admin' && lifecyclePlan.value?.status === 'pending-approval' && lifecyclePlan.value.plan.status === 'reviewable' && lifecycleAcknowledged.value && lifecyclePlan.value.plan.preconditions.every((item) => item.state === 'passed' || (item.code === 'backup-reviewed' && item.state === 'acknowledgement-required' && lifecycleBackupReviewed.value)) && (lifecyclePlan.value.plan.operation !== 'remove' || lifecycleSecondConfirmation.value === 'REMOVE ' + lifecyclePlan.value.plan.serviceId))
+function onLifecycleServiceChange() {
+  resetLifecyclePlan()
+  const available = lifecycleService.value?.operations.filter((item): item is 'install' | 'reconfigure' | 'remove' => ['install', 'reconfigure', 'remove'].includes(item) && !(item === 'install' && lifecycleService.value?.kind === 'dynamic')) ?? []
+  if (!available.includes(lifecycleOperation.value)) lifecycleOperation.value = available[0] ?? 'install'
+}
 function resetLifecyclePlan() {
   lifecyclePlan.value = null
   lifecycleError.value = ''
@@ -704,7 +709,7 @@ onUnmounted(() => {
     <p class="muted">Cette étape construit un plan persistant, calcule ses préconditions et attend une approbation administrateur liée à son empreinte. Elle ne contacte pas l’agent et ne lance aucune opération.</p>
     <div class="his-options">
       <label>Service
-        <select v-model="lifecycleServiceId" @change="resetLifecyclePlan">
+        <select v-model="lifecycleServiceId" @change="onLifecycleServiceChange">
           <option v-for="service in services" :key="service.id" :value="service.id">{{ service.name }}</option>
         </select>
       </label>
