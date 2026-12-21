@@ -76,7 +76,9 @@ function readTlsFile(path: string, kind: 'key' | 'certificate'): Buffer {
     }
     if (kind === 'key' && (info.mode & 0o077) !== 0) throw new Error('private_key_permissions')
     const uid = typeof process.getuid === 'function' ? process.getuid() : -1
-    if (info.uid !== 0 && info.uid !== uid) throw new Error('owner')
+    // The backend runs as the unprivileged "node" user; mounted mTLS files
+    // must be owned by that exact runtime identity, never merely root-readable.
+    if (uid < 0 || info.uid !== uid) throw new Error('owner')
     return readFileSync(path)
   } catch {
     throw new HisAgentClientError('not_configured', 'Certificats mTLS HIS indisponibles ou permissions invalides.')
