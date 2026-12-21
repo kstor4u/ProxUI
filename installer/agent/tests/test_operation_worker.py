@@ -10,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from operation_store import OperationStore, manifest_digest
 from operation_worker import OperationWorker
+from preflight_wrapper import build_target_preflight_handler
 
 
 def _manifest():
@@ -152,6 +153,49 @@ class OperationWorkerTests(unittest.TestCase):
             OperationWorker(self.store, handlers={("../shell", "install"): lambda *_: {}})
         with self.assertRaisesRegex(ValueError, "operation_worker_poll_interval_invalid"):
             OperationWorker(self.store, poll_interval=10)
+
+
+    def test_target_preflight_passes_without_claiming_mutation_success(self):
+        target = dict(self.manifest["target"])
+        handler = build_target_preflight_handler("swag", "install", target)
+        worker = OperationWorker(
+            self.store, handlers={("swag", "install"): handler}, poll_interval=0.01,
+        )
+        current = self._run_until_terminal(
+            worker, self.manifest["operationId"], {"preflight_passed"},
+        )
+        self.assertEqual(current["status"], "preflight_passed")
+        self.assertEqual(current["receipt"]["effectState"], "not_started")
+        self.assertEqual(current["receipt"]["receiptCode"], "target_allowlist_matched")
+
+    def test_target_preflight_rejects_mismatched_guest(self):
+        target = dict(self.manifest["target"])
+        target["guestId"] = 102
+        handler = build_target_preflight_handler("swag", "install", target)
+        worker = OperationWorker(
+            self.store, handlers={("swag", "install"): handler}, poll_interval=0.01,
+        )
+        current = self._run_until_terminal(
+            worker, self.manifest["operationId"], {"failed"},
+        )
+        self.assertEqual(current["status"], "failed")
+        self.assertEqual(current["error"], "precondition_failed")
+        self.assertEqual(current["receipt"]["effectState"], "not_started")
+        self.assertEqual(current["receipt"]["receiptCode"], "preflight_target_mismatch")
+
+    def test_target_preflight_honors_cancellation_before_checks(self):
+        target = dict(self.manifest["target"])
+        handler = build_target_preflight_handler("swag", "install", target)
+        result = handler(self.manifest, lambda: True)
+        self.assertEqual(result["outcome"], "cancelled")
+        self.assertEqual(result["receipt"]["effectState"], "not_started")
+
+    def test_target_preflight_factory_rejects_invalid_local_allowlist(self):
+        target = dict(self.manifest["target"])
+        target["guestId"] = True
+        with self.assertRaisesRegex(ValueError, "preflight_target_invalid"):
+            build_target_preflight_handler("swag", "install", target)
+
 
 
 if __name__ == "__main__":
