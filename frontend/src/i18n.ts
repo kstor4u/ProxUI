@@ -2,7 +2,8 @@ import { ref } from 'vue'
 
 export type AppLocale = 'fr' | 'en'
 
-const storedLocale = typeof localStorage !== 'undefined' ? localStorage.getItem('proxui-locale') : null
+let storedLocale: string | null = null
+try { if (typeof localStorage !== 'undefined') storedLocale = localStorage.getItem('proxui-locale') } catch { /* Use the French default when browser storage is unavailable. */ }
 const locale = ref<AppLocale>(storedLocale === 'en' ? 'en' : 'fr')
 
 const english: Record<string, string> = {
