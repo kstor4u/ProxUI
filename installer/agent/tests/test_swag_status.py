@@ -45,11 +45,27 @@ class SwagStatusTests(unittest.TestCase):
             " ssl_certificate /config/keys/letsencrypt/fullchain.pem;\n"
             "}\n"
         )
-        domains, certificates = parse_nginx_inventory(config)
+        domains, certificates, routes = parse_nginx_inventory(config)
         self.assertEqual(domains, ["*.wild.example.com", "valid.example.com"])
         self.assertEqual(certificates, [
             ("default", "/config/keys/letsencrypt/fullchain.pem"),
             ("valid.example.com", "/config/etc/letsencrypt/live/valid.example.com/fullchain.pem"),
+        ])
+
+    def test_maps_only_known_swag_site_files_to_services(self):
+        config = (
+            "# configuration file /config/nginx/site-confs/cloud.conf:\\n"
+            "server {\\n server_name cloud.example.com;\\n }\\n"
+            "# configuration file /config/nginx/site-confs/webapp-42.conf:\\n"
+            "server {\\n server_name app.example.com;\\n }\\n"
+            "# configuration file /config/nginx/site-confs/custom.example.com.conf:\\n"
+            "server {\\n server_name custom.example.com;\\n }\\n"
+        )
+        domains, _certificates, routes = parse_nginx_inventory(config)
+        self.assertEqual(routes, [
+            {"domain": "app.example.com", "serviceId": "webapps"},
+            {"domain": "cloud.example.com", "serviceId": "docker"},
+            {"domain": "custom.example.com", "serviceId": None},
         ])
 
     @patch("swag_status.run_fixed")
