@@ -44,7 +44,7 @@ async function loadInventory() {
     inventory.value = response.data
     fetchedAt.value = response.data.fetchedAt
   } catch (cause) {
-    error.value = apiError(cause, 'Impossible de charger l’inventaire stockage et réseau.')
+    error.value = apiError(cause, t('Impossible de charger l’inventaire stockage et réseau.'))
   } finally { loading.value = false }
 }
 async function logout() {
@@ -52,7 +52,7 @@ async function logout() {
 }
 onMounted(async () => {
   try { await loadServers(); await loadInventory() }
-  catch (cause) { error.value = apiError(cause, 'Impossible de charger les serveurs Proxmox.') }
+  catch (cause) { error.value = apiError(cause, t('Impossible de charger les serveurs Proxmox.')) }
 })
 </script>
 
