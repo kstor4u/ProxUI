@@ -124,7 +124,7 @@ La V0.7 reprend les meilleures idées de ces projets sans dupliquer leurs périm
 - [ ] **V0.7-B — Supervision applicative :** vue nœud → invité → service, santé/version/fraîcheur distinctes, historique des transitions et sondes fixes supplémentaires après revue.
 - [ ] **V0.7-C — Sauvegarde/restauration par service :** données couvertes, cohérence, rétention, prévisualisation des effets et plan de restauration vérifiable.
 - [ ] **V0.7-D — Accès réseau applicatif :** inventaire read-only des domaines, routes, certificats et points d'entrée ; mutations réseau dans une tranche indépendante.
-  - [x] D1 — Sonde SWAG read-only : domaines Nginx et dates d'expiration des certificats Let's Encrypt, avec sorties filtrées et bornées.
+  - [x] D1 — Sonde SWAG read-only : domaines Nginx (y compris wildcards) et dates d'expiration des certificats Let's Encrypt / certificat par défaut, avec sorties filtrées et bornées.
   - [ ] D2 — Inventaire des certificats génériques, routes par service et correspondance service → invité.
   - [ ] D3 — Détection des incohérences DNS/route/certificat sans modification automatique.
   - [ ] D4 — Mutations réseau séparées, prévisualisées et soumises à approbation explicite.
