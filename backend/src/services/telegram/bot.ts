@@ -580,6 +580,8 @@ async function processMessage(update: TelegramUpdate): Promise<void> {
           '/storage SERVER_ID — capacité des stockages et alertes\n' +
           '/alerts on|off — activer ou couper les alertes de stockage\n' +
           '/alerts thresholds [AVERTISSEMENT CRITIQUE] — consulter ou modifier les seuils\n' +
+          '/events nodes on|off — notifications de changement des nœuds\\n' +
+          '/events tasks on|off — notifications de fin des tâches\\n' +
           '/tasks SERVER_ID — tâches récentes\n' +
           '/startvm SERVER_ID NODE qemu|lxc VMID — démarrer (admin)\n' +
           '/shutdownvm SERVER_ID NODE qemu|lxc VMID — arrêt propre (admin)\n' +
