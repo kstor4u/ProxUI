@@ -192,7 +192,7 @@ Pour chaque fichier Compose d'un chemin fixe, elle vérifie son existence puis a
 La sonde ne retourne ni ID/nom de conteneur, image, port, IP, variable d'environnement ni journal. Elle rejette les services inconnus, doublons, états inconnus, réponses QGA incomplètes ou tronquées, et n'accepte aucun argument CLI.
 
 **Limites importantes :**
-- ARR n'est pas inclus : son projet Compose et ses services n'ont pas encore été audités.
+- ARR est désormais audité dans `vm/40-arr.sh` : services requis `prowlarr`, `sonarr`, `radarr`, services optionnels `qbittorrent` et `gluetun` (selon la configuration VPN et la présence du fichier WireGuard).
 - Les fixtures de tests sont simulées ; le format réel de sortie de la version Docker Compose installée doit être vérifié sur la VM de préproduction.
 - Le statut « running » confirme l'état du conteneur et, quand disponible, son healthcheck ; il ne prouve pas le bon fonctionnement métier de l'application.
 - Le fichier Compose présent est utilisé comme indicateur d'installation ; aucun état d'activation distinct n'est actuellement remonté.
