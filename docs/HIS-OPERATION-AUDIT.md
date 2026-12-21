@@ -264,3 +264,33 @@ Les quatre runs HIS relatifs aux sondes DNS et Mail sont terminés avec succès 
 - `50704726507` : documentation Mail.
 
 Chaque run valide le workflow complet : syntaxe Bash, découverte/exécution des tests de toutes les sondes et vérification du MANIFEST. Cela reste une validation CI, sans exécution sur Proxmox réel.
+
+
+## Audit complémentaire : applications web dynamiques et CrowdSec (21 décembre 2026)
+
+### Applications web dynamiques — décision : pas de sonde globale à ce stade
+
+La fonction `webapps_status` dans `ct/62-webapps.sh` charge les entrées de `ANSWERS_FILE`, puis calcule les identifiants CT manquants et des IP à partir de la configuration. Elle appelle ensuite `webapp_ct_ok`, qui vérifie `pct status` et lit `pct config` pour contrôler le hostname attendu.
+
+La sortie CLI affiche volontairement des informations d'administration : nom de l'application, ID CT, domaines, IP privée, nom de base et ressources. Ces données ne doivent pas être reprises dans l'API de supervision.
+
+Une sonde autonome pourrait techniquement lire un inventaire root-owned et ne retourner que des états anonymisés, mais les points suivants restent à spécifier avant de coder :
+- source d'inventaire unique et garantie root-owned (ne pas charger le JSON de réponses depuis un chemin contrôlable par ProxUI) ;
+- validation stricte de chaque nom et ID, absence de doublons et contrôle de l'identité réelle du CT par son hostname ;
+- bornes du nombre d'applications, des identifiants et du temps total de sondage ;
+- comportement explicite en cas de configuration invalide, ID réutilisé ou CT existant qui n'est pas le bon ;
+- sortie agrégée sans nom, domaine, IP, base, ressources ni hostname.
+
+Décision actuelle : aucune sonde webapps n'est créée. Les CT sont dynamiques et leur inventaire dépend de la configuration locale ; mieux vaut ne pas transformer une configuration ambiguë en statut de confiance. Les fonctions `webapp_add`, `webapp_deploy`, `webapp_remove`, `webapp_restart` et `webapp_mongo_restore` restent interdites à l'agent.
+
+### CrowdSec — sonde limitée au processus du conteneur
+
+HIS déploie CrowdSec comme conteneur Docker nommé exactement `crowdsec` dans le CT SWAG 101, via `/opt/swag/docker-compose.override.yml`. Le moteur CrowdSec est optionnel ; il peut être absent lorsque `ENABLE_CROWDSEC` est désactivé.
+
+La fonction existante `crowdsec_status` n'est pas exposée : elle retourne les listes de bouncers, décisions et alertes, avec des IP et des détails de sécurité, et termine chaque commande par `|| true`, ce qui masque les erreurs.
+
+Une nouvelle sonde autonome `agent/wrappers/crowdsec_status.py` vérifie uniquement l'état du CT SWAG et l'existence/l'état du conteneur portant le nom fixe `crowdsec`. Elle ne lance pas `cscli`, ne retourne aucun détail de décision/alerte/bouncer et ne lit aucune configuration. L'absence du conteneur est remontée `not_found`, l'arrêt ou un état transitoire est `degraded`.
+
+Limite : `running` confirme seulement que le processus du conteneur est démarré. Cela ne valide ni l'API locale CrowdSec, ni l'acquisition des journaux, ni la connexion du bouncer SWAG. Ces contrôles plus profonds nécessiteraient des sondes distinctes, à sortie agrégée et sans données sensibles.
+
+Les tests du wrapper couvrent CT arrêté, conteneur actif/absent/arrêté, état inconnu, sortie excessive, timeout et code retour non nul. Ils sont simulés et ne remplacent pas une validation live.
