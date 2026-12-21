@@ -70,7 +70,7 @@ type HisStatusJob = {
   status: 'queued' | 'running' | 'succeeded' | 'failed'
   createdAt: string
   updatedAt: string
-  result?: { schemaVersion: 1; requestId: string; result: { schemaVersion: 1; serviceId: string; operation: 'status'; guestId: number; state: HisStatusState; components: Array<{ name: string; state: HisStatusState }>; observedAt: string } }
+  result?: { schemaVersion: 1; requestId: string; result: { schemaVersion: 1; serviceId: string; operation: 'status'; guestId: number; state: HisStatusState; components: Array<{ name: string; state: HisStatusState }>; observedAt: string; routeInventory?: { status: 'complete' | 'partial' | 'unavailable'; domains: string[]; certificates: Array<{ name: string; expiresAt: string | null; state: 'valid' | 'expiring_soon' | 'expired' | 'unknown' }>; error?: string } } }
   error?: string
 }
 type HisInventoryMatch = {
@@ -913,6 +913,27 @@ onUnmounted(() => {
                 <span>{{ component.name }}</span><strong :class="'state-' + component.state">{{ t(stateLabels[component.state]) }}</strong>
               </li>
             </ul>
+            <section v-if="service.id === 'swag' && statusJobs[service.id].result!.result.routeInventory" class="his-route-inventory">
+              <div class="his-route-heading">
+                <strong>{{ t('Domaines et routes détectés') }}</strong>
+                <span class="status-chip" :class="'status-' + statusJobs[service.id].result!.result.routeInventory!.status">{{ t(statusJobs[service.id].result!.result.routeInventory!.status === 'complete' ? 'Inventaire complet' : statusJobs[service.id].result!.result.routeInventory!.status === 'partial' ? 'Inventaire partiel' : 'Inventaire indisponible') }}</span>
+              </div>
+              <p v-if="statusJobs[service.id].result!.result.routeInventory!.error" class="muted">{{ t('Détail') }} : {{ statusJobs[service.id].result!.result.routeInventory!.error }}</p>
+              <ul v-if="statusJobs[service.id].result!.result.routeInventory!.domains.length" class="his-route-domain-list">
+                <li v-for="domain in statusJobs[service.id].result!.result.routeInventory!.domains" :key="domain"><code>{{ domain }}</code></li>
+              </ul>
+              <p v-else class="muted">{{ t('Aucun domaine détecté dans la configuration Nginx.') }}</p>
+              <strong>{{ t('Certificats TLS') }}</strong>
+              <ul v-if="statusJobs[service.id].result!.result.routeInventory!.certificates.length" class="his-route-cert-list">
+                <li v-for="certificate in statusJobs[service.id].result!.result.routeInventory!.certificates" :key="certificate.name">
+                  <span>{{ certificate.name }}</span>
+                  <span class="status-chip" :class="'status-' + (certificate.state === 'valid' ? 'succeeded' : certificate.state === 'unknown' ? 'queued' : 'failed')">{{ t(certificate.state === 'valid' ? 'Valide' : certificate.state === 'expiring_soon' ? 'Expire bientôt' : certificate.state === 'expired' ? 'Expiré' : 'Inconnu') }}</span>
+                  <small v-if="certificate.expiresAt">{{ t('Expiration') }} : {{ new Date(certificate.expiresAt).toLocaleDateString(locale === 'en' ? 'en-US' : 'fr-FR') }}</small>
+                </li>
+              </ul>
+              <p v-else class="muted">{{ t('Aucun certificat Let’s Encrypt correspondant détecté.') }}</p>
+              <p class="muted">{{ t('Inventaire lu depuis nginx -T ; aucune configuration ni aucun certificat ne sont modifiés.') }}</p>
+            </section>
           </template>
           <p v-else-if="statusJobs[service.id]?.status === 'failed'" class="status-error">La sonde a échoué : {{ statusJobs[service.id].error || 'erreur inconnue' }}</p>
         </div>
@@ -1164,7 +1185,12 @@ onUnmounted(() => {
 .his-service-meta code { color:var(--text-color); }
 .his-service-footer { border-top:1px solid var(--surface-border); padding-top:.8rem; font-size:.85rem; }
 .his-status-panel { border-top:1px solid var(--surface-border); padding-top:.8rem; display:grid; gap:.65rem; }
-.his-status-actions,.his-status-result { display:flex; align-items:center; justify-content:space-between; gap:.8rem; }
+.his-status-actions,.his-route-inventory { display:grid; gap:.45rem; margin-top:.65rem; padding:.7rem; border:1px solid var(--surface-border); border-radius:.6rem; }
+.his-route-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.5rem; }
+.his-route-domain-list,.his-route-cert-list { display:grid; gap:.3rem; margin:0; padding-left:1.2rem; }
+.his-route-cert-list li { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.25rem .5rem; align-items:center; }
+.his-route-cert-list small { grid-column:1 / -1; color:var(--text-color-secondary); }
+.his-status-result { display:flex; align-items:center; justify-content:space-between; gap:.8rem; }
 .status-chip { border-radius:999px; padding:.25rem .6rem; font-size:.78rem; background:var(--surface-ground); }
 .status-running,.state-running { color:#16a34a; }
 .status-queued,.status-succeeded,.state-unknown { color:var(--text-color-secondary); }
