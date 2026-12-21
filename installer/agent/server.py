@@ -396,6 +396,30 @@ class AgentHandler(BaseHTTPRequestHandler):
         except ValueError as exc:
             self._send(400, {"error": str(exc)})
             return
+        cancel_match = re.fullmatch(r"/v2/operations/([0-9a-fA-F-]{36})/cancel", path)
+        if cancel_match:
+            if not getattr(self.server, "v2_enabled", False):
+                self._send(404, {"error": "not_found"})
+                return
+            lengths = self.headers.get_all("Content-Length", [])
+            if self.headers.get("Transfer-Encoding") is not None or len(lengths) > 1 or (lengths and lengths[0] != "0"):
+                self._send(400, {"error": "cancel_body_not_allowed"})
+                return
+            try:
+                operation_id = str(uuid.UUID(cancel_match.group(1)))
+                operation = self.server.v2_store.request_cancel(operation_id)
+            except ValueError:
+                self._send(404, {"error": "operation_not_found"})
+                return
+            except OperationStoreError as exc:
+                status = 404 if str(exc) == "operation_not_found" else 409
+                self._send(status, {"error": str(exc)})
+                return
+            except sqlite3.Error:
+                self._send(503, {"error": "storage_unavailable"})
+                return
+            self._send(200, operation)
+            return
         if path == "/v2/operations":
             if not getattr(self.server, "v2_enabled", False):
                 self._send(404, {"error": "not_found"})
