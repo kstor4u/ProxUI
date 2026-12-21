@@ -77,7 +77,12 @@ hisRouter.get('/services', asyncHandler(async (_req, res) => {
 // Runtime evidence is scoped to the authenticated owner. Guest, service and
 // version states are resolved independently; no infrastructure state is inferred.
 hisRouter.get('/runtime', asyncHandler(async (req, res) => {
-  const entries = await listHisRuntimeEntries(req.session.userId)
+  const ownerId = req.session.userId
+  if (!ownerId) {
+    res.status(401).json({ error: 'Authentification requise.' })
+    return
+  }
+  const entries = await listHisRuntimeEntries(ownerId)
   const duplicateInstanceIds = findDuplicateHisRuntimeInstances(entries)
   res.setHeader('Cache-Control', 'no-store')
   res.json({
