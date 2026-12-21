@@ -575,10 +575,10 @@ onUnmounted(() => {
     </div>
     <p class="muted">{{ t("Les états de l’invité, du service applicatif et de la version sont indépendants. Une VM/CT en fonctionnement ne signifie pas que son application est saine.") }}</p>
     <p v-if="runtimeError" class="notice error-notice" role="alert">{{ runtimeError }}</p>
-    <p v-if="runtime?.duplicateInstanceIds.length" class="notice" role="status">Identités runtime dupliquées : {{ runtime.duplicateInstanceIds.join(', ') }}. Aucun enregistrement n’est choisi automatiquement.</p>
+    <p v-if="runtime?.duplicateInstanceIds.length" class="notice" role="status">{{ t('Identités runtime dupliquées :') }} {{ runtime.duplicateInstanceIds.join(', ') }}. {{ t('Aucun enregistrement n’est choisi automatiquement.') }}</p>
     <div v-if="runtime" class="his-runtime-coverage">
-      <strong>Couverture de l’inventaire : {{ t(runtime.coverage.status === 'complete' ? 'complète' : runtime.coverage.status === 'partial' ? 'partielle' : 'indisponible') }}</strong>
-      <ul><li v-for="server in runtime.coverage.servers" :key="server.serverId">{{ server.serverName }} · {{ t(server.status === 'online' ? 'Complet' : server.status === 'partial' ? 'Partiel' : 'Hors ligne') }}<span v-if="server.expectedNodes !== undefined"> · Nœuds interrogés {{ server.queriedNodes ?? 0 }}/{{ server.expectedNodes }}</span><span v-if="server.observedAt"> · Observé {{ new Date(server.observedAt).toLocaleString() }}</span><span v-if="server.reason"> · {{ server.reason }}</span></li></ul>
+      <strong>{{ t('Couverture de l’inventaire :') }} {{ t(runtime.coverage.status === 'complete' ? 'complète' : runtime.coverage.status === 'partial' ? 'partielle' : 'indisponible') }}</strong>
+      <ul><li v-for="server in runtime.coverage.servers" :key="server.serverId">{{ server.serverName }} · {{ t(server.status === 'online' ? 'Complet' : server.status === 'partial' ? 'Partiel' : 'Hors ligne') }}<span v-if="server.expectedNodes !== undefined"> · Nœuds interrogés {{ server.queriedNodes ?? 0 }}/{{ server.expectedNodes }}</span><span v-if="server.observedAt"> · Observé {{ new Date(server.observedAt).toLocaleString(locale === 'en' ? 'en-US' : 'fr-FR') }}</span><span v-if="server.reason"> · {{ server.reason }}</span></li></ul>
     </div>
     <div v-if="runtime?.embeddedComponents.length" class="his-embedded-discovery">
       <h3>{{ t("Découverte des composants intégrés") }}</h3>
@@ -591,11 +591,11 @@ onUnmounted(() => {
       <article v-for="entry in runtime.entries" :key="entry.instanceId + entry.guest.serverId" class="his-runtime-card">
         <div class="his-runtime-heading"><strong>{{ serviceName(entry.serviceId) }}</strong><small>{{ entry.instanceId }}</small></div>
         <div class="his-runtime-dimensions">
-          <div><span>Invité {{ entry.guest.type.toUpperCase() }} {{ entry.guest.id }}</span><strong :class="'runtime-' + entry.state.guest.freshness">{{ runtimeStateLabels[entry.state.guest.state] }} · {{ freshnessLabels[entry.state.guest.freshness] }}</strong></div>
-          <div><span>{{ t("Service") }}</span><strong :class="'runtime-' + entry.state.service.freshness">{{ runtimeStateLabels[entry.state.service.state] }} · {{ freshnessLabels[entry.state.service.freshness] }}</strong></div>
-          <div><span>{{ t("Version") }}</span><strong :class="'runtime-' + entry.state.version.freshness">{{ entry.state.version.value || t('Inconnue') }} · {{ freshnessLabels[entry.state.version.freshness] }}{{ entry.state.version.source ? ' · ' + entry.state.version.source : '' }}</strong></div>
+          <div><span>{{ t('Invité') }} {{ entry.guest.type.toUpperCase() }} {{ entry.guest.id }}</span><strong :class="'runtime-' + entry.state.guest.freshness">{{ t(runtimeStateLabels[entry.state.guest.state]) }} · {{ t(freshnessLabels[entry.state.guest.freshness]) }}</strong></div>
+          <div><span>{{ t("Service") }}</span><strong :class="'runtime-' + entry.state.service.freshness">{{ t(runtimeStateLabels[entry.state.service.state]) }} · {{ t(freshnessLabels[entry.state.service.freshness]) }}</strong></div>
+          <div><span>{{ t("Version") }}</span><strong :class="'runtime-' + entry.state.version.freshness">{{ entry.state.version.value || t('Inconnue') }} · {{ t(freshnessLabels[entry.state.version.freshness]) }}{{ entry.state.version.source ? ' · ' + entry.state.version.source : '' }}</strong></div>
         </div>
-        <small class="muted">Serveur {{ entry.guest.serverId }} · {{ t(entry.relation === 'embedded' ? 'Composant intégré' : 'Instance autonome') }} · Source {{ entry.source }} · Vu {{ new Date(entry.lastSeenAt).toLocaleString(locale === 'en' ? 'en-US' : 'fr-FR') }}</small>
+        <small class="muted">{{ t('Serveur') }} {{ entry.guest.serverId }} · {{ t(entry.relation === 'embedded' ? 'Composant intégré' : 'Instance autonome') }} · {{ t('Source') }} {{ entry.source }} · {{ t('Vu') }} {{ new Date(entry.lastSeenAt).toLocaleString(locale === 'en' ? 'en-US' : 'fr-FR') }}</small>
       </article>
     </div>
     <p v-else-if="runtime && !runtimeLoading" class="muted">{{ t("Aucune instance runtime déclarée par HIS.") }}</p>
@@ -614,7 +614,7 @@ onUnmounted(() => {
               <span><h3>{{ service.name }}</h3><small class="muted">{{ service.id }}</small></span>
             </label>
           </div>
-          <span class="role-label">{{ riskLabels[service.risk] }}</span>
+          <span class="role-label">{{ t(riskLabels[service.risk]) }}</span>
         </div>
         <p>{{ service.description }}</p>
         <div class="his-service-meta">
@@ -622,13 +622,13 @@ onUnmounted(() => {
           <span>{{ guestLabel(service) }}</span>
           <span v-if="service.configKey">{{ t("Variable :") }}<code>{{ service.configKey }}</code></span>
           <span v-else-if="service.configSource === 'runtime-registry'">{{ t("Configuration : registre dynamique des applications") }}</span>
-          <span>Défaut HIS : {{ t(modeLabels[String(service.defaultMode)] ?? String(service.defaultMode)) }}</span>
+          <span>{{ t('Défaut HIS :') }} {{ t(modeLabels[String(service.defaultMode)] ?? String(service.defaultMode)) }}</span>
         </div>
         <div v-if="serviceInventory(service.id)" class="his-inventory-panel">
           <div class="his-inventory-result">
-            <strong :class="'inventory-state-' + serviceInventory(service.id)!.state">{{ inventoryStateLabels[serviceInventory(service.id)!.state] }}</strong>
+            <strong :class="'inventory-state-' + serviceInventory(service.id)!.state">{{ t(inventoryStateLabels[serviceInventory(service.id)!.state]) }}</strong>
             <small v-for="match in serviceInventory(service.id)!.matches" :key="match.serverId + match.node + match.type + match.vmid">
-              {{ match.serverName }} · {{ match.node }} · {{ match.type === 'vm' ? 'VM' : 'CT' }} {{ match.vmid }} · {{ proxmoxGuestState(match.status) }}
+              {{ match.serverName }} · {{ match.node }} · {{ match.type === 'vm' ? 'VM' : 'CT' }} {{ match.vmid }} · {{ t(proxmoxGuestState(match.status)) }}
             </small>
           </div>
           <p class="muted inventory-explanation">{{ serviceInventory(service.id)!.explanation }}</p>
@@ -649,7 +649,7 @@ onUnmounted(() => {
               <strong :class="'state-' + statusJobs[service.id].result!.result.state">
                 {{ t(stateLabels[statusJobs[service.id].result!.result.state]) }}
               </strong>
-              <small>Invité {{ statusJobs[service.id].result!.result.guestId }} · {{ new Date(statusJobs[service.id].result!.result.observedAt).toLocaleTimeString() }}</small>
+              <small>Invité {{ statusJobs[service.id].result!.result.guestId }} · {{ new Date(statusJobs[service.id].result!.result.observedAt).toLocaleTimeString(locale === 'en' ? 'en-US' : 'fr-FR') }}</small>
             </div>
             <ul v-if="statusJobs[service.id].result!.result.components.length" class="his-component-list">
               <li v-for="component in statusJobs[service.id].result!.result.components" :key="component.name">
