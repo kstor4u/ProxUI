@@ -106,12 +106,6 @@ const dependencyNodes = [
   { id: 'arr', name: 'ARR', category: 2, symbolSize: 42 },
   { id: 'webapps', name: 'Webapps', category: 3, symbolSize: 44 },
 ]
-const dependencyKinds = [
-  { name: 'Obligatoire', color: '#16a34a', lineType: 'solid' },
-  { name: 'Conditionnelle', color: '#d97706', lineType: 'dashed' },
-  { name: 'Intégration', color: '#0ea5e9', lineType: 'dotted' },
-  { name: 'Ordre observé', color: '#94a3b8', lineType: 'solid' },
-]
 const dependencyLinks = [
   { source: 'proxui', target: 'swag', kind: 'required', kindLabel: 'Obligatoire', detail: 'ProxUI exige SWAG dans le parcours d’installation.' },
   { source: 'arr', target: 'docker', kind: 'required', kindLabel: 'Obligatoire', detail: 'ARR est déployé dans la VM Docker.' },
