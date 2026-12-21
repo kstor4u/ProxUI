@@ -22,7 +22,7 @@ MAX_ROUTE_DOMAINS = 64
 MAX_CERTIFICATES = 8
 CERT_EXPIRING_DAYS = 30
 DOMAIN_PATTERN = re.compile(r"(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(?:[.](?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?))+$")
-CERT_PATH_PATTERN = re.compile(r"^/config/etc/letsencrypt/live/([A-Za-z0-9.-]{1,253})/fullchain[.]pem$")
+CERT_PATH_PATTERN = re.compile(r"^/config/etc/letsencrypt/live/([A-Za-z0-9.-]{1,253})/fullchain[.]pem$|^/config/keys/letsencrypt/fullchain[.]pem$")
 
 
 class ProbeError(Exception):
@@ -102,14 +102,16 @@ def parse_nginx_inventory(config_dump: str) -> tuple[list[str], list[tuple[str, 
         if server_match:
             for candidate in server_match.group(1).split():
                 candidate = candidate.rstrip(".")
-                if DOMAIN_PATTERN.fullmatch(candidate):
-                    domains.add(candidate.lower())
+                wildcard = candidate.startswith("*.")
+                hostname = candidate[2:] if wildcard else candidate
+                if DOMAIN_PATTERN.fullmatch(hostname):
+                    domains.add(("*." if wildcard else "") + hostname.lower())
         cert_match = re.match(r"^\s*ssl_certificate\s+([^;]+);", line)
         if cert_match:
             path = cert_match.group(1).strip()
             path_match = CERT_PATH_PATTERN.fullmatch(path)
             if path_match:
-                certificates.add((path_match.group(1).lower(), path))
+                certificates.add(((path_match.group(1) or "default").lower(), path))
     return sorted(domains)[:MAX_ROUTE_DOMAINS], sorted(certificates)[:MAX_CERTIFICATES]
 
 
