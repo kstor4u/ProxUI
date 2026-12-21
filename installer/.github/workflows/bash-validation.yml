@@ -1,0 +1,58 @@
+name: HIS shell validation
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bash:
+    name: Bash syntax and manifest
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Validate Bash syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -d '' scripts < <(find . -type f -name '*.sh' -not -path './.git/*' -print0)
+          if ((${#scripts[@]} == 0)); then
+            echo "No shell scripts found" >&2
+            exit 1
+          fi
+          for script in "${scripts[@]}"; do
+            bash -n "$script"
+          done
+          echo "Validated ${#scripts[@]} shell scripts."
+      - name: Test all host-agent probes
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s agent/tests -v
+      - name: Validate systemd unit syntax
+        shell: bash
+        run: systemd-analyze verify agent/systemd/his-agent.service
+      - name: Validate MANIFEST entries
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f MANIFEST
+          while IFS= read -r entry || [[ -n "$entry" ]]; do
+            [[ -z "$entry" || "$entry" == \#* ]] && continue
+            [[ -f "$entry" ]] || { echo "Missing MANIFEST entry: $entry" >&2; exit 1; }
+          done < MANIFEST
+      - name: Build the monolith and check the split round-trip
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./build.sh > "${RUNNER_TEMP}/homelab-monolith.sh"
+          bash -n "${RUNNER_TEMP}/homelab-monolith.sh"
+          grep -m1 '^SCRIPT_VERSION=' "${RUNNER_TEMP}/homelab-monolith.sh"
+          # split-modules.py exits non-zero unless re-building the modules gives
+          # the monolith back byte for byte.
+          python3 -I dev/split-modules.py split "${RUNNER_TEMP}/homelab-monolith.sh" "${RUNNER_TEMP}/modular"
