@@ -518,7 +518,7 @@ onUnmounted(() => {
     <div class="topbar-actions">
       <button class="text-button" @click="router.push('/')">{{ t("Vue d’ensemble") }}</button>
       <button v-if="auth.user?.role === 'admin'" class="text-button" @click="router.push('/audit')">{{ t("Journal d’audit") }}</button>
-      <button class="text-button" @click="loadPageData" :disabled="loading || inventoryLoading">{{ loading || inventoryLoading ? 'Chargement…' : 'Actualiser' }}</button>
+      <button class="text-button" @click="loadPageData" :disabled="loading || inventoryLoading">{{ t(loading || inventoryLoading ? 'Chargement…' : 'Actualiser') }}</button>
     </div>
   </header>
 
@@ -528,11 +528,11 @@ onUnmounted(() => {
       <h2>{{ services.length }} composants référencés</h2>
       <p class="muted">{{ t("Le catalogue décrit les possibilités connues de HIS. Il ne lance aucune commande.") }}</p>
     </div>
-    <span class="role-label">{{ statusReady ? 'Sondes de statut actives' : 'Lecture seule' }}</span>
+    <span class="role-label">{{ t(statusReady ? 'Sondes de statut actives' : 'Lecture seule') }}</span>
   </section>
 
   <p v-if="!statusReady" class="notice" role="status">
-    {{ statusMessage || 'Agent HIS non configuré : les sondes de statut restent désactivées.' }}
+    {{ statusMessage || t('Agent HIS non configuré : les sondes de statut restent désactivées.') }}
     {{ executionMessage }}
   </p>
   <p v-else class="notice" role="status">{{ statusMessage }} Les opérations d’installation, reconfiguration et suppression restent désactivées.</p>
@@ -557,13 +557,13 @@ onUnmounted(() => {
   <section class="panel his-inventory-overview">
     <div class="section-heading">
       <div><p class="eyebrow">{{ t("RAPPROCHEMENT PROXMOX") }}</p><h2>{{ t("Présence des machines") }}</h2></div>
-      <span class="role-label">{{ inventory ? inventoryCoverageLabels[inventory.coverage] : inventoryLoading ? 'Interrogation…' : 'Indisponible' }}</span>
+      <span class="role-label">{{ t(inventory ? inventoryCoverageLabels[inventory.coverage] : inventoryLoading ? 'Interrogation…' : 'Indisponible') }}</span>
     </div>
     <p v-if="inventoryError" class="notice error-notice" role="alert">{{ inventoryError }}</p>
     <p class="muted">{{ t("Comparaison des identifiants CT/VM du catalogue HIS avec les invités des serveurs Proxmox enregistrés. La présence d’une machine ne prouve pas que son service est installé, fonctionnel ou à jour.") }}</p>
     <div v-if="inventory" class="his-inventory-servers">
       <span v-for="server in inventory.servers" :key="server.id" class="inventory-server">
-        {{ server.name }} · {{ server.status === 'online' ? 'Complet' : server.status === 'partial' ? 'Partiel' : 'Hors ligne' }} · {{ server.guestCount }} invités
+        {{ server.name }} · {{ t(server.status === 'online' ? 'Complet' : server.status === 'partial' ? 'Partiel' : 'Hors ligne') }} · {{ server.guestCount }} invités
       </span>
     </div>
     <p v-else-if="!inventoryLoading && !inventoryError" class="muted">{{ t("Aucun inventaire disponible.") }}</p>
@@ -571,20 +571,20 @@ onUnmounted(() => {
   <section class="panel his-runtime-overview">
     <div class="section-heading">
       <div><p class="eyebrow">{{ t("REGISTRE RUNTIME") }}</p><h2>{{ t("État réel des instances HIS") }}</h2></div>
-      <span class="role-label">{{ runtime ? runtime.entries.length + ' instance(s)' : runtimeLoading ? 'Actualisation…' : 'Indisponible' }}</span>
+      <span class="role-label">{{ runtime ? runtime.entries.length + ' ' + t('instance(s)') : runtimeLoading ? t('Actualisation…') : t('Indisponible') }}</span>
     </div>
     <p class="muted">{{ t("Les états de l’invité, du service applicatif et de la version sont indépendants. Une VM/CT en fonctionnement ne signifie pas que son application est saine.") }}</p>
     <p v-if="runtimeError" class="notice error-notice" role="alert">{{ runtimeError }}</p>
     <p v-if="runtime?.duplicateInstanceIds.length" class="notice" role="status">Identités runtime dupliquées : {{ runtime.duplicateInstanceIds.join(', ') }}. Aucun enregistrement n’est choisi automatiquement.</p>
     <div v-if="runtime" class="his-runtime-coverage">
-      <strong>Couverture de l’inventaire : {{ runtime.coverage.status === 'complete' ? 'complète' : runtime.coverage.status === 'partial' ? 'partielle' : 'indisponible' }}</strong>
-      <ul><li v-for="server in runtime.coverage.servers" :key="server.serverId">{{ server.serverName }} · {{ server.status === 'online' ? 'Complet' : server.status === 'partial' ? 'Partiel' : 'Hors ligne' }}<span v-if="server.expectedNodes !== undefined"> · Nœuds interrogés {{ server.queriedNodes ?? 0 }}/{{ server.expectedNodes }}</span><span v-if="server.observedAt"> · Observé {{ new Date(server.observedAt).toLocaleString() }}</span><span v-if="server.reason"> · {{ server.reason }}</span></li></ul>
+      <strong>Couverture de l’inventaire : {{ t(runtime.coverage.status === 'complete' ? 'complète' : runtime.coverage.status === 'partial' ? 'partielle' : 'indisponible') }}</strong>
+      <ul><li v-for="server in runtime.coverage.servers" :key="server.serverId">{{ server.serverName }} · {{ t(server.status === 'online' ? 'Complet' : server.status === 'partial' ? 'Partiel' : 'Hors ligne') }}<span v-if="server.expectedNodes !== undefined"> · Nœuds interrogés {{ server.queriedNodes ?? 0 }}/{{ server.expectedNodes }}</span><span v-if="server.observedAt"> · Observé {{ new Date(server.observedAt).toLocaleString() }}</span><span v-if="server.reason"> · {{ server.reason }}</span></li></ul>
     </div>
     <div v-if="runtime?.embeddedComponents.length" class="his-embedded-discovery">
       <h3>{{ t("Découverte des composants intégrés") }}</h3>
       <article v-for="component in runtime.embeddedComponents" :key="component.serviceId + ':' + component.serverId">
-        <strong>{{ component.name }}</strong><span>{{ component.serverName }} · {{ component.guestType?.toUpperCase() ?? 'Invité' }} {{ component.guestId }}</span>
-        <span>{{ component.state === 'observed' ? 'Composant explicitement observé' : component.state === 'host-present-unverified' ? 'Hôte présent, composant non vérifié' : component.state === 'host-absent' ? 'Hôte absent' : component.state === 'ambiguous' ? 'Identité ambiguë' : component.state === 'orphaned' ? 'Entrée sans parent valide' : 'État inconnu' }}</span><small class="muted">{{ component.explanation }}</small>
+        <strong>{{ component.name }}</strong><span>{{ component.serverName }} · {{ component.guestType?.toUpperCase() ?? t('Invité') }} {{ component.guestId }}</span>
+        <span>{{ t(component.state === 'observed' ? 'Composant explicitement observé' : component.state === 'host-present-unverified' ? 'Hôte présent, composant non vérifié' : component.state === 'host-absent' ? 'Hôte absent' : component.state === 'ambiguous' ? 'Identité ambiguë' : component.state === 'orphaned' ? 'Entrée sans parent valide' : 'État inconnu') }}</span><small class="muted">{{ component.explanation }}</small>
       </article>
     </div>
     <div v-if="runtime?.entries.length" class="his-runtime-grid">
@@ -593,9 +593,9 @@ onUnmounted(() => {
         <div class="his-runtime-dimensions">
           <div><span>Invité {{ entry.guest.type.toUpperCase() }} {{ entry.guest.id }}</span><strong :class="'runtime-' + entry.state.guest.freshness">{{ runtimeStateLabels[entry.state.guest.state] }} · {{ freshnessLabels[entry.state.guest.freshness] }}</strong></div>
           <div><span>{{ t("Service") }}</span><strong :class="'runtime-' + entry.state.service.freshness">{{ runtimeStateLabels[entry.state.service.state] }} · {{ freshnessLabels[entry.state.service.freshness] }}</strong></div>
-          <div><span>{{ t("Version") }}</span><strong :class="'runtime-' + entry.state.version.freshness">{{ entry.state.version.value || 'Inconnue' }} · {{ freshnessLabels[entry.state.version.freshness] }}{{ entry.state.version.source ? ' · ' + entry.state.version.source : '' }}</strong></div>
+          <div><span>{{ t("Version") }}</span><strong :class="'runtime-' + entry.state.version.freshness">{{ entry.state.version.value || t('Inconnue') }} · {{ freshnessLabels[entry.state.version.freshness] }}{{ entry.state.version.source ? ' · ' + entry.state.version.source : '' }}</strong></div>
         </div>
-        <small class="muted">Serveur {{ entry.guest.serverId }} · {{ entry.relation === 'embedded' ? 'Composant intégré' : 'Instance autonome' }} · Source {{ entry.source }} · Vu {{ new Date(entry.lastSeenAt).toLocaleString() }}</small>
+        <small class="muted">Serveur {{ entry.guest.serverId }} · {{ t(entry.relation === 'embedded' ? 'Composant intégré' : 'Instance autonome') }} · Source {{ entry.source }} · Vu {{ new Date(entry.lastSeenAt).toLocaleString() }}</small>
       </article>
     </div>
     <p v-else-if="runtime && !runtimeLoading" class="muted">{{ t("Aucune instance runtime déclarée par HIS.") }}</p>
@@ -637,7 +637,7 @@ onUnmounted(() => {
         <div v-if="canQueryStatus(service)" class="his-status-panel">
           <div class="his-status-actions">
             <button class="text-button" :disabled="statusLoading[service.id]" @click="queryStatus(service)">
-              {{ statusLoading[service.id] ? 'Interrogation…' : 'Interroger le statut' }}
+              {{ statusLoading[service.id] ? t('Interrogation…') : t('Interroger le statut') }}
             </button>
             <span v-if="statusJobs[service.id]" class="status-chip" :class="'status-' + statusJobs[service.id].status">
               {{ jobStateLabels[statusJobs[service.id].status] }}
@@ -661,7 +661,7 @@ onUnmounted(() => {
         </div>
         <div v-else class="his-service-footer">
           <span class="muted">{{ service.configurable ? 'Paramétrable dans HIS' : 'Configuration fixe' }}</span>
-          <strong>{{ !statusReady ? 'Statut non disponible' : statusServiceIds.has(service.id) ? 'Sonde non annoncée par l’agent' : 'Sonde non exposée' }}</strong>
+          <strong>{{ t(!statusReady ? 'Statut non disponible' : statusServiceIds.has(service.id) ? 'Sonde non annoncée par l’agent' : 'Sonde non exposée') }}</strong>
         </div>
       </article>
     </div>
