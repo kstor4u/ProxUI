@@ -213,9 +213,14 @@ export function buildHisDependencyPlan(
   }
 
   const activeServices = [...included]
-  const orderEdges = edges.filter((edge) =>
-    edge.kind === 'deployment-order' && included.has(edge.from) && included.has(edge.to),
-  )
+  const orderEdges = [
+    ...requiredEdges
+      .filter((edge) => included.has(edge.from) && included.has(edge.to))
+      .map((edge) => ({ from: edge.to, to: edge.from })),
+    ...edges
+      .filter((edge) => edge.kind === 'deployment-order' && included.has(edge.from) && included.has(edge.to))
+      .map((edge) => ({ from: edge.from, to: edge.to })),
+  ]
   const outgoing = new Map(activeServices.map((id) => [id, [] as string[]]))
   const indegree = new Map(activeServices.map((id) => [id, 0]))
   for (const edge of orderEdges) {
