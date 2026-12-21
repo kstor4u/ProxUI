@@ -525,7 +525,7 @@ async function deliverNotification(input: {
   ownerId: string
   telegramUserId: number
   maxPerHour: number
-  eventType: 'node_state' | 'task_completion' | 'audit_event'
+  eventType: 'node_state' | 'task_completion' | 'audit_event' | 'storage_threshold'
   eventKey: string
   title: string
   message: string
