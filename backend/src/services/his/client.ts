@@ -23,7 +23,7 @@ const statusResultSchema = z.object({
   guestId: z.number().int().min(100).max(999),
   state: normalizedStateSchema,
   components: z.array(componentSchema).max(16),
-  observedAt: z.string().datetime(),
+  observedAt: z.string().datetime({ offset: true }),
 }).strict()
 
 const jobSchema = z.object({
@@ -32,8 +32,8 @@ const jobSchema = z.object({
   serviceId: hisStatusServiceIdSchema,
   operation: z.literal('status'),
   status: z.enum(['queued', 'running', 'succeeded', 'failed']),
-  createdAt: z.string().datetime(),
-  updatedAt: z.string().datetime(),
+  createdAt: z.string().datetime({ offset: true }),
+  updatedAt: z.string().datetime({ offset: true }),
   result: z.object({
     schemaVersion: z.literal(1),
     requestId: z.string().uuid(),
