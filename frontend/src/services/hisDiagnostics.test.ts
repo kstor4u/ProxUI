@@ -50,6 +50,15 @@ describe('HIS operator diagnostics', () => {
     expect(findings.every((finding) => finding.severity === 'warning')).toBe(true)
   })
 
+  it('reports unresolved backup targets without claiming that no backup exists', () => {
+    const findings = buildHisOperatorFindings({}, {}, {
+      webapps: 'Aucun invité cible exact disponible dans les inventaires.',
+    })
+    expect(findings).toHaveLength(1)
+    expect(findings[0].id).toBe('backup-target:webapps')
+    expect(findings[0].severity).toBe('warning')
+  })
+
   it('sorts findings by severity and caps noisy diagnostic output', () => {
     const statusJobs = Object.fromEntries(Array.from({ length: 40 }, (_, index) => [
       `service-${index}`,
