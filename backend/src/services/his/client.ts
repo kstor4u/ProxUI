@@ -113,7 +113,7 @@ function canonicalJson(value: unknown): string {
     const record = value as Record<string, unknown>
     return '{' + Object.keys(record).sort().map((key) => JSON.stringify(key) + ':' + canonicalJson(record[key])).join(',') + '}'
   }
-  return JSON.stringify(value)
+  return JSON.stringify(value) ?? 'null'
 }
 
 function assertPreflightMatches(
@@ -173,7 +173,8 @@ export async function submitHisSwagPreflight(input: {
   }
   try {
     const privateKey = readTlsFile(env.HIS_AGENT_V2_SIGNING_KEY_FILE, 'key')
-    manifest.signature = sign(null, Buffer.from(canonicalJson(manifest), 'utf8'), privateKey).toString('base64')
+    const { signature: _signature, ...unsignedManifest } = manifest
+    manifest.signature = sign(null, Buffer.from(canonicalJson(unsignedManifest), 'utf8'), privateKey).toString('base64')
   } catch (error) {
     if (error instanceof HisAgentClientError) throw error
     throw new HisAgentClientError('not_configured', 'Clé de signature V2 HIS invalide ou inaccessible.')
