@@ -128,6 +128,25 @@ class SwagPreflightTests(unittest.TestCase):
         self.assertEqual(current["receipt"]["receiptCode"], "live_status_unavailable")
         self.assertNotIn("private", str(current))
 
+    def test_cancel_during_probe_prevents_preflight_pass(self):
+        cancelled = [False]
+
+        def probe():
+            cancelled[0] = True
+            return _observation()
+
+        handler = build_swag_reconfigure_preflight(self.target, status_probe=probe)
+        result = handler(self.manifest, lambda: cancelled[0])
+        self.assertEqual(result["outcome"], "cancelled")
+        self.assertEqual(result["receipt"]["effectState"], "not_started")
+
+    def test_future_status_observation_fails_closed(self):
+        future = datetime.now(timezone.utc) + timedelta(seconds=10)
+        with self.assertRaisesRegex(ServicePreflightError, "status_observation_stale"):
+            _validate_running_swag_observation(
+                _observation(observed_at=future), guest_id=101,
+            )
+
     def test_cancel_before_probe_skips_live_status(self):
         calls = []
         handler = build_swag_reconfigure_preflight(
