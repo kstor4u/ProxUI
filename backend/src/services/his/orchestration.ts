@@ -130,14 +130,14 @@ export function buildHisLifecyclePlan(input: {
       return {
         index: index + 1,
         serviceId,
-        operation: present || guestExists ? 'no-op' : 'install',
+        operation: present || (!embedded && guestExists) ? 'no-op' : 'install',
         target: { guestType: stepGuestType, guestId: stepGuestId },
         reason: present
           ? 'Instance runtime déjà enregistrée ; aucune action prévue.'
-          : guestExists
-            ? 'Invité déjà présent ; état applicatif non vérifié, aucune création ni réinstallation.'
-            : embedded
-              ? 'Composant intégré au parent ; aucune VM/CT autonome ne sera créée.'
+          : embedded
+            ? 'Installation du composant dans le parent existant ; aucune VM/CT autonome ne sera créée.'
+            : guestExists
+              ? 'Invité déjà présent ; état applicatif non vérifié, aucune création ni réinstallation.'
               : 'Dépendance ou service demandé dans l’ordre HIS déclaré.',
       }
     })
