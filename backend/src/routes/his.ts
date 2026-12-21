@@ -13,6 +13,8 @@ import { recordAuditEvent } from '../services/audit/record.js'
 import { hisServices } from '../services/his/catalog.js'
 import { HisDependencyError } from '../services/his/dependencies.js'
 import { simulateHisInstallSelection } from '../services/his/simulation.js'
+import { listHisRuntimeEntries } from '../services/his/runtime-registry.js'
+import { findDuplicateHisRuntimeInstances, resolveHisRuntimeState } from '../services/his/runtime.js'
 import {
   getHisAgentStatus,
   getHisStatusJob,
@@ -69,6 +71,27 @@ hisRouter.get('/services', asyncHandler(async (_req, res) => {
       : 'Agent HIS indisponible ou non configuré.',
     agent,
     services: hisServices,
+  })
+}))
+
+// Runtime evidence is scoped to the authenticated owner. Guest, service and
+// version states are resolved independently; no infrastructure state is inferred.
+hisRouter.get('/runtime', asyncHandler(async (req, res) => {
+  const ownerId = req.session.userId
+  if (!ownerId) {
+    res.status(401).json({ error: 'Authentification requise.' })
+    return
+  }
+  const entries = await listHisRuntimeEntries(ownerId)
+  const duplicateInstanceIds = findDuplicateHisRuntimeInstances(entries)
+  res.setHeader('Cache-Control', 'no-store')
+  res.json({
+    generatedAt: new Date().toISOString(),
+    entries: entries.map((entry) => ({
+      ...entry,
+      state: resolveHisRuntimeState(entry),
+    })),
+    duplicateInstanceIds,
   })
 }))
 
