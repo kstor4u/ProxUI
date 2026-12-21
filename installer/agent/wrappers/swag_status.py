@@ -237,7 +237,6 @@ def probe() -> dict:
             domains, cert_paths, routes = parse_nginx_inventory(config_dump)
             certificates, cert_partial = certificate_inventory(cert_paths)
             truncated = len(domains) == MAX_ROUTE_DOMAINS or len(cert_paths) == MAX_CERTIFICATES
-            route_partial = any(route["serviceId"] is None for route in routes)
             if len(cert_paths) == 1 and len(certificates) == 1 and not cert_partial and certificates[0]["domains"]:
                 san_domains = certificates[0]["domains"]
                 for route in routes:
@@ -247,6 +246,7 @@ def probe() -> dict:
                 for route in routes:
                     route.pop("sslConfigured", None)
                     route["certificateCoverage"] = "unknown"
+            route_partial = any(route["serviceId"] is None or route["certificateCoverage"] == "unknown" for route in routes)
             result["routeInventory"] = {
                 "status": "partial" if cert_partial or truncated or route_partial else "complete",
                 "domains": domains,
