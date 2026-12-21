@@ -7,12 +7,19 @@ from __future__ import annotations
 
 import json
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from typing import Any, Callable
 
 from dispatch import DispatchError, dispatch
 from operation_worker import CancelCheck
-from preflight_wrapper import _receipt
+
+def _receipt(code: str) -> dict[str, str]:
+    return {
+        "effectState": "not_started",
+        "receiptCode": code,
+        "observedAt": datetime.now(timezone.utc).isoformat(),
+    }
+
 
 MAX_STATUS_AGE_SECONDS = 15
 MAX_FUTURE_SKEW_SECONDS = 5
