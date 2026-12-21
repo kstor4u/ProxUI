@@ -29,9 +29,16 @@ vi.mock('../services/his/client.js', () => ({
   submitHisStatusJob: vi.fn(),
 }))
 
+vi.mock('../services/his/simulation.js', () => ({
+  simulateHisInstallSelection: vi.fn(),
+}))
+
 describe('HIS routes', () => {
-  it('protects the catalogue with authentication', () => {
+  it('protects the catalogue and simulation API with authentication', () => {
     expect(hisRouter.stack[0]?.handle).toBe(requireAuth)
+    const simulation = hisRouter.stack.find((layer) => layer.route?.path === '/simulate')
+    expect(simulation?.route?.path).toBe('/simulate')
+    expect(simulation?.route?.stack).toHaveLength(1)
   })
 
   it('requires a persisted administrator for status submission and polling', () => {

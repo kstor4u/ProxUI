@@ -5,6 +5,8 @@ import { requireAdmin } from '../middleware/require-admin.js'
 import { asyncHandler } from '../middleware/async-handler.js'
 import { recordAuditEvent } from '../services/audit/record.js'
 import { hisServices } from '../services/his/catalog.js'
+import { HisDependencyError } from '../services/his/dependencies.js'
+import { simulateHisInstallSelection } from '../services/his/simulation.js'
 import {
   getHisAgentStatus,
   getHisStatusJob,
@@ -15,6 +17,37 @@ import {
 
 export const hisRouter = Router()
 hisRouter.use(requireAuth)
+
+const hisSimulationSchema = z.object({
+  selected: z.array(z.string().min(1).max(64)).min(1).max(50),
+  options: z.object({
+    mapsAuth: z.enum(['none', 'basic', 'authelia', 'auto']).optional(),
+    authEnabled: z.boolean().optional(),
+    dnsEnabled: z.boolean().optional(),
+    dnsForWireguard: z.boolean().optional(),
+  }).strict().optional(),
+}).strict()
+
+// Preview only: authenticated users may plan, but no operation is queued or run.
+hisRouter.post('/simulate', asyncHandler(async (req, res) => {
+  const parsed = hisSimulationSchema.safeParse(req.body)
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Paramètres de simulation HIS invalides.', issues: parsed.error.issues })
+    return
+  }
+
+  try {
+    const simulation = simulateHisInstallSelection(parsed.data.selected, parsed.data.options)
+    res.setHeader('Cache-Control', 'no-store')
+    res.json(simulation)
+  } catch (error) {
+    if (error instanceof HisDependencyError) {
+      res.status(400).json({ error: error.message })
+      return
+    }
+    throw error
+  }
+}))
 
 // The catalogue stays descriptive. Only the read-only status API can be
 // activated through mTLS; install/reconfigure/remove remain unavailable.
