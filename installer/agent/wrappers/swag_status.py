@@ -110,7 +110,7 @@ def parse_nginx_inventory(config_dump: str) -> tuple[list[str], list[tuple[str, 
     """Extract hostnames, allowlisted certificate paths and conservative route ownership."""
     domains: set[str] = set()
     certificates: set[tuple[str, str]] = set()
-    route_owners: dict[str, set[str]] = {}
+    route_owners: dict[str, set[str | None]] = {}
     current_source: str | None = None
     for line in config_dump.splitlines():
         source_match = re.match(r"^# configuration file (/config/nginx/site-confs/[^/:]+):$", line)
@@ -131,8 +131,7 @@ def parse_nginx_inventory(config_dump: str) -> tuple[list[str], list[tuple[str, 
                     normalized = ("*." if wildcard else "") + hostname.lower()
                     domains.add(normalized)
                     owners = route_owners.setdefault(normalized, set())
-                    if service_id:
-                        owners.add(service_id)
+                    owners.add(service_id)
         cert_match = re.match(r"^\\s*ssl_certificate\\s+([^;]+);", line)
         if cert_match:
             path = cert_match.group(1).strip()
