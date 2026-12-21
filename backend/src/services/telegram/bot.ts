@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { isValidObjectId } from 'mongoose'
+import { isValidObjectId, Types } from 'mongoose'
 import { env } from '../../config/env.js'
 import { parseTelegramCommand } from './commands.js'
 import { User } from '../../models/User.js'
@@ -10,10 +10,12 @@ import { TelegramBotState } from '../../models/TelegramBotState.js'
 import { TelegramAlertSubscription } from '../../models/TelegramAlertSubscription.js'
 import { TelegramAlertState } from '../../models/TelegramAlertState.js'
 import { TelegramEventState } from '../../models/TelegramEventState.js'
+import { NotificationDelivery } from '../../models/NotificationDelivery.js'
 import { decryptSecret } from '../security/crypto.js'
 import { ProxmoxApiError, ProxmoxClient, type ProxmoxGuestType } from '../proxmox/client.js'
 import { DEFAULT_STORAGE_ALERT_THRESHOLDS, parseStorageAlertThresholds, storageAlertSeverity } from './alerts.js'
 import { nodeStateTransition, isTaskCompletion } from './events.js'
+import { canRetryNotification, isNotificationRateLimited } from './delivery-policy.js'
 
 interface TelegramUpdate {
   update_id: number
@@ -462,8 +464,13 @@ async function scanStorageAlerts(): Promise<void> {
 }
 
 
-async function configureEventNotifications(chatId: number, user: TelegramUser, kind: 'nodes' | 'tasks', enabled: boolean) {
-  const field = kind === 'nodes' ? 'notifyNodeChanges' : 'notifyTaskCompletion'
+async function configureEventNotifications(chatId: number, user: TelegramUser, kind: 'nodes' | 'tasks' | 'operations', enabled: boolean) {
+  const fields = {
+    nodes: 'notifyNodeChanges',
+    tasks: 'notifyTaskCompletion',
+    operations: 'notifyOperationalEvents',
+  } as const
+  const field = fields[kind]
   await TelegramAlertSubscription.findOneAndUpdate(
     { userId: user._id },
     {
@@ -472,8 +479,156 @@ async function configureEventNotifications(chatId: number, user: TelegramUser, k
     },
     { upsert: true, new: true, setDefaultsOnInsert: false },
   )
-  await sendMessage(chatId, (kind === 'nodes' ? 'Notifications des nœuds ' : 'Notifications de fin de tâches ') +
-    (enabled ? 'activées.' : 'désactivées.') + ' Détection toutes les 5 minutes.')
+  const labels = { nodes: 'changements des nœuds', tasks: 'fin de tâches', operations: 'opérations importantes' }
+  await sendMessage(chatId, 'Notifications ' + labels[kind] + ' ' + (enabled ? 'activées.' : 'désactivées.'))
+}
+
+async function configureNotificationRateLimit(chatId: number, user: TelegramUser, value: string | undefined) {
+  const maxPerHour = Number(value)
+  if (!Number.isInteger(maxPerHour) || maxPerHour < 1 || maxPerHour > 60) {
+    await sendMessage(chatId, 'Syntaxe : /events limit 1..60 (notifications par heure)')
+    return
+  }
+  await TelegramAlertSubscription.findOneAndUpdate(
+    { userId: user._id },
+    {
+      $set: { telegramUserId: chatId, maxPerHour, updatedAt: new Date() },
+      $setOnInsert: { enabled: false },
+    },
+    { upsert: true, new: true, setDefaultsOnInsert: false },
+  )
+  await sendMessage(chatId, 'Limite anti-bruit réglée à ' + maxPerHour + ' notifications par heure.')
+}
+
+type DeliveryOutcome = 'sent' | 'suppressed' | 'failed' | 'pending'
+
+async function deliverNotification(input: {
+  ownerId: string
+  telegramUserId: number
+  maxPerHour: number
+  eventType: 'node_state' | 'task_completion' | 'audit_event'
+  eventKey: string
+  title: string
+  message: string
+}): Promise<DeliveryOutcome> {
+  const filter = { ownerId: input.ownerId, channel: 'telegram', eventKey: input.eventKey }
+  let delivery = await NotificationDelivery.findOneAndUpdate(
+    filter,
+    {
+      $setOnInsert: {
+        ...filter,
+        eventType: input.eventType,
+        title: input.title.slice(0, 160),
+        message: input.message.slice(0, 3900),
+        status: 'pending',
+        attempts: 0,
+      },
+    },
+    { upsert: true, new: true, setDefaultsOnInsert: true },
+  )
+  if (delivery.status === 'sent' || delivery.status === 'suppressed') return delivery.status
+  if (!canRetryNotification(delivery.status, delivery.attempts, delivery.lastAttemptAt ?? null)) return 'pending'
+
+  const sentInLastHour = await NotificationDelivery.countDocuments({
+    ownerId: input.ownerId,
+    channel: 'telegram',
+    status: 'sent',
+    deliveredAt: { $gte: new Date(Date.now() - 60 * 60_000) },
+  })
+  if (isNotificationRateLimited(sentInLastHour, input.maxPerHour)) {
+    delivery.status = 'suppressed'
+    delivery.errorCode = 'rate_limit'
+    await delivery.save()
+    return 'suppressed'
+  }
+
+  const now = new Date()
+  const claimed = await NotificationDelivery.findOneAndUpdate(
+    { _id: delivery._id, status: delivery.status, attempts: delivery.attempts },
+    { $set: { status: 'sending', lastAttemptAt: now, errorCode: null }, $inc: { attempts: 1 } },
+    { new: true },
+  )
+  if (!claimed) return 'pending'
+  try {
+    await sendMessage(input.telegramUserId, input.message)
+    claimed.status = 'sent'
+    claimed.deliveredAt = new Date()
+    claimed.errorCode = null
+    await claimed.save()
+    return 'sent'
+  } catch {
+    claimed.status = 'failed'
+    claimed.errorCode = 'telegram_delivery_failed'
+    await claimed.save()
+    return 'failed'
+  }
+}
+
+function auditEventTitle(action: string): string {
+  const labels: Record<string, string> = {
+    'proxmox.server.create': 'Serveur Proxmox ajouté',
+    'proxmox.server.delete': 'Serveur Proxmox supprimé',
+    'proxmox.server.test': 'Test de connexion Proxmox',
+    'proxmox.guest.start': 'Démarrage VM/CT',
+    'proxmox.guest.shutdown': 'Arrêt VM/CT',
+    'proxmox.guest.reboot': 'Redémarrage VM/CT',
+    'proxmox.snapshot.create': 'Snapshot créé',
+    'proxmox.snapshot.delete': 'Snapshot supprimé',
+    'proxmox.snapshot.rollback': 'Snapshot restauré',
+    'proxmox.backup.create': 'Sauvegarde créée',
+    'proxmox.backup.restore': 'Sauvegarde restaurée',
+    'proxmox.guest.create': 'Invité Proxmox créé',
+    'proxmox.guest.config.update': 'Configuration invité modifiée',
+  }
+  return labels[action] ?? 'Événement Proxmox'
+}
+
+async function scanOperationalEvents(subscription: {
+  userId: unknown
+  telegramUserId: number
+  maxPerHour?: number
+}): Promise<void> {
+  const userId = String(subscription.userId)
+  const cursorId = 'audit:' + userId
+  let cursor = await TelegramEventState.findById(cursorId).lean().exec() as { state?: string } | null
+  if (!cursor || !isValidObjectId(cursor.state)) {
+    await TelegramEventState.updateOne(
+      { _id: cursorId },
+      { $set: { state: new Types.ObjectId().toHexString(), updatedAt: new Date() } },
+      { upsert: true },
+    )
+    return
+  }
+  const events = await AuditLog.find({
+    actorId: userId,
+    _id: { $gt: new Types.ObjectId(cursor.state) },
+    action: { $in: [
+      'proxmox.server.create', 'proxmox.server.delete', 'proxmox.server.test',
+      'proxmox.guest.start', 'proxmox.guest.shutdown', 'proxmox.guest.reboot',
+      'proxmox.snapshot.create', 'proxmox.snapshot.delete', 'proxmox.snapshot.rollback',
+      'proxmox.backup.create', 'proxmox.backup.restore', 'proxmox.guest.create',
+      'proxmox.guest.config.update',
+    ] },
+  }).sort({ _id: 1 }).limit(25).lean()
+  for (const event of events) {
+    const title = auditEventTitle(event.action)
+    const target = (event.targetLabel || event.targetType || 'Proxmox').replace(/[\\r\\n]+/g, ' ').slice(0, 128)
+    const outcome = await deliverNotification({
+      ownerId: userId,
+      telegramUserId: subscription.telegramUserId,
+      maxPerHour: subscription.maxPerHour ?? 20,
+      eventType: 'audit_event',
+      eventKey: 'audit:' + String(event._id),
+      title,
+      message: title + '\\n' + target,
+    })
+    if (outcome !== 'sent' && outcome !== 'suppressed') break
+    await TelegramEventState.updateOne(
+      { _id: cursorId },
+      { $set: { state: String(event._id), updatedAt: new Date() } },
+      { upsert: true },
+    )
+  }
 }
 
 let eventScanRunning = false
@@ -483,11 +638,14 @@ async function scanProxmoxEvents(): Promise<void> {
   eventScanRunning = true
   try {
     const subscriptions = await TelegramAlertSubscription.find({
-      $or: [{ notifyNodeChanges: true }, { notifyTaskCompletion: true }],
+      $or: [{ notifyNodeChanges: true }, { notifyTaskCompletion: true }, { notifyOperationalEvents: true }],
     }).lean()
     for (const subscription of subscriptions) {
       const user = await User.findById(subscription.userId).select('email role').lean().exec() as TelegramUser | null
       if (!user) continue
+      if (subscription.notifyOperationalEvents) {
+        try { await scanOperationalEvents(subscription) } catch { /* Retry audit delivery on the next scan. */ }
+      }
       const servers = await ServerConnection.find({ ownerId: subscription.userId })
         .select('+encryptedTokenSecret +encryptionIv +encryptionAuthTag')
       for (const server of servers) {
@@ -617,8 +775,12 @@ async function processMessage(update: TelegramUpdate): Promise<void> {
         await configureAlerts(message.chat.id, user, args[0] === 'on')
         break
       case '/events':
-        if ((args[0] !== 'nodes' && args[0] !== 'tasks') || (args[1] !== 'on' && args[1] !== 'off') || args.length !== 2) {
-          await sendMessage(message.chat.id, 'Syntaxe : /events nodes|tasks on|off')
+        if (args[0] === 'limit' && args.length === 2) {
+          await configureNotificationRateLimit(message.chat.id, user, args[1])
+          break
+        }
+        if ((args[0] !== 'nodes' && args[0] !== 'tasks' && args[0] !== 'operations') || (args[1] !== 'on' && args[1] !== 'off') || args.length !== 2) {
+          await sendMessage(message.chat.id, 'Syntaxe : /events nodes|tasks|operations on|off ou /events limit 1..60')
           break
         }
         await configureEventNotifications(message.chat.id, user, args[0], args[1] === 'on')
