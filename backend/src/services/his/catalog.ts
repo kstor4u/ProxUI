@@ -13,6 +13,9 @@ export interface HisService {
   networkExposure: HisNetworkExposure
   dataAccess: string[]
   reviewNotes: string[]
+  backupTarget: 'guest' | 'parent-guest' | 'dynamic-guest'
+  backupScope: string[]
+  restoreNotes: string[]
   id: string
   name: string
   description: string
@@ -54,7 +57,7 @@ const baseHisServices: Omit<HisService, 'category' | 'tags' | 'prerequisites' | 
 
 // Curated descriptive metadata for catalogue discovery and human review.
 // These labels are not installer parameters and never grant execution capability.
-const hisServiceDetails: Record<string, Pick<HisService, 'category' | 'tags' | 'prerequisites' | 'resourceDemand' | 'networkExposure' | 'dataAccess' | 'reviewNotes'>> = {
+const hisServiceDetails: Record<string, Pick<HisService, 'category' | 'tags' | 'prerequisites' | 'resourceDemand' | 'networkExposure' | 'dataAccess' | 'reviewNotes' | 'backupTarget' | 'backupScope' | 'restoreNotes'>> = {
   swag: { category: 'network', tags: ['reverse-proxy', 'https', 'tls'], prerequisites: ['docker'], resourceDemand: 'moderate', networkExposure: 'public', dataAccess: ['Domaines et noms d’hôtes', 'Certificats TLS', 'Métadonnées des connexions entrantes'], reviewNotes: ['Point d’entrée exposé : vérifier les domaines, ports et règles de pare-feu.', 'Les certificats et clés privées doivent rester protégés.'] },
   docker: { category: 'platform', tags: ['containers', 'applications', 'runtime'], prerequisites: [], resourceDemand: 'variable', networkExposure: 'variable', dataAccess: ['Volumes et données des applications hébergées', 'Secrets et variables des stacks selon configuration'], reviewNotes: ['La consommation dépend des applications et images déployées.', 'Évaluer les volumes persistants avant toute opération de maintenance.'] },
   files: { category: 'storage', tags: ['samba', 'files', 'webmin'], prerequisites: [], resourceDemand: 'moderate', networkExposure: 'internal', dataAccess: ['Fichiers partagés', 'Comptes et permissions de partage'], reviewNotes: ['Les données partagées nécessitent une sauvegarde cohérente indépendante de la VM.'] },
