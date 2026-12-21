@@ -18,7 +18,7 @@ The agent exposes a bounded HTTPS/mTLS API for a fixed set of read-only service 
 
 ## Fixed probes
 
-The allowlist covers ProxUI, Docker VM power state, Docker Engine, Docker applications, SWAG, monitoring, DNS, mail, CrowdSec, Node, XMRig, AI and WireGuard.
+The allowlist covers ProxUI, Docker VM power state, Docker Engine, Docker applications, SWAG, monitoring, DNS, mail, CrowdSec, Node, XMRig, AI and WireGuard. The SWAG status probe additionally reads `nginx -T` inside the pinned CT 101 and returns only bounded public `server_name` values plus expiry metadata for certificates under the fixed Let's Encrypt live directory or SWAG's fixed default certificate path. Wildcard hostnames are preserved. It does not return raw Nginx configuration, private keys, certificate contents or upstream configuration. Domain and certificate counts, command output and execution time are bounded; unavailable certificate metadata is reported as unknown.
 
 Each service maps to a dedicated Python wrapper. The dispatcher uses fixed wrapper paths, argument arrays, `shell=False`, a minimal environment, bounded runtime/output and process-group cleanup. Guest IDs are fixed defaults with an optional root-owned JSON override file. The wrappers do not source the HIS installer or accept caller-controlled command arguments.
 
