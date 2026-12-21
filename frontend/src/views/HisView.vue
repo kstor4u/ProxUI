@@ -88,6 +88,8 @@ type HisInventoryService = {
   matches: HisInventoryMatch[]
   explanation: string
 }
+type HisBackupArchive = { volid: string; storage: string; format?: string; size?: number; ctime?: number; vmid?: number; notes?: string }
+type HisBackupTargetResult = { key: string; label: string; backups: HisBackupArchive[]; error?: string }
 type HisInventory = {
   coverage: 'complete' | 'partial' | 'unavailable'
   servers: Array<{ id: string; name: string; status: 'online' | 'partial' | 'offline'; guestCount: number; error?: string }>
@@ -137,6 +139,9 @@ const runtimeError = ref('')
 const runtimeStateLabels = { running: 'En fonctionnement', stopped: 'Arrêté', unknown: 'Inconnu', healthy: 'Sain', degraded: 'Dégradé', 'not-installed': 'Non installé' } as const
 const freshnessLabels = { fresh: 'À jour', stale: 'Périmé', unknown: 'Non vérifié' } as const
 const inventory = ref<HisInventory | null>(null)
+const backupCoverageLoading = ref<Record<string, boolean>>({})
+const backupCoverageResults = ref<Record<string, HisBackupTargetResult[]>>({})
+const backupCoverageErrors = ref<Record<string, string>>({})
 const inventoryLoading = ref(false)
 const inventoryError = ref('')
 const inventoryStateLabels: Record<HisInventoryService['state'], string> = {
@@ -552,6 +557,56 @@ const riskLabels: Record<HisService['risk'], string> = {
 function serviceInventory(serviceId: string) {
   return inventory.value?.services.find((item) => item.serviceId === serviceId)
 }
+function serviceBackupTargets(service: HisService) {
+  if (service.backupTarget === 'dynamic-guest') {
+    return serviceRuntimeEntries(service.id).map((entry) => ({
+      serverId: entry.guest.serverId,
+      serverName: inventory.value?.servers.find((server) => server.id === entry.guest.serverId)?.name ?? entry.guest.serverId,
+      node: '',
+      type: entry.guest.type === 'vm' ? 'qemu' as const : 'lxc' as const,
+      vmid: entry.guest.id,
+    }))
+  }
+  const matches = serviceInventory(service.id)?.matches ?? []
+  return matches.map((match) => ({
+    serverId: match.serverId,
+    serverName: match.serverName,
+    node: match.node,
+    type: match.type === 'vm' ? 'qemu' as const : 'lxc' as const,
+    vmid: match.vmid,
+  }))
+}
+async function loadServiceBackupCoverage(service: HisService) {
+  if (backupCoverageLoading.value[service.id]) return
+  const targets = serviceBackupTargets(service).filter((target) => target.node)
+  if (!targets.length) {
+    backupCoverageErrors.value[service.id] = 'Aucun invité cible exact disponible dans les inventaires.'
+    backupCoverageResults.value[service.id] = []
+    return
+  }
+  backupCoverageLoading.value[service.id] = true
+  backupCoverageErrors.value[service.id] = ''
+  try {
+    const results = await Promise.all(targets.map(async (target): Promise<HisBackupTargetResult> => {
+      const key = [target.serverId, target.node, target.type, target.vmid].join('|')
+      const label = target.serverName + ' · ' + target.node + ' · ' + target.type.toUpperCase() + ' ' + target.vmid
+      try {
+        const path = '/proxmox/servers/' + encodeURIComponent(target.serverId) + '/guests/' + encodeURIComponent(target.node) + '/' + target.type + '/' + target.vmid + '/backups'
+        const response = await api.get<{ backups: HisBackupArchive[] }>(path)
+        return { key, label, backups: response.data.backups ?? [] }
+      } catch (error) {
+        return { key, label, backups: [], error: apiError(error, 'Archives indisponibles.') }
+      }
+    }))
+    backupCoverageResults.value[service.id] = results
+    const failures = results.filter((result) => result.error)
+    backupCoverageErrors.value[service.id] = failures.length
+      ? failures.map((result) => result.label + ' : ' + result.error).join(' · ')
+      : ''
+  } finally {
+    backupCoverageLoading.value[service.id] = false
+  }
+}
 function proxmoxGuestState(status: string) {
   if (status === 'running') return 'En fonctionnement'
   if (status === 'stopped') return 'Arrêté'
@@ -798,6 +853,20 @@ onUnmounted(() => {
           <div><strong>{{ t('Données et ressources accessibles') }}</strong><ul><li v-for="item in service.dataAccess" :key="item">{{ t(item) }}</li></ul></div>
           <div><strong>{{ t('Périmètre de sauvegarde à couvrir') }}</strong><p>{{ t(backupTargetLabels[service.backupTarget]) }}</p><ul><li v-for="item in service.backupScope" :key="item">{{ t(item) }}</li></ul><p class="muted">{{ t('Ce périmètre est une recommandation descriptive, pas une preuve de sauvegarde existante ou vérifiée.') }}</p></div>
           <div><strong>{{ t('Précautions de restauration') }}</strong><ul><li v-for="item in service.restoreNotes" :key="item">{{ t(item) }}</li></ul></div>
+          <div class="his-backup-coverage">
+            <strong>{{ t('Archives Proxmox présentes sur les invités cibles') }}</strong>
+            <p class="muted">{{ t('Cette consultation liste les archives de l’invité hébergeur ; elle ne vérifie pas le contenu applicatif ni la cohérence des bases.') }}</p>
+            <button class="text-button" :disabled="backupCoverageLoading[service.id] || inventoryLoading || runtimeLoading" @click="loadServiceBackupCoverage(service)">
+              {{ backupCoverageLoading[service.id] ? t('Consultation…') : backupCoverageResults[service.id] ? t('Actualiser les archives') : t('Consulter les archives') }}
+            </button>
+            <p v-if="backupCoverageErrors[service.id]" class="status-error" role="status">{{ backupCoverageErrors[service.id] }}</p>
+            <div v-for="target in backupCoverageResults[service.id] ?? []" :key="target.key" class="his-backup-target">
+              <strong>{{ target.label }}</strong>
+              <p v-if="target.error" class="status-error">{{ target.error }}</p>
+              <p v-else-if="!target.backups.length" class="muted">{{ t('Aucune archive retournée pour cet invité.') }}</p>
+              <ul v-else><li v-for="archive in target.backups" :key="archive.volid">{{ archive.volid }} · {{ archive.ctime ? new Date(archive.ctime * 1000).toLocaleString(locale === 'en' ? 'en-US' : 'fr-FR') : t('Date inconnue') }}<span v-if="archive.size"> · {{ (archive.size / 1073741824).toFixed(2) }} GiB</span></li></ul>
+            </div>
+          </div>
           <div><strong>{{ t('À vérifier avant intervention') }}</strong><ul><li v-for="item in service.reviewNotes" :key="item">{{ t(item) }}</li></ul></div>
         </details>
         <div v-if="serviceRuntimeEntries(service.id).length" class="his-service-runtime">
@@ -1068,6 +1137,10 @@ onUnmounted(() => {
 .his-catalog-toolbar label { display:grid; gap:.35rem; font-size:.85rem; }
 .his-catalog-toolbar input,.his-catalog-toolbar select { min-width:min(100%,240px); padding:.6rem .7rem; border:1px solid var(--surface-border); border-radius:8px; background:var(--surface-card); color:var(--text-color); }
 .his-catalog-toolbar>span { margin-left:auto; font-size:.82rem; }
+.his-backup-coverage { display:grid; gap:.45rem; margin-top:.6rem; padding:.65rem; border:1px solid var(--surface-border); border-radius:.55rem; }
+.his-backup-coverage p { margin:.15rem 0; font-size:.8rem; }
+.his-backup-target { border-top:1px solid var(--surface-border); padding-top:.45rem; font-size:.78rem; }
+.his-backup-target ul { margin:.3rem 0 0; padding-left:1.2rem; }
 .his-service-runtime { display:grid; gap:.4rem; padding:.65rem; border:1px solid var(--surface-border); border-radius:.55rem; font-size:.8rem; }
 .his-service-runtime>div { display:flex; flex-wrap:wrap; justify-content:space-between; gap:.3rem .8rem; }
 .his-service-runtime small { flex-basis:100%; color:var(--text-color-secondary); }
