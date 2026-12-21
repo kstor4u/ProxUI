@@ -11,7 +11,8 @@ type HisService = {
   description: string
   kind: 'ct' | 'vm' | 'host' | 'embedded' | 'dynamic'
   guestId?: number
-  configKey: string
+  configKey?: string
+  configSource?: 'answers-schema' | 'runtime-registry'
   defaultMode: HisMode | boolean
   configurable: boolean
   risk: 'low' | 'moderate' | 'high' | 'destructive'
@@ -206,7 +207,8 @@ onUnmounted(() => {
         <div class="his-service-meta">
           <span>{{ kindLabels[service.kind] }}</span>
           <span>{{ guestLabel(service) }}</span>
-          <span>Variable : <code>{{ service.configKey }}</code></span>
+          <span v-if="service.configKey">Variable : <code>{{ service.configKey }}</code></span>
+          <span v-else-if="service.configSource === 'runtime-registry'">Configuration : registre dynamique des applications</span>
           <span>Défaut HIS : {{ modeLabels[String(service.defaultMode)] ?? String(service.defaultMode) }}</span>
         </div>
         <div v-if="canQueryStatus(service)" class="his-status-panel">
