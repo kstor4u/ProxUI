@@ -28,7 +28,7 @@ A successful status probe is not a complete application health check. In particu
 
 `operation_store.py` provides a separate SQLite state machine for future lifecycle jobs. It is not connected to the HTTP server and does not dispatch commands. It enforces immutable manifest digests, narrow target/parameter schemas, cooperative cancellation states, bounded receipts and fail-closed recovery: a mutation interrupted while running becomes `reconciliation_required`, never `queued`. The current `job_store.py` remains dedicated to retry-safe, read-only status probes.
 
-The Python unit suite is run by the dedicated `HIS agent Python` CI job. V2 manifest signature verification, HTTP endpoints, dispatch wrappers and mutation execution are not implemented by this storage layer.
+The separate `manifest_verifier.py` primitive validates strict Ed25519-signed manifests using OpenSSL and a root-owned public-key directory. Public keys use `<keyId>.pub.pem`; the ProxUI signing private key must never be copied to Proxmox. The verifier is tested but is not yet connected to an HTTP endpoint or worker. V2 dispatch wrappers and mutation execution are not implemented. The Python unit suite is run by the dedicated `HIS agent Python` CI job.
 
 ## Install (disabled by default)
 
