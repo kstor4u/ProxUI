@@ -33,6 +33,14 @@ vi.mock('../services/his/runtime-registry.js', () => ({
   listHisRuntimeEntries: vi.fn(),
 }))
 
+vi.mock('../services/his/proxmox-inventory.js', () => ({
+  fetchHisProxmoxServerInventories: vi.fn(),
+}))
+
+vi.mock('../services/his/runtime-proxmox.js', () => ({
+  applyProxmoxGuestObservations: vi.fn((entries: unknown[]) => entries),
+}))
+
 vi.mock('../services/his/simulation.js', () => ({
   simulateHisInstallSelection: vi.fn(),
 }))
