@@ -65,6 +65,8 @@ HIS_AGENT_CLIENT_CA=/etc/his-agent/tls/client-ca.crt
 HIS_AGENT_SIGNING_KEYS_DIR=/etc/his-agent/keys
 HIS_AGENT_INSTANCE_ID=
 HIS_AGENT_V2_ENABLED=0
+HIS_AGENT_V2_PREFLIGHT_ENABLED=0
+HIS_AGENT_PREFLIGHT_TARGET_FILE=/etc/his-agent/preflight-target.json
 # Comma-separated exact client certificate Common Names. Empty disables startup.
 HIS_ALLOWED_CLIENT_CN=
 # Optional: root-owned file (one CN per line) re-read on every request. When set it
@@ -90,11 +92,14 @@ Before enabling it:
   4. For the future V2 protocol, install only approved Ed25519 public keys as
      /etc/his-agent/keys/<keyId>.pub.pem (root:root, mode 0644). Never copy the
      ProxUI signing private key to this host. Set a unique HIS_AGENT_INSTANCE_ID.
-  5. Edit /etc/his-agent/agent.env and set HIS_ALLOWED_CLIENT_CN to the exact
+  5. The optional SWAG preflight target file must be created separately as a
+     root:root regular file with mode 0600 and exact JSON target fields. Keep
+     HIS_AGENT_V2_PREFLIGHT_ENABLED=0 until the dedicated route is reviewed.
+  6. Edit /etc/his-agent/agent.env and set HIS_ALLOWED_CLIENT_CN to the exact
      Common Name of the ProxUI client certificate.
-  6. Keep HIS_AGENT_BIND=127.0.0.1 until the Proxmox firewall is restricted to
+  7. Keep HIS_AGENT_BIND=127.0.0.1 until the Proxmox firewall is restricted to
      the ProxUI CT address; then bind only to the intended private host IP.
-  7. Validate the systemd sandbox and all fixed probes on a disposable
+  8. Validate the systemd sandbox and all fixed probes on a disposable
      pre-production Proxmox host before starting the service.
 
 Only after those checks, explicitly run:

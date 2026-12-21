@@ -32,6 +32,8 @@ from manifest_verifier import (
     validate_key_directory,
     verify_signed_manifest,
 )
+from preflight_config import DEFAULT_TARGET_PATH, load_preflight_target
+from swag_preflight import build_swag_reconfigure_preflight
 
 DEFAULT_DB = "/var/lib/his-agent/jobs.sqlite3"
 DEFAULT_CERT = "/etc/his-agent/tls/server.crt"
@@ -388,6 +390,111 @@ class AgentHandler(BaseHTTPRequestHandler):
             return
         self._send(202 if created else 200, operation)
 
+    def _post_swag_preflight(self) -> None:
+        if not getattr(self.server, "preflight_enabled", False):
+            self._send(404, {"error": "not_found"})
+            return
+        content_types = self.headers.get_all("Content-Type", [])
+        if len(content_types) != 1 or content_types[0].split(";", 1)[0].strip().lower() != "application/json":
+            self._send(415, {"error": "content_type_unsupported"})
+            return
+        try:
+            raw = self._read_body(max_size=MAX_MANIFEST_BYTES)
+            manifest = json.loads(
+                raw.decode("utf-8", errors="strict"),
+                object_pairs_hook=_reject_duplicate_json_keys,
+            )
+            verify_signed_manifest(
+                manifest,
+                key_directory=self.server.v2_key_directory,
+                expected_audience=self.server.v2_audience,
+                required_uid=getattr(self.server, "v2_required_uid", 0),
+            )
+            if not isinstance(manifest, dict) or manifest.get("serviceId") != "swag" or manifest.get("operation") != "reconfigure":
+                self._send(400, {"error": "preflight_operation_not_allowed"})
+                return
+            if manifest.get("target") != self.server.preflight_target:
+                self._send(403, {"error": "preflight_target_mismatch"})
+                return
+            operation, created = self.server.v2_store.accept(manifest, manifest_digest(manifest))
+            if not created and operation["status"] != "accepted":
+                self._send(200 if operation["status"] in {"preflight_passed", "failed", "cancelled", "expired"} else 202, operation)
+                return
+            self.server.v2_store.queue(operation["operationId"])
+            self.server.v2_store.claim_specific(operation["operationId"])
+            claimed_manifest = self.server.v2_store.get_manifest_for_worker(operation["operationId"])
+            if claimed_manifest is None:
+                self._send(503, {"error": "preflight_state_unavailable"})
+                return
+
+            def cancel_requested() -> bool:
+                current = self.server.v2_store.get(operation["operationId"])
+                return current is None or current["status"] in {"cancel_requested", "cancelled", "reconciliation_required"}
+
+            try:
+                result = self.server.preflight_handler(claimed_manifest, cancel_requested)
+            except Exception:
+                result = {
+                    "outcome": "failed",
+                    "receipt": {
+                        "effectState": "not_started",
+                        "receiptCode": "preflight_internal_error",
+                        "observedAt": datetime.now(timezone.utc).isoformat(),
+                    },
+                    "errorCode": "precondition_failed",
+                }
+            if (
+                not isinstance(result, dict)
+                or set(result) - {"outcome", "receipt", "errorCode"}
+                or result.get("outcome") not in {"preflight_passed", "failed", "cancelled"}
+            ):
+                result = {
+                    "outcome": "failed",
+                    "receipt": {
+                        "effectState": "not_started",
+                        "receiptCode": "preflight_result_invalid",
+                        "observedAt": datetime.now(timezone.utc).isoformat(),
+                    },
+                    "errorCode": "precondition_failed",
+                }
+            if cancel_requested() and result["outcome"] == "preflight_passed":
+                result = {
+                    "outcome": "cancelled",
+                    "receipt": {
+                        "effectState": "not_started",
+                        "receiptCode": "preflight_cancelled",
+                        "observedAt": datetime.now(timezone.utc).isoformat(),
+                    },
+                }
+            try:
+                completed = self.server.v2_store.finish(
+                    operation["operationId"],
+                    result["outcome"],
+                    receipt=result["receipt"],
+                    error_code=result.get("errorCode"),
+                )
+            except OperationStoreError:
+                current = self.server.v2_store.get(operation["operationId"])
+                if current is not None and current["status"] == "cancel_requested":
+                    completed = self.server.v2_store.finish(
+                        operation["operationId"],
+                        "cancelled",
+                        receipt={
+                            "effectState": "not_started",
+                            "receiptCode": "preflight_cancelled",
+                            "observedAt": datetime.now(timezone.utc).isoformat(),
+                        },
+                    )
+                else:
+                    raise
+            self._send(200, completed)
+        except (UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
+            code = str(exc) if isinstance(exc, (ManifestVerificationError, OperationStoreError)) else "manifest_invalid"
+            status = 409 if code in {"operation_id_reused", "manifest_nonce_reused", "operation_queue_full", "operation_transition_conflict"} else 400
+            self._send(status, {"error": code})
+        except sqlite3.Error:
+            self._send(503, {"error": "storage_unavailable"})
+
     def do_POST(self) -> None:
         if not self._authorize():
             return
@@ -419,6 +526,12 @@ class AgentHandler(BaseHTTPRequestHandler):
                 self._send(503, {"error": "storage_unavailable"})
                 return
             self._send(200, operation)
+            return
+        if path == "/v2/preflight/swag/reconfigure":
+            if not getattr(self.server, "preflight_enabled", False):
+                self._send(404, {"error": "not_found"})
+                return
+            self._post_swag_preflight()
             return
         if path == "/v2/operations":
             if not getattr(self.server, "v2_enabled", False):
@@ -516,6 +629,13 @@ def serve() -> int:
     if v2_enabled_text not in {"0", "1"}:
         raise RuntimeError("v2_enabled_invalid")
     v2_enabled = v2_enabled_text == "1"
+    preflight_enabled_text = os.environ.get("HIS_AGENT_V2_PREFLIGHT_ENABLED", "0")
+    if preflight_enabled_text not in {"0", "1"}:
+        raise RuntimeError("v2_preflight_enabled_invalid")
+    preflight_enabled = preflight_enabled_text == "1"
+    if preflight_enabled and not v2_enabled:
+        raise RuntimeError("v2_preflight_requires_v2")
+    preflight_target_path = os.environ.get("HIS_AGENT_PREFLIGHT_TARGET_FILE", DEFAULT_TARGET_PATH)
     v2_instance_id = os.environ.get("HIS_AGENT_INSTANCE_ID", "").strip()
     v2_key_directory = os.environ.get("HIS_AGENT_SIGNING_KEYS_DIR", "/etc/his-agent/keys")
     if v2_enabled and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", v2_instance_id):
@@ -526,6 +646,12 @@ def serve() -> int:
             validate_key_directory(v2_key_directory, required_uid=0)
         except ManifestVerificationError as exc:
             raise RuntimeError("v2_signing_keyring_invalid") from exc
+    preflight_target = None
+    if preflight_enabled:
+        try:
+            preflight_target = load_preflight_target(preflight_target_path, required_uid=0)
+        except ValueError as exc:
+            raise RuntimeError("v2_preflight_target_invalid") from exc
 
     try:
         port = int(port_text)
@@ -556,6 +682,9 @@ def serve() -> int:
     server.v2_key_directory = v2_key_directory
     server.v2_audience = v2_instance_id
     server.v2_required_uid = 0
+    server.preflight_enabled = preflight_enabled
+    server.preflight_target = preflight_target
+    server.preflight_handler = build_swag_reconfigure_preflight(preflight_target) if preflight_target is not None else None
     server.socket = context.wrap_socket(server.socket, server_side=True, do_handshake_on_connect=False)
     for worker in workers:
         worker.start()
