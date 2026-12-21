@@ -1,6 +1,11 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import VChart from 'vue-echarts'
+import { use } from 'echarts/core'
+import { CanvasRenderer } from 'echarts/renderers'
+import { GraphChart } from 'echarts/charts'
+import { LegendComponent, TooltipComponent } from 'echarts/components'
 import { api, apiError } from '../services/api'
 import { useAuthStore } from '../stores/auth'
 
@@ -77,6 +82,98 @@ const modeLabels: Record<string, string> = {
   true: 'Activé par défaut',
   false: 'Désactivé par défaut',
 }
+
+use([CanvasRenderer, GraphChart, LegendComponent, TooltipComponent])
+
+// Keep this view aligned with backend/src/services/his/dependencies.ts.
+// Direction: consumer -> prerequisite, except deployment-order links.
+const dependencyNodes = [
+  { id: 'swag', name: 'SWAG', category: 0, symbolSize: 48 },
+  { id: 'docker', name: 'Docker', category: 1, symbolSize: 52 },
+  { id: 'files', name: 'Files', category: 1, symbolSize: 48 },
+  { id: 'xmrig', name: 'XMRig', category: 0, symbolSize: 42 },
+  { id: 'wireguard', name: 'WireGuard', category: 0, symbolSize: 48 },
+  { id: 'node', name: 'Node', category: 0, symbolSize: 44 },
+  { id: 'mail', name: 'Mail', category: 0, symbolSize: 44 },
+  { id: 'dns', name: 'DNS', category: 0, symbolSize: 44 },
+  { id: 'monitor', name: 'Monitor', category: 0, symbolSize: 46 },
+  { id: 'ai', name: 'AI', category: 0, symbolSize: 42 },
+  { id: 'auth', name: 'Authelia', category: 0, symbolSize: 48 },
+  { id: 'maps', name: 'Maps', category: 1, symbolSize: 44 },
+  { id: 'proxui', name: 'ProxUI', category: 0, symbolSize: 48 },
+  { id: 'crowdsec', name: 'CrowdSec', category: 2, symbolSize: 44 },
+  { id: 'portal', name: 'Portail', category: 2, symbolSize: 42 },
+  { id: 'arr', name: 'ARR', category: 2, symbolSize: 42 },
+  { id: 'webapps', name: 'Webapps', category: 3, symbolSize: 44 },
+]
+const dependencyLinks = [
+  { source: 'proxui', target: 'swag', kind: 'required', kindLabel: 'Obligatoire', detail: 'ProxUI exige SWAG dans le parcours d’installation.' },
+  { source: 'arr', target: 'docker', kind: 'required', kindLabel: 'Obligatoire', detail: 'ARR est déployé dans la VM Docker.' },
+  { source: 'crowdsec', target: 'swag', kind: 'required', kindLabel: 'Obligatoire', detail: 'CrowdSec est intégré à l’environnement SWAG.' },
+  { source: 'portal', target: 'swag', kind: 'required', kindLabel: 'Obligatoire', detail: 'Le portail est hébergé dans SWAG.' },
+  { source: 'maps', target: 'auth', kind: 'conditional', kindLabel: 'Conditionnelle', detail: 'Active si Maps utilise Authelia (MAPS_AUTH=authelia, ou auto avec Authelia activé).' },
+  { source: 'wireguard', target: 'dns', kind: 'conditional', kindLabel: 'Conditionnelle', detail: 'Active si DNS et DNS_FOR_WG sont activés.' },
+  { source: 'mail', target: 'swag', kind: 'integration', kindLabel: 'Intégration', detail: 'Mail peut synchroniser les certificats SWAG ; SWAG n’est pas obligatoire pour tous les parcours Mail.' },
+  { source: 'swag', target: 'docker', kind: 'integration', kindLabel: 'Intégration', detail: 'SWAG peut publier des applications Docker selon les options et sous-domaines.' },
+  { source: 'files', target: 'docker', kind: 'deployment-order', kindLabel: 'Ordre observé', detail: 'Files est exécuté avant Docker dans le script principal.' },
+  { source: 'docker', target: 'swag', kind: 'deployment-order', kindLabel: 'Ordre observé', detail: 'Docker est exécuté avant SWAG dans le script principal.' },
+  { source: 'swag', target: 'wireguard', kind: 'deployment-order', kindLabel: 'Ordre observé', detail: 'SWAG est exécuté avant WireGuard dans le script principal.' },
+  { source: 'wireguard', target: 'dns', kind: 'deployment-order', kindLabel: 'Ordre observé', detail: 'WireGuard est configuré avant DNS dans le script principal.' },
+  { source: 'wireguard', target: 'node', kind: 'deployment-order', kindLabel: 'Ordre observé', detail: 'WireGuard est exécuté avant Node dans le script principal.' },
+  { source: 'node', target: 'auth', kind: 'deployment-order', kindLabel: 'Ordre observé', detail: 'Node est exécuté avant Authelia dans le script principal.' },
+  { source: 'auth', target: 'maps', kind: 'deployment-order', kindLabel: 'Ordre observé', detail: 'Authelia est exécuté avant Maps dans le script principal.' },
+  { source: 'maps', target: 'webapps', kind: 'deployment-order', kindLabel: 'Ordre observé', detail: 'Maps est exécuté avant les webapps dans le script principal.' },
+  { source: 'webapps', target: 'mail', kind: 'deployment-order', kindLabel: 'Ordre observé', detail: 'Les webapps sont exécutées avant Mail dans le script principal.' },
+  { source: 'mail', target: 'dns', kind: 'deployment-order', kindLabel: 'Ordre observé', detail: 'Mail est exécuté avant DNS dans le script principal.' },
+  { source: 'dns', target: 'monitor', kind: 'deployment-order', kindLabel: 'Ordre observé', detail: 'DNS est exécuté avant Monitor dans le script principal.' },
+  { source: 'monitor', target: 'proxui', kind: 'deployment-order', kindLabel: 'Ordre observé', detail: 'Monitor est exécuté avant ProxUI dans le script principal.' },
+  { source: 'proxui', target: 'ai', kind: 'deployment-order', kindLabel: 'Ordre observé', detail: 'ProxUI est exécuté avant AI dans le script principal.' },
+  { source: 'ai', target: 'crowdsec', kind: 'deployment-order', kindLabel: 'Ordre observé', detail: 'AI est exécuté avant CrowdSec dans le script principal.' },
+  { source: 'crowdsec', target: 'arr', kind: 'deployment-order', kindLabel: 'Ordre observé', detail: 'CrowdSec est exécuté avant ARR dans le script principal.' },
+  { source: 'arr', target: 'xmrig', kind: 'deployment-order', kindLabel: 'Ordre observé', detail: 'ARR est exécuté avant XMRig dans le script principal.' },
+]
+const dependencyGraphOption = computed(() => ({
+  animation: false,
+  tooltip: {
+    trigger: 'item',
+    formatter: (params: { dataType?: string; data?: { name?: string; kindLabel?: string; detail?: string; id?: string } }) => {
+      if (params.dataType === 'edge') {
+        return '<strong>' + (params.data?.kindLabel ?? 'Relation') + '</strong><br>' + (params.data?.detail ?? '')
+      }
+      return '<strong>' + (params.data?.name ?? params.data?.id ?? '') + '</strong>'
+    },
+  },
+  legend: { data: ['VM', 'CT', 'Intégré', 'Dynamique'], bottom: 0, textStyle: { color: '#94a3b8' } },
+  series: [{
+    type: 'graph',
+    layout: 'force',
+    data: dependencyNodes,
+    categories: [
+      { name: 'CT', itemStyle: { color: '#3b82f6' } },
+      { name: 'VM', itemStyle: { color: '#8b5cf6' } },
+      { name: 'Intégré', itemStyle: { color: '#0d9488' } },
+      { name: 'Dynamique', itemStyle: { color: '#d97706' } },
+    ],
+    links: dependencyLinks.map((edge) => ({
+      ...edge,
+      lineStyle: {
+        color: edge.kind === 'required' ? '#16a34a' : edge.kind === 'conditional' ? '#d97706' : edge.kind === 'integration' ? '#0ea5e9' : '#64748b',
+        type: edge.kind === 'conditional' ? 'dashed' : edge.kind === 'integration' ? 'dotted' : 'solid',
+        width: edge.kind === 'required' ? 2.5 : 1.5,
+        curveness: 0.12,
+        opacity: 0.8,
+      },
+    })),
+    edgeSymbol: ['none', 'arrow'],
+    edgeSymbolSize: 8,
+    roam: true,
+    draggable: true,
+    label: { show: true, position: 'right', color: '#e2e8f0', fontSize: 11 },
+    emphasis: { focus: 'adjacency', lineStyle: { width: 3 } },
+    force: { repulsion: 420, edgeLength: 125, gravity: 0.08 },
+    scaleLimit: { min: 0.5, max: 3 },
+  }],
+}))
 type HisSimulation = {
   mode: 'simulation-only'
   requested: string[]
@@ -230,7 +327,23 @@ onUnmounted(() => {
   <p v-else class="notice" role="status">{{ statusMessage }} Les opérations d’installation, reconfiguration et suppression restent désactivées.</p>
   <p v-if="error" class="notice error-notice" role="alert">{{ error }}</p>
   <p v-if="loading && !services.length" class="muted">Chargement du catalogue…</p>
-  <section v-else class="resource-inventory">
+  <section class="panel his-dependency-graph">
+    <div class="section-heading">
+      <div><p class="eyebrow">CARTOGRAPHIE HIS</p><h2>Graphe des dépendances</h2></div>
+      <span class="role-label">Lecture seule</span>
+    </div>
+    <p class="muted">Déplace les nœuds et zoome pour explorer les relations. Survole un lien pour lire sa justification. Les flèches des dépendances pointent vers le prérequis ; les flèches grises représentent uniquement l’ordre observé dans l’installateur.</p>
+    <div class="dependency-legend">
+      <span><i class="legend-dot required"></i>Obligatoire</span>
+      <span><i class="legend-dot conditional"></i>Conditionnelle</span>
+      <span><i class="legend-dot integration"></i>Intégration</span>
+      <span><i class="legend-dot deployment"></i>Ordre observé</span>
+    </div>
+    <VChart class="dependency-chart" :option="dependencyGraphOption" autoresize />
+    <p class="muted dependency-note">Le socle Proxmox, réseau et stockage est commun à l’infrastructure et n’est pas représenté comme une dépendance entre services. Ce graphe ne déclenche aucune action.</p>
+  </section>
+
+  <section class="resource-inventory">
     <div class="section-heading">
       <div><p class="eyebrow">INVENTAIRE LOGICIEL</p><h2>Services HIS</h2></div>
       <small class="muted">{{ services.length }} entrées</small>
@@ -328,6 +441,16 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.his-dependency-graph { margin-bottom:1.5rem; display:grid; gap:1rem; }
+.dependency-chart { width:100%; height:560px; min-height:420px; }
+.dependency-legend { display:flex; flex-wrap:wrap; gap:.9rem 1.4rem; color:var(--text-color-secondary); font-size:.85rem; }
+.dependency-legend span { display:inline-flex; align-items:center; gap:.45rem; }
+.legend-dot { display:inline-block; width:1.7rem; height:0; border-top:2px solid; }
+.legend-dot.required { border-color:#16a34a; }
+.legend-dot.conditional { border-color:#d97706; border-top-style:dashed; }
+.legend-dot.integration { border-color:#0ea5e9; border-top-style:dotted; }
+.legend-dot.deployment { border-color:#64748b; }
+.dependency-note { font-size:.82rem; }
 .his-service-title { display:flex; align-items:center; }
 .his-select-label { display:flex; align-items:center; gap:.65rem; cursor:pointer; }
 .his-select-label input,.his-option-check input { accent-color:var(--primary-color); width:1rem; height:1rem; }
