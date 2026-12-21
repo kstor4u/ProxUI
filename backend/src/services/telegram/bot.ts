@@ -470,6 +470,7 @@ async function scanStorageAlerts(): Promise<void> {
                       )
                     }
                   }
+                }
               } catch { /* A node failure must not stop checks for other nodes. */ }
             }
           } catch { /* A server failure must not stop checks for other servers. */ }
