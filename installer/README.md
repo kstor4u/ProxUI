@@ -1,5 +1,7 @@
 # HIS : Homelab Installation Script
 
+> **Dépôt canonique :** ce code est désormais maintenu dans [ProxUI](https://github.com/kstor4u/ProxUI), sous `installer/`. Le dépôt historique `kstor4u/HIS` ne doit plus recevoir de développement. Toute évolution de l'installateur, de l'agent et de sa documentation doit être faite ici.
+
 Installateur bash modulaire pour un homelab Proxmox (Nextcloud, Sync-in, Immich, Jellyfin, Home Assistant, Sonarr/Radarr, SWAG, WireGuard, mail, DNS, supervision, XMRig...), plus un serveur de sauvegarde par tirage (`backup-server/`).
 
 Version actuelle : voir `SCRIPT_VERSION` dans `core/00-config.sh` (2.66.0).
