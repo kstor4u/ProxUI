@@ -11,11 +11,11 @@ Le pilote utilise l'API OpenAI Responses. C'est une exécution API distincte de 
 
 ## Déclenchement
 
-`.github/workflows/branch-monitor.yml` surveille `main` toutes les cinq minutes sur `main` et publie les changements d'état CI.
+`.github/workflows/branch-monitor.yml` surveille la branche `main` toutes les cinq minutes et publie les changements d'état CI.
 
-`.github/workflows/ai-technical-pilot.yml` s'exécute manuellement uniquement (activation volontaire). Il n'appelle l'API que lorsque l'état des PR ouvertes, de l'issue #3 ou du dernier CI de `codex/proxos` a changé. Il collecte les métadonnées des PR, les fichiers modifiés et des extraits de diff limités, l'issue #3 et le dernier CI. Il publie ensuite un rapport dans l'issue « ProxUI AI technical pilot » et transmet au plus une tâche à Codex si une action sûre est possible.
+`.github/workflows/ai-technical-pilot.yml` s'exécute manuellement uniquement (activation volontaire). Il n'appelle l'API que lorsque l'état des PR ouvertes, de l'issue #3 ou du dernier CI de `main` a changé. Il collecte les métadonnées des PR, les fichiers modifiés et des extraits de diff limités, l'issue #3 et le dernier CI. Il publie ensuite un rapport dans l'issue « ProxUI AI technical pilot » et transmet au plus une tâche à Codex si une action sûre est possible.
 
-Le pilote IA est désactivé par défaut et ne s'exécute que sur déclenchement manuel. Il nécessite un secret `OPENAI_API_KEY` et entraîne une consommation facturée séparément par l'API OpenAI. Aucun appel n'est effectué par la planification tant qu'une planification n'est pas explicitement réactivée. La variable de dépôt `PROXOS_PILOT_MODEL` permet de le remplacer.
+Le pilote IA est désactivé par défaut et ne s'exécute que sur déclenchement manuel. Il nécessite un secret `OPENAI_API_KEY` et entraîne une consommation facturée séparément par l'API OpenAI. Aucun appel n'est effectué par la planification tant qu'une planification n'est pas explicitement réactivée. La variable de dépôt `PROXOS_PILOT_MODEL` doit contenir un identifiant de modèle API disponible.
 
 ## Activation
 
@@ -23,7 +23,7 @@ Le pilote IA est désactivé par défaut et ne s'exécute que sur déclenchement
 2. Dans GitHub : **Settings → Secrets and variables → Actions → New repository secret**.
 3. Ajouter le secret `OPENAI_API_KEY`. Ne jamais le placer dans le code, un fichier commité, un commentaire ou un log.
 4. Fusionner la PR qui ajoute ce workflow.
-5. Lancer éventuellement « ProxOS AI technical pilot » manuellement dans l'onglet Actions.
+5. Lancer éventuellement « ProxUI AI technical pilot » manuellement dans l'onglet Actions.
 
 Sans `OPENAI_API_KEY`, le workflow s'arrête proprement et n'appelle pas l'API.
 
@@ -39,4 +39,4 @@ Sans `OPENAI_API_KEY`, le workflow s'arrête proprement et n'appelle pas l'API.
 
 ## Coûts et limites
 
-L'appel API est effectué uniquement quand l'état suivi change. Chaque appel consomme le quota API du projet OpenAI associé à la clé. Cette exécution API n'est pas littéralement la session ChatGPT actuelle et n'a pas automatiquement accès à ses conversations.
+Le workflow est manuel et l'appel API est ignoré si aucun changement suivi n'est détecté. Chaque appel consomme le quota API du projet OpenAI associé à la clé. Cette exécution API n'est pas littéralement la session ChatGPT actuelle et n'a pas automatiquement accès à ses conversations.
