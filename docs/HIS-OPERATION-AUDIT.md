@@ -330,3 +330,14 @@ Le workflow HIS `50705712622`, déclenché sur le commit des tests WireGuard, es
 ### Portail — pas de sonde distincte
 
 L'audit de `ct/25-portal.sh` confirme que le portail est un ensemble de pages HTML statiques et d'une configuration Nginx intégrés au CT SWAG 101 ; il ne possède ni CT, ni conteneur, ni service systemd autonome. Son état est déjà partiellement couvert par la sonde SWAG, qui vérifie le conteneur principal. Une sonde « portal » séparée serait trompeuse sans test HTTP spécifique du virtual host et sans vérifier la configuration Nginx. Pas de wrapper Portal créé à ce stade.
+
+
+## Dispatcher local de sondes — première implémentation
+
+HIS dispose désormais de `agent/dispatch.py`, un dispatcher local à entrée JSON bornée. Le contrat n'accepte que `schemaVersion=1`, un UUID `requestId`, un `serviceId` issu d'une liste fermée de 13 sondes et `operation=status`. Les clés JSON dupliquées, champs supplémentaires, paramètres arbitraires, services et opérations inconnus sont rejetés.
+
+Le dispatcher associe lui-même chaque service à un nom de wrapper fixe. Il n'accepte aucun chemin, exécutable, guest ID ou argument positionnel. Le wrapper est lancé avec `shell=False`, environnement minimal, délai borné et sortie limitée. La réponse est revalidée (identité service/opération, guest ID, états et composants) avant d'être renvoyée avec le requestId.
+
+Le test initial du dispatcher a échoué à cause d'un test qui générait deux UUID distincts pour comparer la corrélation ; le test a été corrigé pour conserver la même requête. Le run HIS `50705860888` est ensuite passé avec succès, y compris les 110 tests. Une limite spécifique de 70 secondes a ensuite été ajoutée pour la sonde multi-stacks Docker, dont les vérifications sont séquentielles ; le run correspondant est encore en attente au moment de cette note.
+
+Ce dispatcher n'est pas un agent réseau : aucune authentification, mTLS, anti-rejeu persistant, file de jobs, rate limiting, service systemd ou accès distant n'est présent. Il ne doit pas être installé ou exécuté avec des privilèges avant copie dans un répertoire root-owned, non modifiable par ProxUI, et revue de la chaîne de démarrage. Il reste une brique locale de développement.
