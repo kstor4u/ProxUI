@@ -31,6 +31,7 @@ export const hisRuntimeRegistryEntrySchema = z.object({
     }).strict().optional(),
     version: z.object({
       value: z.string().min(1).max(128),
+      source: z.enum(['his-installer', 'package-manager', 'container-image', 'service-probe']).optional(),
       observedAt: z.string().datetime({ offset: true }),
       maxAgeSeconds: z.number().int().min(1).max(604800),
     }).strict().optional(),
@@ -54,7 +55,7 @@ export interface HisRuntimeState {
   parentInstanceId?: string
   guest: { state: 'running' | 'stopped' | 'unknown'; freshness: HisRuntimeDimensionState }
   service: { state: 'healthy' | 'degraded' | 'stopped' | 'unknown' | 'not-installed'; freshness: HisRuntimeDimensionState }
-  version: { value?: string; freshness: HisRuntimeDimensionState }
+  version: { value?: string; source?: 'his-installer' | 'package-manager' | 'container-image' | 'service-probe'; freshness: HisRuntimeDimensionState }
 }
 
 function freshness(
@@ -90,6 +91,7 @@ export function resolveHisRuntimeState(
     },
     version: {
       ...(versionFreshness === 'fresh' && entry.observations.version ? { value: entry.observations.version.value } : {}),
+      ...(versionFreshness === 'fresh' && entry.observations.version?.source ? { source: entry.observations.version.source } : {}),
       freshness: versionFreshness,
     },
   }
