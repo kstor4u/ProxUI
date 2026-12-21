@@ -13,6 +13,9 @@ export interface HisService {
   networkExposure: HisNetworkExposure
   dataAccess: string[]
   reviewNotes: string[]
+  backupTarget: 'guest' | 'parent-guest' | 'dynamic-guest'
+  backupScope: string[]
+  restoreNotes: string[]
   id: string
   name: string
   description: string
@@ -31,7 +34,7 @@ export interface HisService {
 // MANIFEST and the corresponding CT/VM modules. HIS modes are not booleans:
 // "prompt" represents an intentionally empty installer default (interactive choice).
 // The catalogue is descriptive only; no operation can be submitted yet.
-const baseHisServices: Omit<HisService, 'category' | 'tags' | 'prerequisites' | 'resourceDemand' | 'networkExposure' | 'dataAccess' | 'reviewNotes'>[] = [
+const baseHisServices: Omit<HisService, 'category' | 'tags' | 'prerequisites' | 'resourceDemand' | 'networkExposure' | 'dataAccess' | 'reviewNotes' | 'backupTarget' | 'backupScope' | 'restoreNotes'>[] = [
   { id: 'swag', name: 'SWAG', description: 'Reverse proxy HTTPS et certificats TLS.', kind: 'ct', guestId: 101, configKey: 'ENABLE_SWAG', defaultMode: 'prompt', configurable: true, risk: 'high', operations: ['status', 'install', 'reconfigure', 'remove'], execution: 'catalog-only' },
   { id: 'docker', name: 'Docker', description: 'VM des applications conteneurisées (Nextcloud, Sync-in, Immich, Home Assistant, Jellyfin…).', kind: 'vm', guestId: 103, configKey: 'ENABLE_DOCKER', defaultMode: 'prompt', configurable: true, risk: 'high', operations: ['status', 'install', 'reconfigure', 'remove'], execution: 'catalog-only' },
   { id: 'files', name: 'Files', description: 'VM de stockage partagé, Samba et Webmin.', kind: 'vm', guestId: 104, configKey: 'ENABLE_FILES', defaultMode: 'prompt', configurable: true, risk: 'high', operations: ['status', 'install', 'reconfigure', 'remove'], execution: 'catalog-only' },
@@ -74,8 +77,29 @@ const hisServiceDetails: Record<string, Pick<HisService, 'category' | 'tags' | '
   webapps: { category: 'platform', tags: ['web-apps', 'dynamic-guests', 'nodejs'], prerequisites: ['node'], resourceDemand: 'variable', networkExposure: 'variable', dataAccess: ['Données et bases propres à chaque application', 'Secrets et fichiers définis par application'], reviewNotes: ['Identifiants invités dynamiques : une instance exacte doit être sélectionnée avant toute planification.'] },
 }
 
+const hisServiceBackupDetails: Record<string, Pick<HisService, 'backupTarget' | 'backupScope' | 'restoreNotes'>> = {
+  swag: { backupTarget: 'guest', backupScope: ['Configuration SWAG et virtual hosts', 'Certificats TLS et données ACME'], restoreNotes: ['Vérifier DNS, ports entrants et dépendances Docker après restauration.', 'Protéger les certificats et clés privées.'] },
+  docker: { backupTarget: 'guest', backupScope: ['Volumes persistants des applications', 'Fichiers Compose et configuration des stacks', 'Exports cohérents des bases applicatives'], restoreNotes: ['Une image VM ne garantit pas la cohérence des bases en cours d’écriture.', 'Restaurer bases et volumes dans l’ordre propre à chaque application.'] },
+  files: { backupTarget: 'guest', backupScope: ['Fichiers partagés', 'ACL, propriétaires et configuration Samba'], restoreNotes: ['Vérifier propriétaires, ACL et montages après restauration.', 'Tester un échantillon de fichiers et les droits d’accès.'] },
+  xmrig: { backupTarget: 'guest', backupScope: ['Configuration du service et paramètres de lancement'], restoreNotes: ['Réexaminer l’autorisation d’usage CPU et les limites de ressources avant redémarrage.'] },
+  wireguard: { backupTarget: 'guest', backupScope: ['Configuration WireGuard', 'Clés et profils de pairs'], restoreNotes: ['Protéger les clés privées ; vérifier routes, adresses et pairs avant réactivation.'] },
+  node: { backupTarget: 'guest', backupScope: ['Bases MongoDB des applications', 'Fichiers, configurations et secrets applicatifs'], restoreNotes: ['Créer des dumps cohérents des bases en complément de l’image invité.', 'Restaurer les bases avant de relancer les applications dépendantes.'] },
+  mail: { backupTarget: 'guest', backupScope: ['Boîtes aux lettres', 'Configuration SMTP/IMAP et domaines', 'Certificats, clés et comptes'], restoreNotes: ['Vérifier DNS, certificats, files et identités après restauration.'] },
+  dns: { backupTarget: 'guest', backupScope: ['Configuration AdGuard Home', 'Listes, règles, réécritures et paramètres DNS'], restoreNotes: ['Valider upstreams et clients avant de remettre le résolveur en service.'] },
+  monitor: { backupTarget: 'guest', backupScope: ['Base Uptime Kuma et historique', 'Configuration ntfy et données persistantes', 'Configuration Homepage'], restoreNotes: ['Vérifier URLs de callback, secrets de notification et endpoints surveillés.'] },
+  ai: { backupTarget: 'guest', backupScope: ['Modèles à conserver', 'Configuration Ollama/Open WebUI', 'Documents OCR et conversations si leur conservation est souhaitée'], restoreNotes: ['Les modèles volumineux peuvent être retéléchargés ; définir les données personnelles à conserver.'] },
+  auth: { backupTarget: 'guest', backupScope: ['Configuration Authelia', 'Stockage utilisateurs, secrets et clés', 'Données de second facteur selon configuration'], restoreNotes: ['Conserver les secrets de chiffrement hors de l’invité ; tester un compte de secours avant bascule.'] },
+  maps: { backupTarget: 'guest', backupScope: ['Données cartographiques et index', 'Configuration et base applicative', 'Caches à conserver selon durée'], restoreNotes: ['Prévoir le volume et le temps de reconstruction des index cartographiques.'] },
+  proxui: { backupTarget: 'guest', backupScope: ['Base MongoDB et configuration persistante', 'Clé PROXOS_ENCRYPTION_KEY', 'Configuration TLS et secrets externes nécessaires'], restoreNotes: ['Sauvegarder la clé de chiffrement séparément : sans elle, les tokens enregistrés ne sont pas déchiffrables.', 'Vérifier les connexions Proxmox après reprise.'] },
+  crowdsec: { backupTarget: 'parent-guest', backupScope: ['Configuration CrowdSec et collections', 'Décisions locales utiles', 'Configuration du bouncer SWAG'], restoreNotes: ['Restaurer avec le CT SWAG parent ; vérifier décisions et bouncer après reprise.'] },
+  portal: { backupTarget: 'parent-guest', backupScope: ['Configuration et liens du portail', 'Assets personnalisés éventuels'], restoreNotes: ['Restaurer avec le CT SWAG parent ; vérifier liens et protection d’accès.'] },
+  arr: { backupTarget: 'parent-guest', backupScope: ['Configuration et bases Sonarr/Radarr/Prowlarr/qBittorrent', 'Files de téléchargement', 'Métadonnées des bibliothèques et chemins de montage'], restoreNotes: ['Restaurer avec la VM Docker parent ; vérifier montages et permissions.', 'Les médias peuvent être sur un volume distinct et nécessiter une sauvegarde séparée.'] },
+  webapps: { backupTarget: 'dynamic-guest', backupScope: ['Base et fichiers de chaque application', 'Secrets et configuration propres à chaque instance', 'Identité exacte de l’invité dynamique'], restoreNotes: ['Inventorier chaque instance depuis le registre runtime ; ne jamais déduire son ID.', 'Restaurer les données et secrets avec l’invité exact correspondant.'] },
+}
+
 export const hisServices: HisService[] = baseHisServices.map((service) => {
   const details = hisServiceDetails[service.id]
-  if (!details) throw new Error('Missing HIS catalogue metadata: ' + service.id)
-  return { ...service, ...details }
+  const backup = hisServiceBackupDetails[service.id]
+  if (!details || !backup) throw new Error('Missing HIS catalogue metadata: ' + service.id)
+  return { ...service, ...details, ...backup }
 })
