@@ -129,6 +129,7 @@ La V0.7 reprend les meilleures idées de ces projets sans dupliquer leurs périm
   - [x] D2a — Correspondance prudente des fichiers SWAG HIS connus vers le catalogue ; les sources inconnues ou ambiguës restent non attribuées.
   - [ ] D3 — Détection des incohérences DNS/route/certificat sans modification automatique.
   - [x] D3a — Expose les noms DNS SAN des certificats SWAG et leur expiration, avec listes bornées ; aucune correspondance n'est déclarée certaine sans association explicite.
+  - [x] D3b — Signale la couverture SAN d'une route uniquement si le fichier de site inclut la configuration TLS SWAG et qu'un seul certificat allowlisté est identifié ; sinon état inconnu.
   - [ ] D4 — Mutations réseau séparées, prévisualisées et soumises à approbation explicite.
 - [ ] **V0.7-E — Assistant opérateur :** diagnostic read-only et propositions de plans, approbation humaine obligatoire via le workflow existant.
 

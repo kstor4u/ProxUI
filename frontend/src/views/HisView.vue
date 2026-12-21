@@ -70,7 +70,7 @@ type HisStatusJob = {
   status: 'queued' | 'running' | 'succeeded' | 'failed'
   createdAt: string
   updatedAt: string
-  result?: { schemaVersion: 1; requestId: string; result: { schemaVersion: 1; serviceId: string; operation: 'status'; guestId: number; state: HisStatusState; components: Array<{ name: string; state: HisStatusState }>; observedAt: string; routeInventory?: { status: 'complete' | 'partial' | 'unavailable'; domains: string[]; routes?: Array<{ domain: string; serviceId: 'docker' | 'monitor' | 'ai' | 'proxui' | 'portal' | 'webapps' | null }>; certificates: Array<{ name: string; expiresAt: string | null; state: 'valid' | 'expiring_soon' | 'expired' | 'unknown'; domains?: string[] }>; error?: string } } }
+  result?: { schemaVersion: 1; requestId: string; result: { schemaVersion: 1; serviceId: string; operation: 'status'; guestId: number; state: HisStatusState; components: Array<{ name: string; state: HisStatusState }>; observedAt: string; routeInventory?: { status: 'complete' | 'partial' | 'unavailable'; domains: string[]; routes?: Array<{ domain: string; serviceId: 'docker' | 'monitor' | 'ai' | 'proxui' | 'portal' | 'webapps' | null; certificateCoverage: 'covered' | 'not_covered' | 'unknown' }>; certificates: Array<{ name: string; expiresAt: string | null; state: 'valid' | 'expiring_soon' | 'expired' | 'unknown'; domains?: string[] }>; error?: string } } }
   error?: string
 }
 type HisInventoryMatch = {
@@ -925,7 +925,7 @@ onUnmounted(() => {
               <p v-if="statusJobs[service.id].result!.result.routeInventory!.error" class="muted">{{ t('Détail') }} : {{ statusJobs[service.id].result!.result.routeInventory!.error }}</p>
               <ul v-if="statusJobs[service.id].result!.result.routeInventory!.routes?.length" class="his-route-domain-list">
                 <li v-for="route in statusJobs[service.id].result!.result.routeInventory!.routes" :key="route.domain">
-                  <code>{{ route.domain }}</code><span class="muted">{{ t(route.serviceId ?? 'Non attribué') }}</span>
+                  <code>{{ route.domain }}</code><span class="muted">{{ t(route.serviceId ?? 'Non attribué') }}</span><span class="status-chip" :class="'status-' + (route.certificateCoverage === 'covered' ? 'succeeded' : route.certificateCoverage === 'unknown' ? 'queued' : 'failed')">{{ t(route.certificateCoverage === 'covered' ? 'Certificat couvrant' : route.certificateCoverage === 'not_covered' ? 'Certificat non couvrant' : 'Couverture à vérifier') }}</span>
                 </li>
               </ul>
               <ul v-else-if="statusJobs[service.id].result!.result.routeInventory!.domains.length" class="his-route-domain-list">

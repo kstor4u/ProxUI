@@ -112,6 +112,8 @@ def parse_nginx_inventory(config_dump: str) -> tuple[list[str], list[tuple[str, 
     domains: set[str] = set()
     certificates: set[tuple[str, str]] = set()
     route_owners: dict[str, set[str | None]] = {}
+    route_sources: dict[str, set[str | None]] = {}
+    ssl_sources: set[str] = set()
     current_source: str | None = None
     for line in config_dump.splitlines():
         source_match = re.match(r"^# configuration file (/config/nginx/site-confs/[^/:]+):$", line)
@@ -119,6 +121,8 @@ def parse_nginx_inventory(config_dump: str) -> tuple[list[str], list[tuple[str, 
             current_source = source_match.group(1).rsplit("/", 1)[-1]
         elif line.startswith("# configuration file "):
             current_source = None
+        if current_source and re.match(r"^\s*include\s+/config/nginx/ssl[.]conf;", line):
+            ssl_sources.add(current_source)
         server_match = re.match(r"^\s*server_name\s+([^;]+);", line)
         if server_match:
             service_id = ROUTE_SOURCE_SERVICE_MAP.get(current_source or "")
@@ -133,6 +137,7 @@ def parse_nginx_inventory(config_dump: str) -> tuple[list[str], list[tuple[str, 
                     domains.add(normalized)
                     owners = route_owners.setdefault(normalized, set())
                     owners.add(service_id)
+                    route_sources.setdefault(normalized, set()).add(current_source)
         cert_match = re.match(r"^\s*ssl_certificate\s+([^;]+);", line)
         if cert_match:
             path = cert_match.group(1).strip()
@@ -141,10 +146,23 @@ def parse_nginx_inventory(config_dump: str) -> tuple[list[str], list[tuple[str, 
                 certificates.add(((path_match.group(1) or "default").lower(), path))
     domain_list = sorted(domains)[:MAX_ROUTE_DOMAINS]
     routes = [
-        {"domain": domain, "serviceId": next(iter(route_owners[domain])) if len(route_owners.get(domain, set())) == 1 else None}
+        {
+            "domain": domain,
+            "serviceId": next(iter(route_owners[domain])) if len(route_owners.get(domain, set())) == 1 else None,
+            "sslConfigured": bool(route_sources.get(domain)) and all(source is not None and source in ssl_sources for source in route_sources[domain]),
+        }
         for domain in domain_list
     ]
     return domain_list, sorted(certificates)[:MAX_CERTIFICATES], routes
+
+
+def certificate_covers(route_domain: str, san_domain: str) -> bool:
+    if route_domain.startswith("*."):
+        return route_domain == san_domain
+    if san_domain.startswith("*."):
+        suffix = san_domain[1:]
+        return route_domain.endswith(suffix) and route_domain.count(".") == san_domain.count(".")
+    return route_domain == san_domain
 
 
 def certificate_inventory(certificates: list[tuple[str, str]]) -> tuple[list[dict], bool]:
@@ -219,7 +237,16 @@ def probe() -> dict:
             domains, cert_paths, routes = parse_nginx_inventory(config_dump)
             certificates, cert_partial = certificate_inventory(cert_paths)
             truncated = len(domains) == MAX_ROUTE_DOMAINS or len(cert_paths) == MAX_CERTIFICATES
-            route_partial = any(route["serviceId"] is None for route in routes)
+            if len(cert_paths) == 1 and len(certificates) == 1 and not cert_partial and certificates[0]["domains"]:
+                san_domains = certificates[0]["domains"]
+                for route in routes:
+                    ssl_configured = route.pop("sslConfigured", False)
+                    route["certificateCoverage"] = "covered" if ssl_configured and any(certificate_covers(route["domain"], san) for san in san_domains) else "not_covered" if ssl_configured else "unknown"
+            else:
+                for route in routes:
+                    route.pop("sslConfigured", None)
+                    route["certificateCoverage"] = "unknown"
+            route_partial = any(route["serviceId"] is None or route["certificateCoverage"] == "unknown" for route in routes)
             result["routeInventory"] = {
                 "status": "partial" if cert_partial or truncated or route_partial else "complete",
                 "domains": domains,

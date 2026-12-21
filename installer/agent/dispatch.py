@@ -227,11 +227,13 @@ def _validate_result(result: Any, service_id: str) -> None:
                 raise DispatchError("wrapper_route_inventory_invalid")
             allowed_route_services = {"docker", "monitor", "ai", "proxui", "portal", "webapps"}
             for route in routes:
-                if not isinstance(route, dict) or set(route) != {"domain", "serviceId"}:
+                if not isinstance(route, dict) or set(route) != {"domain", "serviceId", "certificateCoverage"}:
                     raise DispatchError("wrapper_route_inventory_invalid")
                 if route["domain"] not in domains:
                     raise DispatchError("wrapper_route_inventory_invalid")
                 if route["serviceId"] is not None and route["serviceId"] not in allowed_route_services:
+                    raise DispatchError("wrapper_route_inventory_invalid")
+                if route["certificateCoverage"] not in {"covered", "not_covered", "unknown"}:
                     raise DispatchError("wrapper_route_inventory_invalid")
         certificates = inventory["certificates"]
         if not isinstance(certificates, list) or len(certificates) > 32:

@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "wrappers"))
 
-from swag_status import ProbeError, parse_nginx_inventory, probe, run_fixed
+from swag_status import ProbeError, certificate_covers, parse_nginx_inventory, probe, run_fixed
 
 
 class SwagStatusTests(unittest.TestCase):
@@ -22,7 +22,7 @@ class SwagStatusTests(unittest.TestCase):
         run_mock.side_effect = [
             "status: running",
             "running",
-            "# configuration file /config/nginx/site-confs/cloud.conf:\nserver {\n server_name app.example.com www.example.com;\n ssl_certificate /config/etc/letsencrypt/live/example.com/fullchain.pem;\n}",
+            "# configuration file /config/nginx/site-confs/cloud.conf:\nserver {\n server_name app.example.com www.example.com;\n include /config/nginx/ssl.conf;\n ssl_certificate /config/etc/letsencrypt/live/example.com/fullchain.pem;\n}",
             "notAfter=Jun 21 00:00:00 2027 GMT\nX509v3 Subject Alternative Name:\n    DNS:app.example.com, DNS:www.example.com",
         ]
         result = probe()
@@ -31,11 +31,20 @@ class SwagStatusTests(unittest.TestCase):
         self.assertEqual(result["routeInventory"]["domains"], ["app.example.com", "www.example.com"])
         self.assertEqual(result["routeInventory"]["certificates"][0]["name"], "example.com")
         self.assertEqual(result["routeInventory"]["certificates"][0]["domains"], ["app.example.com", "www.example.com"])
+        self.assertEqual(result["routeInventory"]["routes"][0]["certificateCoverage"], "covered")
         self.assertEqual(run_mock.call_args_list[1].args[0], [
             "/usr/sbin/pct", "exec", "101", "--",
             "/usr/bin/docker", "inspect", "--format", "{{.State.Status}}", "swag",
         ])
         self.assertEqual(run_mock.call_args_list[2].args[0][-2:], ["nginx", "-T"])
+
+    def test_certificate_coverage_matches_exact_and_single_label_wildcards(self):
+        self.assertTrue(certificate_covers("app.example.com", "*.example.com"))
+        self.assertTrue(certificate_covers("app.example.com", "app.example.com"))
+        self.assertFalse(certificate_covers("example.com", "*.example.com"))
+        self.assertFalse(certificate_covers("deep.app.example.com", "*.example.com"))
+        self.assertTrue(certificate_covers("*.example.com", "*.example.com"))
+        self.assertFalse(certificate_covers("*.example.com", "example.com"))
 
     def test_parse_nginx_inventory_ignores_invalid_names_and_certificate_paths(self):
         config = (
@@ -56,17 +65,17 @@ class SwagStatusTests(unittest.TestCase):
     def test_maps_only_known_swag_site_files_to_services(self):
         config = (
             "# configuration file /config/nginx/site-confs/cloud.conf:\n"
-            "server {\n server_name cloud.example.com;\n }\n"
+            "server {\n server_name cloud.example.com;\n include /config/nginx/ssl.conf;\n }\n"
             "# configuration file /config/nginx/site-confs/webapp-42.conf:\n"
-            "server {\n server_name app.example.com;\n }\n"
+            "server {\n server_name app.example.com;\n include /config/nginx/ssl.conf;\n }\n"
             "# configuration file /config/nginx/site-confs/custom.example.com.conf:\n"
-            "server {\n server_name custom.example.com;\n }\n"
+            "server {\n server_name custom.example.com;\n include /config/nginx/ssl.conf;\n }\n"
         )
         domains, _certificates, routes = parse_nginx_inventory(config)
         self.assertEqual(routes, [
-            {"domain": "app.example.com", "serviceId": "webapps"},
-            {"domain": "cloud.example.com", "serviceId": "docker"},
-            {"domain": "custom.example.com", "serviceId": None},
+            {"domain": "app.example.com", "serviceId": "webapps", "sslConfigured": True},
+            {"domain": "cloud.example.com", "serviceId": "docker", "sslConfigured": True},
+            {"domain": "custom.example.com", "serviceId": None, "sslConfigured": True},
         ])
 
     @patch("swag_status.run_fixed")
