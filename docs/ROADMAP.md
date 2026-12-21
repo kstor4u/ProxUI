@@ -25,12 +25,14 @@
 
 ## Later
 
-- [ ] Multi-server overview and resource aggregation
-- [ ] Notifications and configurable alerts
+- [x] Multi-server resource overview with owner-scoped access and partial-failure handling
+- [ ] Notifications and configurable alerts (Telegram storage thresholds are configurable; node, task and additional notification channels remain outstanding)
 - [x] Proxmox VM/CT creation from validated storage/templates, optional QEMU ISO boot, cluster-wide ID checks, task tracking and audit
 - [x] Proxmox VM/CT backup inventory, creation and restore to a new VM/CT ID
 - [x] Proxmox VM/CT snapshot listing, creation, deletion and rollback API with admin authorization, task tracking and audit trail
-- [x] Admin-only VM/CT configuration updates for name, CPU, RAM and autostart, restricted to stopped guests and audited\n- [ ] More detailed storage and network management
+- [x] Admin-only VM/CT configuration updates for name, CPU, RAM and autostart, restricted to stopped guests and audited
+- [x] Admin-only edits to bridge, firewall and VLAN on an existing VM/CT network interface, restricted to stopped guests and audited
+- [ ] More detailed storage and network management (storage operations and broader network configuration remain outstanding)
 - [ ] Optional HIS adapter for explicitly supported workflows
 - [x] Optional Telegram bot interface with Telegram-ID allowlist, role mapping, confirmation and audit
 - [ ] English localization

@@ -11,6 +11,7 @@ import { TelegramAlertSubscription } from '../../models/TelegramAlertSubscriptio
 import { TelegramAlertState } from '../../models/TelegramAlertState.js'
 import { decryptSecret } from '../security/crypto.js'
 import { ProxmoxApiError, ProxmoxClient, type ProxmoxGuestType } from '../proxmox/client.js'
+import { DEFAULT_STORAGE_ALERT_THRESHOLDS, parseStorageAlertThresholds, storageAlertSeverity } from './alerts.js'
 
 interface TelegramUpdate {
   update_id: number
@@ -332,14 +333,59 @@ async function confirmGuestAction(chatId: number, telegramUserId: number, user: 
 }
 
 async function configureAlerts(chatId: number, user: TelegramUser, enabled: boolean) {
-  await TelegramAlertSubscription.findOneAndUpdate(
+  const subscription = await TelegramAlertSubscription.findOneAndUpdate(
     { userId: user._id },
     { $set: { telegramUserId: chatId, enabled } },
     { upsert: true, new: true, setDefaultsOnInsert: true },
-  )
+  ).lean().exec() as { warningThresholdPercent?: number; criticalThresholdPercent?: number } | null
   await sendMessage(chatId, enabled
-    ? 'Alertes de stockage activées. Vérification automatique toutes les 5 minutes (seuils : 80 % et 90 %).'
+    ? 'Alertes de stockage activées. Vérification toutes les 5 minutes (seuils : ' +
+      (subscription?.warningThresholdPercent ?? DEFAULT_STORAGE_ALERT_THRESHOLDS.warning) + ' % et ' +
+      (subscription?.criticalThresholdPercent ?? DEFAULT_STORAGE_ALERT_THRESHOLDS.critical) + ' %).'
     : 'Alertes de stockage désactivées.')
+}
+
+async function configureAlertThresholds(chatId: number, user: TelegramUser, args: string[]) {
+  const current = await TelegramAlertSubscription.findOne({ userId: user._id })
+    .select('warningThresholdPercent criticalThresholdPercent')
+    .lean()
+    .exec() as { warningThresholdPercent?: number; criticalThresholdPercent?: number } | null
+  if (args.length === 0) {
+    const warning = current?.warningThresholdPercent ?? DEFAULT_STORAGE_ALERT_THRESHOLDS.warning
+    const critical = current?.criticalThresholdPercent ?? DEFAULT_STORAGE_ALERT_THRESHOLDS.critical
+    await sendMessage(chatId,
+      'Seuils actuels : avertissement à ' + warning + ' %, critique à ' + critical + ' %.' +
+      '\nPour les modifier : /alerts thresholds AVERTISSEMENT CRITIQUE (entiers de 1 à 100, avertissement inférieur au seuil critique).',
+    )
+    return
+  }
+  if (args.length !== 2) {
+    await sendMessage(chatId, 'Syntaxe : /alerts thresholds AVERTISSEMENT CRITIQUE')
+    return
+  }
+  const thresholds = parseStorageAlertThresholds(args[0]!, args[1]!)
+  if (!thresholds) {
+    await sendMessage(chatId, 'Seuils invalides. Utilise deux entiers de 1 à 100 avec avertissement inférieur au seuil critique.')
+    return
+  }
+
+  await TelegramAlertSubscription.findOneAndUpdate(
+    { userId: user._id },
+    {
+      $set: {
+        telegramUserId: chatId,
+        warningThresholdPercent: thresholds.warning,
+        criticalThresholdPercent: thresholds.critical,
+        updatedAt: new Date(),
+      },
+      $setOnInsert: { enabled: false },
+    },
+    { upsert: true, new: true, setDefaultsOnInsert: false },
+  )
+  await sendMessage(chatId,
+    'Seuils enregistrés : avertissement à ' + thresholds.warning + ' %, critique à ' + thresholds.critical + ' %.' +
+    '\nÉtat des alertes inchangé. Active-les avec /alerts on.',
+  )
 }
 
 let alertScanRunning = false
@@ -377,7 +423,11 @@ async function scanStorageAlerts(): Promise<void> {
                     typeof storage.used !== 'number' || !Number.isFinite(storage.used) ||
                     typeof storage.total !== 'number' || !Number.isFinite(storage.total) || storage.total <= 0) continue
                   const percent = Math.min(100, Math.round(storage.used / storage.total * 100))
-                  const severity = percent >= 90 ? 'critical' : percent >= 80 ? 'warning' : 'normal'
+                  const thresholds = {
+                    warning: subscription.warningThresholdPercent ?? DEFAULT_STORAGE_ALERT_THRESHOLDS.warning,
+                    critical: subscription.criticalThresholdPercent ?? DEFAULT_STORAGE_ALERT_THRESHOLDS.critical,
+                  }
+                  const severity = storageAlertSeverity(percent, thresholds)
                   const stateId = [String(user._id), String(server._id), node.node, storage.storage].join(':')
                   const previous = await TelegramAlertState.findById(stateId).lean().exec() as { severity?: 'normal' | 'warning' | 'critical' } | null
                   if (previous?.severity !== severity) {
@@ -428,6 +478,8 @@ async function processMessage(update: TelegramUpdate): Promise<void> {
           '/status SERVER_ID — état du cluster\n' +
           '/vms SERVER_ID — inventaire VM/CT\n' +
           '/storage SERVER_ID — capacité des stockages et alertes\n' +
+          '/alerts on|off — activer ou couper les alertes de stockage\n' +
+          '/alerts thresholds [AVERTISSEMENT CRITIQUE] — consulter ou modifier les seuils\n' +
           '/tasks SERVER_ID — tâches récentes\n' +
           '/startvm SERVER_ID NODE qemu|lxc VMID — démarrer (admin)\n' +
           '/shutdownvm SERVER_ID NODE qemu|lxc VMID — arrêt propre (admin)\n' +
@@ -452,8 +504,12 @@ async function processMessage(update: TelegramUpdate): Promise<void> {
         await showNode(message.chat.id, user, args[0], args[1])
         break
       case '/alerts':
+        if (args[0] === 'thresholds') {
+          await configureAlertThresholds(message.chat.id, user, args.slice(1))
+          break
+        }
         if (args.length !== 1 || (args[0] !== 'on' && args[0] !== 'off')) {
-          await sendMessage(message.chat.id, 'Syntaxe : /alerts on|off')
+          await sendMessage(message.chat.id, 'Syntaxe : /alerts on|off ou /alerts thresholds [AVERTISSEMENT CRITIQUE]')
           break
         }
         await configureAlerts(message.chat.id, user, args[0] === 'on')

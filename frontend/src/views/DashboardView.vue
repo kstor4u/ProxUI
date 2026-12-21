@@ -8,6 +8,7 @@ import { LineChart } from 'echarts/charts'
 import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components'
 import { useAuthStore } from '../stores/auth'
 import { api, apiError } from '../services/api'
+import { formatBytes as bytes, overviewGuestCount, overviewMemory, overviewPercent, overviewStatusLabel } from '../services/overview'
 
 use([CanvasRenderer, LineChart, GridComponent, LegendComponent, TooltipComponent])
 
@@ -23,8 +24,11 @@ interface TrackedTask { serverId: string; taskId: string; node: string; vmid: nu
 interface TaskState { status: 'running' | 'stopped' | 'unknown'; exitstatus?: string; startedAt?: string; finishedAt?: string }
 interface ResourceNode { node: string; status: string; maxcpu?: number; details?: { cpu?: number; uptime?: number; memory?: { used?: number; total?: number } }; qemu: GuestInfo[]; lxc: GuestInfo[]; storage: StorageInfo[]; rrd: RrdSample[]; rrdError?: string }
 interface NodeInfo { node: string; status: string; maxcpu?: number }
+interface OverviewNode { node: string; status: 'online'|'offline'|'partial'|'unknown'; cpuUsage?: number; maxCpu?: number; memoryUsed?: number; memoryTotal?: number; qemuCount?: number; lxcCount?: number; error?: string }
+interface OverviewServer { id: string; name: string; baseUrl: string; status: 'online'|'offline'|'partial'; nodes: OverviewNode[]; nodeCount: number; onlineNodeCount: number; qemuCount: number|null; lxcCount: number|null; cpuCores: number|null; cpuUsagePercent: number|null; memoryUsed: number|null; memoryTotal: number|null; error?: string }
 const auth=useAuthStore(),router=useRouter()
 const servers=ref<Server[]>([]),selectedServer=ref(''),nodes=ref<NodeInfo[]>([]),resources=ref<ResourceNode[]>([])
+const overviewServers=ref<OverviewServer[]>([]),overviewLoading=ref(false),overviewError=ref(''),overviewFetchedAt=ref('')
 const fetchedAt=ref(''),refreshing=ref(false),autoRefresh=ref(true),refreshSeconds=30
 const selectedGuest=ref<{node:string;type:'qemu'|'lxc';guest:GuestInfo}|null>(null)
 const guestRrd=ref<RrdSample[]>([]),guestRrdError=ref(''),guestRrdLoading=ref(false)
@@ -32,7 +36,7 @@ const guestConfig=ref<Record<string,string|number|boolean>>({}),guestConfigError
 const configEditorOpen=ref(false),configSaving=ref(false),configSaveError=ref(''),configSaveMessage=ref('')
 const configForm=ref({name:'',cores:2,memory:2048,onboot:false})
 const networkEditorOpen=ref(false),networkSaving=ref(false),networkSaveError=ref(''),networkSaveMessage=ref('')
-const networkForm=ref({bridge:'',firewall:false,vlanTag:''})
+const networkForm=ref({interfaceName:'net0',bridge:'',firewall:false,vlanTag:''}),networkInterfaces=ref<string[]>([])
 const diskResizeOpen=ref(false),diskResizeSaving=ref(false),diskResizeError=ref(''),diskResizeMessage=ref('')
 const diskResizeForm=ref({disk:'',increaseGb:10})
 const timeframe=ref<'hour'|'day'|'week'|'month'|'year'>('hour')
@@ -49,6 +53,7 @@ const provisioningForm=ref({type:'qemu' as 'qemu'|'lxc',node:'',vmid:100,name:''
 
 let taskPollTimer: ReturnType<typeof setInterval> | undefined
 let refreshTimer: ReturnType<typeof setInterval> | undefined
+let overviewRefreshTimer: ReturnType<typeof setInterval> | undefined
 const form=ref({name:'',baseUrl:'https://',username:'root@pam',tokenId:'',tokenSecret:''})
 function chartOption(samples:RrdSample[]) {
  const times=samples.map(s=>new Date(s.time*1000).toLocaleTimeString([], {month:timeframe.value==='year'?'short':undefined,day:timeframe.value==='year'?'numeric':undefined,hour:'2-digit',minute:'2-digit'}))
@@ -59,6 +64,7 @@ function chartOption(samples:RrdSample[]) {
  return { animation:false, tooltip:{trigger:'axis'}, legend:{textStyle:{color:'#cbd5e1'}}, grid:{left:48,right:52,top:34,bottom:42}, xAxis:{type:'category',data:times,axisLabel:{color:'#94a3b8',hideOverlap:true},axisLine:{lineStyle:{color:'#334155'}}}, yAxis:[{type:'value',min:0,max:100,axisLabel:{color:'#94a3b8',formatter:'{value}%'},splitLine:{lineStyle:{color:'#263449'}}},{type:'value',min:0,axisLabel:{color:'#94a3b8',formatter:'{value} MB/s'},splitLine:{show:false}}], series:[{name:'CPU',type:'line',smooth:true,showSymbol:false,data:cpu},{name:'RAM',type:'line',smooth:true,showSymbol:false,data:memory},{name:'Réseau entrant',type:'line',smooth:true,showSymbol:false,yAxisIndex:1,data:netIn},{name:'Réseau sortant',type:'line',smooth:true,showSymbol:false,yAxisIndex:1,data:netOut}] }
 }
 async function loadServers(){const r=await api.get<{servers:Server[]}>('/proxmox/servers');servers.value=r.data.servers}
+async function loadOverview(silent=false){if(overviewLoading.value)return;overviewLoading.value=true;if(!silent)overviewError.value='';try{const r=await api.get<{servers:OverviewServer[];fetchedAt:string}>('/proxmox/overview');overviewServers.value=r.data.servers;overviewFetchedAt.value=r.data.fetchedAt;overviewError.value=''}catch(e){if(!silent)overviewError.value=apiError(e,'Impossible de charger la vue multi-serveurs.')}finally{overviewLoading.value=false}}
 async function loadGuestRrd(){
  if(!selectedServer.value||!selectedGuest.value)return
  const guest=selectedGuest.value,serverId=selectedServer.value,period=timeframe.value
@@ -297,25 +303,32 @@ async function saveGuestConfig(){
 }
 function openGuestNetworkEditor(){
  if(!selectedGuest.value||selectedGuest.value.guest.status!=='stopped'||auth.user?.role!=='admin')return
- const raw=String(guestConfig.value.net0??'')
+ networkSaveError.value='';networkSaveMessage.value=''
+ networkInterfaces.value=Object.keys(guestConfig.value).filter(key=>/^net(?:[0-9]|[12][0-9]|3[01])$/.test(key)&&typeof guestConfig.value[key]==='string').sort((a,b)=>Number(a.slice(3))-Number(b.slice(3)))
+ if(!networkInterfaces.value.length){networkSaveError.value='Aucune interface réseau modifiable n’a été trouvée.';return}
+ networkForm.value={interfaceName:networkInterfaces.value[0]!,bridge:'',firewall:false,vlanTag:''}
+ loadNetworkInterface()
+ networkEditorOpen.value=true
+}
+function loadNetworkInterface(){
+ const raw=guestConfig.value[networkForm.value.interfaceName]
+ if(typeof raw!=='string')return
  const options=raw.split(',').slice(1)
  const value=(key:string)=>options.find(option=>option.startsWith(key+'='))?.slice(key.length+1)??''
- networkSaveError.value='';networkSaveMessage.value=''
- networkForm.value={bridge:value('bridge'),firewall:value('firewall')==='1',vlanTag:value('tag')}
- networkEditorOpen.value=true
+ networkForm.value={...networkForm.value,bridge:value('bridge'),firewall:value('firewall')==='1',vlanTag:value('tag')}
 }
 async function saveGuestNetwork(){
  const guest=selectedGuest.value,serverId=selectedServer.value
  if(!guest||!serverId||auth.user?.role!=='admin'||networkSaving.value)return
  const f=networkForm.value
- if(!/^[A-Za-z0-9_.-]{1,64}$/.test(f.bridge)|| (f.vlanTag!==''&&(!/^\\d+$/.test(f.vlanTag)||Number(f.vlanTag)<1||Number(f.vlanTag)>4094))){
+ if(!networkInterfaces.value.includes(f.interfaceName)||!/^[A-Za-z0-9_.-]{1,64}$/.test(f.bridge)|| (f.vlanTag!==''&&(!/^[0-9]+$/.test(f.vlanTag)||Number(f.vlanTag)<1||Number(f.vlanTag)>4094))){
   networkSaveError.value='Bridge invalide ou VLAN hors plage (1 à 4094).';return
  }
- if(!window.confirm('Appliquer le bridge '+f.bridge+', le pare-feu '+(f.firewall?'activé':'désactivé')+' et le VLAN '+(f.vlanTag||'non défini')+' ? La machine doit rester arrêtée.'))return
+ if(!window.confirm('Appliquer ces paramètres à '+f.interfaceName+' : bridge '+f.bridge+', pare-feu '+(f.firewall?'activé':'désactivé')+' et VLAN '+(f.vlanTag||'non défini')+' ? La machine doit rester arrêtée.'))return
  networkSaving.value=true;networkSaveError.value='';networkSaveMessage.value=''
  try{
-  await api.put('/proxmox/servers/'+serverId+'/guests/'+encodeURIComponent(guest.node)+'/'+guest.type+'/'+guest.guest.vmid+'/network',{bridge:f.bridge,firewall:f.firewall,vlanTag:f.vlanTag===''?null:Number(f.vlanTag)})
-  networkEditorOpen.value=false;networkSaveMessage.value='Configuration réseau mise à jour et journalisée.'
+  await api.put('/proxmox/servers/'+serverId+'/guests/'+encodeURIComponent(guest.node)+'/'+guest.type+'/'+guest.guest.vmid+'/network',{interfaceName:f.interfaceName,bridge:f.bridge,firewall:f.firewall,vlanTag:f.vlanTag===''?null:Number(f.vlanTag)})
+  networkEditorOpen.value=false;networkSaveMessage.value='Configuration de '+f.interfaceName+' mise à jour et journalisée.'
   await loadGuestConfig()
  }catch(e){networkSaveError.value=apiError(e,'Modification de la configuration réseau impossible.')}
  finally{networkSaving.value=false}
@@ -367,21 +380,21 @@ async function loadResources(silent=false) {
   }
   if(!silent)success.value='Ressources actualisées.'
   await loadServers()
+  if(!silent)void loadOverview(true)
   if(selectedGuest.value)void loadGuestRrd()
  } catch(e) { if(!silent)error.value=apiError(e,'Impossible de récupérer les ressources Proxmox.') }
  finally {refreshing.value=false}
 }
 function selectServer(id:string){stopTaskPolling();activeTask.value=null;taskState.value=null;taskLog.value=[];taskError.value='';recentTasks.value=[];tasksError.value='';selectedServer.value=id;resources.value=[];selectedGuest.value=null;guestRrd.value=[];guestRrdError.value='';guestConfig.value={};guestConfigError.value='';snapshots.value=[];snapshotsError.value='';backups.value=[];backupStorages.value=[];backupsError.value='';backupMessage.value='';if(id){void loadResources();void loadRecentTasks(id)}}
-function bytes(v?:number){if(v===undefined)return'—';const u=['o','Ko','Mo','Go','To'];let n=v,i=0;while(n>=1024&&i<u.length-1){n/=1024;i++}return n.toFixed(1)+' '+u[i]}
 function percent(v?:number,t?:number){return v!==undefined&&t?Math.min(100,Math.round(v/t*100)):0}
 function storageHealth(used?:number,total?:number){if(used===undefined||!total)return'Inconnu';const usage=percent(used,total);return usage>=90?'Critique':usage>=80?'À surveiller':'Normal'}
-async function addServer(){error.value='';success.value='';loading.value=true;try{const r=await api.post<{server:Server}>('/proxmox/servers',form.value);servers.value.unshift(r.data.server);form.value={name:'',baseUrl:'https://',username:'root@pam',tokenId:'',tokenSecret:''};showForm.value=false;selectServer(r.data.server.id);success.value='Serveur enregistré. Le secret est chiffré côté serveur.'}catch(e){error.value=apiError(e,'Impossible d’enregistrer ce serveur.')}finally{loading.value=false}}
+async function addServer(){error.value='';success.value='';loading.value=true;try{const r=await api.post<{server:Server}>('/proxmox/servers',form.value);servers.value.unshift(r.data.server);form.value={name:'',baseUrl:'https://',username:'root@pam',tokenId:'',tokenSecret:''};showForm.value=false;selectServer(r.data.server.id);void loadOverview(true);success.value='Serveur enregistré. Le secret est chiffré côté serveur.'}catch(e){error.value=apiError(e,'Impossible d’enregistrer ce serveur.')}finally{loading.value=false}}
 async function testServer(){if(!selectedServer.value)return;error.value='';success.value='';testing.value=true;nodes.value=[];try{const r=await api.post<{version:string;nodes:NodeInfo[]}>('/proxmox/servers/'+selectedServer.value+'/test');nodes.value=r.data.nodes;success.value='Connexion réussie — Proxmox VE '+r.data.version;await loadServers();await loadResources()}catch(e){error.value=apiError(e,'Test de connexion impossible. Vérifie la configuration backend.');await loadServers()}finally{testing.value=false}}
-async function removeServer(){if(!selectedServer.value||!window.confirm('Supprimer ce serveur enregistré ?'))return;try{await api.delete('/proxmox/servers/'+selectedServer.value);servers.value=servers.value.filter(s=>s.id!==selectedServer.value);selectedServer.value='';resources.value=[];success.value='Serveur supprimé.'}catch(e){error.value=apiError(e,'Suppression impossible.')}}
+async function removeServer(){if(!selectedServer.value||!window.confirm('Supprimer ce serveur enregistré ?'))return;try{await api.delete('/proxmox/servers/'+selectedServer.value);servers.value=servers.value.filter(s=>s.id!==selectedServer.value);selectedServer.value='';resources.value=[];void loadOverview(true);success.value='Serveur supprimé.'}catch(e){error.value=apiError(e,'Suppression impossible.')}}
 async function logout(){try{await auth.logout()}finally{await router.replace('/login')}}
-function startAutoRefresh(){if(refreshTimer)clearInterval(refreshTimer);refreshTimer=setInterval(()=>{if(autoRefresh.value&&selectedServer.value)void loadResources(true)},refreshSeconds*1000)}
-onMounted(async()=>{try{await loadServers();if(servers.value.length&&!selectedServer.value){selectedServer.value=servers.value[0].id;await Promise.all([loadResources(),loadRecentTasks(servers.value[0].id)])}}catch(e){error.value=apiError(e,'Impossible de charger les serveurs.')}startAutoRefresh()})
-onUnmounted(()=>{if(refreshTimer)clearInterval(refreshTimer);stopTaskPolling()})
+function startAutoRefresh(){if(refreshTimer)clearInterval(refreshTimer);if(overviewRefreshTimer)clearInterval(overviewRefreshTimer);refreshTimer=setInterval(()=>{if(autoRefresh.value&&selectedServer.value)void loadResources(true)},refreshSeconds*1000);overviewRefreshTimer=setInterval(()=>{if(autoRefresh.value)void loadOverview(true)},60_000)}
+onMounted(async()=>{try{await Promise.all([loadServers(),loadOverview()]);if(servers.value.length&&!selectedServer.value){selectedServer.value=servers.value[0].id;await Promise.all([loadResources(),loadRecentTasks(servers.value[0].id)])}}catch(e){error.value=apiError(e,'Impossible de charger les serveurs.')}startAutoRefresh()})
+onUnmounted(()=>{if(refreshTimer)clearInterval(refreshTimer);if(overviewRefreshTimer)clearInterval(overviewRefreshTimer);stopTaskPolling()})
 </script>
 <template>
 <main class="dashboard">
@@ -389,6 +402,32 @@ onUnmounted(()=>{if(refreshTimer)clearInterval(refreshTimer);stopTaskPolling()})
 <section class="welcome-card"><div><p class="eyebrow">INFRASTRUCTURE</p><h2>{{servers.length}} serveur(s) enregistré(s)</h2><p class="muted">Vue synthétique de tes hyperviseurs Proxmox.</p></div><button v-if="auth.user?.role==='admin'" class="primary-button" @click="showForm=!showForm">{{showForm?'Fermer':'+ Ajouter un serveur'}}</button></section>
 <section v-if="showForm&&auth.user?.role==='admin'" class="panel form-panel"><h2>Nouvelle connexion Proxmox</h2><p class="muted">Utilise un API Token avec les permissions minimales nécessaires. Le secret est chiffré côté serveur.</p><form class="server-form" @submit.prevent="addServer"><label>Nom du serveur<input v-model.trim="form.name" required maxlength="80" placeholder="Mon Proxmox"></label><label>URL HTTPS<input v-model.trim="form.baseUrl" required type="url" placeholder="https://192.168.1.10:8006"></label><label>Utilisateur Proxmox<input v-model.trim="form.username" required placeholder="proxos@pve"></label><label>Identifiant du token<input v-model.trim="form.tokenId" required placeholder="proxos-token"></label><label class="wide-field">Secret du token<input v-model="form.tokenSecret" required type="password" autocomplete="off" placeholder="Secret API Token"></label><button class="primary-button" type="submit" :disabled="loading">{{loading?'Enregistrement…':'Enregistrer le serveur'}}</button></form></section>
 <p v-if="error" class="notice error-notice" role="alert">{{error}}</p><p v-if="success" class="notice success-notice" role="status">{{success}}</p>
+<section v-if="servers.length" class="panel overview-panel" aria-labelledby="overview-title">
+ <div class="section-heading"><div><p class="eyebrow">SUPERVISION</p><h2 id="overview-title">Vue multi-serveurs</h2><p class="muted">{{overviewServers.filter(server=>server.status==='online').length}}/{{overviewServers.length}} serveurs accessibles · actualisé {{overviewFetchedAt?new Date(overviewFetchedAt).toLocaleTimeString('fr-FR'):'—'}}</p></div><button class="text-button" :disabled="overviewLoading" @click="loadOverview()">{{overviewLoading?'Actualisation…':'Actualiser'}}</button></div>
+ <p v-if="overviewError" class="notice error-notice" role="alert">{{overviewError}}</p>
+ <p v-if="overviewLoading&&!overviewServers.length" class="muted" role="status">Récupération des métriques…</p>
+ <div v-else class="overview-grid">
+  <article v-for="server in overviewServers" :key="server.id" class="overview-card">
+   <header class="overview-card-heading"><div><h3>{{server.name}}</h3><small>{{server.baseUrl}}</small></div><span class="overview-status" :class="server.status">{{overviewStatusLabel(server.status)}}</span></header>
+   <p v-if="server.error" class="notice error-notice overview-error">{{server.error}}</p>
+   <div class="overview-metrics">
+    <div><span>Nœuds</span><strong>{{server.onlineNodeCount}} / {{server.nodeCount}}</strong></div>
+    <div><span>VM QEMU</span><strong>{{overviewGuestCount(server.qemuCount)}}</strong></div>
+    <div><span>Conteneurs LXC</span><strong>{{overviewGuestCount(server.lxcCount)}}</strong></div>
+    <div><span>CPU</span><strong>{{overviewPercent(server.cpuUsagePercent)}}</strong><small>{{overviewGuestCount(server.cpuCores)}} vCPU</small></div>
+    <div><span>Mémoire</span><strong>{{overviewPercent(server.memoryUsed!==null&&server.memoryTotal?server.memoryUsed/server.memoryTotal*100:null)}}</strong><small>{{overviewMemory(server.memoryUsed,server.memoryTotal)}}</small></div>
+   </div>
+   <ul class="overview-node-list">
+    <li v-for="node in server.nodes" :key="node.node">
+     <span><strong>{{node.node}}</strong><small>{{overviewStatusLabel(node.status)}}</small></span>
+     <span class="overview-node-metrics">CPU {{overviewPercent(node.cpuUsage===undefined?null:node.cpuUsage*100)}} · RAM {{overviewMemory(node.memoryUsed,node.memoryTotal)}} · VM {{overviewGuestCount(node.qemuCount)}} / CT {{overviewGuestCount(node.lxcCount)}}</span>
+     <small v-if="node.error" class="overview-node-error">{{node.error}}</small>
+    </li>
+   </ul>
+   <button class="text-button overview-open" @click="selectServer(server.id)">Ouvrir le détail du serveur →</button>
+  </article>
+ </div>
+</section>
 <section v-if="servers.length" class="panel server-panel"><div class="section-heading"><div><p class="eyebrow">MES HYPERVISEURS</p><h2>Serveurs Proxmox</h2></div><span class="muted">{{servers.length}} total</span></div>
 <div class="server-toolbar"><select :value="selectedServer" aria-label="Sélectionner un serveur" @change="selectServer(($event.target as HTMLSelectElement).value)"><option value="">Sélectionner un serveur</option><option v-for="s in servers" :key="s.id" :value="s.id">{{s.name}} — {{s.baseUrl}}</option></select><button class="primary-button" :disabled="!selectedServer||refreshing" @click="loadResources()">{{refreshing?'Actualisation…':'Actualiser maintenant'}}</button><button v-if="auth.user?.role==='admin'" class="text-button" :disabled="!selectedServer||testing" @click="testServer">{{testing?'Test…':'Tester la connexion'}}</button><button v-if="auth.user?.role==='admin'" class="primary-button" :disabled="!selectedServer||!resources.length" @click="openProvisioning">+ Créer VM / CT</button><button v-if="auth.user?.role==='admin'" class="danger-button" :disabled="!selectedServer" @click="removeServer">Supprimer</button></div>
 <p v-if="provisioningMessage" class="notice success-notice" role="status">{{provisioningMessage}}</p>
@@ -464,10 +503,11 @@ onUnmounted(()=>{if(refreshTimer)clearInterval(refreshTimer);stopTaskPolling()})
   </form>
  </div>
  <section v-if="auth.user?.role==='admin'&&selectedGuest.guest.status==='stopped'" class="snapshot-panel">
-  <div class="section-heading"><div><p class="eyebrow">RÉSEAU</p><h3>Interface réseau principale</h3></div><button class="text-button" :disabled="guestConfigLoading||networkSaving||!guestConfig.net0" @click="openGuestNetworkEditor">Configurer net0</button></div>
-  <p class="muted">Le bridge, le pare-feu et le VLAN sont modifiables. Le modèle de carte et l’adresse MAC sont préservés.</p>
+  <div class="section-heading"><div><p class="eyebrow">RÉSEAU</p><h3>Interfaces réseau</h3></div><button class="text-button" :disabled="guestConfigLoading||networkSaving||!Object.keys(guestConfig).some(key=>/^net(?:[0-9]|[12][0-9]|3[01])$/.test(key))" @click="openGuestNetworkEditor">Configurer une interface</button></div>
+  <p class="muted">Le bridge, le pare-feu et le VLAN d’une interface existante sont modifiables. Le modèle de carte, l’adresse MAC et les autres options sont préservés.</p>
   <div v-if="networkEditorOpen" class="panel provisioning-panel">
    <form class="provisioning-form" @submit.prevent="saveGuestNetwork">
+    <label>Interface<select v-model="networkForm.interfaceName" @change="loadNetworkInterface"><option v-for="networkInterface in networkInterfaces" :key="networkInterface" :value="networkInterface">{{networkInterface}}</option></select></label>
     <label>Bridge<input v-model.trim="networkForm.bridge" required maxlength="64" pattern="[A-Za-z0-9_.-]{1,64}" placeholder="vmbr0"></label>
     <label class="toggle-label"><input v-model="networkForm.firewall" type="checkbox"> Pare-feu activé</label>
     <label>Tag VLAN (facultatif)<input v-model="networkForm.vlanTag" type="number" min="1" max="4094" step="1" placeholder="Aucun"></label>

@@ -194,15 +194,17 @@ export class ProxmoxClient {
     return this.put('/nodes/' + encodeURIComponent(node) + '/' + guestType + '/' + vmid + '/resize', form)
   }
 
-  updateGuestNetworkConfig(node: string, guestType: ProxmoxGuestType, vmid: number, currentConfig: Record<string, unknown>, network: { bridge: string; firewall: boolean; vlanTag?: number | null }): Promise<void> {
+  updateGuestNetworkConfig(node: string, guestType: ProxmoxGuestType, vmid: number, currentConfig: Record<string, unknown>, network: { interfaceName?: string; bridge: string; firewall: boolean; vlanTag?: number | null }): Promise<void> {
     this.validateGuestTarget(node, guestType, vmid)
+    const interfaceName = network.interfaceName ?? 'net0'
     if (!/^[A-Za-z0-9_.-]{1,64}$/.test(network.bridge) || typeof network.firewall !== 'boolean' ||
+      !/^net(?:[0-9]|[12][0-9]|3[01])$/.test(interfaceName) ||
       (network.vlanTag !== undefined && network.vlanTag !== null && (!Number.isSafeInteger(network.vlanTag) || network.vlanTag < 1 || network.vlanTag > 4094))) {
       throw new ProxmoxApiError('Paramètres réseau invalides.')
     }
-    const current = currentConfig.net0
+    const current = currentConfig[interfaceName]
     if (typeof current !== 'string' || current.length > 2048 || /[\r\n]/.test(current)) {
-      throw new ProxmoxApiError('Interface réseau principale introuvable ou invalide.')
+      throw new ProxmoxApiError('Interface réseau introuvable ou invalide.')
     }
     const parts = current.split(',')
     const device = parts.shift()
@@ -222,7 +224,7 @@ export class ProxmoxClient {
     else options.set('tag', String(network.vlanTag))
     const value = [device, ...Array.from(options, ([key, item]) => key + '=' + item)].join(',')
     if (value.length > 2048) throw new ProxmoxApiError('Configuration réseau trop longue.')
-    const form = new URLSearchParams({ net0: value })
+    const form = new URLSearchParams({ [interfaceName]: value })
     return this.put('/nodes/' + encodeURIComponent(node) + '/' + guestType + '/' + vmid + '/config', form)
   }
 

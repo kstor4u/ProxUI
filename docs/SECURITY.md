@@ -18,6 +18,7 @@ This project manages virtualization infrastructure. The MVP includes the control
 - [x] Audit events for successful logins/logouts, user administration, and Proxmox server operations
 - [x] Explicit confirmation for destructive or disruptive guest actions in the frontend
 - [x] VM/CT provisioning is administrator-only, validates node/storage/template selections, creates guests stopped, and records task/audit events
+- [x] VM/CT network edits are administrator-only, limited to an existing interface on a stopped guest, strictly validated, and audited
 - [ ] Backups and tested recovery procedure
 - [ ] Production container and network hardening
 
@@ -35,7 +36,7 @@ The route review covers all registered routers:
 | `/api/users/*` | Administrator for every endpoint |
 | `/api/audit/*` | Administrator for every endpoint |
 | `/api/proxmox/*` | Authenticated session for reads; every server/guest mutation and connection-test endpoint additionally requires administrator |
-| Proxmox server, task, guest configuration and metrics reads | Scoped to the authenticated user's owned server/task records |
+| Proxmox server, task, guest configuration, metrics and overview reads | Scoped to the authenticated user's owned server/task records; the aggregate overview returns only summary metrics and limits per-request upstream concurrency |
 
 The Proxmox router applies authentication at router level. Server creation/deletion, guest start/shutdown/reboot, VM/CT provisioning, snapshot/backup mutations, and both connection-test routes add the administrator middleware. User and audit routers apply administrator authorization to the whole router. Ownership filters are applied to server and task lookups, including task status and log retrieval.
 
@@ -73,4 +74,4 @@ The optional Telegram bot is disabled unless both `TELEGRAM_BOT_TOKEN` and `TELE
 
 Read-only commands are available to mapped users. VM/CT start, graceful shutdown and reboot commands require the mapped account to have the current `admin` role and a separate one-time `/confirm CODE` within 60 seconds. Confirmations are bound to both the Telegram ID and ProxOS user ID. Successful actions create normal Proxmox task records and audit events. The bot does not accept commands from group chats.
 
-The bot uses Telegram long polling and stores its update offset in MongoDB. Run only one backend replica with the same bot token; this first implementation does not coordinate polling across replicas. Restrict outbound access to `api.telegram.org`, protect the bot token and environment file, and revoke/rotate the token through BotFather if it is exposed.
+The bot uses Telegram long polling and stores its update offset in MongoDB. Storage alert thresholds are user-configured integers, validated with warning below critical (maximum 100%), and apply only to servers owned by the mapped ProxOS account. Run only one backend replica with the same bot token; this first implementation does not coordinate polling across replicas. Restrict outbound access to `api.telegram.org`, protect the bot token and environment file, and revoke/rotate the token through BotFather if it is exposed.

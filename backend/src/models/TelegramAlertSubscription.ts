@@ -4,6 +4,8 @@ const telegramAlertSubscriptionSchema = new Schema({
   userId: { type: Schema.Types.ObjectId, required: true, unique: true },
   telegramUserId: { type: Number, required: true, min: 1 },
   enabled: { type: Boolean, required: true, default: true },
+  warningThresholdPercent: { type: Number, required: true, min: 1, max: 99, default: 80 },
+  criticalThresholdPercent: { type: Number, required: true, min: 2, max: 100, default: 90 },
   updatedAt: { type: Date, default: Date.now },
 }, { collection: 'telegram_alert_subscriptions', versionKey: false })
 
