@@ -26,7 +26,7 @@ Faire passer ProxUI d'une orchestration préparée et observable à un système 
 - [x] Route mTLS dédiée et allowlistée ; seul le couple SWAG/reconfigure préflight est admissible.
 - [x] Le préflight ne peut appeler que les sondes de statut existantes ; reçu obligatoire `effectState=not_started`.
 - [x] Tests de flag désactivé, authentification mTLS, rejeu, cible incorrecte, annulation, concurrence et absence d'effet.
-- [ ] Aucun handler de mutation enregistré, aucun worker générique activé, aucun changement des routes execute/resume (423).
+- [x] Aucun handler de mutation enregistré, aucun worker générique activé, aucun changement des routes execute/resume (423).
 
 ### D. Préparation opérationnelle
 - [x] Runbook de déploiement, rotation/révocation des certificats, permissions système, sauvegarde et restauration.
