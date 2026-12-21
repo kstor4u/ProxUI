@@ -462,7 +462,7 @@ async function scanStorageAlerts(): Promise<void> {
                           node.node + ' · ' + storage.storage + String.fromCharCode(10) + 'Occupation : ' + percent + '%',
                       })
                     }
-                    if (outcome === 'sent' || outcome === 'suppressed' || outcome === 'none') {
+                    if (outcome === 'sent' || outcome === 'suppressed' || outcome === 'failed' || outcome === 'none') {
                       await TelegramAlertState.findOneAndUpdate(
                         { _id: stateId },
                         { $set: { severity, updatedAt: new Date() } },
@@ -499,6 +499,13 @@ async function configureEventNotifications(chatId: number, user: TelegramUser, k
     { upsert: true, new: true, setDefaultsOnInsert: false },
   )
   const labels = { nodes: 'changements des nœuds', tasks: 'fin de tâches', operations: 'opérations importantes' }
+  if (kind === 'operations' && enabled) {
+    await TelegramEventState.updateOne(
+      { _id: 'audit:' + String(user._id) },
+      { $set: { state: new Types.ObjectId().toHexString(), updatedAt: new Date() } },
+      { upsert: true },
+    )
+  }
   await sendMessage(chatId, 'Notifications ' + labels[kind] + ' ' + (enabled ? 'activées.' : 'désactivées.'))
 }
 
@@ -519,7 +526,7 @@ async function configureNotificationRateLimit(chatId: number, user: TelegramUser
   await sendMessage(chatId, 'Limite anti-bruit réglée à ' + maxPerHour + ' notifications par heure.')
 }
 
-type DeliveryOutcome = 'sent' | 'suppressed' | 'failed' | 'pending'
+type DeliveryOutcome = 'sent' | 'suppressed' | 'failed' | 'retry' | 'pending'
 
 async function deliverNotification(input: {
   ownerId: string
@@ -546,7 +553,9 @@ async function deliverNotification(input: {
     { upsert: true, new: true, setDefaultsOnInsert: true },
   )
   if (delivery.status === 'sent' || delivery.status === 'suppressed') return delivery.status
-  if (!canRetryNotification(delivery.status, delivery.attempts, delivery.lastAttemptAt ?? null)) return 'pending'
+  if (!canRetryNotification(delivery.status, delivery.attempts, delivery.lastAttemptAt ?? null)) {
+    return delivery.status === 'failed' && delivery.attempts >= 3 ? 'failed' : 'pending'
+  }
 
   const sentInLastHour = await NotificationDelivery.countDocuments({
     ownerId: input.ownerId,
@@ -579,7 +588,7 @@ async function deliverNotification(input: {
     claimed.status = 'failed'
     claimed.errorCode = 'telegram_delivery_failed'
     await claimed.save()
-    return 'failed'
+    return claimed.attempts >= 3 ? 'failed' : 'retry'
   }
 }
 
@@ -641,7 +650,7 @@ async function scanOperationalEvents(subscription: {
       title,
       message: title + String.fromCharCode(10) + target,
     })
-    if (outcome !== 'sent' && outcome !== 'suppressed') break
+    if (outcome !== 'sent' && outcome !== 'suppressed' && outcome !== 'failed') break
     await TelegramEventState.updateOne(
       { _id: cursorId },
       { $set: { state: String(event._id), updatedAt: new Date() } },
@@ -700,7 +709,7 @@ async function scanProxmoxEvents(): Promise<void> {
                   title,
                   message: (node.status === 'online' ? '✅ ' : '⚠️ ') + title + String.fromCharCode(10) + server.name + ' · ' + node.node,
                 })
-                if (outcome === 'sent' || outcome === 'suppressed') {
+                if (outcome === 'sent' || outcome === 'suppressed' || outcome === 'failed') {
                   await TelegramEventState.updateOne({ _id: stateId }, { $set: { state: node.status, updatedAt: new Date() } }, { upsert: true })
                 }
               }
@@ -736,7 +745,7 @@ async function scanProxmoxEvents(): Promise<void> {
                     message: (task.exitStatus === 'OK' ? '✅ ' : '⚠️ ') + title + String.fromCharCode(10) +
                       server.name + ' · ' + task.node + ' · ' + task.action + ' · ' + task.guestType.toUpperCase() + ' ' + task.vmid,
                   })
-                  if (outcome === 'sent' || outcome === 'suppressed') {
+                  if (outcome === 'sent' || outcome === 'suppressed' || outcome === 'failed') {
                     task.notificationSentAt = new Date()
                     await task.save()
                   }
