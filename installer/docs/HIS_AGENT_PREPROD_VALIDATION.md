@@ -333,3 +333,55 @@ Never overwrite a public-key file in place while requests are in flight. Use a n
 To revoke one mTLS client, remove its exact CN from the root-owned `HIS_ALLOWED_CLIENT_CN_FILE` (or the configured static allowlist) and verify the next request is rejected. To close V2 preflight completely, set both V2 flags to `0` on the agent and set `HIS_AGENT_V2_PREFLIGHT_ENABLED=false` on the backend, then restart both services. Keep the public-key directory intact for forensic review until the incident record is complete.
 
 Record key IDs, public-key fingerprints, certificate serials/expiry, audience, configuration change approvals and revocation timestamps. Never record private-key bytes or include private-key material in the report.
+
+
+## 13. Agent SQLite backup and restore
+
+The agent stores bounded job and V2 operation state in the SQLite database configured by `HIS_AGENT_DB` (default `/var/lib/his-agent/jobs.sqlite3`). This database contains operation metadata and signed manifests, but never the ProxUI signing private key or TLS private keys. Treat backups as restricted operational data.
+
+### Backup
+
+For the simplest consistent offline backup, stop the agent first:
+
+```bash
+sudo systemctl stop his-agent.service
+sudo install -d -o root -g root -m 0700 /root/his-agent-backups
+sudo python3 - <<'PY'
+import sqlite3
+source = sqlite3.connect("file:/var/lib/his-agent/jobs.sqlite3?mode=ro", uri=True)
+destination = sqlite3.connect("/root/his-agent-backups/jobs.sqlite3")
+source.backup(destination)
+destination.close()
+source.close()
+PY
+sudo chown root:root /root/his-agent-backups/jobs.sqlite3
+sudo chmod 0600 /root/his-agent-backups/jobs.sqlite3
+sudo sha256sum /root/his-agent-backups/jobs.sqlite3
+sudo systemctl start his-agent.service
+```
+
+Record the checksum and backup timestamp in the protected operations record. Do not copy the database into the repository or attach it to public CI artifacts.
+
+### Restore
+
+Restore only on the same disposable/pre-production environment first:
+
+```bash
+sudo systemctl stop his-agent.service
+sudo cp -a /var/lib/his-agent/jobs.sqlite3 /root/his-agent-backups/jobs.sqlite3.before-restore
+sudo install -o root -g root -m 0600 /root/his-agent-backups/jobs.sqlite3 /var/lib/his-agent/jobs.sqlite3
+sudo python3 - <<'PY'
+import sqlite3
+connection = sqlite3.connect("file:/var/lib/his-agent/jobs.sqlite3?mode=ro", uri=True)
+result = connection.execute("PRAGMA integrity_check").fetchone()[0]
+connection.close()
+if result != "ok":
+    raise SystemExit("SQLite integrity check failed")
+PY
+sudo systemctl start his-agent.service
+sudo systemctl status --no-pager his-agent.service
+```
+
+Confirm that the service starts, the database remains root-owned mode 0600, and the expected job records can be queried. Preserve the pre-restore database until the exercise is signed off.
+
+Recovery is deliberately fail-closed for V2 operations: an operation restored in `running` or `cancel_requested` state becomes `reconciliation_required` and is never automatically requeued. Do not manually edit status rows to force a retry. V1 status jobs are read-only and may be safely recovered by their existing job-store policy. After restore, verify that no lifecycle mutation worker has started and that both V2 preflight flags remain at the approved state (normally `0` outside the disposable test window).
