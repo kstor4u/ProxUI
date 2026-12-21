@@ -1,0 +1,244 @@
+import { createHash } from 'node:crypto'
+import { Types } from 'mongoose'
+import { ServerConnection } from '../../models/ServerConnection.js'
+import { HisOperationPlan } from '../../models/HisOperationPlan.js'
+import { hisServices } from './catalog.js'
+import { buildHisDependencyPlan, type HisPlanOptions } from './dependencies.js'
+import { buildHisOperationIntent, hisOperationIntentInputSchema, type HisOperationIntentInput } from './contracts.js'
+import { listHisRuntimeEntries } from './runtime-registry.js'
+import { fetchHisProxmoxServerInventories } from './proxmox-inventory.js'
+import type { HisProxmoxServerInventory } from './inventory.js'
+import type { HisRuntimeRegistryEntry } from './runtime.js'
+import { findDuplicateHisRuntimeInstances } from './runtime.js'
+
+export type HisPreconditionState = 'passed' | 'failed' | 'unknown' | 'acknowledgement-required'
+export interface HisPlanPrecondition {
+  code: string
+  state: HisPreconditionState
+  detail: string
+}
+export interface HisPlanStep {
+  index: number
+  serviceId: string
+  operation: 'install' | 'reconfigure' | 'remove' | 'no-op'
+  target: { guestType: 'ct' | 'vm'; guestId: number }
+  reason: string
+}
+export interface HisLifecyclePlan {
+  schemaVersion: 1
+  planId: string
+  intentId: string
+  serviceId: string
+  operation: 'install' | 'reconfigure' | 'update' | 'remove'
+  target: { serverId: string; guestType: 'ct' | 'vm'; guestId: number; instanceId: string }
+  risk: string
+  status: 'reviewable' | 'blocked'
+  preconditions: HisPlanPrecondition[]
+  steps: HisPlanStep[]
+  integrations: Array<{ service: string; requires: string }>
+  impacts: string[]
+  requiresHumanApproval: true
+  requiresSecondConfirmation: boolean
+  executionAvailable: false
+  generatedAt: string
+  expiresAt: string
+}
+
+export class HisOrchestrationError extends Error {
+  constructor(readonly code: 'invalid' | 'not_found' | 'conflict' | 'blocked' | 'execution_disabled', message: string) {
+    super(message)
+    this.name = 'HisOrchestrationError'
+  }
+}
+
+function digest(value: unknown): string {
+  return createHash('sha256').update(JSON.stringify(value)).digest('hex')
+}
+function lockIdentity(serverId: string, guestType: string, guestId: number): string {
+  return [serverId, guestType, guestId].join(':')
+}
+function expectedGuestType(serviceId: string, guestId: number): 'ct' | 'vm' | undefined {
+  const service = hisServices.find((item) => item.id === serviceId)
+  if (!service) return undefined
+  if (service.kind === 'ct' || service.kind === 'vm') return service.kind
+  const parent = hisServices.find((item) => (item.kind === 'ct' || item.kind === 'vm') && item.guestId === guestId)
+  return parent?.kind
+}
+
+export function buildHisLifecyclePlan(input: {
+  intent: HisOperationIntentInput
+  runtimeEntries: HisRuntimeRegistryEntry[]
+  servers: HisProxmoxServerInventory[]
+  now?: number
+}): HisLifecyclePlan {
+  const now = input.now ?? Date.now()
+  const intent = buildHisOperationIntent(hisOperationIntentInputSchema.parse(input.intent))
+  const { target } = intent
+  const server = input.servers.find((item) => item.id === target.serverId)
+  const expectedType = expectedGuestType(intent.serviceId, target.guestId)
+  const runtimeMatches = input.runtimeEntries.filter((entry) =>
+    entry.serviceId === intent.serviceId && entry.instanceId === target.instanceId &&
+    entry.guest.serverId === target.serverId && entry.guest.id === target.guestId &&
+    entry.guest.type === target.guestType,
+  )
+  const duplicates = findDuplicateHisRuntimeInstances(input.runtimeEntries)
+  const guestMatches = server?.guests.filter((guest) =>
+    guest.vmid === target.guestId && guest.type === target.guestType,
+  ) ?? []
+  const inventoryComplete = server?.status === 'online' && (server.expectedNodes === undefined || server.queriedNodes === server.expectedNodes)
+  const preconditions: HisPlanPrecondition[] = [
+    { code: 'target-owned', state: server ? 'passed' : 'failed', detail: server ? 'Serveur appartenant au compte et inclus dans l’inventaire.' : 'Serveur absent de l’inventaire du compte.' },
+    { code: 'guest-type-matches-catalogue', state: expectedType ? (expectedType === target.guestType ? 'passed' : 'failed') : 'unknown', detail: expectedType ? 'Type d’invité cohérent avec le catalogue.' : 'Type d’invité non déterminable depuis le catalogue.' },
+    { code: 'inventory-fresh', state: inventoryComplete ? 'passed' : 'unknown', detail: inventoryComplete ? 'Inventaire complet du serveur disponible.' : 'Inventaire partiel, hors ligne ou incomplet.' },
+    { code: 'runtime-instance-unambiguous', state: runtimeMatches.length === 1 && !duplicates.includes(target.instanceId) ? 'passed' : runtimeMatches.length > 1 || duplicates.includes(target.instanceId) ? 'failed' : intent.operation === 'install' ? 'passed' : 'failed', detail: runtimeMatches.length === 1 ? 'Instance runtime exacte et unique.' : intent.operation === 'install' ? 'Nouvelle instance : aucun runtime existant requis.' : 'Instance runtime exacte absente ou ambiguë.' },
+    { code: 'dependencies-resolved', state: 'passed', detail: 'Graphe de dépendances validé et ordre de déploiement calculé.' },
+  ]
+  if (intent.operation === 'install') {
+    preconditions.push({
+      code: 'target-not-already-present',
+      state: inventoryComplete ? guestMatches.length === 0 ? 'passed' : 'failed' : 'unknown',
+      detail: guestMatches.length ? 'Un invité existe déjà à cet ID.' : inventoryComplete ? 'Aucun invité correspondant dans l’inventaire complet.' : 'Impossible de vérifier l’absence dans un inventaire incomplet.',
+    })
+  }
+  if (intent.operation === 'remove') {
+    preconditions.push({ code: 'backup-reviewed', state: 'acknowledgement-required', detail: 'L’administrateur doit confirmer hors bande qu’une sauvegarde exploitable a été vérifiée.' })
+  }
+  if (intent.operation === 'update') {
+    preconditions.push({ code: 'installed-version-known', state: 'unknown', detail: 'La collecte des versions disponibles et le contrat de mise à jour ne sont pas activés.' })
+  }
+
+  let steps: HisPlanStep[] = []
+  let integrations: Array<{ service: string; requires: string }> = []
+  if (intent.operation === 'install') {
+    const dependencyPlan = buildHisDependencyPlan([intent.serviceId])
+    integrations = dependencyPlan.integrations.map(({ service, requires }) => ({ service, requires }))
+    steps = dependencyPlan.deploymentOrder.map((serviceId, index) => {
+      const service = hisServices.find((item) => item.id === serviceId)!
+      const present = input.runtimeEntries.some((entry) => entry.serviceId === serviceId && entry.guest.serverId === target.serverId)
+      const embedded = service.kind === 'embedded'
+      return {
+        index: index + 1,
+        serviceId,
+        operation: present ? 'no-op' : 'install',
+        target: {
+          guestType: service.kind === 'ct' || service.kind === 'vm' ? service.kind : target.guestType,
+          guestId: service.guestId ?? target.guestId,
+        },
+        reason: present ? 'Instance runtime déjà enregistrée ; aucune action prévue.' : embedded ? 'Composant intégré au parent ; aucune VM/CT autonome ne sera créée.' : 'Dépendance ou service demandé dans l’ordre HIS déclaré.',
+      }
+    })
+  } else {
+    steps = [{
+      index: 1, serviceId: intent.serviceId, operation: intent.operation,
+      target: { guestType: target.guestType, guestId: target.guestId },
+      reason: intent.operation === 'remove' ? 'Suppression destructive soumise à double confirmation.' : 'Opération ciblée sur une instance runtime exacte.',
+    }]
+  }
+  const impacts = intent.effects.map((effect) => ({
+    'guest-create': 'Création possible d’un invité Proxmox.',
+    'guest-modify': 'Modification de la configuration d’un invité.',
+    'service-install': 'Installation du service HIS.',
+    'service-reconfigure': 'Modification de la configuration applicative.',
+    'service-update': 'Mise à jour du service et risque de changement de comportement.',
+    'service-remove': 'Suppression du service.',
+    'data-delete': 'Suppression potentielle de données ; sauvegarde préalable obligatoire.',
+  }[effect]))
+  const generatedAt = new Date(now).toISOString()
+  const expiresAt = new Date(now + 30 * 60 * 1000).toISOString()
+  return {
+    schemaVersion: 1, planId: intent.intentId, intentId: intent.intentId,
+    serviceId: intent.serviceId, operation: intent.operation, target,
+    risk: intent.risk,
+    status: preconditions.every((item) => item.state === 'passed') ? 'reviewable' : 'blocked',
+    preconditions, steps, integrations, impacts,
+    requiresHumanApproval: true, requiresSecondConfirmation: intent.approval.secondConfirmation,
+    executionAvailable: false, generatedAt, expiresAt,
+  }
+}
+
+export async function createHisOperationPlan(ownerId: string, rawIntent: unknown, idempotencyKey: string) {
+  if (!Types.ObjectId.isValid(ownerId)) throw new HisOrchestrationError('invalid', 'Compte invalide.')
+  if (!/^[a-zA-Z0-9._:-]{8,128}$/.test(idempotencyKey)) throw new HisOrchestrationError('invalid', 'Clé d’idempotence invalide.')
+  const parsed = hisOperationIntentInputSchema.safeParse(rawIntent)
+  if (!parsed.success) throw new HisOrchestrationError('invalid', 'Intention HIS invalide.')
+  const existing = await HisOperationPlan.findOne({ ownerId, idempotencyKey }).lean()
+  if (existing) return existing
+  if (parsed.data.target.serverId.length !== 24 || !Types.ObjectId.isValid(parsed.data.target.serverId)) {
+    throw new HisOrchestrationError('invalid', 'Identifiant serveur invalide.')
+  }
+  const owned = await ServerConnection.exists({ _id: parsed.data.target.serverId, ownerId })
+  if (!owned) throw new HisOrchestrationError('not_found', 'Serveur Proxmox introuvable pour cet utilisateur.')
+  const [runtimeEntries, servers] = await Promise.all([
+    listHisRuntimeEntries(ownerId),
+    fetchHisProxmoxServerInventories(ownerId),
+  ])
+  const plan = buildHisLifecyclePlan({ intent: parsed.data, runtimeEntries, servers })
+  const planDigest = digest({ intent: parsed.data, plan })
+  const now = new Date()
+  const expiresAt = new Date(now.getTime() + 30 * 60 * 1000)
+  try {
+    return await HisOperationPlan.create({
+      ownerId, serverId: parsed.data.target.serverId,
+      intentId: parsed.data.intentId, idempotencyKey, planDigest,
+      intent: parsed.data, plan, status: 'pending-approval', expiresAt,
+      journal: [{ at: now, actorId: ownerId, event: 'created', detail: 'Plan déterministe créé ; aucune exécution lancée.', digest: planDigest }],
+    })
+  } catch (error) {
+    // Concurrent retries with the same idempotency key return the winning record.
+    const duplicate = await HisOperationPlan.findOne({ ownerId, idempotencyKey }).lean()
+    if (duplicate) return duplicate
+    throw error
+  }
+}
+
+export async function approveHisOperationPlan(input: {
+  ownerId: string; planId: string; planDigest: string; acknowledgeRisks: boolean;
+  backupReviewed?: boolean; secondConfirmation?: string;
+}) {
+  const record = await HisOperationPlan.findOne({ _id: input.planId, ownerId: input.ownerId })
+  if (!record) throw new HisOrchestrationError('not_found', 'Plan introuvable.')
+  if (record.expiresAt.getTime() <= Date.now()) throw new HisOrchestrationError('conflict', 'Plan expiré ; il faut recalculer une prévisualisation.')
+  if (record.planDigest !== input.planDigest) throw new HisOrchestrationError('conflict', 'Le plan a changé ; approbation refusée.')
+  if (record.status !== 'pending-approval') throw new HisOrchestrationError('conflict', 'Ce plan n’est plus en attente d’approbation.')
+  const plan = record.plan as HisLifecyclePlan
+  if (!input.acknowledgeRisks) throw new HisOrchestrationError('blocked', 'La prise de connaissance des risques est obligatoire.')
+  const unmet = plan.preconditions.filter((item) =>
+    item.state === 'failed' || item.state === 'unknown' ||
+    (item.state === 'acknowledgement-required' && !(item.code === 'backup-reviewed' && input.backupReviewed === true)),
+  )
+  if (unmet.length) throw new HisOrchestrationError('blocked', 'Préconditions non satisfaites : ' + unmet.map((item) => item.code).join(', '))
+  if (plan.requiresSecondConfirmation && input.secondConfirmation !== 'REMOVE ' + plan.serviceId) {
+    throw new HisOrchestrationError('blocked', 'La seconde confirmation doit reprendre exactement REMOVE et le service ciblé.')
+  }
+  const lockKey = lockIdentity(record.serverId.toString(), plan.target.guestType, plan.target.guestId)
+  record.status = 'approved'
+  record.lockKey = lockKey
+  record.journal.push({ at: new Date(), actorId: new Types.ObjectId(input.ownerId), event: 'approved', detail: 'Approbation humaine liée au digest du plan ; exécution toujours désactivée.', digest: record.planDigest })
+  try { await record.save() } catch (error) {
+    if ((error as { code?: number }).code === 11000) throw new HisOrchestrationError('conflict', 'Une autre opération approuvée verrouille déjà cette cible.')
+    throw error
+  }
+  return record.toObject()
+}
+
+export async function cancelHisOperationPlan(ownerId: string, planId: string) {
+  const record = await HisOperationPlan.findOne({ _id: planId, ownerId })
+  if (!record) throw new HisOrchestrationError('not_found', 'Plan introuvable.')
+  if (!['pending-approval', 'approved'].includes(record.status)) throw new HisOrchestrationError('conflict', 'Ce plan ne peut plus être annulé.')
+  record.status = 'cancelled'
+  record.lockKey = undefined
+  record.journal.push({ at: new Date(), actorId: new Types.ObjectId(ownerId), event: 'cancelled', detail: 'Plan annulé avant exécution ; verrou libéré.', digest: record.planDigest })
+  await record.save()
+  return record.toObject()
+}
+
+export async function getHisOperationPlan(ownerId: string, planId: string) {
+  if (!Types.ObjectId.isValid(planId)) throw new HisOrchestrationError('invalid', 'Identifiant de plan invalide.')
+  const record = await HisOperationPlan.findOne({ _id: planId, ownerId }).lean()
+  if (!record) throw new HisOrchestrationError('not_found', 'Plan introuvable.')
+  return record
+}
+
+export async function requestHisPlanExecution(): Promise<never> {
+  throw new HisOrchestrationError('execution_disabled', 'Exécution désactivée : validation préproduction Proxmox, revue sécurité et GO explicite requis.')
+}
