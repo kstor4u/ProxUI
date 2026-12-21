@@ -18,6 +18,22 @@ function configuredDefault(key: string): string | undefined {
 }
 
 describe('HIS service catalogue', () => {
+  it('provides complete discovery and impact metadata for every service', () => {
+    const categories = new Set(['network', 'platform', 'storage', 'security', 'monitoring', 'compute', 'communication', 'media', 'productivity'])
+    const resourceDemands = new Set(['low', 'moderate', 'high', 'variable'])
+    const networkExposures = new Set(['internal', 'vpn', 'public', 'embedded', 'variable'])
+    for (const service of hisServices) {
+      expect(categories.has(service.category), service.id + ': category').toBe(true)
+      expect(service.tags.length, service.id + ': tags').toBeGreaterThan(0)
+      expect(service.prerequisites.every((id) => hisServices.some((candidate) => candidate.id === id)), service.id + ': prerequisites').toBe(true)
+      expect(resourceDemands.has(service.resourceDemand), service.id + ': resource demand').toBe(true)
+      expect(networkExposures.has(service.networkExposure), service.id + ': network exposure').toBe(true)
+      expect(service.dataAccess.length, service.id + ': data access').toBeGreaterThan(0)
+      expect(service.reviewNotes.length, service.id + ': review notes').toBeGreaterThan(0)
+      expect(service.execution).toBe('catalog-only')
+    }
+  })
+
   it('uses only service identifiers accepted by the job contract', () => {
     for (const service of hisServices) {
       expect(hisServiceIdSchema.safeParse(service.id).success).toBe(true)
