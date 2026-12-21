@@ -100,7 +100,8 @@ describe('HIS routes', () => {
     expect(execute?.route?.stack[0]?.handle).toBe(requireAdmin)
     expect(resume?.route?.stack[0]?.handle).toBe(requireAdmin)
   })
-\n  it('mounts the HIS router in the API', () => {
+
+  it('mounts the HIS router in the API', () => {
     const mount = apiRouter.stack.find((layer) => layer.regexp?.toString().includes('his'))
     expect(mount).toBeDefined()
   })
