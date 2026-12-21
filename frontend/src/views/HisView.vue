@@ -620,7 +620,7 @@ onUnmounted(() => {
         <div class="his-service-meta">
           <span>{{ kindLabels[service.kind] }}</span>
           <span>{{ guestLabel(service) }}</span>
-          <span v-if="service.configKey">Variable : <code>{{ service.configKey }}</code></span>
+          <span v-if="service.configKey">{{ t("Variable :") }}<code>{{ service.configKey }}</code></span>
           <span v-else-if="service.configSource === 'runtime-registry'">{{ t("Configuration : registre dynamique des applications") }}</span>
           <span>Défaut HIS : {{ modeLabels[String(service.defaultMode)] ?? String(service.defaultMode) }}</span>
         </div>
