@@ -15,6 +15,12 @@ Environment=HOST_AGENT_SOCKET_PATH=/run/proxos-network-agent/agent.sock
 ExecStart=/usr/bin/node /opt/proxos/host-agent/dist/index.js
 Restart=on-failure
 RestartSec=3
+TimeoutStartSec=10
+TimeoutStopSec=5
+MemoryMax=128M
+TasksMax=32
+CPUQuota=50%
+LimitNOFILE=128
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
