@@ -42,11 +42,15 @@ class SwagStatusTests(unittest.TestCase):
             " server_name valid.example.com _ localhost *.wild.example.com $host;\n"
             " ssl_certificate /etc/ssl/private/untrusted.pem;\n"
             " ssl_certificate /config/etc/letsencrypt/live/valid.example.com/fullchain.pem;\n"
+            " ssl_certificate /config/keys/letsencrypt/fullchain.pem;\n"
             "}\n"
         )
         domains, certificates = parse_nginx_inventory(config)
-        self.assertEqual(domains, ["valid.example.com"])
-        self.assertEqual(certificates, [("valid.example.com", "/config/etc/letsencrypt/live/valid.example.com/fullchain.pem")])
+        self.assertEqual(domains, ["*.wild.example.com", "valid.example.com"])
+        self.assertEqual(certificates, [
+            ("default", "/config/keys/letsencrypt/fullchain.pem"),
+            ("valid.example.com", "/config/etc/letsencrypt/live/valid.example.com/fullchain.pem"),
+        ])
 
     @patch("swag_status.run_fixed")
     def test_nginx_inventory_failure_does_not_hide_guest_status(self, run_mock):
