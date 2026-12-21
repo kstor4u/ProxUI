@@ -51,6 +51,16 @@ const statusResultSchema = z.object({
   state: normalizedStateSchema,
   components: z.array(componentSchema).max(16),
   observedAt: z.string().datetime({ offset: true }),
+  routeInventory: z.object({
+    status: z.enum(['complete', 'partial', 'unavailable']),
+    domains: z.array(z.string().regex(/^(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(?:[.](?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?))+$/)).max(64),
+    certificates: z.array(z.object({
+      name: z.string().max(253),
+      expiresAt: z.string().datetime({ offset: true }).nullable(),
+      state: z.enum(['valid', 'expiring_soon', 'expired', 'unknown']),
+    }).strict()).max(32),
+    error: z.string().regex(/^[a-z0-9_]{1,64}$/).optional(),
+  }).strict().optional(),
 }).strict()
 
 const jobSchema = z.object({
