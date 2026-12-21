@@ -61,7 +61,11 @@ const statusResultSchema = z.object({
     }).strict()).max(32),
     error: z.string().regex(/^[a-z0-9_]{1,64}$/).optional(),
   }).strict().optional(),
-}).strict()
+}).strict().superRefine((value, context) => {
+  if (value.routeInventory && value.serviceId !== 'swag') {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ['routeInventory'], message: 'Route inventory is only valid for SWAG.' })
+  }
+})
 
 const jobSchema = z.object({
   jobId: z.string().uuid(),
