@@ -9,7 +9,7 @@ const baseRequest = {
 const baseIntent = {
   schemaVersion: 1 as const,
   intentId: '4a7b6f0e-38a5-4e16-a4d1-1b9f1a4d5c20',
-  serviceId: 'swag',
+  serviceId: 'swag' as const,
   operation: 'reconfigure' as const,
   target: { serverId: 'server-1', guestType: 'ct' as const, guestId: 101, instanceId: 'swag:main' },
   parameters: {},
