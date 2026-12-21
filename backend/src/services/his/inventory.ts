@@ -50,6 +50,21 @@ export interface HisProxmoxInventory {
 }
 
 /**
+ * A server inventory is complete only when at least one node was returned
+ * and every returned node was queried successfully. An empty node list must
+ * never be treated as proof that all catalogue guests are absent.
+ */
+export function isCompleteProxmoxNodeInventory(
+  nodeCount: number,
+  nodeCompleteness: boolean[],
+): boolean {
+  return Number.isSafeInteger(nodeCount) &&
+    nodeCount > 0 &&
+    nodeCompleteness.length === nodeCount &&
+    nodeCompleteness.every(Boolean)
+}
+
+/**
  * Reconciles the static HIS catalogue with Proxmox guest inventory.
  *
  * A matching VM/CT proves only that the Proxmox guest exists. It does not
