@@ -94,6 +94,24 @@ jobs:
       - name: Run host agent tests
         run: npm test
 
+  his-agent-python:
+    name: HIS agent Python - unit tests and syntax
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Compile agent modules
+        run: python -m compileall -q installer/agent
+
+      - name: Run HIS agent tests
+        run: python -m unittest discover -s installer/agent/tests -v
+
   audit:
     name: Dependencies - production vulnerability audit
     runs-on: ubuntu-latest
@@ -116,6 +134,7 @@ jobs:
       - frontend
       - backend
       - host-agent
+      - his-agent-python
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
