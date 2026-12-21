@@ -18,9 +18,13 @@ The authenticated `GET /api/proxmox/overview` endpoint aggregates read-only node
 
 Telegram storage alerts use one subscription per mapped ProxUI account. Warning and critical thresholds are configurable through the private bot chat and apply only to servers owned by that account.
 
-## Host network boundary
+## Proposed host network boundary
 
-The first implementation is limited to read-only interface and NetworkManager connectivity diagnostics. A separate, unprivileged systemd agent on the Linux ProxUI host connects to the Express API through an optional read-only Unix-socket mount. The frontend and backend expose the result to administrators only. Wi-Fi scanning or changes, captive portal interaction, VPNs and routes are not implemented. The security boundaries and phased delivery gates are documented in [Host network management](HOST_NETWORK_DESIGN.md).
+Host Wi-Fi, captive portal and VPN management are not implemented. The first stage adds only read-only diagnostics through a separate, unprivileged systemd agent on the Linux ProxUI host, connected to the Express API through a narrowly mounted Unix socket. The design and phased delivery gates are documented in [Host network management](HOST_NETWORK_DESIGN.md). No host network access should be enabled outside the optional read-only diagnostics overlay, and that overlay must remain disabled until disposable-VM validation and a security review are complete.
+
+The authenticated `GET /api/proxmox/overview` endpoint aggregates read-only node, VM, container, CPU and memory summaries for the current user's registered servers. It limits per-request concurrency and returns partial results when a node is unavailable; it never includes Proxmox credentials or guest configuration.
+
+Telegram storage alerts use one subscription per mapped ProxOS account. Warning and critical thresholds are configurable through the private bot chat and apply only to servers owned by that account.
 
 ## Data
 
