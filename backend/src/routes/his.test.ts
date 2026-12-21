@@ -3,6 +3,7 @@ import { requireAuth } from '../middleware/require-auth.js'
 import { requireAdmin } from '../middleware/require-admin.js'
 import { hisRouter } from './his.js'
 import { cancelHisOperationPlan, rejectHisOperationPlan } from '../services/his/orchestration.js'
+import { createHisPostconditionReceipt, markHisPlanAmbiguous, reconcileHisOperationPlan } from '../services/his/reconciliation.js'
 import { apiRouter } from './index.js'
 
 vi.mock('../config/env.js', () => ({
@@ -27,6 +28,16 @@ vi.mock('../services/his/orchestration.js', () => ({
   },
   rejectHisOperationPlan: vi.fn(),
   requestHisPlanExecution: vi.fn(),
+}))
+
+
+vi.mock('../services/his/reconciliation.js', () => ({
+  createHisPostconditionReceipt: vi.fn(),
+  HisReconciliationError: class HisReconciliationError extends Error {
+    constructor(readonly code: string, message: string) { super(message) }
+  },
+  markHisPlanAmbiguous: vi.fn(),
+  reconcileHisOperationPlan: vi.fn(),
 }))
 
 vi.mock('../services/his/client.js', () => ({
@@ -115,6 +126,28 @@ describe('HIS routes', () => {
     )
     expect(rejectHisOperationPlan).toHaveBeenCalledWith('owner-1', 'plan-1')
     expect(cancelHisOperationPlan).not.toHaveBeenCalled()
+  })
+
+
+  it('requires an administrator for ambiguity declaration, postcondition receipts and reconciliation', () => {
+    const ambiguous = hisRouter.stack.find(layer => layer.route?.path === '/plans/:planId/mark-ambiguous')
+    const postconditions = hisRouter.stack.find(layer => layer.route?.path === '/plans/:planId/postconditions')
+    const reconcile = hisRouter.stack.find(layer => layer.route?.path === '/plans/:planId/reconcile')
+    expect(ambiguous?.route?.stack[0]?.handle).toBe(requireAdmin)
+    expect(postconditions?.route?.stack[0]?.handle).toBe(requireAdmin)
+    expect(reconcile?.route?.stack[0]?.handle).toBe(requireAdmin)
+    expect(ambiguous?.route?.stack).toHaveLength(2)
+    expect(postconditions?.route?.stack).toHaveLength(2)
+    expect(reconcile?.route?.stack).toHaveLength(2)
+  })
+
+  it('keeps postcondition and reconciliation handlers behind fixed routes', () => {
+    expect(hisRouter.stack.find(layer => layer.route?.path === '/plans/:planId/mark-ambiguous')).toBeDefined()
+    expect(hisRouter.stack.find(layer => layer.route?.path === '/plans/:planId/postconditions')).toBeDefined()
+    expect(hisRouter.stack.find(layer => layer.route?.path === '/plans/:planId/reconcile')).toBeDefined()
+    expect(createHisPostconditionReceipt).toBeDefined()
+    expect(markHisPlanAmbiguous).toBeDefined()
+    expect(reconcileHisOperationPlan).toBeDefined()
   })
 
   it('mounts the HIS router in the API', () => {
