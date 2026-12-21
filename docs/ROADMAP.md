@@ -72,7 +72,7 @@ La V0.3 est terminée côté code et interface. La collecte automatique des vers
 - [x] Exposer une surface API de cycle de vie à routes fixes et paramètres stricts ; l'endpoint execute est fermé (423) et n'accepte aucune commande ni argument libre
 - [x] Ajouter idempotence persistée, verrou unique serveur/type/ID à l'approbation, journal persistant des décisions, rejet et annulation avant exécution
 - [x] Définir le contrat V2 du protocole d'exécution, des manifestes signés, des états de jobs, de la reprise sûre et de l'annulation coopérative (conception uniquement, sans dispatcher ni mutation)
-- [ ] Implémenter le modèle V2 de jobs et les transitions durables, sans opération mutante autorisée
+- [x] Implémenter le modèle SQLite V2 de jobs et les transitions durables, sans opération mutante autorisée (aucun dispatch)
 - [ ] Implémenter la vérification des manifestes signés et les reçus d'opération côté agent
 - [ ] Implémenter la reprise/réconciliation et l'annulation coopérative des jobs distants ; aucune relance automatique d'une mutation ambiguë
 - [ ] Valider le moteur et les mappings sur un environnement Proxmox jetable avec scénarios d'échec, concurrence, coupure réseau et récupération (non réalisable depuis la CI GitHub seule)
