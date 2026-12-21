@@ -19,7 +19,7 @@ TIMEOUT_SECONDS = 6
 MAX_OUTPUT_BYTES = 1024
 MAX_NGINX_CONFIG_BYTES = 65536
 MAX_ROUTE_DOMAINS = 64
-MAX_CERTIFICATES = 32
+MAX_CERTIFICATES = 8
 CERT_EXPIRING_DAYS = 30
 DOMAIN_PATTERN = re.compile(r"(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(?:[.](?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?))+$")
 CERT_PATH_PATTERN = re.compile(r"^/config/etc/letsencrypt/live/([A-Za-z0-9.-]{1,253})/fullchain[.]pem$")
@@ -29,13 +29,15 @@ class ProbeError(Exception):
     pass
 
 
-def run_fixed(argv: list[str], max_output_bytes: int | None = None) -> str:
+def run_fixed(argv: list[str], max_output_bytes: int | None = None, timeout_seconds: float | None = None) -> str:
     if max_output_bytes is None:
         max_output_bytes = MAX_OUTPUT_BYTES
+    if timeout_seconds is None:
+        timeout_seconds = TIMEOUT_SECONDS
     process = None
     selector = selectors.DefaultSelector()
     output = bytearray()
-    deadline = time.monotonic() + TIMEOUT_SECONDS
+    deadline = time.monotonic() + timeout_seconds
     try:
         process = subprocess.Popen(
             argv,
@@ -121,7 +123,7 @@ def certificate_inventory(certificates: list[tuple[str, str]]) -> tuple[list[dic
                 "/usr/sbin/pct", "exec", CT_ID, "--",
                 "/usr/bin/docker", "exec", "swag", "openssl",
                 "x509", "-enddate", "-noout", "-in", path,
-            ], max_output_bytes=512)
+            ], max_output_bytes=512, timeout_seconds=2)
             if not output.startswith("notAfter="):
                 raise ProbeError("certificate_expiry_unrecognized")
             expiry = datetime.strptime(output.removeprefix("notAfter=").strip(), "%b %d %H:%M:%S %Y %Z").replace(tzinfo=timezone.utc)
