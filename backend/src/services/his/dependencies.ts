@@ -92,6 +92,10 @@ export const hisDependencies: ServiceDependency[] = [
     evidence: [{ file: 'installer/main.sh', detail: 'L’orchestration exécute SWAG avant WireGuard.' }],
   },
   {
+    from: 'wireguard', to: 'dns', kind: 'deployment-order',
+    evidence: [{ file: 'installer/main.sh', detail: 'L’orchestration configure WireGuard avant DNS, même lorsque DNS est utilisé par WireGuard.' }],
+  },
+  {
     from: 'wireguard', to: 'node', kind: 'deployment-order',
     evidence: [{ file: 'installer/main.sh', detail: 'L’orchestration exécute WireGuard avant Node.' }],
   },
