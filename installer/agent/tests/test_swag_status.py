@@ -23,7 +23,7 @@ class SwagStatusTests(unittest.TestCase):
             "status: running",
             "running",
             "# configuration file /config/nginx/site-confs/cloud.conf:\nserver {\n server_name app.example.com www.example.com;\n ssl_certificate /config/etc/letsencrypt/live/example.com/fullchain.pem;\n}",
-            "notAfter=Jun 21 00:00:00 2027 GMT\\nX509v3 Subject Alternative Name:\\n    DNS:app.example.com, DNS:www.example.com",
+            "notAfter=Jun 21 00:00:00 2027 GMT\nX509v3 Subject Alternative Name:\n    DNS:app.example.com, DNS:www.example.com",
         ]
         result = probe()
         self.assertEqual(result["state"], "running")
