@@ -173,3 +173,29 @@ CI HIS :
 - les premiers essais de la sonde QGA ont révélé un défaut de fixture de test ; les commits ultérieurs ont corrigé le fixture et durci le parseur. Ne pas considérer les runs en échec initiaux comme la validation finale.
 
 **Important :** ces sondes restent du code de développement. Elles ne sont ni installées sur l'hôte, ni exposées par un agent, ni appelées par ProxUI. Aucun service systemd, listener, mTLS, anti-rejeu ou endpoint d'exécution n'existe. Aucune action distante n'est autorisée.
+
+
+### Sonde applicative Docker (candidate, 21 décembre 2026)
+
+HIS contient maintenant `agent/wrappers/docker_apps_status.py`, une sonde autonome en lecture seule pour VM 103. Elle connaît uniquement les stacks Compose créées par `vm/30-docker.sh` :
+
+- Nextcloud : `nextcloud-db`, `nextcloud`
+- Sync-in : `syncin-db`, `syncin`
+- Immich : `immich-server`, `immich-machine-learning`, `immich-redis`, `immich-db`
+- Home Assistant : `homeassistant`
+- Jellyfin : `jellyfin`
+- Collabora : `collabora`
+- OnlyOffice : `onlyoffice`
+
+Pour chaque fichier Compose d'un chemin fixe, elle vérifie son existence puis appelle via QEMU Guest Agent `docker compose -f <chemin fixe> ps --all --format json`. Les fichiers absents sont ignorés (applications non installées/désactivées) ; un service attendu absent d'une stack existante est signalé `not_found`. Les états de conteneur et de santé sont normalisés et agrégés.
+
+La sonde ne retourne ni ID/nom de conteneur, image, port, IP, variable d'environnement ni journal. Elle rejette les services inconnus, doublons, états inconnus, réponses QGA incomplètes ou tronquées, et n'accepte aucun argument CLI.
+
+**Limites importantes :**
+- ARR n'est pas inclus : son projet Compose et ses services n'ont pas encore été audités.
+- Les fixtures de tests sont simulées ; le format réel de sortie de la version Docker Compose installée doit être vérifié sur la VM de préproduction.
+- Le statut « running » confirme l'état du conteneur et, quand disponible, son healthcheck ; il ne prouve pas le bon fonctionnement métier de l'application.
+- Le fichier Compose présent est utilisé comme indicateur d'installation ; aucun état d'activation distinct n'est actuellement remonté.
+- La sonde reste non installée et non autorisée à distance.
+
+Aucune de ces sondes n'est branchée à un agent ou à l'interface ProxUI. La supervision applicative reste une capacité candidate jusqu'à revue et validation live.
