@@ -122,6 +122,21 @@ class OperationStoreTests(unittest.TestCase):
         cancelled = self.store.finish(self.manifest["operationId"], "cancelled", receipt=_receipt())
         self.assertEqual(cancelled["status"], "cancelled")
 
+    def test_preflight_cannot_complete_after_cancel_request(self):
+        self._queued()
+        self.store.claim_next()
+        self.store.request_cancel(self.manifest["operationId"])
+        with self.assertRaisesRegex(OperationStoreError, "operation_transition_conflict"):
+            self.store.finish(
+                self.manifest["operationId"],
+                "preflight_passed",
+                receipt=_receipt("not_started", "target_allowlist_matched"),
+            )
+        cancelled = self.store.finish(
+            self.manifest["operationId"], "cancelled", receipt=_receipt(),
+        )
+        self.assertEqual(cancelled["status"], "cancelled")
+
     def test_ambiguous_result_requires_reconciliation(self):
         self._queued()
         self.store.claim_next()
