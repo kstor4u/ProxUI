@@ -468,7 +468,7 @@ onUnmounted(() => {
     <p v-if="runtime?.duplicateInstanceIds.length" class="notice" role="status">Identités runtime dupliquées : {{ runtime.duplicateInstanceIds.join(', ') }}. Aucun enregistrement n’est choisi automatiquement.</p>
     <div v-if="runtime" class="his-runtime-coverage">
       <strong>Couverture de l’inventaire : {{ runtime.coverage.status === 'complete' ? 'complète' : runtime.coverage.status === 'partial' ? 'partielle' : 'indisponible' }}</strong>
-      <ul><li v-for="server in runtime.coverage.servers" :key="server.serverId">{{ server.serverName }} · {{ server.status === 'online' ? 'Complet' : server.status === 'partial' ? 'Partiel' : 'Hors ligne' }}<span v-if="server.expectedNodes !== undefined"> · Nœuds interrogés {{ server.queriedNodes ?? 0 }}/{{ server.expectedNodes }}</span><span v-if="server.reason"> · {{ server.reason }}</span></li></ul>
+      <ul><li v-for="server in runtime.coverage.servers" :key="server.serverId">{{ server.serverName }} · {{ server.status === 'online' ? 'Complet' : server.status === 'partial' ? 'Partiel' : 'Hors ligne' }}<span v-if="server.expectedNodes !== undefined"> · Nœuds interrogés {{ server.queriedNodes ?? 0 }}/{{ server.expectedNodes }}</span><span v-if="server.observedAt"> · Observé {{ new Date(server.observedAt).toLocaleString() }}</span><span v-if="server.reason"> · {{ server.reason }}</span></li></ul>
     </div>
     <div v-if="runtime?.embeddedComponents.length" class="his-embedded-discovery">
       <h3>Découverte des composants intégrés</h3>
@@ -601,7 +601,7 @@ onUnmounted(() => {
 .his-dependency-graph { margin-bottom:1.5rem; display:grid; gap:1rem; }
 .his-inventory-overview { margin-bottom:1.5rem; display:grid; gap:.75rem; }
 .his-runtime-overview { margin-bottom:1.5rem; display:grid; gap:.75rem; }
- .his-runtime-coverage,.his-embedded-discovery { display:grid; gap:.45rem; padding:.75rem; border:1px solid var(--surface-border); border-radius:.6rem; font-size:.85rem; }
+.his-runtime-coverage,.his-embedded-discovery { display:grid; gap:.45rem; padding:.75rem; border:1px solid var(--surface-border); border-radius:.6rem; font-size:.85rem; }
 .his-runtime-coverage ul { margin:0; padding-left:1.2rem; }
 .his-embedded-discovery article { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:.4rem; padding:.4rem 0; border-top:1px solid var(--surface-border); }
 .his-runtime-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:.8rem; }
