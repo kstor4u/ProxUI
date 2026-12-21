@@ -13,6 +13,7 @@ import { TelegramEventState } from '../../models/TelegramEventState.js'
 import { decryptSecret } from '../security/crypto.js'
 import { ProxmoxApiError, ProxmoxClient, type ProxmoxGuestType } from '../proxmox/client.js'
 import { DEFAULT_STORAGE_ALERT_THRESHOLDS, parseStorageAlertThresholds, storageAlertSeverity } from './alerts.js'
+import { nodeStateTransition, isTaskCompletion } from './events.js'
 
 interface TelegramUpdate {
   update_id: number
@@ -511,7 +512,7 @@ async function scanProxmoxEvents(): Promise<void> {
               const previous = await TelegramEventState.findById(stateId).lean().exec() as { state?: string } | null
               if (!previous) {
                 await TelegramEventState.updateOne({ _id: stateId }, { $set: { state: node.status, updatedAt: new Date() } }, { upsert: true })
-              } else if (previous.state !== node.status) {
+              } else if (nodeStateTransition(previous.state, node.status)) {
                 await sendMessage(subscription.telegramUserId,
                   (node.status === 'online' ? '✅ Nœud revenu en ligne' : '⚠️ Nœud hors ligne') +
                   '\\n' + server.name + ' · ' + node.node)
@@ -537,7 +538,7 @@ async function scanProxmoxEvents(): Promise<void> {
                   if (status.status === 'stopped' && !task.finishedAt) task.finishedAt = new Date()
                   await task.save()
                 }
-                if (task.status === 'stopped') {
+                if (isTaskCompletion(task.status)) {
                   await sendMessage(subscription.telegramUserId,
                     (task.exitStatus === 'OK' ? '✅ Tâche Proxmox terminée' : '⚠️ Tâche Proxmox terminée avec anomalie') +
                     '\\n' + server.name + ' · ' + task.node + ' · ' + task.action +
