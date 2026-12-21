@@ -578,7 +578,7 @@ onUnmounted(() => {
     <p v-if="runtime?.duplicateInstanceIds.length" class="notice" role="status">{{ t('Identités runtime dupliquées :') }} {{ runtime.duplicateInstanceIds.join(', ') }}. {{ t('Aucun enregistrement n’est choisi automatiquement.') }}</p>
     <div v-if="runtime" class="his-runtime-coverage">
       <strong>{{ t('Couverture de l’inventaire :') }} {{ t(runtime.coverage.status === 'complete' ? 'complète' : runtime.coverage.status === 'partial' ? 'partielle' : 'indisponible') }}</strong>
-      <ul><li v-for="server in runtime.coverage.servers" :key="server.serverId">{{ server.serverName }} · {{ t(server.status === 'online' ? 'Complet' : server.status === 'partial' ? 'Partiel' : 'Hors ligne') }}<span v-if="server.expectedNodes !== undefined"> · Nœuds interrogés {{ server.queriedNodes ?? 0 }}/{{ server.expectedNodes }}</span><span v-if="server.observedAt"> · Observé {{ new Date(server.observedAt).toLocaleString(locale === 'en' ? 'en-US' : 'fr-FR') }}</span><span v-if="server.reason"> · {{ server.reason }}</span></li></ul>
+      <ul><li v-for="server in runtime.coverage.servers" :key="server.serverId">{{ server.serverName }} · {{ t(server.status === 'online' ? 'Complet' : server.status === 'partial' ? 'Partiel' : 'Hors ligne') }}<span v-if="server.expectedNodes !== undefined"> · {{ t('Nœuds interrogés') }} {{ server.queriedNodes ?? 0 }}/{{ server.expectedNodes }}</span><span v-if="server.observedAt"> · {{ t('Observé') }} {{ new Date(server.observedAt).toLocaleString(locale === 'en' ? 'en-US' : 'fr-FR') }}</span><span v-if="server.reason"> · {{ server.reason }}</span></li></ul>
     </div>
     <div v-if="runtime?.embeddedComponents.length" class="his-embedded-discovery">
       <h3>{{ t("Découverte des composants intégrés") }}</h3>
@@ -742,7 +742,7 @@ onUnmounted(() => {
     <div v-if="lifecyclePlan" class="his-simulation-result">
       <div class="simulation-banner"><strong>{{ lifecyclePlan.plan.status === 'reviewable' ? 'Plan prêt pour revue humaine' : 'Plan bloqué par des préconditions' }}</strong><span>{{ lifecyclePlan.status }} · {{ lifecyclePlan.plan.risk }}</span></div>
       <p class="muted">Empreinte SHA-256 : <code>{{ lifecyclePlan.planDigest }}</code></p>
-      <p class="muted">Expiration : {{ new Date(lifecyclePlan.expiresAt).toLocaleString() }} · Exécution : désactivée</p>
+      <p class="muted">{{ t('Expiration :') }} {{ new Date(lifecyclePlan.expiresAt).toLocaleString(locale === 'en' ? 'en-US' : 'fr-FR') }} · {{ t('Exécution : désactivée') }}</p>
       <h3>Préconditions</h3>
       <ul class="detail-list">
         <li v-for="item in lifecyclePlan.plan.preconditions" :key="item.code"><strong>{{ item.code }} · {{ lifecycleStateLabels[item.state] }}</strong><small>{{ item.detail }}</small></li>
