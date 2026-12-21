@@ -7,6 +7,7 @@ import { CanvasRenderer } from 'echarts/renderers'
 import { LineChart } from 'echarts/charts'
 import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components'
 import { useAuthStore } from '../stores/auth'
+import HostNetworkPanel from '../components/HostNetworkPanel.vue'
 import { api, apiError } from '../services/api'
 import { formatBytes as bytes, overviewGuestCount, overviewMemory, overviewPercent, overviewStatusLabel } from '../services/overview'
 
@@ -400,6 +401,7 @@ onUnmounted(()=>{if(refreshTimer)clearInterval(refreshTimer);if(overviewRefreshT
 <main class="dashboard">
 <header class="topbar"><div><p class="eyebrow">PROXOS / ESPACE DE GESTION</p><h1>Vue d’ensemble</h1><p class="muted">Bonjour {{auth.user?.email}}. Voici ton infrastructure.</p></div><div class="topbar-actions"><button class="text-button" @click="router.push('/his')">Services HIS</button><button v-if="auth.user?.role==='admin'" class="text-button" @click="router.push('/users')">Utilisateurs</button><button v-if="auth.user?.role==='admin'" class="text-button" @click="router.push('/audit')">Journal d’audit</button><span class="role-label">{{auth.user?.role==='admin'?'Administrateur':'Utilisateur'}}</span><button class="text-button" @click="logout">Déconnexion</button></div></header>
 <section class="welcome-card"><div><p class="eyebrow">INFRASTRUCTURE</p><h2>{{servers.length}} serveur(s) enregistré(s)</h2><p class="muted">Vue synthétique de tes hyperviseurs Proxmox.</p></div><button v-if="auth.user?.role==='admin'" class="primary-button" @click="showForm=!showForm">{{showForm?'Fermer':'+ Ajouter un serveur'}}</button></section>
+<HostNetworkPanel v-if="auth.user?.role==='admin'" />
 <section v-if="showForm&&auth.user?.role==='admin'" class="panel form-panel"><h2>Nouvelle connexion Proxmox</h2><p class="muted">Utilise un API Token avec les permissions minimales nécessaires. Le secret est chiffré côté serveur.</p><form class="server-form" @submit.prevent="addServer"><label>Nom du serveur<input v-model.trim="form.name" required maxlength="80" placeholder="Mon Proxmox"></label><label>URL HTTPS<input v-model.trim="form.baseUrl" required type="url" placeholder="https://192.168.1.10:8006"></label><label>Utilisateur Proxmox<input v-model.trim="form.username" required placeholder="proxos@pve"></label><label>Identifiant du token<input v-model.trim="form.tokenId" required placeholder="proxos-token"></label><label class="wide-field">Secret du token<input v-model="form.tokenSecret" required type="password" autocomplete="off" placeholder="Secret API Token"></label><button class="primary-button" type="submit" :disabled="loading">{{loading?'Enregistrement…':'Enregistrer le serveur'}}</button></form></section>
 <p v-if="error" class="notice error-notice" role="alert">{{error}}</p><p v-if="success" class="notice success-notice" role="status">{{success}}</p>
 <section v-if="servers.length" class="panel overview-panel" aria-labelledby="overview-title">

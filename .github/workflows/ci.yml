@@ -68,12 +68,39 @@ jobs:
       - name: Run backend tests
         run: npm test -- --passWithNoTests
 
+  host-agent:
+    name: Host agent - install, build and test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: host-agent
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.12.0
+          cache: npm
+          cache-dependency-path: host-agent/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Build host agent
+        run: npm run build
+
+      - name: Run host agent tests
+        run: npm test
+
   containers:
     name: Container images - build and compose validation
     runs-on: ubuntu-latest
     needs:
       - frontend
       - backend
+      - host-agent
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -88,3 +115,4 @@ jobs:
         run: |
           touch backend/.env
           docker compose -f deployment/docker-compose.yml config --quiet
+          PROXOS_NETWORK_AGENT_GID=10001 docker compose -f deployment/docker-compose.yml -f deployment/docker-compose.host-network.yml config --quiet

@@ -1,0 +1,39 @@
+[Unit]
+Description=ProxOS read-only host network diagnostics agent
+After=dbus.service NetworkManager.service
+Wants=NetworkManager.service
+
+[Service]
+Type=simple
+User=proxos-net-agent
+Group=proxos-net-agent
+RuntimeDirectory=proxos-network-agent
+RuntimeDirectoryMode=0750
+UMask=0007
+WorkingDirectory=/opt/proxos/host-agent
+Environment=HOST_AGENT_SOCKET_PATH=/run/proxos-network-agent/agent.sock
+ExecStart=/usr/bin/node /opt/proxos/host-agent/dist/index.js
+Restart=on-failure
+RestartSec=3
+TimeoutStartSec=10
+TimeoutStopSec=5
+MemoryMax=128M
+TasksMax=32
+CPUQuota=50%
+LimitNOFILE=128
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+
+[Install]
+WantedBy=multi-user.target

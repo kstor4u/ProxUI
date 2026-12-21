@@ -1,0 +1,112 @@
+import { mkdtemp, rm, stat } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { randomUUID } from 'node:crypto'
+import { request as httpRequest } from 'node:http'
+import { connect as netConnect } from 'node:net'
+import { describe, expect, it, vi } from 'vitest'
+import { handleAgentRequest, startAgentServer } from './server.js'
+
+function responseHarness() {
+  const response = {
+    statusCode: 0,
+    headers: {} as Record<string, string>,
+    body: '',
+    setHeader(name: string, value: string) { this.headers[name] = value },
+    end(value = '') { this.body = value },
+  }
+  return response
+}
+
+describe('host agent read-only protocol', () => {
+  it('serves only the versioned status endpoint', async () => {
+    const status = { apiVersion: 1 as const, available: false, partial: false, reason: 'unsupported-platform' as const, observedAt: '2026-01-01T00:00:00.000Z', interfaces: [] }
+    const reader = { readStatus: vi.fn(async () => status) }
+    const response = responseHarness()
+
+    handleAgentRequest({ method: 'GET', url: '/v1/status' }, response, reader)
+    await vi.waitFor(() => expect(response.statusCode).toBe(200))
+
+    expect(JSON.parse(response.body)).toEqual(status)
+    expect(response.headers['Cache-Control']).toBe('no-store')
+    expect(reader.readStatus).toHaveBeenCalledOnce()
+  })
+
+  it.each([
+    ['POST', '/v1/status', 405],
+    ['GET', '/v1/status?raw=1', 404],
+    ['GET', '/v1/unknown', 404],
+  ])('rejects unsupported request %s %s', (method, url, expectedStatus) => {
+    const reader = { readStatus: vi.fn() }
+    const response = responseHarness()
+    handleAgentRequest({ method, url }, response, reader)
+
+    expect(response.statusCode).toBe(expectedStatus)
+    expect(reader.readStatus).not.toHaveBeenCalled()
+    expect(JSON.parse(response.body)).toEqual({ error: 'Endpoint indisponible.' })
+  })
+
+  it('does not expose provider errors', async () => {
+    const reader = { readStatus: vi.fn(async () => { throw new Error('private dbus detail') }) }
+    const response = responseHarness()
+    handleAgentRequest({ method: 'GET', url: '/v1/status' }, response, reader)
+
+    await vi.waitFor(() => expect(response.statusCode).toBe(503))
+    expect(response.body).not.toContain('private dbus detail')
+  })
+
+  it('rejects request bodies before querying NetworkManager', () => {
+    const reader = { readStatus: vi.fn() }
+    const response = responseHarness()
+    handleAgentRequest({ method: 'GET', url: '/v1/status', headers: { 'content-length': '10' } }, response, reader)
+
+    expect(response.statusCode).toBe(400)
+    expect(reader.readStatus).not.toHaveBeenCalled()
+  })
+
+  it('rejects chunked bodies before querying NetworkManager', () => {
+    const reader = { readStatus: vi.fn() }
+    const response = responseHarness()
+    handleAgentRequest({ method: 'GET', url: '/v1/status', headers: { 'transfer-encoding': 'chunked' } }, response, reader)
+    expect(response.statusCode).toBe(400)
+    expect(reader.readStatus).not.toHaveBeenCalled()
+  })
+
+  it.skipIf(process.platform !== 'linux')('creates the socket with the documented group read/write mode and serves over UDS', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'proxos-agent-'))
+    const socketPath = join(directory, `agent-${randomUUID()}.sock`)
+    const reader = { readStatus: vi.fn(async () => ({ apiVersion: 1 as const, available: false, partial: false, reason: 'unsupported-platform' as const, observedAt: '2026-01-01T00:00:00.000Z', interfaces: [] })) }
+    const server = await startAgentServer(socketPath, reader as never)
+    try {
+      expect((await stat(socketPath)).mode & 0o777).toBe(0o660)
+      const malformedResponse = await new Promise<string>((resolve, reject) => {
+        const socket = netConnect(socketPath)
+        let response = ''
+        socket.setTimeout(2_000, () => reject(new Error('Malformed request test timed out.')))
+        socket.on('connect', () => socket.write('GET /v1/status HTTP/1.1\r\nHost: local\r\nContent-Length: nope\r\n\r\n'))
+        socket.on('data', (chunk) => { response += chunk.toString('utf8') })
+        socket.on('end', () => resolve(response))
+        socket.on('error', reject)
+      })
+      expect(malformedResponse).toContain('400 Bad Request')
+      expect(reader.readStatus).not.toHaveBeenCalled()
+
+      const result = await new Promise<{ statusCode?: number; body: string }>((resolve, reject) => {
+        const request = httpRequest({ socketPath, path: '/v1/status', method: 'GET' }, (response) => {
+          let body = ''
+          response.setEncoding('utf8')
+          response.on('data', (chunk) => { body += chunk })
+          response.on('end', () => resolve({ statusCode: response.statusCode, body }))
+        })
+        request.on('error', reject)
+        request.end()
+      })
+      expect(result.statusCode).toBe(200)
+      expect(JSON.parse(result.body)).toMatchObject({ available: false })
+      expect(reader.readStatus).toHaveBeenCalledOnce()
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()))
+      await rm(directory, { recursive: true, force: true })
+    }
+  })
+})

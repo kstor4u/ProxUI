@@ -33,6 +33,7 @@ const envSchema = z.object({
   PROXMOX_ALLOWED_CIDRS: z.string().default('').transform((value) =>
     value.split(',').map((cidr) => cidr.trim()).filter(Boolean),
   ).refine((cidrs) => cidrs.every(isValidIpv4Cidr), 'PROXMOX_ALLOWED_CIDRS must contain valid IPv4 CIDR ranges.'),
+  HOST_NETWORK_SOCKET_PATH: z.string().max(100).default('').refine((value) => !value || value.startsWith('/') && !value.includes('\0'), 'HOST_NETWORK_SOCKET_PATH must be an absolute Unix socket path.'),
 }).superRefine((value, context) => {
   const hasToken = value.TELEGRAM_BOT_TOKEN.length > 0
   const hasUsers = Object.keys(value.TELEGRAM_USER_MAP).length > 0

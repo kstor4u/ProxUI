@@ -1,0 +1,13 @@
+services:
+  backend:
+    environment:
+      HOST_NETWORK_SOCKET_PATH: /run/proxos-network-agent/agent.sock
+    group_add:
+      - "${PROXOS_NETWORK_AGENT_GID:?Set this to the host proxos-net-agent group ID}"
+    volumes:
+      - type: bind
+        source: /run/proxos-network-agent
+        target: /run/proxos-network-agent
+        read_only: true
+        bind:
+          create_host_path: false

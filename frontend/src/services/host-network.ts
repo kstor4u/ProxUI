@@ -1,0 +1,35 @@
+export interface HostNetworkStatus {
+  apiVersion: 1
+  available: boolean
+  partial: boolean
+  reason?: string
+  observedAt: string
+  networkManager?: { version: string | null; state: string; connectivity: string }
+  interfaces: Array<{ name: string; kind: 'ethernet' | 'wifi' | 'other'; state: string; addresses: string[] }>
+}
+
+const unavailableMessages: Record<string, string> = {
+  'agent-not-configured': 'L’agent hôte est désactivé.',
+  'agent-unavailable': 'L’agent hôte ne répond pas.',
+  'agent-response-invalid': 'La réponse de l’agent hôte est invalide.',
+  'unsupported-platform': 'Cette plateforme hôte n’est pas prise en charge.',
+  'network-manager-unavailable': 'NetworkManager est indisponible sur cet hôte.',
+}
+
+export function hostNetworkAvailabilityMessage(reason?: string): string {
+  return unavailableMessages[reason ?? ''] ?? 'État réseau hôte indisponible.'
+}
+
+export function hostNetworkLabel(value: string): string {
+  const labels: Record<string, string> = {
+    wifi: 'Wi-Fi', ethernet: 'Ethernet', other: 'Autre', unknown: 'Inconnu',
+    activated: 'Connectée', unavailable: 'Indisponible', disconnected: 'Déconnectée',
+    unmanaged: 'Non gérée', prepare: 'Préparation', config: 'Configuration',
+    'ip-config': 'Configuration IP', 'ip-check': 'Vérification IP', secondaries: 'Finalisation',
+    deactivating: 'Déconnexion', failed: 'Échec', asleep: 'Veille', connecting: 'Connexion',
+    'connected-local': 'Connectée au réseau local', 'connected-site': 'Connectivité limitée',
+    'connected-global': 'Connectée à Internet', none: 'Aucun accès', portal: 'Portail captif',
+    limited: 'Accès limité', full: 'Accès Internet',
+  }
+  return labels[value] ?? value
+}

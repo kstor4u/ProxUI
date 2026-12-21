@@ -33,6 +33,45 @@ The Compose stack is a hardened single-host starting point, not a complete produ
 
 The UI is available to a reverse proxy on `127.0.0.1:8080`. Configure that proxy to serve the exact origin configured in `FRONTEND_ORIGIN`, forward WebSocket upgrades for `/socket.io/`, and redirect HTTP to HTTPS. Do not expose the application over plain HTTP to an untrusted network. The backend is reachable only from the Compose network.
 
+## Optional host network diagnostics (read-only)
+
+The host network agent is optional and disabled by default. This first tranche supports only Linux hosts with systemd and NetworkManager. It reads interface state, NetworkManager connectivity and assigned IP addresses; it cannot scan Wi-Fi, edit profiles, change routes, start VPNs or authenticate captive portals. The UI shows the result only to administrators. On unsupported platforms or if NetworkManager/the agent is unavailable, the endpoint reports a bounded unavailable status.
+
+The agent runs outside Docker as the dedicated unprivileged `proxos-net-agent` service account, using the system D-Bus socket to read NetworkManager status and device properties. Its implemented protocol issues only the documented read calls and has no shell or network-write endpoint. This is not an OS-enforced D-Bus/Polkit restriction: effective rights come from the host policy and must be inspected as described below. Install Node.js 22.12 or newer on the host. Build the package and install its runtime files:
+
+```bash
+cd host-agent
+npm ci
+npm test
+npm run build
+sudo install -d -o root -g root -m 0755 /opt/proxos/host-agent
+sudo cp -R dist package.json package-lock.json /opt/proxos/host-agent/
+sudo chown -R root:root /opt/proxos/host-agent
+sudo npm ci --omit=dev --prefix /opt/proxos/host-agent
+sudo groupadd --system proxos-net-agent
+sudo useradd --system --gid proxos-net-agent --home-dir /nonexistent --shell /usr/sbin/nologin proxos-net-agent
+sudo cp systemd/proxos-host-agent.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now proxos-host-agent.service
+```
+
+systemd creates `/run/proxos-network-agent` as `proxos-net-agent:proxos-net-agent` mode `0750`. The service's `UMask=0007` and explicit socket `chmod(0660)` make the socket owned by `proxos-net-agent:proxos-net-agent`; its group write permission allows Unix-socket connections. Keep this group dedicated to the ProxOS backend. The overlay mounts only this directory read-only and adds its numeric GID to the backend container. This prevents filesystem writes through the mount; it does not prevent connecting to the socket. Docker rootless mode or user-namespace remapping may change effective UID/GID access, so verify these permissions on a disposable Linux VM before enabling the overlay.
+
+Then obtain the numeric group ID and start Compose with the optional overlay:
+
+```bash
+export PROXOS_NETWORK_AGENT_GID="$(getent group proxos-net-agent | cut -d: -f3)"
+docker compose -f deployment/docker-compose.yml -f deployment/docker-compose.host-network.yml up -d --build
+```
+
+The overlay grants only the backend a read-only mount of the dedicated runtime directory and the socket group's supplemental GID. It does not mount the D-Bus socket into Docker. The API checks the current persisted user role on each request; the `GET` status endpoint is safe/read-only and therefore does not require mutation CSRF headers. Restart the backend after installing/enabling the host service. If the socket is missing, backend health and normal ProxOS functions remain independent; this diagnostic returns unavailable. Do not grant the service or backend elevated capabilities to make diagnostics work.
+
+The agent code reads only an explicit NetworkManager property allowlist and has a five-second whole-snapshot timeout and a 48 KiB response bound. This is not a D-Bus sandbox: the service account's actual D-Bus/Polkit rights remain those configured by the host. Review those rights on the supported Linux/NetworkManager matrix before enabling the agent; this first tranche does not install a custom D-Bus or Polkit policy.
+
+Before enabling this optional overlay on any host profile, complete the [disposable Linux VM validation procedure](../docs/HOST_NETWORK_VM_VALIDATION.md). It checks exact OS/systemd/NetworkManager and container versions, effective D-Bus/Polkit permissions, host/container UID/GID and socket access (including rootless/user-namespace modes), request rejection, and unchanged network state. The support matrix remains pending until a human records a GO for the exact tested tuple. Do not start Wi-Fi scanning or any write feature before that validation and a separate review.
+
+This is a read-only first step, not approval for network changes. Wi-Fi scanning/configuration, captive-portal interaction, VPNs and rollback transactions remain separate future work and require their own reviews and tests in a disposable Linux VM.
+
 ## Backups and recovery
 
 Back up MongoDB and the encryption key together. Without the matching `PROXOS_ENCRYPTION_KEY`, encrypted Proxmox credentials cannot be recovered.
