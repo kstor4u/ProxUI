@@ -188,7 +188,10 @@ export async function createHisOperationPlan(ownerId: string, rawIntent: unknown
   const parsed = hisOperationIntentInputSchema.safeParse(rawIntent)
   if (!parsed.success) throw new HisOrchestrationError('invalid', 'Intention HIS invalide.')
   const existing = await HisOperationPlan.findOne({ ownerId, idempotencyKey }).lean()
-  if (existing) return existing
+  if (existing) {
+    if (JSON.stringify(existing.intent) !== JSON.stringify(parsed.data)) throw new HisOrchestrationError('conflict', 'Cette clé d’idempotence est déjà associée à une autre intention.')
+    return existing
+  }
   if (parsed.data.target.serverId.length !== 24 || !Types.ObjectId.isValid(parsed.data.target.serverId)) {
     throw new HisOrchestrationError('invalid', 'Identifiant serveur invalide.')
   }
