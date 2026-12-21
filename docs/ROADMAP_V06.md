@@ -22,10 +22,10 @@ Faire passer ProxUI d'une orchestration préparée et observable à un système 
 
 ### C. Préflight distant strictement non mutateur
 - [ ] Enregistrer un parcours dédié de demande/consultation du préflight SWAG derrière un drapeau distinct, désactivé par défaut.
-- [ ] Cible locale issue d'une configuration root-owned, identité exacte server/type/guest/instance, aucun choix de cible fourni par le client.
-- [ ] Route mTLS dédiée et allowlistée ; seul le couple SWAG/reconfigure préflight est admissible.
-- [ ] Le préflight ne peut appeler que les sondes de statut existantes ; reçu obligatoire `effectState=not_started`.
-- [ ] Tests de flag désactivé, authentification, rejeu, cible incorrecte, annulation, concurrence et absence d'effet.
+- [x] Cible locale issue d'une configuration root-owned, identité exacte server/type/guest/instance, aucun choix de cible fourni par le client.
+- [x] Route mTLS dédiée et allowlistée ; seul le couple SWAG/reconfigure préflight est admissible.
+- [x] Le préflight ne peut appeler que les sondes de statut existantes ; reçu obligatoire `effectState=not_started`.
+- [x] Tests de flag désactivé, authentification mTLS, rejeu, cible incorrecte, annulation, concurrence et absence d'effet.
 - [ ] Aucun handler de mutation enregistré, aucun worker générique activé, aucun changement des routes execute/resume (423).
 
 ### D. Préparation opérationnelle
@@ -38,7 +38,7 @@ Faire passer ProxUI d'une orchestration préparée et observable à un système 
 1. [x] Notifications d'état des nœuds et de fin de tâches, avec déduplication persistante.
 2. [x] Historique, préférences, anti-bruit et extension aux alertes stockage et opérations Proxmox.
 3. [x] Modèle de réconciliation humaine, reçus de postconditions et UI/API de décision, sans dispatch mutateur.
-4. Parcours de préflight SWAG dédié, mTLS, cible locale root-owned, désactivé par défaut.
+4. Parcours de préflight SWAG dédié, mTLS, cible locale root-owned, désactivé par défaut (agent terminé ; intégration backend/UI en cours).
 5. Documentation d'exploitation, matrice de tests et validation préproduction.
 
 ## Critères de sortie
