@@ -514,6 +514,16 @@ const english: Record<string, string> = {
   'Données et ressources accessibles': 'Accessible data and resources',
   'À vérifier avant intervention': 'Review before making changes',
   'Aucun service ne correspond à cette recherche.': 'No services match this search.',
+  'Santé du service': 'Service health',
+  'Tous les états': 'All states',
+  'Sain': 'Healthy',
+  'Dégradé': 'Degraded',
+  'Arrêté': 'Stopped',
+  'Non installé': 'Not installed',
+  'Donnée périmée': 'Stale data',
+  'Inconnu': 'Unknown',
+  'Santé applicative': 'Application health',
+  'Aucune preuve runtime fraîche disponible.': 'No fresh runtime evidence available.',
   'Les alertes de stockage utilisent également cette limite. Les événements supprimés par la limite restent visibles dans l’historique.': 'Storage alerts also use this limit. Events suppressed by the limit remain visible in the history.',
 }
 
