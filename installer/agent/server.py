@@ -25,6 +25,12 @@ from protocol import (
     to_dispatch_payload,
 )
 from job_store import JobStore
+from operation_store import OperationStore, OperationStoreError, manifest_digest
+from manifest_verifier import (
+    MAX_MANIFEST_BYTES,
+    ManifestVerificationError,
+    verify_signed_manifest,
+)
 
 DEFAULT_DB = "/var/lib/his-agent/jobs.sqlite3"
 DEFAULT_CERT = "/etc/his-agent/tls/server.crt"
@@ -224,6 +230,15 @@ class AgentHTTPServer(ThreadingHTTPServer):
         super().handle_error(request, client_address)
 
 
+def _reject_duplicate_json_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    value: dict[str, Any] = {}
+    for key, item in pairs:
+        if key in value:
+            raise ValueError("duplicate_json_key")
+        value[key] = item
+    return value
+
+
 class AgentHandler(BaseHTTPRequestHandler):
     server_version = "HIS-Agent"
     sys_version = ""
@@ -268,14 +283,14 @@ class AgentHandler(BaseHTTPRequestHandler):
             raise ValueError("query_not_allowed")
         return parsed.path
 
-    def _read_body(self) -> bytes:
+    def _read_body(self, max_size: int = MAX_REQUEST_BYTES) -> bytes:
         lengths = self.headers.get_all("Content-Length", [])
         if len(lengths) != 1 or not lengths[0].isascii() or not lengths[0].isdigit():
             raise ValueError("content_length_invalid")
         if self.headers.get("Transfer-Encoding") is not None:
             raise ValueError("transfer_encoding_not_supported")
         size = int(lengths[0])
-        if size < 1 or size > MAX_REQUEST_BYTES:
+        if size < 1 or size > max_size:
             raise ValueError("request_size_invalid")
         body = self.rfile.read(size)
         if len(body) != size:
@@ -299,6 +314,25 @@ class AgentHandler(BaseHTTPRequestHandler):
             path = self._path()
         except ValueError as exc:
             self._send(400, {"error": str(exc)})
+            return
+        v2_match = re.fullmatch(r"/v2/operations/([0-9a-fA-F-]{36})", path)
+        if v2_match:
+            if not getattr(self.server, "v2_enabled", False):
+                self._send(404, {"error": "not_found"})
+                return
+            try:
+                operation_id = str(uuid.UUID(v2_match.group(1)))
+                operation = self.server.v2_store.get(operation_id)
+            except ValueError:
+                self._send(404, {"error": "operation_not_found"})
+                return
+            except sqlite3.Error:
+                self._send(503, {"error": "storage_unavailable"})
+                return
+            if operation is None:
+                self._send(404, {"error": "operation_not_found"})
+            else:
+                self._send(200, operation)
             return
         if path == "/health":
             self._send(200, {"status": "ok", "protocolVersion": 1})
@@ -325,6 +359,34 @@ class AgentHandler(BaseHTTPRequestHandler):
             return
         self._send(404, {"error": "not_found"})
 
+    def _post_v2_operation(self) -> None:
+        content_types = self.headers.get_all("Content-Type", [])
+        if len(content_types) != 1 or content_types[0].split(";", 1)[0].strip().lower() != "application/json":
+            self._send(415, {"error": "content_type_unsupported"})
+            return
+        try:
+            raw = self._read_body(max_size=MAX_MANIFEST_BYTES)
+            manifest = json.loads(
+                raw.decode("utf-8", errors="strict"),
+                object_pairs_hook=_reject_duplicate_json_keys,
+            )
+            verify_signed_manifest(
+                manifest,
+                key_directory=self.server.v2_key_directory,
+                expected_audience=self.server.v2_audience,
+                required_uid=getattr(self.server, "v2_required_uid", 0),
+            )
+            operation, created = self.server.v2_store.accept(manifest, manifest_digest(manifest))
+        except (UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
+            code = str(exc) if isinstance(exc, (ManifestVerificationError, OperationStoreError)) else "manifest_invalid"
+            status = 409 if code in {"operation_id_reused", "manifest_nonce_reused", "operation_queue_full"} else 400
+            self._send(status, {"error": code})
+            return
+        except sqlite3.Error:
+            self._send(503, {"error": "storage_unavailable"})
+            return
+        self._send(202 if created else 200, operation)
+
     def do_POST(self) -> None:
         if not self._authorize():
             return
@@ -332,6 +394,12 @@ class AgentHandler(BaseHTTPRequestHandler):
             path = self._path()
         except ValueError as exc:
             self._send(400, {"error": str(exc)})
+            return
+        if path == "/v2/operations":
+            if not getattr(self.server, "v2_enabled", False):
+                self._send(404, {"error": "not_found"})
+                return
+            self._post_v2_operation()
             return
         if path != "/jobs":
             self._send(404, {"error": "not_found"})
@@ -419,6 +487,15 @@ def serve() -> int:
         raise RuntimeError("workers_invalid")
     if not 0 <= rate_limit <= 6000:
         raise RuntimeError("rate_limit_invalid")
+    v2_enabled_text = os.environ.get("HIS_AGENT_V2_ENABLED", "0")
+    if v2_enabled_text not in {"0", "1"}:
+        raise RuntimeError("v2_enabled_invalid")
+    v2_enabled = v2_enabled_text == "1"
+    v2_instance_id = os.environ.get("HIS_AGENT_INSTANCE_ID", "").strip()
+    v2_key_directory = os.environ.get("HIS_AGENT_SIGNING_KEYS_DIR", "/etc/his-agent/keys")
+    if v2_enabled and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", v2_instance_id):
+        raise RuntimeError("v2_instance_id_required")
+
     try:
         port = int(port_text)
     except ValueError as exc:
@@ -436,12 +513,18 @@ def serve() -> int:
 
     from dispatch import dispatch
     store = JobStore(db_path)
+    v2_store = OperationStore(db_path) if v2_enabled else None
     os.chmod(db_path, 0o600)
     workers = [JobWorker(store, dispatch, index) for index in range(worker_count)]
     server = AgentHTTPServer((bind, port), AgentHandler)
     server.allowed_client_cns = clients
     server.rate_limiter = RateLimiter(rate_limit) if rate_limit else None
     server.store = store
+    server.v2_enabled = v2_enabled
+    server.v2_store = v2_store
+    server.v2_key_directory = v2_key_directory
+    server.v2_audience = v2_instance_id
+    server.v2_required_uid = 0
     server.socket = context.wrap_socket(server.socket, server_side=True, do_handshake_on_connect=False)
     for worker in workers:
         worker.start()
