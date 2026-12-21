@@ -392,6 +392,10 @@ const english: Record<string, string> = {
   'Aucun enregistrement n’est choisi automatiquement.': 'No record is selected automatically.',
   'version inconnue': 'unknown version',
   'Page': 'Page',
+  'PROTECTION': 'PROTECTION',
+  'Snapshots': 'Snapshots',
+  'Chargement des snapshots…': 'Loading snapshots…',
+  'Aucun snapshot pour cette machine.': 'No snapshots for this guest.',
 }
 
 export function setLocale(next: AppLocale): void {
