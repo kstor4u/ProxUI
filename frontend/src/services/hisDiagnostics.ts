@@ -30,6 +30,7 @@ const severityRank: Record<HisDiagnosticSeverity, number> = { critical: 0, warni
 export function buildHisOperatorFindings(
   statusJobs: Record<string, StatusJob>,
   backupResults: Record<string, BackupTarget[]>,
+  backupErrors: Record<string, string> = {},
 ): HisOperatorFinding[] {
   const findings: HisOperatorFinding[] = []
   const add = (finding: HisOperatorFinding) => findings.push(finding)
@@ -73,6 +74,12 @@ export function buildHisOperatorFindings(
       if (!route.serviceId) {
         add({ id: `route-owner:${route.domain}`, severity: 'info', serviceId: 'swag', message: 'Route non attribuée à un service HIS.', detail: route.domain, recommendation: 'Identifier le fichier de site correspondant avant de modifier cette route.' })
       }
+    }
+  }
+
+  for (const [serviceId, error] of Object.entries(backupErrors)) {
+    if (error) {
+      add({ id: `backup-target:${serviceId}`, severity: 'warning', serviceId, message: 'Cible de sauvegarde exacte indisponible.', detail: error, recommendation: 'Actualiser les inventaires runtime et Proxmox avant de conclure sur la couverture.' })
     }
   }
 
