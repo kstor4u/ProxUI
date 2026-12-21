@@ -105,7 +105,9 @@ These controls are on-demand, not a scheduler or retention manager. Configure an
 
 Administrators can create a basic QEMU VM or unprivileged LXC container from the dashboard. The wizard loads active node storages, available LXC templates and ISO images from Proxmox, then submits only a small allowlisted configuration: CPU, memory, disk size, storage, optional QEMU install ISO, bridge, and guest identity. New guests are created stopped; VM IDs are checked across all cluster nodes before submission. No guest password is collected or persisted. Install LXC templates on a template-capable Proxmox storage before creating containers. The Proxmox API token needs the relevant VM/CT allocation, storage allocation/content-read, and network permissions.
 
-This initial provisioning workflow does not yet install an operating system into QEMU VMs, manage cloud-init, configure advanced hardware, or provide post-creation editing. QEMU VMs can optionally boot from a selected ISO (the ISO is attached as a virtual CD-ROM and prioritized in the boot order); without an ISO, they have an empty virtual disk and must be installed/configured separately.
+This initial provisioning workflow does not yet install an operating system into QEMU VMs, manage cloud-init, or configure advanced hardware. QEMU VMs can optionally boot from a selected ISO (the ISO is attached as a virtual CD-ROM and prioritized in the boot order); without an ISO, they have an empty virtual disk and must be installed/configured separately.
+
+Administrators can edit the bridge, firewall flag and optional VLAN tag of an existing VM/CT network interface from its detail view. Only interfaces already present in the Proxmox configuration are offered; the guest must be stopped. The API validates the interface name and values, changes only those fields on that interface, and records the operation in the audit log. Creating/removing interfaces and advanced network options are not supported.
 
 ## Optional Telegram bot
 
@@ -124,11 +126,15 @@ Commands:
 - `/servers` — list servers owned by the mapped ProxOS account.
 - `/status SERVER_ID` — Proxmox version and node status.
 - `/vms SERVER_ID` — QEMU/LXC inventory.
+- `/alerts on|off` — enable or disable storage alerts for the mapped account's servers.
+- `/alerts thresholds` — show current thresholds; `/alerts thresholds 75 90` sets warning and critical percentages.
 - `/tasks SERVER_ID` — recent ProxOS-tracked tasks.
 - `/startvm SERVER_ID NODE qemu|lxc VMID`, `/shutdownvm ...`, `/rebootvm ...` — administrator-only actions.
 - `/confirm CODE` — confirm a pending action within 60 seconds; `/cancel CODE` cancels it.
 
 The confirmation code is bound to the Telegram ID and ProxOS account that requested the action. Successful actions are added to task history and the audit log. Restrict outbound network access to the required Proxmox management ranges and `api.telegram.org`.
+
+Storage alert thresholds are stored per ProxOS account and apply to all servers owned by that account. The warning threshold must be an integer from 1 to 99 and the critical threshold must be greater than the warning threshold and at most 100. New subscriptions keep the existing defaults of 80% and 90%; setting thresholds does not enable alerts.
 
 ## Operations
 
