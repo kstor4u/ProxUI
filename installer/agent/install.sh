@@ -64,6 +64,7 @@ HIS_AGENT_KEY=/etc/his-agent/tls/server.key
 HIS_AGENT_CLIENT_CA=/etc/his-agent/tls/client-ca.crt
 HIS_AGENT_SIGNING_KEYS_DIR=/etc/his-agent/keys
 HIS_AGENT_INSTANCE_ID=
+HIS_AGENT_V2_ENABLED=0
 # Comma-separated exact client certificate Common Names. Empty disables startup.
 HIS_ALLOWED_CLIENT_CN=
 # Optional: root-owned file (one CN per line) re-read on every request. When set it

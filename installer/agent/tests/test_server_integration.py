@@ -1,5 +1,7 @@
+import base64
 import http.client
 import json
+import os
 import ssl
 import subprocess
 import sys
@@ -7,12 +9,14 @@ import tempfile
 import threading
 import unittest
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from server import AgentHandler, AgentHTTPServer, AllowedClients, RateLimiter, build_tls_context
+from operation_store import OperationStore
+from manifest_verifier import canonical_manifest_payload
 
 
 class FakeStore:
@@ -45,6 +49,7 @@ class MTLSAgentIntegrationTests(unittest.TestCase):
         cls.temp_dir = tempfile.TemporaryDirectory()
         cls.directory = Path(cls.temp_dir.name)
         cls._create_certificates()
+        cls._create_v2_signing_key()
         cls.server_context = build_tls_context(
             str(cls.directory / "ca.crt"),
             str(cls.directory / "server.crt"),
@@ -130,6 +135,16 @@ class MTLSAgentIntegrationTests(unittest.TestCase):
             )
 
     @classmethod
+    def _create_v2_signing_key(cls):
+        cls.v2_key_directory = cls.directory / "v2-keys"
+        cls.v2_key_directory.mkdir(mode=0o700)
+        cls.v2_private_key = cls.directory / "v2-private.pem"
+        cls.v2_public_key = cls.v2_key_directory / "proxui-test-2026.pub.pem"
+        cls._run_openssl("genpkey", "-algorithm", "ED25519", "-out", str(cls.v2_private_key))
+        cls._run_openssl("pkey", "-in", str(cls.v2_private_key), "-pubout", "-out", str(cls.v2_public_key))
+        cls.v2_public_key.chmod(0o644)
+
+    @classmethod
     def _client_context(cls, stem):
         context = ssl.create_default_context(
             ssl.Purpose.SERVER_AUTH,
@@ -143,9 +158,16 @@ class MTLSAgentIntegrationTests(unittest.TestCase):
 
     def setUp(self):
         self.store = FakeStore()
+        self.v2_temp = tempfile.TemporaryDirectory()
+        self.v2_store = OperationStore(Path(self.v2_temp.name) / "operations.sqlite3")
         self.httpd = AgentHTTPServer(("127.0.0.1", 0), AgentHandler)
         self.httpd.allowed_client_cns = {"proxui-test"}
         self.httpd.store = self.store
+        self.httpd.v2_enabled = False
+        self.httpd.v2_store = self.v2_store
+        self.httpd.v2_key_directory = self.v2_key_directory
+        self.httpd.v2_audience = "proxui-test-agent"
+        self.httpd.v2_required_uid = os.geteuid()
         self.httpd.socket = self.server_context.wrap_socket(
             self.httpd.socket,
             server_side=True,
@@ -159,6 +181,7 @@ class MTLSAgentIntegrationTests(unittest.TestCase):
         self.httpd.shutdown()
         self.httpd.server_close()
         self.thread.join(timeout=2)
+        self.v2_temp.cleanup()
 
     def request(self, method, path, *, context=None, body=None, headers=None):
         connection = http.client.HTTPSConnection(
@@ -290,6 +313,132 @@ class MTLSAgentIntegrationTests(unittest.TestCase):
         )
         self.assertEqual(status, 400)
         self.assertEqual(response["error"], "operation_not_allowed")
+
+    def signed_v2_manifest(self, **overrides):
+        now = datetime.now(timezone.utc)
+        manifest = {
+            "protocolVersion": 2,
+            "issuer": "proxui",
+            "audience": "proxui-test-agent",
+            "operationId": str(uuid.uuid4()),
+            "stepId": str(uuid.uuid4()),
+            "planId": "a" * 24,
+            "planDigest": "b" * 64,
+            "serviceId": "swag",
+            "operation": "install",
+            "target": {
+                "serverId": "c" * 24,
+                "guestType": "ct",
+                "guestId": 101,
+                "instanceId": "swag-main",
+            },
+            "parameters": {},
+            "issuedAt": now.isoformat(),
+            "expiresAt": (now + timedelta(minutes=5)).isoformat(),
+            "nonce": str(uuid.uuid4()),
+            "keyId": "proxui-test-2026",
+            "signature": "",
+        }
+        manifest.update(overrides)
+        payload_path = Path(self.v2_temp.name) / (str(uuid.uuid4()) + ".json")
+        signature_path = payload_path.with_suffix(".sig")
+        payload_path.write_bytes(canonical_manifest_payload(manifest))
+        subprocess.run(
+            [
+                "openssl", "pkeyutl", "-sign", "-inkey", str(self.v2_private_key),
+                "-rawin", "-in", str(payload_path), "-out", str(signature_path),
+            ],
+            check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=5,
+        )
+        manifest["signature"] = base64.b64encode(signature_path.read_bytes()).decode("ascii")
+        payload_path.unlink(missing_ok=True)
+        signature_path.unlink(missing_ok=True)
+        return manifest
+
+    def enable_v2(self):
+        self.httpd.v2_enabled = True
+
+    def post_v2(self, manifest):
+        return self.request(
+            "POST", "/v2/operations",
+            body=json.dumps(manifest, separators=(",", ":")),
+            headers={"Content-Type": "application/json"},
+        )
+
+    def test_v2_operation_intake_is_disabled_by_default(self):
+        manifest = self.signed_v2_manifest()
+        status, response = self.post_v2(manifest)
+        self.assertEqual(status, 404)
+        self.assertEqual(response["error"], "not_found")
+
+    def test_v2_accepts_signed_manifest_and_exposes_only_public_state(self):
+        self.enable_v2()
+        manifest = self.signed_v2_manifest()
+        status, operation = self.post_v2(manifest)
+        self.assertEqual(status, 202)
+        self.assertEqual(operation["status"], "accepted")
+        self.assertNotIn("manifest", operation)
+        self.assertIsNone(self.v2_store.claim_next())
+
+        status, fetched = self.request("GET", "/v2/operations/" + manifest["operationId"])
+        self.assertEqual(status, 200)
+        self.assertEqual(fetched["status"], "accepted")
+
+    def test_v2_exact_replay_is_idempotent(self):
+        self.enable_v2()
+        manifest = self.signed_v2_manifest()
+        self.assertEqual(self.post_v2(manifest)[0], 202)
+        status, duplicate = self.post_v2(manifest)
+        self.assertEqual(status, 200)
+        self.assertEqual(duplicate["operationId"], manifest["operationId"])
+
+    def test_v2_nonce_replay_with_new_operation_id_is_rejected(self):
+        self.enable_v2()
+        first = self.signed_v2_manifest()
+        self.assertEqual(self.post_v2(first)[0], 202)
+        second = self.signed_v2_manifest(nonce=first["nonce"])
+        status, response = self.post_v2(second)
+        self.assertEqual(status, 409)
+        self.assertEqual(response["error"], "manifest_nonce_reused")
+
+    def test_v2_tampered_signature_is_rejected(self):
+        self.enable_v2()
+        manifest = self.signed_v2_manifest()
+        manifest["target"]["guestId"] = 102
+        status, response = self.post_v2(manifest)
+        self.assertEqual(status, 400)
+        self.assertEqual(response["error"], "signature_invalid")
+
+    def test_v2_wrong_audience_is_rejected(self):
+        self.enable_v2()
+        manifest = self.signed_v2_manifest(audience="another-agent")
+        status, response = self.post_v2(manifest)
+        self.assertEqual(status, 400)
+        self.assertEqual(response["error"], "manifest_audience_mismatch")
+
+    def test_v2_duplicate_json_keys_are_rejected(self):
+        self.enable_v2()
+        status, response = self.request(
+            "POST", "/v2/operations",
+            body='{"protocolVersion":2,"protocolVersion":2}',
+            headers={"Content-Type": "application/json"},
+        )
+        self.assertEqual(status, 400)
+        self.assertEqual(response["error"], "manifest_invalid")
+
+    def test_v2_manifest_with_parameters_is_rejected(self):
+        self.enable_v2()
+        manifest = self.signed_v2_manifest(parameters={"shell": "uptime"})
+        status, response = self.post_v2(manifest)
+        self.assertEqual(status, 400)
+        self.assertEqual(response["error"], "parameters_not_enabled")
+
+    def test_v2_unknown_operation_id_is_not_found(self):
+        self.enable_v2()
+        status, response = self.request("GET", "/v2/operations/" + str(uuid.uuid4()))
+        self.assertEqual(status, 404)
+        self.assertEqual(response["error"], "operation_not_found")
+
 
 
 if __name__ == "__main__":
