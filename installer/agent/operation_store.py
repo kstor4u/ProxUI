@@ -381,10 +381,11 @@ class OperationStore:
             raise OperationStoreError("operation_receipt_too_large")
         now = _iso()
         with closing(self._connect()) as connection:
+            allowed_source = "status='running'" if outcome == "preflight_passed" else "status IN ('running','cancel_requested')"
             cursor = connection.execute(
                 """UPDATE lifecycle_operations
                    SET status=?, receipt_json=?, error_code=?, updated_at=?
-                   WHERE operation_id=? AND status IN ('running','cancel_requested')""",
+                   WHERE operation_id=? AND """ + allowed_source,
                 (outcome, receipt_json.decode("utf-8"), error_code, now, operation_id),
             )
             if cursor.rowcount != 1:
