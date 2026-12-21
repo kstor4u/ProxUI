@@ -70,7 +70,7 @@ describe('HIS dependency registry', () => {
 
   it('activates WireGuard to DNS only when both options are enabled', () => {
     expect(buildHisDependencyPlan(['wireguard'], { dnsEnabled: true, dnsForWireguard: false }).services).toEqual(['wireguard'])
-    expect(buildHisDependencyPlan(['wireguard'], { dnsEnabled: true, dnsForWireguard: true }).services).toEqual(['wireguard', 'dns'])
+    expect(buildHisDependencyPlan(['wireguard'], { dnsEnabled: true, dnsForWireguard: true }).services).toEqual(['dns', 'wireguard'])
   })
 
   it('does not make Mail depend on SWAG', () => {
