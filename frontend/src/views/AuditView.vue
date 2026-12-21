@@ -110,7 +110,7 @@ onMounted(() => loadEvents())
     <section class="panel audit-panel">
       <div class="section-heading">
         <div><p class="eyebrow">{{ t("TRAÇABILITÉ") }}</p><h2>{{ t("Événements enregistrés") }}</h2></div>
-        <span class="muted">{{ total }} événement(s)</span>
+        <span class="muted">{{ total }} {{ t('événement(s)') }}</span>
       </div>
       <p v-if="loading" class="muted" role="status">{{ t("Chargement du journal…") }}</p>
       <div v-else-if="events.length" class="audit-list">
@@ -121,7 +121,7 @@ onMounted(() => loadEvents())
               <span v-if="detailsLabel(event)" class="audit-detail">{{ t(detailsLabel(event)) }}</span>
             </div>
             <p class="audit-target">{{ event.targetLabel || event.targetId || event.targetType }}</p>
-            <small class="muted">Par {{ event.actorEmail }}<span v-if="event.ipAddress"> · {{ event.ipAddress }}</span></small>
+            <small class="muted">{{ t('Par') }} {{ event.actorEmail }}<span v-if="event.ipAddress"> · {{ event.ipAddress }}</span></small>
           </div>
           <time :datetime="event.createdAt">{{ formatDate(event.createdAt) }}</time>
         </article>
@@ -129,7 +129,7 @@ onMounted(() => loadEvents())
       <p v-else-if="!loading" class="muted">{{ t("Aucun événement enregistré pour le moment.") }}</p>
       <div class="audit-pagination">
         <button class="text-button" type="button" :disabled="page <= 1 || loading" @click="loadEvents(page - 1)">{{ t("← Précédent") }}</button>
-        <span class="muted">Page {{ page }} / {{ pages }}</span>
+        <span class="muted">{{ t('Page') }} {{ page }} / {{ pages }}</span>
         <button class="text-button" type="button" :disabled="page >= pages || loading" @click="loadEvents(page + 1)">{{ t("Suivant →") }}</button>
       </div>
     </section>
