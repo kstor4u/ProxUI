@@ -368,8 +368,10 @@ class OperationStore:
         effect = receipt["effectState"]
         if outcome == "succeeded" and effect != "verified":
             raise OperationStoreError("success_requires_verified_effect")
-        if outcome in {"cancelled", "preflight_passed"} and effect != "not_started":
-            raise OperationStoreError("outcome_requires_no_effect")
+        if outcome == "cancelled" and effect != "not_started":
+            raise OperationStoreError("cancel_requires_no_effect")
+        if outcome == "preflight_passed" and effect != "not_started":
+            raise OperationStoreError("preflight_requires_no_effect")
         if outcome == "failed" and effect not in {"not_started", "verified"}:
             raise OperationStoreError("ambiguous_failure_requires_reconciliation")
         if outcome == "reconciliation_required" and effect not in {"partial", "unknown"}:
