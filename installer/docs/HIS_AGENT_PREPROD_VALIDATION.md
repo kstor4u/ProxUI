@@ -333,3 +333,21 @@ Never overwrite a public-key file in place while requests are in flight. Use a n
 To revoke one mTLS client, remove its exact CN from the root-owned `HIS_ALLOWED_CLIENT_CN_FILE` (or the configured static allowlist) and verify the next request is rejected. To close V2 preflight completely, set both V2 flags to `0` on the agent and set `HIS_AGENT_V2_PREFLIGHT_ENABLED=false` on the backend, then restart both services. Keep the public-key directory intact for forensic review until the incident record is complete.
 
 Record key IDs, public-key fingerprints, certificate serials/expiry, audience, configuration change approvals and revocation timestamps. Never record private-key bytes or include private-key material in the report.
+
+
+## 14. Isolated agent load and failure tests
+
+The agent CI runs the Python unit/integration suite without contacting a Proxmox host:
+
+```bash
+python3 -m unittest discover -s installer/agent/tests -v
+```
+
+The V2 SQLite operation store includes a bounded concurrency stress test with eight simultaneous contenders:
+
+- Eight concurrent submissions of the exact same signed manifest produce exactly one new operation; the remaining submissions are idempotent reads of that same operation.
+- Eight concurrent attempts to claim that operation produce exactly one running claim; all other claim attempts receive a transition conflict.
+- Restart tests prove that `running` and `cancel_requested` V2 operations become `reconciliation_required` and are never automatically requeued.
+- Additional isolated tests cover digest mismatch, nonce replay, expired manifests, cancellation receipts, ambiguous outcomes and the dedicated preflight route's target/replay/cancellation boundaries.
+
+These checks validate deterministic store concurrency and fail-closed recovery. They are not a production load benchmark and do not replace the disposable-Proxmox pre-production matrix in Sections 10–13. Preserve CI run IDs and job conclusions with the release evidence.
