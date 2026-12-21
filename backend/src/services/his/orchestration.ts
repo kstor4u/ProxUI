@@ -20,7 +20,7 @@ export interface HisPlanPrecondition {
 export interface HisPlanStep {
   index: number
   serviceId: string
-  operation: 'install' | 'reconfigure' | 'remove' | 'no-op'
+  operation: 'install' | 'reconfigure' | 'update' | 'remove' | 'no-op'
   target: { guestType: 'ct' | 'vm'; guestId: number }
   reason: string
 }
