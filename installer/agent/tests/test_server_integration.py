@@ -15,7 +15,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from server import AgentHandler, AgentHTTPServer, AllowedClients, RateLimiter, build_tls_context
-from operation_store import OperationStore
+from operation_store import OperationStore, manifest_digest
 from manifest_verifier import canonical_manifest_payload
 from swag_preflight import build_swag_reconfigure_preflight
 
@@ -452,6 +452,28 @@ class MTLSAgentIntegrationTests(unittest.TestCase):
                 self.assertEqual(status, 400)
                 self.assertEqual(response["error"], "preflight_operation_not_allowed")
 
+    def test_swag_preflight_probe_failure_is_not_started(self):
+        self.enable_preflight(status_probe=lambda: (_ for _ in ()).throw(RuntimeError("private detail")))
+        manifest = self.signed_v2_manifest(
+            serviceId="swag", operation="reconfigure", target=self.preflight_target(),
+        )
+        status, operation = self.post_preflight(manifest)
+        self.assertEqual(status, 200)
+        self.assertEqual(operation["status"], "failed")
+        self.assertEqual(operation["error"], "precondition_failed")
+        self.assertEqual(operation["receipt"]["effectState"], "not_started")
+        self.assertNotIn("private", json.dumps(operation))
+
+    def test_swag_preflight_rejects_tampered_signature(self):
+        self.enable_preflight()
+        manifest = self.signed_v2_manifest(
+            serviceId="swag", operation="reconfigure", target=self.preflight_target(),
+        )
+        manifest["target"]["guestId"] = 102
+        status, response = self.post_preflight(manifest)
+        self.assertEqual(status, 400)
+        self.assertEqual(response["error"], "signature_invalid")
+
     def test_swag_preflight_replay_returns_persisted_result_without_second_probe(self):
         calls = []
         self.enable_preflight(status_probe=lambda: (calls.append("status") or {
@@ -472,7 +494,7 @@ class MTLSAgentIntegrationTests(unittest.TestCase):
     def test_swag_preflight_claims_only_its_operation(self):
         self.enable_preflight()
         unrelated = self.signed_v2_manifest()
-        self.v2_store.accept(unrelated, __import__("operation_store").manifest_digest(unrelated))
+        self.v2_store.accept(unrelated, manifest_digest(unrelated))
         self.v2_store.queue(unrelated["operationId"])
         manifest = self.signed_v2_manifest(
             serviceId="swag", operation="reconfigure", target=self.preflight_target(),
