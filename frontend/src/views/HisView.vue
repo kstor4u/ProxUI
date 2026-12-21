@@ -253,10 +253,17 @@ type HisSimulation = {
   executionAvailable: false
 }
 
+type HisPostconditionReceipt = {
+  _id: string
+  result: 'passed' | 'failed' | 'unknown'
+  observedAt: string
+  evidenceDigest: string
+  checks: Array<{ code: string; state: 'passed' | 'failed' | 'unknown'; detail: string }>
+}
 type HisLifecyclePlan = {
   _id: string
   planDigest: string
-  status: 'pending-approval' | 'approved' | 'rejected' | 'cancelled' | 'expired' | 'execution-blocked'
+  status: 'pending-approval' | 'approved' | 'rejected' | 'cancelled' | 'expired' | 'execution-blocked' | 'execution-ambiguous' | 'reconciled-applied' | 'reconciled-not-applied'
   expiresAt: string
   plan: {
     serviceId: string
@@ -276,6 +283,10 @@ const lifecycleServiceId = ref('swag')
 const lifecycleServerId = ref('')
 const lifecycleRuntimeIdentity = ref('')
 const lifecyclePlan = ref<HisLifecyclePlan | null>(null)
+const postconditionReceipt = ref<HisPostconditionReceipt | null>(null)
+const reconciliationEvidenceRef = ref('')
+const reconciliationSummary = ref('')
+const ambiguityConfirmation = ref('')
 const lifecycleLoading = ref(false)
 const lifecycleError = ref('')
 const lifecycleAcknowledged = ref(false)
@@ -319,8 +330,12 @@ async function createLifecyclePlan() {
     const intent = { schemaVersion: 1, intentId: crypto.randomUUID(), serviceId: lifecycleServiceId.value, operation: lifecycleOperation.value, target, parameters: {} }
     const response = await api.post<{ plan: HisLifecyclePlan }>('/his/plans', { idempotencyKey: crypto.randomUUID(), intent })
     lifecyclePlan.value = response.data.plan
+    postconditionReceipt.value = null
+    reconciliationEvidenceRef.value = ''
+    reconciliationSummary.value = ''
+    ambiguityConfirmation.value = ''
   } catch (e) {
-    lifecycleError.value = e instanceof Error && e.message.startsWith('Choisis') ? e.message : apiError(e, t('Impossible de construire le plan de cycle de vie.'))
+    lifecycleError.value = e instanceof Error && e.message.startsWith('Choisis' ? e.message : apiError(e, t('Impossible de construire le plan de cycle de vie.'))
   } finally {
     lifecycleLoading.value = false
   }
@@ -357,6 +372,52 @@ async function closeLifecyclePlan(action: 'reject' | 'cancel') {
     lifecycleLoading.value = false
   }
 }
+async function markLifecycleAmbiguous() {
+  const plan = lifecyclePlan.value
+  if (!plan || plan.status !== 'approved' || lifecycleLoading.value) return
+  lifecycleLoading.value = true
+  lifecycleError.value = ''
+  try {
+    const response = await api.post<{ plan: HisLifecyclePlan }>('/his/plans/' + encodeURIComponent(plan._id) + '/mark-ambiguous', {
+      confirmation: ambiguityConfirmation.value,
+      evidenceRef: reconciliationEvidenceRef.value,
+      summary: reconciliationSummary.value,
+    })
+    lifecyclePlan.value = response.data.plan
+    postconditionReceipt.value = null
+  } catch (e) {
+    lifecycleError.value = apiError(e, t('Impossible de déclarer le plan ambigu.'))
+  } finally { lifecycleLoading.value = false }
+}
+async function createLifecyclePostconditions() {
+  const plan = lifecyclePlan.value
+  if (!plan || plan.status !== 'execution-ambiguous' || lifecycleLoading.value) return
+  lifecycleLoading.value = true
+  lifecycleError.value = ''
+  try {
+    const response = await api.post<{ receipt: HisPostconditionReceipt }>('/his/plans/' + encodeURIComponent(plan._id) + '/postconditions', {})
+    postconditionReceipt.value = response.data.receipt
+  } catch (e) {
+    lifecycleError.value = apiError(e, t('Impossible de générer la preuve de postcondition.'))
+  } finally { lifecycleLoading.value = false }
+}
+async function reconcileLifecycle(decision: 'confirmed-applied' | 'confirmed-not-applied' | 'still-ambiguous') {
+  const plan = lifecyclePlan.value
+  if (!plan || plan.status !== 'execution-ambiguous' || lifecycleLoading.value) return
+  lifecycleLoading.value = true
+  lifecycleError.value = ''
+  try {
+    const response = await api.post<{ plan: HisLifecyclePlan }>('/his/plans/' + encodeURIComponent(plan._id) + '/reconcile', {
+      decision,
+      evidenceRef: reconciliationEvidenceRef.value,
+      summary: reconciliationSummary.value,
+    })
+    lifecyclePlan.value = response.data.plan
+  } catch (e) {
+    lifecycleError.value = apiError(e, t('Impossible de réconcilier le plan.'))
+  } finally { lifecycleLoading.value = false }
+}
+
 
 const selectedServices = ref<string[]>([])
 const mapsAuth = ref<'none' | 'basic' | 'authelia' | 'auto'>('none')
