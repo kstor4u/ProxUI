@@ -36,6 +36,8 @@ type HisService = {
   backupTarget: 'guest' | 'parent-guest' | 'dynamic-guest'
   backupScope: string[]
   restoreNotes: string[]
+  accessConfigKeys: string[]
+  accessNotes: string[]
 }
 const router = useRouter()
 const auth = useAuthStore()
@@ -851,6 +853,7 @@ onUnmounted(() => {
         </div>
         <details class="his-service-details"><summary>{{ t('Accès, sauvegarde et points de vigilance') }}</summary>
           <div><strong>{{ t('Données et ressources accessibles') }}</strong><ul><li v-for="item in service.dataAccess" :key="item">{{ t(item) }}</li></ul></div>
+          <div><strong>{{ t('Configuration d’accès déclarée dans HIS') }}</strong><ul v-if="service.accessConfigKeys.length"><li v-for="key in service.accessConfigKeys" :key="key"><code>{{ key }}</code></li></ul><p v-else class="muted">{{ t('Aucune variable de publication web dédiée.') }}</p><ul><li v-for="item in service.accessNotes" :key="item">{{ t(item) }}</li></ul><p class="muted">{{ t('Ce sont des clés de configuration, pas les domaines ou routes réellement actifs.') }}</p></div>
           <div><strong>{{ t('Périmètre de sauvegarde à couvrir') }}</strong><p>{{ t(backupTargetLabels[service.backupTarget]) }}</p><ul><li v-for="item in service.backupScope" :key="item">{{ t(item) }}</li></ul><p class="muted">{{ t('Ce périmètre est une recommandation descriptive, pas une preuve de sauvegarde existante ou vérifiée.') }}</p></div>
           <div><strong>{{ t('Précautions de restauration') }}</strong><ul><li v-for="item in service.restoreNotes" :key="item">{{ t(item) }}</li></ul></div>
           <div class="his-backup-coverage">

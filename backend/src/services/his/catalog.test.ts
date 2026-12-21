@@ -32,6 +32,8 @@ describe('HIS service catalogue', () => {
       expect(service.reviewNotes.length, service.id + ': review notes').toBeGreaterThan(0)
       expect(service.backupScope.length, service.id + ': backup scope').toBeGreaterThan(0)
       expect(service.restoreNotes.length, service.id + ': restore notes').toBeGreaterThan(0)
+      expect(service.accessNotes.length, service.id + ': access notes').toBeGreaterThan(0)
+      for (const key of service.accessConfigKeys) expect(answerKeys.has(key), service.id + ': ' + key).toBe(true)
       expect(service.backupTarget, service.id + ': backup target').toBe(
         service.kind === 'embedded' ? 'parent-guest' : service.kind === 'dynamic' ? 'dynamic-guest' : 'guest',
       )

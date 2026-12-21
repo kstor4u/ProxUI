@@ -16,6 +16,8 @@ export interface HisService {
   backupTarget: 'guest' | 'parent-guest' | 'dynamic-guest'
   backupScope: string[]
   restoreNotes: string[]
+  accessConfigKeys: string[]
+  accessNotes: string[]
   id: string
   name: string
   description: string
@@ -34,7 +36,7 @@ export interface HisService {
 // MANIFEST and the corresponding CT/VM modules. HIS modes are not booleans:
 // "prompt" represents an intentionally empty installer default (interactive choice).
 // The catalogue is descriptive only; no operation can be submitted yet.
-const baseHisServices: Omit<HisService, 'category' | 'tags' | 'prerequisites' | 'resourceDemand' | 'networkExposure' | 'dataAccess' | 'reviewNotes' | 'backupTarget' | 'backupScope' | 'restoreNotes'>[] = [
+const baseHisServices: Omit<HisService, 'category' | 'tags' | 'prerequisites' | 'resourceDemand' | 'networkExposure' | 'dataAccess' | 'reviewNotes' | 'backupTarget' | 'backupScope' | 'restoreNotes' | 'accessConfigKeys' | 'accessNotes'>[] = [
   { id: 'swag', name: 'SWAG', description: 'Reverse proxy HTTPS et certificats TLS.', kind: 'ct', guestId: 101, configKey: 'ENABLE_SWAG', defaultMode: 'prompt', configurable: true, risk: 'high', operations: ['status', 'install', 'reconfigure', 'remove'], execution: 'catalog-only' },
   { id: 'docker', name: 'Docker', description: 'VM des applications conteneurisées (Nextcloud, Sync-in, Immich, Home Assistant, Jellyfin…).', kind: 'vm', guestId: 103, configKey: 'ENABLE_DOCKER', defaultMode: 'prompt', configurable: true, risk: 'high', operations: ['status', 'install', 'reconfigure', 'remove'], execution: 'catalog-only' },
   { id: 'files', name: 'Files', description: 'VM de stockage partagé, Samba et Webmin.', kind: 'vm', guestId: 104, configKey: 'ENABLE_FILES', defaultMode: 'prompt', configurable: true, risk: 'high', operations: ['status', 'install', 'reconfigure', 'remove'], execution: 'catalog-only' },
@@ -97,9 +99,30 @@ const hisServiceBackupDetails: Record<string, Pick<HisService, 'backupTarget' | 
   webapps: { backupTarget: 'dynamic-guest', backupScope: ['Base et fichiers de chaque application', 'Secrets et configuration propres à chaque instance', 'Identité exacte de l’invité dynamique'], restoreNotes: ['Inventorier chaque instance depuis le registre runtime ; ne jamais déduire son ID.', 'Restaurer les données et secrets avec l’invité exact correspondant.'] },
 }
 
+const hisServiceAccessDetails: Record<string, Pick<HisService, 'accessConfigKeys' | 'accessNotes'>> = {
+  swag: { accessConfigKeys: ['DOMAIN', 'LE_EMAIL'], accessNotes: ['Passerelle HTTPS commune ; les domaines des applications sont déclarés dans leurs propres variables.', 'Les valeurs configurées ne sont pas lues ici : aucun nom d’hôte effectif n’est déduit.'] },
+  docker: { accessConfigKeys: ['NEXTCLOUD_SUBDOMAIN', 'SYNCIN_SUBDOMAIN', 'IMMICH_SUBDOMAIN', 'JELLYFIN_SUBDOMAIN', 'HOMEASSISTANT_SUBDOMAIN', 'COLLABORA_SUBDOMAIN', 'ONLYOFFICE_SUBDOMAIN'], accessNotes: ['Les sous-domaines peuvent être vides ou multiples ; la valeur réelle et l’exposition effective doivent être vérifiées sur l’hôte.'] },
+  files: { accessConfigKeys: [], accessNotes: ['Aucune variable de sous-domaine dédiée n’est déclarée dans le schéma HIS.'] },
+  xmrig: { accessConfigKeys: [], accessNotes: ['Aucune route HTTP ni variable de sous-domaine dédiée n’est déclarée dans le schéma HIS.'] },
+  wireguard: { accessConfigKeys: [], accessNotes: ['Accès VPN par configuration de pairs ; aucun sous-domaine dédié n’est déclaré dans le schéma HIS.'] },
+  node: { accessConfigKeys: ['NODE_SUBDOMAIN'], accessNotes: ['La valeur vide signifie que le proxy SWAG n’est pas configuré pour ce service.'] },
+  mail: { accessConfigKeys: ['MAIL_SUBDOMAIN'], accessNotes: ['Le nom configuré participe au nom du serveur mail ; vérifier aussi MX, DNS inverse et certificats.'] },
+  dns: { accessConfigKeys: [], accessNotes: ['Service DNS interne ; aucun sous-domaine de publication web dédié n’est déclaré.'] },
+  monitor: { accessConfigKeys: ['NTFY_SUBDOMAIN', 'HOMEPAGE_SUBDOMAIN', 'KUMA_SUBDOMAIN'], accessNotes: ['Certaines valeurs vides signifient LAN/VPN uniquement ; Homepage est signalé comme déconseillé en exposition publique.'] },
+  ai: { accessConfigKeys: ['AI_SUBDOMAIN'], accessNotes: ['Valeur vide = pas de publication Internet selon le schéma HIS ; Open WebUI doit avoir les inscriptions ouvertes désactivées avant exposition.'] },
+  auth: { accessConfigKeys: ['AUTH_SUBDOMAIN'], accessNotes: ['Portail d’authentification ; vérifier les règles d’accès et la dépendance SWAG.'] },
+  maps: { accessConfigKeys: ['MAPS_SUBDOMAIN'], accessNotes: ['Publication via SWAG ; vérifier DNS et certificat avant ouverture.'] },
+  proxui: { accessConfigKeys: ['PROXUI_SUBDOMAIN'], accessNotes: ['Interface d’administration sensible ; limiter l’exposition et exiger une authentification forte.'] },
+  crowdsec: { accessConfigKeys: [], accessNotes: ['Composant de sécurité intégré à SWAG ; pas de sous-domaine autonome déclaré.'] },
+  portal: { accessConfigKeys: ['PORTAL_SUBDOMAIN'], accessNotes: ['Le portail peut publier les liens des services ; ne pas exposer de liens internes sans contrôle d’accès.'] },
+  arr: { accessConfigKeys: [], accessNotes: ['Aucune variable de sous-domaine dédiée à ARR n’est déclarée dans le schéma HIS.'] },
+  webapps: { accessConfigKeys: ['NODE_SUBDOMAIN'], accessNotes: ['Les webapps partagent le point d’entrée Node ; les noms d’hôtes individuels ne sont pas exposés par le registre runtime actuel.'] },
+}
+
 export const hisServices: HisService[] = baseHisServices.map((service) => {
   const details = hisServiceDetails[service.id]
   const backup = hisServiceBackupDetails[service.id]
-  if (!details || !backup) throw new Error('Missing HIS catalogue metadata: ' + service.id)
-  return { ...service, ...details, ...backup }
+  const access = hisServiceAccessDetails[service.id]
+  if (!details || !backup || !access) throw new Error('Missing HIS catalogue metadata: ' + service.id)
+  return { ...service, ...details, ...backup, ...access }
 })
