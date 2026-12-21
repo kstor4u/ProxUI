@@ -51,7 +51,22 @@ describe('HIS lifecycle plan', () => {
     const embedded = { ...intent, serviceId: 'crowdsec' as const, target: { ...intent.target, instanceId: 'crowdsec:swag', guestId: 101 } }
     const plan = buildHisLifecyclePlan({ intent: embedded, runtimeEntries: [], servers: [server] })
     expect(plan.steps[0]?.target.guestId).toBe(101)
+    expect(plan.steps[0]?.operation).toBe('install')
     expect(plan.steps[0]?.reason).toContain('intégré')
+  })
+
+
+  it('blocks new standalone guest creation until capacity is actually verified', () => {
+    const install = { ...intent, operation: 'install' as const }
+    const plan = buildHisLifecyclePlan({ intent: install, runtimeEntries: [], servers: [{ ...server, guests: [] }] })
+    expect(plan.status).toBe('blocked')
+    expect(plan.preconditions.find((item) => item.code === 'target-capacity-available')?.state).toBe('unknown')
+  })
+
+  it('does not treat the same instance label on another server as a duplicate target', () => {
+    const otherServerRuntime = { ...runtime, guest: { ...runtime.guest, serverId: 'bbbbbbbbbbbbbbbbbbbbbbbb' } }
+    const plan = buildHisLifecyclePlan({ intent, runtimeEntries: [runtime, otherServerRuntime], servers: [server] })
+    expect(plan.preconditions.find((item) => item.code === 'runtime-instance-unambiguous')?.state).toBe('passed')
   })
 
   it('keeps unsupported update blocked by the catalogue contract', () => {
