@@ -1,4 +1,4 @@
-name: ProxOS branch monitor
+name: ProxUI main branch monitor
 
 on:
   schedule:
@@ -11,12 +11,12 @@ permissions:
   issues: write
 
 concurrency:
-  group: proxos-branch-monitor
+  group: proxui-main-branch-monitor
   cancel-in-progress: true
 
 jobs:
   monitor:
-    name: Monitor codex/proxos
+    name: Monitor main
     runs-on: ubuntu-latest
     steps:
       - name: Check branch and CI status
@@ -25,61 +25,45 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-
-          BRANCH="codex/proxos"
-          BRANCH_API="codex%2Fproxos"
-
+          BRANCH="main"
+          BRANCH_API="main"
           branch_json="$(gh api "repos/${GH_REPO}/branches/${BRANCH_API}")"
           commit_sha="$(jq -r '.commit.sha' <<< "$branch_json")"
-
           runs_json="$(gh api "repos/${GH_REPO}/actions/runs?branch=${BRANCH_API}&per_page=20")"
           latest_run="$(jq -c '[.workflow_runs[] | select(.name == "CI")] | sort_by(.created_at) | last // {}' <<< "$runs_json")"
           run_id="$(jq -r '.id // "none"' <<< "$latest_run")"
           run_status="$(jq -r '.status // "not_started"' <<< "$latest_run")"
           conclusion="$(jq -r '.conclusion // "none"' <<< "$latest_run")"
           run_sha="$(jq -r '.head_sha // "none"' <<< "$latest_run")"
-
           state="${commit_sha}|${run_id}|${run_status}|${conclusion}|${run_sha}"
-          issue_number="$(gh issue list --repo "$GH_REPO" --state all --search '"ProxOS branch monitor" in:title' --json number --jq '.[0].number // empty')"
-
+          issue_number="$(gh issue list --repo "$GH_REPO" --state all --search '"ProxUI main branch monitor" in:title' --json number --jq '.[0].number // empty')"
           if [[ -z "$issue_number" ]]; then
-            body="$(printf '%s\n\n%s\n' \
-              'Suivi automatique de la branche `codex/proxos` et de son workflow CI.' \
-              "<!-- proxos-watch-state:${state} -->")"
-            gh api --method POST "repos/${GH_REPO}/issues" -f title="ProxOS branch monitor" -f body="$body" >/dev/null
+            body="$(printf '%s\n\n%s\n' 'Suivi automatique de la branche `main` et de son CI.' "<!-- proxos-watch-state:${state} -->")"
+            gh api --method POST "repos/${GH_REPO}/issues" -f title="ProxUI main branch monitor" -f body="$body" >/dev/null
             echo "Issue de suivi créée. État initial : ${state}"
             exit 0
           fi
-
           issue_body="$(gh api "repos/${GH_REPO}/issues/${issue_number}" --jq '.body // ""')"
           previous_state="$(sed -n 's/.*<!-- proxos-watch-state:\(.*\) -->.*/\1/p' <<< "$issue_body" | tail -n 1)"
-
           if [[ "$state" == "$previous_state" ]]; then
             echo "Aucun changement détecté sur ${BRANCH}."
             exit 0
           fi
-
           if [[ "$commit_sha" != "${previous_state%%|*}" ]]; then
             message="Nouveau commit détecté sur ${BRANCH}: ${commit_sha:0:7}."
           else
             message="Évolution du workflow CI sur ${BRANCH}."
           fi
-
           if [[ "$run_sha" != "$commit_sha" ]]; then
-            ci_message="Le CI du dernier commit n'est pas encore visible (dernier run associé à ${run_sha:0:7})."
+            ci_message="CI du dernier commit pas encore visible (dernier run associé à ${run_sha:0:7})."
           elif [[ "$run_status" == "completed" && "$conclusion" == "success" ]]; then
             ci_message="CI terminé : VERT (run #${run_id})."
           elif [[ "$run_status" == "completed" ]]; then
             ci_message="CI terminé : ${conclusion^^} (run #${run_id})."
           else
-            ci_message="CI en cours : ${run_status} (run #${run_id})."
+            ci_message="CI en cours : ${run_status}."
           fi
-
-          body="$(printf '%s\n\n%s\n' \
-            'Suivi automatique de la branche `codex/proxos` et de son workflow CI.' \
-            "<!-- proxos-watch-state:${state} -->")"
+          body="$(printf '%s\n\n%s\n' 'Suivi automatique de la branche `main` et de son CI.' "<!-- proxos-watch-state:${state} -->")"
           gh api --method PATCH "repos/${GH_REPO}/issues/${issue_number}" -f body="$body" >/dev/null
-          gh api --method POST "repos/${GH_REPO}/issues/${issue_number}/comments" \
-            -f body="@kstor4u — ${message} ${ci_message} Commit : https://github.com/${GH_REPO}/commit/${commit_sha}." >/dev/null
-
+          gh api --method POST "repos/${GH_REPO}/issues/${issue_number}/comments" -f body="@kstor4u — ${message} ${ci_message} Commit : https://github.com/${GH_REPO}/commit/${commit_sha}." >/dev/null
           echo "${message} ${ci_message}"
