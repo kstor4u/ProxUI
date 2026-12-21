@@ -13,6 +13,7 @@ import { applyProxmoxGuestObservations } from '../services/his/runtime-proxmox.j
 import { discoverEmbeddedHisComponents } from '../services/his/runtime-discovery.js'
 import { reconcileHisInventory } from '../services/his/inventory.js'
 import { findDuplicateHisRuntimeInstances, resolveHisRuntimeState } from '../services/his/runtime.js'
+import { listHisReconciliationRecords, recordHisReconciliationDecision } from '../services/his/reconciliation-records.js'
 import { approveHisOperationPlan, cancelHisOperationPlan, createHisOperationPlan, getHisOperationPlan, HisOrchestrationError, rejectHisOperationPlan, requestHisPlanExecution } from '../services/his/orchestration.js'
 import {
   getHisAgentStatus,
@@ -171,6 +172,36 @@ hisRouter.post('/plans/:planId/execute', requireAdmin, asyncHandler(async (req, 
 
 hisRouter.post('/plans/:planId/resume', requireAdmin, asyncHandler(async (_req, res) => {
   res.status(423).json({ error: 'Reprise désactivée : aucune exécution distante n’est activée.', executionAvailable: false })
+}))
+
+// Human reconciliation is owner-scoped; only administrators may submit a decision.
+hisRouter.get('/plans/:planId/reconciliation', asyncHandler(async (req, res) => {
+  if (!req.session.userId) { res.status(401).json({ error: 'Authentification requise.' }); return }
+  try {
+    const records = await listHisReconciliationRecords(req.session.userId, req.params.planId)
+    res.setHeader('Cache-Control', 'no-store')
+    res.json({ records })
+  } catch (error) {
+    if (error instanceof HisOrchestrationError) { res.status(error.code === 'not_found' ? 404 : 400).json({ error: error.message }); return }
+    throw error
+  }
+}))
+
+hisRouter.post('/plans/:planId/reconciliation', requireAdmin, asyncHandler(async (req, res) => {
+  const parsed = z.object({ receipt: z.unknown(), decision: z.enum(['confirm-no-effect', 'confirm-completed', 'keep-ambiguous']) }).strict().safeParse(req.body)
+  if (!parsed.success || !req.session.userId) { res.status(400).json({ error: 'Décision de réconciliation invalide.' }); return }
+  try {
+    const record = await recordHisReconciliationDecision({ ownerId: req.session.userId, actorId: req.session.userId, planId: req.params.planId, ...parsed.data })
+    res.setHeader('Cache-Control', 'no-store')
+    res.status(201).json({ record, executionAvailable: false })
+  } catch (error) {
+    if (error instanceof HisOrchestrationError) {
+      const status = error.code === 'not_found' ? 404 : error.code === 'invalid' ? 400 : error.code === 'conflict' ? 409 : 422
+      res.status(status).json({ error: error.message })
+      return
+    }
+    throw error
+  }
 }))
 
 // The catalogue stays descriptive. Only the read-only status API can be
