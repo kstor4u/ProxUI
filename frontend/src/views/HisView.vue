@@ -26,10 +26,28 @@ type HisService = {
   risk: 'low' | 'moderate' | 'high' | 'destructive'
   operations: Array<'status' | 'install' | 'reconfigure' | 'update' | 'remove'>
   execution: 'catalog-only'
+  category: 'network' | 'platform' | 'storage' | 'security' | 'monitoring' | 'compute' | 'communication' | 'media' | 'productivity'
+  tags: string[]
+  prerequisites: string[]
+  resourceDemand: 'low' | 'moderate' | 'high' | 'variable'
+  networkExposure: 'internal' | 'vpn' | 'public' | 'embedded' | 'variable'
+  dataAccess: string[]
+  reviewNotes: string[]
 }
 const router = useRouter()
 const auth = useAuthStore()
 const services = ref<HisService[]>([])
+const catalogSearch = ref('')
+const catalogCategory = ref('all')
+const categoryLabels: Record<HisService['category'], string> = { network: 'Réseau', platform: 'Plateforme', storage: 'Stockage', security: 'Sécurité', monitoring: 'Supervision', compute: 'Calcul', communication: 'Communication', media: 'Média', productivity: 'Productivité' }
+const filteredServices = computed(() => {
+  const query = catalogSearch.value.trim().toLocaleLowerCase()
+  return services.value.filter((service) => {
+    const categoryMatches = catalogCategory.value === 'all' || service.category === catalogCategory.value
+    const searchable = [service.name, service.id, service.description, ...service.tags].join(' ').toLocaleLowerCase()
+    return categoryMatches && (!query || searchable.includes(query))
+  })
+})
 const executionReady = ref(false)
 const executionMessage = ref('')
 const statusReady = ref(false)
@@ -723,8 +741,13 @@ onUnmounted(() => {
       <div><p class="eyebrow">{{ t("INVENTAIRE LOGICIEL") }}</p><h2>{{ t("Services HIS") }}</h2></div>
       <small class="muted">{{ services.length }} entrées</small>
     </div>
-    <div class="his-service-grid">
-      <article v-for="service in services" :key="service.id" class="panel his-service-card">
+    <div class="his-catalog-toolbar" role="search" aria-label="Recherche dans le catalogue HIS">
+      <label>{{ t('Rechercher un service') }}<input v-model="catalogSearch" type="search" :placeholder="t('Nom, fonction ou mot-clé…')"></label>
+      <label>{{ t('Catégorie') }}<select v-model="catalogCategory"><option value="all">{{ t('Toutes les catégories') }}</option><option v-for="(label, key) in categoryLabels" :key="key" :value="key">{{ t(label) }}</option></select></label>
+      <span class="muted">{{ filteredServices.length }} / {{ services.length }} {{ t('services') }}</span>
+    </div>
+    <div v-if="filteredServices.length" class="his-service-grid">
+      <article v-for="service in filteredServices" :key="service.id" class="panel his-service-card">
         <div class="his-service-heading">
           <div class="his-service-title">
             <label class="his-select-label">
@@ -735,13 +758,21 @@ onUnmounted(() => {
           <span class="role-label">{{ t(riskLabels[service.risk]) }}</span>
         </div>
         <p>{{ service.description }}</p>
+        <div class="his-service-tags"><span class="his-category-chip">{{ t(categoryLabels[service.category]) }}</span><span v-for="tag in service.tags" :key="tag" class="his-tag">{{ tag }}</span></div>
         <div class="his-service-meta">
           <span>{{ t(kindLabels[service.kind]) }}</span>
           <span>{{ guestLabel(service) }}</span>
           <span v-if="service.configKey">{{ t("Variable :") }}<code>{{ service.configKey }}</code></span>
           <span v-else-if="service.configSource === 'runtime-registry'">{{ t("Configuration : registre dynamique des applications") }}</span>
           <span>{{ t('Défaut HIS :') }} {{ t(modeLabels[String(service.defaultMode)] ?? String(service.defaultMode)) }}</span>
+          <span>{{ t('Ressources :') }} {{ t(service.resourceDemand === 'low' ? 'Faibles' : service.resourceDemand === 'moderate' ? 'Modérées' : service.resourceDemand === 'high' ? 'Élevées' : 'Variables') }}</span>
+          <span>{{ t('Exposition :') }} {{ t(service.networkExposure === 'public' ? 'Publique' : service.networkExposure === 'vpn' ? 'VPN' : service.networkExposure === 'internal' ? 'Interne' : service.networkExposure === 'embedded' ? 'Intégrée' : 'Variable') }}</span>
+          <span v-if="service.prerequisites.length">{{ t('Prérequis :') }} {{ service.prerequisites.map(serviceName).join(', ') }}</span>
         </div>
+        <details class="his-service-details"><summary>{{ t('Accès aux données et points de vigilance') }}</summary>
+          <div><strong>{{ t('Données et ressources accessibles') }}</strong><ul><li v-for="item in service.dataAccess" :key="item">{{ t(item) }}</li></ul></div>
+          <div><strong>{{ t('À vérifier avant intervention') }}</strong><ul><li v-for="item in service.reviewNotes" :key="item">{{ t(item) }}</li></ul></div>
+        </details>
         <div v-if="serviceInventory(service.id)" class="his-inventory-panel">
           <div class="his-inventory-result">
             <strong :class="'inventory-state-' + serviceInventory(service.id)!.state">{{ t(inventoryStateLabels[serviceInventory(service.id)!.state]) }}</strong>
@@ -783,6 +814,7 @@ onUnmounted(() => {
         </div>
       </article>
     </div>
+    <p v-else class="muted">{{ t('Aucun service ne correspond à cette recherche.') }}</p>
   </section>
   <section class="panel his-simulation">
     <div class="section-heading">
@@ -996,6 +1028,18 @@ onUnmounted(() => {
 .review-required { border-left:3px solid #d97706; padding-left:.85rem; }
 .primary-button { border:0; border-radius:8px; padding:.65rem 1rem; color:white; background:var(--primary-color); cursor:pointer; }
 .primary-button:disabled { opacity:.5; cursor:not-allowed; }
+.his-catalog-toolbar { display:flex; flex-wrap:wrap; align-items:end; gap:.8rem 1rem; margin:.8rem 0 1rem; }
+.his-catalog-toolbar label { display:grid; gap:.35rem; font-size:.85rem; }
+.his-catalog-toolbar input,.his-catalog-toolbar select { min-width:min(100%,240px); padding:.6rem .7rem; border:1px solid var(--surface-border); border-radius:8px; background:var(--surface-card); color:var(--text-color); }
+.his-catalog-toolbar>span { margin-left:auto; font-size:.82rem; }
+.his-service-tags { display:flex; flex-wrap:wrap; gap:.35rem; }
+.his-category-chip,.his-tag { border:1px solid var(--surface-border); border-radius:999px; padding:.2rem .55rem; font-size:.72rem; }
+.his-category-chip { font-weight:650; }
+.his-tag { color:var(--text-color-secondary); }
+.his-service-details { border-top:1px solid var(--surface-border); padding-top:.7rem; font-size:.82rem; }
+.his-service-details summary { cursor:pointer; font-weight:600; }
+.his-service-details>div { margin-top:.65rem; }
+.his-service-details ul { margin:.3rem 0 0; padding-left:1.2rem; color:var(--text-color-secondary); }
 .his-service-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr)); gap:1rem; }
 .his-service-card { display:flex; flex-direction:column; gap:.85rem; }
 .his-service-heading,.his-service-footer { display:flex; align-items:center; justify-content:space-between; gap:1rem; }
