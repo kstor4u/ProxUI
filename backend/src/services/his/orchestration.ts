@@ -62,7 +62,7 @@ function expectedGuestType(serviceId: string, guestId: number): 'ct' | 'vm' | un
   if (!service) return undefined
   if (service.kind === 'ct' || service.kind === 'vm') return service.kind
   const parent = hisServices.find((item) => (item.kind === 'ct' || item.kind === 'vm') && item.guestId === guestId)
-  return parent?.kind
+  return parent?.kind === 'ct' || parent?.kind === 'vm' ? parent.kind : undefined
 }
 
 export function buildHisLifecyclePlan(input: {
