@@ -29,7 +29,9 @@ class ProbeError(Exception):
     pass
 
 
-def run_fixed(argv: list[str], max_output_bytes: int = MAX_OUTPUT_BYTES) -> str:
+def run_fixed(argv: list[str], max_output_bytes: int | None = None) -> str:
+    if max_output_bytes is None:
+        max_output_bytes = MAX_OUTPUT_BYTES
     process = None
     selector = selectors.DefaultSelector()
     output = bytearray()
