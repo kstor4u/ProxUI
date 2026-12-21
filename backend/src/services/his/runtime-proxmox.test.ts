@@ -80,7 +80,7 @@ describe('Proxmox runtime guest observations', () => {
 
   it('applies evidence to all entries without mutating input records', () => {
     const result = applyProxmoxGuestObservations([entry], [server()])
-    expect(result).not.toBe([entry])
+    expect(result[0]).not.toBe(entry)
     expect(entry.observations.guest).toBeUndefined()
     expect(result[0].observations.guest?.state).toBe('running')
   })
