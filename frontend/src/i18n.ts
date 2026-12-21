@@ -486,6 +486,22 @@ const english: Record<string, string> = {
   'Historique consultable des événements envoyés au canal Telegram associé à ton compte.': 'Searchable history of events sent to the Telegram channel linked to your account.',
   'PRÉFÉRENCES': 'PREFERENCES',
   'Les alertes de stockage utilisent également cette limite. Les événements supprimés par la limite restent visibles dans l’historique.': 'Storage alerts also use this limit. Events suppressed by the limit remain visible in the history.',
+
+  'Impossible de déclarer le plan ambigu.': 'Unable to mark the plan as ambiguous.',
+  'Impossible de générer la preuve de postcondition.': 'Unable to generate the postcondition receipt.',
+  'Impossible de réconcilier le plan.': 'Unable to reconcile the plan.',
+  'Résultat de la preuve': 'Receipt result',
+  'passed': 'Passed',
+  'failed': 'Failed',
+  'unknown': 'Unknown',
+  'execution-ambiguous': 'Execution ambiguous',
+  'reconciled-applied': 'Reconciled as applied',
+  'reconciled-not-applied': 'Reconciled as not applied',
+  'Déclarer le plan ambigu': 'Mark plan as ambiguous',
+  'Observer les postconditions (lecture seule)': 'Observe postconditions (read-only)',
+  'Confirmer appliquée (preuve requise)': 'Confirm applied (receipt required)',
+  'Confirmer non appliquée': 'Confirm not applied',
+  'Maintenir l’ambiguïté': 'Keep ambiguous',
 }
 
 export function setLocale(next: AppLocale): void {
