@@ -671,10 +671,19 @@ async function scanProxmoxEvents(): Promise<void> {
               if (!previous) {
                 await TelegramEventState.updateOne({ _id: stateId }, { $set: { state: node.status, updatedAt: new Date() } }, { upsert: true })
               } else if (nodeStateTransition(previous.state, node.status)) {
-                await sendMessage(subscription.telegramUserId,
-                  (node.status === 'online' ? '✅ Nœud revenu en ligne' : '⚠️ Nœud hors ligne') +
-                  '\n' + server.name + ' · ' + node.node)
-                await TelegramEventState.updateOne({ _id: stateId }, { $set: { state: node.status, updatedAt: new Date() } }, { upsert: true })
+                const title = node.status === 'online' ? 'Nœud revenu en ligne' : 'Nœud hors ligne'
+                const outcome = await deliverNotification({
+                  ownerId: String(subscription.userId),
+                  telegramUserId: subscription.telegramUserId,
+                  maxPerHour: subscription.maxPerHour ?? 20,
+                  eventType: 'node_state',
+                  eventKey: 'node:' + String(server._id) + ':' + node.node + ':' + previous.state + ':' + node.status,
+                  title,
+                  message: (node.status === 'online' ? '✅ ' : '⚠️ ') + title + String.fromCharCode(10) + server.name + ' · ' + node.node,
+                })
+                if (outcome === 'sent' || outcome === 'suppressed') {
+                  await TelegramEventState.updateOne({ _id: stateId }, { $set: { state: node.status, updatedAt: new Date() } }, { upsert: true })
+                }
               }
             }
           }
@@ -697,17 +706,26 @@ async function scanProxmoxEvents(): Promise<void> {
                   await task.save()
                 }
                 if (isTaskCompletion(task.status)) {
-                  await sendMessage(subscription.telegramUserId,
-                    (task.exitStatus === 'OK' ? '✅ Tâche Proxmox terminée' : '⚠️ Tâche Proxmox terminée avec anomalie') +
-                    '\n' + server.name + ' · ' + task.node + ' · ' + task.action +
-                    ' · ' + task.guestType.toUpperCase() + ' ' + task.vmid +
-                    (task.exitStatus ? '\nRésultat : ' + task.exitStatus.slice(0, 160) : ''))
-                  task.notificationSentAt = new Date()
-                  await task.save()
+                  const title = task.exitStatus === 'OK' ? 'Tâche Proxmox terminée' : 'Tâche Proxmox terminée avec anomalie'
+                  const outcome = await deliverNotification({
+                    ownerId: String(subscription.userId),
+                    telegramUserId: subscription.telegramUserId,
+                    maxPerHour: subscription.maxPerHour ?? 20,
+                    eventType: 'task_completion',
+                    eventKey: 'task:' + String(task._id) + ':completed',
+                    title,
+                    message: (task.exitStatus === 'OK' ? '✅ ' : '⚠️ ') + title + String.fromCharCode(10) +
+                      server.name + ' · ' + task.node + ' · ' + task.action + ' · ' + task.guestType.toUpperCase() + ' ' + task.vmid,
+                  })
+                  if (outcome === 'sent' || outcome === 'suppressed') {
+                    task.notificationSentAt = new Date()
+                    await task.save()
+                  }
                 }
               } catch { /* Retry this task on the next scan; do not expose task logs. */ }
             }
           }
+
         } catch { /* A server failure must not stop other subscriptions. */ }
       }
     }
