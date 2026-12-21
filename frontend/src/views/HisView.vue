@@ -270,7 +270,6 @@ type HisLifecyclePlan = {
     requiresSecondConfirmation: boolean
     executionAvailable: false
   }
-  planDigest: string
 }
 type HisReconciliationRecord = {
   _id: string
