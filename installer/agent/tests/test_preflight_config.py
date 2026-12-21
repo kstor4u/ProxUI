@@ -37,6 +37,10 @@ class PreflightConfigTests(unittest.TestCase):
         self.assertEqual(result, self.target)
         self.assertIsNot(result, self.target)
 
+    def test_rejects_relative_config_path(self):
+        with self.assertRaisesRegex(PreflightConfigError, "config_invalid"):
+            load_preflight_target("relative-target.json", required_uid=os.geteuid())
+
     def test_rejects_group_or_world_access(self):
         self.write(mode=0o640)
         with self.assertRaisesRegex(PreflightConfigError, "permissions_invalid"):
