@@ -11,7 +11,7 @@ import { LegendComponent, TooltipComponent } from 'echarts/components'
 import { api, apiError } from '../services/api'
 import { useAuthStore } from '../stores/auth'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 type HisMode = 'prompt' | 'keep' | 'run' | 'cleanup' | 'remove' | 'skip'
 type HisService = {
   id: string
@@ -595,7 +595,7 @@ onUnmounted(() => {
           <div><span>{{ t("Service") }}</span><strong :class="'runtime-' + entry.state.service.freshness">{{ runtimeStateLabels[entry.state.service.state] }} · {{ freshnessLabels[entry.state.service.freshness] }}</strong></div>
           <div><span>{{ t("Version") }}</span><strong :class="'runtime-' + entry.state.version.freshness">{{ entry.state.version.value || t('Inconnue') }} · {{ freshnessLabels[entry.state.version.freshness] }}{{ entry.state.version.source ? ' · ' + entry.state.version.source : '' }}</strong></div>
         </div>
-        <small class="muted">Serveur {{ entry.guest.serverId }} · {{ t(entry.relation === 'embedded' ? 'Composant intégré' : 'Instance autonome') }} · Source {{ entry.source }} · Vu {{ new Date(entry.lastSeenAt).toLocaleString() }}</small>
+        <small class="muted">Serveur {{ entry.guest.serverId }} · {{ t(entry.relation === 'embedded' ? 'Composant intégré' : 'Instance autonome') }} · Source {{ entry.source }} · Vu {{ new Date(entry.lastSeenAt).toLocaleString(locale === 'en' ? 'en-US' : 'fr-FR') }}</small>
       </article>
     </div>
     <p v-else-if="runtime && !runtimeLoading" class="muted">{{ t("Aucune instance runtime déclarée par HIS.") }}</p>
@@ -618,11 +618,11 @@ onUnmounted(() => {
         </div>
         <p>{{ service.description }}</p>
         <div class="his-service-meta">
-          <span>{{ kindLabels[service.kind] }}</span>
+          <span>{{ t(kindLabels[service.kind]) }}</span>
           <span>{{ guestLabel(service) }}</span>
           <span v-if="service.configKey">{{ t("Variable :") }}<code>{{ service.configKey }}</code></span>
           <span v-else-if="service.configSource === 'runtime-registry'">{{ t("Configuration : registre dynamique des applications") }}</span>
-          <span>Défaut HIS : {{ modeLabels[String(service.defaultMode)] ?? String(service.defaultMode) }}</span>
+          <span>Défaut HIS : {{ t(modeLabels[String(service.defaultMode)] ?? String(service.defaultMode)) }}</span>
         </div>
         <div v-if="serviceInventory(service.id)" class="his-inventory-panel">
           <div class="his-inventory-result">
@@ -640,20 +640,20 @@ onUnmounted(() => {
               {{ statusLoading[service.id] ? t('Interrogation…') : t('Interroger le statut') }}
             </button>
             <span v-if="statusJobs[service.id]" class="status-chip" :class="'status-' + statusJobs[service.id].status">
-              {{ jobStateLabels[statusJobs[service.id].status] }}
+              {{ t(jobStateLabels[statusJobs[service.id].status]) }}
             </span>
           </div>
           <p v-if="statusErrors[service.id]" class="status-error" role="alert">{{ statusErrors[service.id] }}</p>
           <template v-if="statusJobs[service.id]?.status === 'succeeded' && statusJobs[service.id]?.result">
             <div class="his-status-result">
               <strong :class="'state-' + statusJobs[service.id].result!.result.state">
-                {{ stateLabels[statusJobs[service.id].result!.result.state] }}
+                {{ t(stateLabels[statusJobs[service.id].result!.result.state]) }}
               </strong>
               <small>Invité {{ statusJobs[service.id].result!.result.guestId }} · {{ new Date(statusJobs[service.id].result!.result.observedAt).toLocaleTimeString() }}</small>
             </div>
             <ul v-if="statusJobs[service.id].result!.result.components.length" class="his-component-list">
               <li v-for="component in statusJobs[service.id].result!.result.components" :key="component.name">
-                <span>{{ component.name }}</span><strong :class="'state-' + component.state">{{ stateLabels[component.state] }}</strong>
+                <span>{{ component.name }}</span><strong :class="'state-' + component.state">{{ t(stateLabels[component.state]) }}</strong>
               </li>
             </ul>
           </template>
