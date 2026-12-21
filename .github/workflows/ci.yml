@@ -116,3 +116,4 @@ jobs:
           touch backend/.env
           docker compose -f deployment/docker-compose.yml config --quiet
           PROXOS_NETWORK_AGENT_GID=10001 docker compose -f deployment/docker-compose.yml -f deployment/docker-compose.host-network.yml config --quiet
+          docker compose -f deployment/docker-compose.yml -f deployment/docker-compose.his-agent.yml config --quiet
