@@ -111,3 +111,17 @@ The existing local HIS interface `install.sh --run <fonction>` is a privileged l
 ## 9. Known catalogue reconciliation issue
 
 The current catalogue's `operations` arrays describe conceptual service lifecycle operations, while `execution: 'catalog-only'` and the agent's actual `status`-only protocol prohibit execution. Keep these concepts visibly separate in API/UI responses. Prefer explicit fields such as `plannedCapabilities` and `availableCapabilities` over a single ambiguous `operations` list before exposing a richer service API.
+## 7. Declarative operation intent (V0.4.1)
+
+The module `backend/src/services/his/contracts.ts` now defines a strict, versioned intent model for `install`, `reconfigure`, `update` and `remove`. The caller supplies only the service ID, operation, exact target identity (`serverId`, guest type/ID and runtime `instanceId`) and an empty typed-parameters object until per-service schemas exist.
+
+The server-side pure builder derives risk from the catalogue and derives fixed preconditions/effects from the operation. Every intent requires human approval; removal additionally requires backup review and a second confirmation. Unknown fields, command-like parameters, arbitrary operation names and invalid guest IDs are rejected.
+
+This is a **planning data contract only**:
+- it is not mounted on an HTTP route;
+- it does not create a job, contact the mTLS agent, call the installer or mutate Proxmox;
+- an operation is rejected unless the service catalogue explicitly declares that capability;
+- `update` is represented by the contract but remains unavailable for current services until their catalogue capability and update semantics are reviewed;
+- service-specific parameters remain closed/empty until dedicated strict schemas and installer mappings are implemented.
+
+The model is deliberately not an execution API. The execution gate in section 6 remains fully in force.
