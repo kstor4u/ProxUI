@@ -16,6 +16,9 @@ export interface HisProxmoxServerInventory {
   status: 'online' | 'partial' | 'offline'
   guests: HisProxmoxGuest[]
   error?: string
+  expectedNodes?: number
+  queriedNodes?: number
+  observedAt?: string
 }
 
 export type HisResourceState =
@@ -44,6 +47,9 @@ export interface HisProxmoxInventory {
     status: HisProxmoxServerInventory['status']
     guestCount: number
     error?: string
+    expectedNodes?: number
+    queriedNodes?: number
+    observedAt?: string
   }>
   services: HisServiceInventory[]
   fetchedAt: string
@@ -152,6 +158,9 @@ export function reconcileHisInventory(
       status: server.status,
       guestCount: server.guests.length,
       ...(server.error ? { error: server.error } : {}),
+      ...(server.expectedNodes !== undefined ? { expectedNodes: server.expectedNodes } : {}),
+      ...(server.queriedNodes !== undefined ? { queriedNodes: server.queriedNodes } : {}),
+      ...(server.observedAt ? { observedAt: server.observedAt } : {}),
     })),
     services,
     fetchedAt,
