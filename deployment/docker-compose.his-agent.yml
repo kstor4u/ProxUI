@@ -1,0 +1,4 @@
+services:
+  backend:
+    volumes:
+      - /opt/proxui/secrets/his-agent:/run/secrets/his-agent:ro

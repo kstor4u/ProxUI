@@ -72,6 +72,55 @@ Before enabling this optional overlay on any host profile, complete the [disposa
 
 This is a read-only first step, not approval for network changes. Wi-Fi scanning/configuration, captive-portal interaction, VPNs and rollback transactions remain separate future work and require their own reviews and tests in a disposable Linux VM.
 
+
+## Optional HIS status agent over mTLS (read-only)
+
+The ProxUI backend now has an optional mTLS client for the HIS host agent. It is **disabled by default**: leave all `HIS_AGENT_*` values empty until the HIS service, certificates, firewall policy, and live interoperability tests have been reviewed. The current integration permits only the 13 fixed HIS `status` probes. Installation, reconfiguration, removal, arbitrary commands, and HIS modes are not exposed.
+
+The API routes are:
+- `GET /api/his/services` — catalogue plus read-only agent availability.
+- `POST /api/his/services/:serviceId/status` — administrator-only status request; returns a queued job.
+- `GET /api/his/jobs/:jobId` — administrator-only job status/result.
+
+The client accepts only an HTTPS IPv4 literal on port `9443`, requires the target to be inside the explicit `HIS_AGENT_ALLOWED_CIDRS` allowlist, validates the server certificate against the configured CA, and presents its own client certificate. It does not follow redirects. The backend validates the response schema and bounds response size/time.
+
+### Certificate files and Compose overlay
+
+The optional overlay mounts a certificate directory read-only into the backend container. The backend runs as the unprivileged `node` user (UID/GID 1000), so create the directory and files inside the ProxUI CT with that owner:
+
+```bash
+install -d -o 1000 -g 1000 -m 0700 /opt/proxui/secrets/his-agent
+chown 1000:1000 /opt/proxui/secrets/his-agent/ca.crt \
+  /opt/proxui/secrets/his-agent/client.crt \
+  /opt/proxui/secrets/his-agent/client.key
+chmod 0644 /opt/proxui/secrets/his-agent/ca.crt \
+  /opt/proxui/secrets/his-agent/client.crt
+chmod 0600 /opt/proxui/secrets/his-agent/client.key
+```
+
+Copy certificates into that directory only through a trusted administrative channel. Never commit private keys or place the CA private key on ProxUI. The directory must be owned by UID 1000 and not be writable by other users; the client key must be owned by UID 1000 and mode 0600. The backend rejects symlinks, unsafe file permissions, and files owned by another user.
+
+Set these values in `backend/.env` after the certificates exist (replace the example address with the actual Proxmox host address reachable from the ProxUI CT):
+
+```dotenv
+HIS_AGENT_URL=https://<PROXMOX_HOST_IP>:9443
+HIS_AGENT_ALLOWED_CIDRS=<PROXMOX_HOST_IP>/32
+HIS_AGENT_CA_FILE=/run/secrets/his-agent/ca.crt
+HIS_AGENT_CERT_FILE=/run/secrets/his-agent/client.crt
+HIS_AGENT_KEY_FILE=/run/secrets/his-agent/client.key
+```
+
+On the HIS host, configure `HIS_ALLOWED_CLIENT_CN` to the exact Common Name in `client.crt`. The HIS server certificate must contain the host IP in its IP Subject Alternative Name. The client CA file must trust that server certificate, and the server's client CA must trust the ProxUI client certificate. Use a dedicated CA for this agent rather than a general-purpose machine CA.
+
+Then, from the directory containing the Compose files, start with the optional overlay:
+
+```bash
+docker compose -f deployment/docker-compose.yml \
+  -f deployment/docker-compose.his-agent.yml up -d --build
+```
+
+The overlay is not included in the default deployment. Do not open port 9443 to the Internet; restrict it at the Proxmox host firewall to the ProxUI CT address only. The server source currently defaults to loopback and has no installed systemd service or certificate provisioning automation. Do not set `HIS_AGENT_URL` or expose the listener until that host-side deployment work is complete and validated on a disposable pre-production environment. A successful CI run is not a live mTLS test.
+
 ## Backups and recovery
 
 Back up MongoDB and the encryption key together. Without the matching `PROXOS_ENCRYPTION_KEY`, encrypted Proxmox credentials cannot be recovered.

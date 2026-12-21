@@ -1,0 +1,48 @@
+import { describe, expect, it, vi } from 'vitest'
+import { requireAuth } from '../middleware/require-auth.js'
+import { requireAdmin } from '../middleware/require-admin.js'
+import { hisRouter } from './his.js'
+import { apiRouter } from './index.js'
+
+vi.mock('../config/env.js', () => ({
+  env: {
+    HIS_AGENT_URL: '',
+    HIS_AGENT_CA_FILE: '',
+    HIS_AGENT_CERT_FILE: '',
+    HIS_AGENT_KEY_FILE: '',
+    HIS_AGENT_ALLOWED_CIDRS: [],
+    HOST_NETWORK_SOCKET_PATH: '',
+    PROXMOX_ALLOWED_CIDRS: [],
+  },
+}))
+
+vi.mock('../services/his/client.js', () => ({
+  getHisAgentStatus: vi.fn(),
+  getHisStatusJob: vi.fn(),
+  HisAgentClientError: class HisAgentClientError extends Error {
+    constructor(readonly code: string, message: string) { super(message) }
+  },
+  hisStatusServiceIdSchema: { safeParse: (value: string) => ({
+    success: ['proxui', 'docker', 'docker-engine', 'docker-apps', 'swag', 'monitor', 'dns', 'mail', 'crowdsec', 'node', 'xmrig', 'ai', 'wireguard'].includes(value),
+    data: value,
+  }) },
+  submitHisStatusJob: vi.fn(),
+}))
+
+describe('HIS routes', () => {
+  it('protects the catalogue with authentication', () => {
+    expect(hisRouter.stack[0]?.handle).toBe(requireAuth)
+  })
+
+  it('requires a persisted administrator for status submission and polling', () => {
+    const submit = hisRouter.stack.find((layer) => layer.route?.path === '/services/:serviceId/status')
+    const poll = hisRouter.stack.find((layer) => layer.route?.path === '/jobs/:jobId')
+    expect(submit?.route?.stack[0]?.handle).toBe(requireAdmin)
+    expect(poll?.route?.stack[0]?.handle).toBe(requireAdmin)
+  })
+
+  it('mounts the HIS router in the API', () => {
+    const mount = apiRouter.stack.find((layer) => layer.regexp?.toString().includes('his'))
+    expect(mount).toBeDefined()
+  })
+})

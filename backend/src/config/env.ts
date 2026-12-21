@@ -1,6 +1,7 @@
 import 'dotenv/config'
 import { z } from 'zod'
 import { isValidIpv4Cidr } from '../services/proxmox/target.js'
+import { validateHisAgentBaseUrl } from '../services/his/target.js'
 
 export const MAX_SESSION_AGE_MS = 7 * 24 * 60 * 60 * 1000
 
@@ -33,11 +34,35 @@ const envSchema = z.object({
   PROXMOX_ALLOWED_CIDRS: z.string().default('').transform((value) =>
     value.split(',').map((cidr) => cidr.trim()).filter(Boolean),
   ).refine((cidrs) => cidrs.every(isValidIpv4Cidr), 'PROXMOX_ALLOWED_CIDRS must contain valid IPv4 CIDR ranges.'),
+  HIS_AGENT_URL: z.string().max(512).default(''),
+  HIS_AGENT_CA_FILE: z.string().max(512).default('').refine((value) => !value || value.startsWith('/') && !value.includes('\0'), 'HIS_AGENT_CA_FILE must be an absolute path.'),
+  HIS_AGENT_CERT_FILE: z.string().max(512).default('').refine((value) => !value || value.startsWith('/') && !value.includes('\0'), 'HIS_AGENT_CERT_FILE must be an absolute path.'),
+  HIS_AGENT_KEY_FILE: z.string().max(512).default('').refine((value) => !value || value.startsWith('/') && !value.includes('\0'), 'HIS_AGENT_KEY_FILE must be an absolute path.'),
+  HIS_AGENT_ALLOWED_CIDRS: z.string().default('').transform((value) =>
+    value.split(',').map((cidr) => cidr.trim()).filter(Boolean),
+  ).refine((cidrs) => cidrs.every(isValidIpv4Cidr), 'HIS_AGENT_ALLOWED_CIDRS must contain valid IPv4 CIDR ranges.'),
   HOST_NETWORK_SOCKET_PATH: z.string().max(100).default('').refine((value) => !value || value.startsWith('/') && !value.includes('\0'), 'HOST_NETWORK_SOCKET_PATH must be an absolute Unix socket path.'),
 }).superRefine((value, context) => {
   const hasToken = value.TELEGRAM_BOT_TOKEN.length > 0
   const hasUsers = Object.keys(value.TELEGRAM_USER_MAP).length > 0
   if (hasToken !== hasUsers) context.addIssue({ code: z.ZodIssueCode.custom, message: 'Configure both TELEGRAM_BOT_TOKEN and TELEGRAM_USER_MAP, or leave both empty.' })
+
+  const agentFields = [
+    value.HIS_AGENT_CA_FILE, value.HIS_AGENT_CERT_FILE, value.HIS_AGENT_KEY_FILE,
+    value.HIS_AGENT_ALLOWED_CIDRS.length > 0 ? 'configured' : '',
+  ]
+  if (value.HIS_AGENT_URL) {
+    for (const [index, field] of agentFields.entries()) {
+      if (!field) context.addIssue({ code: z.ZodIssueCode.custom, path: [['HIS_AGENT_CA_FILE', 'HIS_AGENT_CERT_FILE', 'HIS_AGENT_KEY_FILE', 'HIS_AGENT_ALLOWED_CIDRS'][index]], message: 'Tous les paramètres mTLS HIS sont obligatoires lorsque HIS_AGENT_URL est défini.' })
+    }
+    try {
+      validateHisAgentBaseUrl(value.HIS_AGENT_URL, value.HIS_AGENT_ALLOWED_CIDRS)
+    } catch (error) {
+      context.addIssue({ code: z.ZodIssueCode.custom, path: ['HIS_AGENT_URL'], message: error instanceof Error ? error.message : 'HIS_AGENT_URL invalide.' })
+    }
+  } else if (agentFields.some(Boolean)) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ['HIS_AGENT_URL'], message: 'HIS_AGENT_URL est requis lorsque des certificats ou CIDR HIS sont configurés.' })
+  }
 })
 
 export const env = envSchema.parse(process.env)

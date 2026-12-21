@@ -1,18 +1,72 @@
 import { Router } from 'express'
+import { z } from 'zod'
 import { requireAuth } from '../middleware/require-auth.js'
+import { requireAdmin } from '../middleware/require-admin.js'
 import { asyncHandler } from '../middleware/async-handler.js'
 import { hisServices } from '../services/his/catalog.js'
+import {
+  getHisAgentStatus,
+  getHisStatusJob,
+  HisAgentClientError,
+  hisStatusServiceIdSchema,
+  submitHisStatusJob,
+} from '../services/his/client.js'
 
 export const hisRouter = Router()
 hisRouter.use(requireAuth)
 
-// The catalogue is descriptive only until a dedicated, authenticated HIS agent
-// is installed. No shell command or job can be submitted through this endpoint.
+// The catalogue stays descriptive. Only the read-only status API can be
+// activated through mTLS; install/reconfigure/remove remain unavailable.
 hisRouter.get('/services', asyncHandler(async (_req, res) => {
+  const agent = await getHisAgentStatus()
   res.setHeader('Cache-Control', 'no-store')
   res.json({
     executionReady: false,
-    executionMessage: 'Agent HIS non configuré : les opérations restent désactivées.',
+    executionMessage: 'Les opérations d’installation, configuration et suppression restent désactivées.',
+    statusReady: agent.available,
+    statusMessage: agent.available
+      ? 'Agent HIS joignable en mTLS ; seules les sondes de statut sont autorisées.'
+      : 'Agent HIS indisponible ou non configuré.',
+    agent,
     services: hisServices,
   })
+}))
+
+hisRouter.post('/services/:serviceId/status', requireAdmin, asyncHandler(async (req, res) => {
+  const service = hisStatusServiceIdSchema.safeParse(req.params.serviceId)
+  if (!service.success || (req.body !== undefined && (req.body === null || typeof req.body !== 'object' || Array.isArray(req.body) || Object.keys(req.body).length > 0))) {
+    res.status(400).json({ error: 'Service ou paramètres de statut invalides.' })
+    return
+  }
+  try {
+    const job = await submitHisStatusJob(service.data)
+    res.setHeader('Cache-Control', 'no-store')
+    res.status(202).json({ job })
+  } catch (error) {
+    const status = error instanceof HisAgentClientError
+      ? error.code === 'not_configured' ? 503 : error.code === 'rejected' ? 400 : 502
+      : 502
+    res.status(status).json({
+      error: error instanceof HisAgentClientError ? error.message : 'Impossible de contacter l’agent HIS.',
+    })
+  }
+}))
+
+hisRouter.get('/jobs/:jobId', requireAdmin, asyncHandler(async (req, res) => {
+  if (!z.string().uuid().safeParse(req.params.jobId).success) {
+    res.status(400).json({ error: 'Identifiant de tâche HIS invalide.' })
+    return
+  }
+  try {
+    const job = await getHisStatusJob(req.params.jobId)
+    res.setHeader('Cache-Control', 'no-store')
+    res.json({ job })
+  } catch (error) {
+    const status = error instanceof HisAgentClientError
+      ? error.code === 'not_configured' ? 503 : error.code === 'rejected' ? 404 : 502
+      : 502
+    res.status(status).json({
+      error: error instanceof HisAgentClientError ? error.message : 'Impossible de récupérer la tâche HIS.',
+    })
+  }
 }))

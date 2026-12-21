@@ -8,6 +8,7 @@ import { proxmoxProvisioningRouter } from './proxmox-provisioning.js'
 import { usersRouter } from './users.js'
 import { auditRouter } from './audit.js'
 import { hostNetworkRouter } from './host-network.js'
+import { hisRouter } from './his.js'
 
 export const apiRouter = Router()
 apiRouter.use('/health', healthRouter)
@@ -19,3 +20,4 @@ apiRouter.use('/proxmox', proxmoxProvisioningRouter)
 apiRouter.use('/users', usersRouter)
 apiRouter.use('/audit', auditRouter)
 apiRouter.use('/host-network', hostNetworkRouter)
+apiRouter.use('/his', hisRouter)
