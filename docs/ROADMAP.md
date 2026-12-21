@@ -1,39 +1,85 @@
-# Roadmap
+# Feuille de route ProxUI
 
-## V0.1 — MVP foundation
+Ce document est la feuille de route de référence du dépôt. Les cases cochées correspondent aux fonctionnalités intégrées dans le code ; elles ne signifient pas nécessairement qu'une validation sur un véritable hôte Proxmox ou une mise en production a été effectuée.
 
-- [x] Local authentication, session management and first-admin bootstrap
-- [x] Database-backed administrator/user authorization
-- [x] Add Proxmox servers using scoped API tokens
-- [x] Encrypt stored Proxmox credentials at rest (AES-256-GCM)
-- [x] Strict Proxmox destination validation and IPv4 CIDR allowlist
-- [x] Proxmox node, QEMU VM and LXC inventory
-- [x] Storage overview and usage metrics
-- [x] CPU, RAM and network metrics with historical RRD charts
-- [x] VM/CT configuration summaries with safe-field allowlist
-- [x] Confirmed administrator start, graceful shutdown and reboot actions
-- [x] Proxmox task status, logs and persisted recent task history
-- [x] French-first dashboard and user administration
-- [x] Audit trail for authentication, user administration and Proxmox operations
-- [x] Backend/frontend automated tests and GitHub Actions CI
-- [x] Atomic protection against concurrent last-administrator demotion/deletion
-- [x] CSRF protection for cookie-authenticated browser mutations (Origin, custom header and Fetch Metadata)
-- [x] Role-based authorization review for every sensitive endpoint
-- [ ] End-to-end tests against a disposable Proxmox environment
-- [ ] Production TLS termination, firewall policy, automated backups and tested recovery
-- [ ] Security review and operational sign-off
+## V0.1 — Socle de gestion Proxmox
 
-## Later
+- [x] Authentification locale, sessions et initialisation du premier administrateur
+- [x] Comptes, rôles et autorisations administrateur/utilisateur
+- [x] Enregistrement de plusieurs serveurs Proxmox avec tokens API à portée limitée
+- [x] Chiffrement AES-256-GCM des identifiants stockés
+- [x] Validation stricte des destinations Proxmox et allowlist IPv4/CIDR
+- [x] Inventaire des nœuds, VM QEMU, conteneurs LXC et stockages
+- [x] Métriques CPU, RAM et réseau, avec historique RRD
+- [x] Résumés de configuration avec liste blanche des champs exposés
+- [x] Actions administrateur contrôlées : démarrage, arrêt gracieux et redémarrage
+- [x] Suivi des tâches Proxmox, journaux et historique persistant
+- [x] Création de VM/CT depuis des stockages et modèles validés, suivi et audit
+- [x] Inventaire, création et restauration de sauvegardes vers un nouvel ID
+- [x] Liste, création, suppression et restauration de snapshots
+- [x] Modifications autorisées de CPU, RAM, nom, autostart et paramètres réseau sélectionnés
+- [x] Journal d'audit des opérations sensibles
+- [x] Interface française, tableau de bord multi-serveurs et administration des utilisateurs
+- [x] Protection CSRF, contrôle d'origine et revue des autorisations des routes sensibles
+- [x] Tests automatisés frontend/backend/agent et CI GitHub Actions
+- [ ] Tests end-to-end sur un environnement Proxmox jetable
+- [ ] Validation complète TLS, pare-feu, sauvegardes et restauration en conditions de production
+- [ ] Revue de sécurité et validation opérationnelle avant mise en production
 
-- [x] Multi-server resource overview with owner-scoped access and partial-failure handling
-- [ ] Notifications and configurable alerts (Telegram storage thresholds are configurable; node, task and additional notification channels remain outstanding)
-- [x] Proxmox VM/CT creation from validated storage/templates, optional QEMU ISO boot, cluster-wide ID checks, task tracking and audit
-- [x] Proxmox VM/CT backup inventory, creation and restore to a new VM/CT ID
-- [x] Proxmox VM/CT snapshot listing, creation, deletion and rollback API with admin authorization, task tracking and audit trail
-- [x] Admin-only VM/CT configuration updates for name, CPU, RAM and autostart, restricted to stopped guests and audited
-- [x] Admin-only edits to bridge, firewall and VLAN on an existing VM/CT network interface, restricted to stopped guests and audited
-- [ ] More detailed storage and network management (storage operations and broader network configuration remain outstanding)
-- [ ] Optional HIS adapter for explicitly supported workflows
-- [x] Optional Telegram bot interface with Telegram-ID allowlist, role mapping, confirmation and audit
-- [ ] English localization
-- [ ] Host Wi-Fi, captive portal and VPN management: architecture defined in [HOST_NETWORK_DESIGN.md](HOST_NETWORK_DESIGN.md); read-only diagnostics implemented as an optional stage, pending disposable-VM validation. Write operations remain separate future stages.
+## V0.2 — HIS : inventaire, dépendances et simulation
+
+- [x] Intégration du code et de l'installateur HIS dans le dépôt ProxUI
+- [x] Documentation du cycle de vie des services HIS
+- [x] Catalogue HIS validé par rapport au schéma de configuration de l'installateur
+- [x] Modèle typé des dépendances : obligatoires, conditionnelles, intégrations, prérequis hôte et ordre de déploiement
+- [x] Planificateur de dépendances pur, sans effet de bord
+- [x] Simulation d'installation sans exécution ni mutation
+- [x] API authentifiée de simulation HIS
+- [x] Interface de simulation et visualisation du graphe des dépendances
+- [x] Rapprochement en lecture seule du catalogue HIS avec l'inventaire Proxmox multi-serveurs
+- [x] Traitement sûr des inventaires vides ou partiels : ne pas conclure à l'absence d'un service lorsque l'inventaire est incomplet
+- [x] Agent HIS mTLS limité aux sondes de statut autorisées
+- [x] Corrélation des résultats de statut avec la tâche, le service demandé et l'ID VM/CT attendu
+- [ ] Validation de préproduction de l'agent sur un Proxmox jetable, conformément à la procédure documentée
+- [ ] Validation opérationnelle des certificats, de la révocation, des permissions système et du déploiement agent
+
+**Garde-fou actuel :** le catalogue et la simulation ne déclenchent aucune installation, reconfiguration ou suppression. L'exécution distante reste désactivée (executionAvailable=false). L'agent de statut ne constitue pas un moteur d'exécution.
+
+## V0.3 — État réel des services et registre runtime
+
+- [ ] Définir un modèle d'état distinct pour l'invité Proxmox, le service applicatif et la version installée
+- [ ] Distinguer explicitement les états running/stopped de l'invité et healthy/degraded/unknown du service
+- [ ] Définir des sources de vérité et une fraîcheur maximale pour chaque information de statut
+- [ ] Créer un registre runtime HIS pour les services et webapps dont les IDs VM/CT sont attribués dynamiquement
+- [ ] Découvrir les services intégrés à une VM/CT sans les confondre avec des invités autonomes
+- [ ] Rendre visibles les états unknown, stale, partial et non vérifiés dans l'interface
+- [ ] Définir une stratégie fiable de détection des versions et des mises à jour disponibles
+- [ ] Étendre les sondes de statut uniquement après définition de leur contrat, permissions et tests
+
+## V0.4 — Préparation et orchestration contrôlée du cycle de vie HIS
+
+- [ ] Décrire les opérations install, reconfigure, update et remove dans un modèle déclaratif strict
+- [ ] Construire un plan d'exécution explicite à partir du catalogue, des dépendances et de l'état runtime
+- [ ] Ajouter prévisualisation des changements, préconditions, risques et conséquences
+- [ ] Introduire approbation humaine explicite et confirmation renforcée avant toute mutation
+- [ ] Définir une API d'exécution à commandes fixes, sans shell arbitraire ni entrée libre
+- [ ] Ajouter idempotence, verrouillage, journalisation, annulation et reprise contrôlée des opérations
+- [ ] Tester le moteur sur environnement jetable avec scénarios d'échec et de récupération
+- [ ] Maintenir l'exécution désactivée tant que les validations sécurité et préproduction ne sont pas signées
+
+## V0.5 — Exploitation et administration étendues
+
+- [x] Interface Telegram avec allowlist d'identifiants, correspondance des rôles, confirmation et audit
+- [x] Alertes Telegram configurables pour les seuils de stockage
+- [ ] Notifications pour l'état des nœuds, les tâches et les autres événements
+- [ ] Gestion plus complète des stockages et du réseau
+- [ ] Internationalisation anglaise
+- [ ] Gestion Wi-Fi, portail captif et VPN : conception documentée ; diagnostics réseau en lecture seule disponibles en étape optionnelle, validation sur VM jetable encore requise. Les opérations d'écriture restent à concevoir et valider.
+
+## Principes de livraison
+
+1. **Lecture avant écriture :** inventaire, état et simulation doivent être fiables avant d'autoriser une mutation.
+2. **Pas d'inférence hasardeuse :** un inventaire partiel, une sonde absente ou un ID dynamique inconnu donnent un état inconnu, jamais une supposition.
+3. **Séparation des responsabilités :** ProxUI orchestre et présente ; HIS conserve la logique locale d'installation ; l'agent distant expose uniquement des opérations explicitement autorisées.
+4. **Sécurité par défaut :** aucune commande shell arbitraire, aucun accès direct du navigateur à Proxmox et aucune activation implicite de l'exécution distante.
+5. **Validation réelle :** CI verte ne remplace pas les essais sur environnement Proxmox jetable, la revue de sécurité ni le feu vert humain.
