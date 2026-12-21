@@ -13,6 +13,7 @@ import { applyProxmoxGuestObservations } from '../services/his/runtime-proxmox.j
 import { discoverEmbeddedHisComponents } from '../services/his/runtime-discovery.js'
 import { reconcileHisInventory } from '../services/his/inventory.js'
 import { findDuplicateHisRuntimeInstances, resolveHisRuntimeState } from '../services/his/runtime.js'
+import { approveHisOperationPlan, cancelHisOperationPlan, createHisOperationPlan, getHisOperationPlan, HisOrchestrationError, rejectHisOperationPlan, requestHisPlanExecution } from '../services/his/orchestration.js'
 import {
   getHisAgentStatus,
   getHisStatusJob,
@@ -23,6 +24,17 @@ import {
 
 export const hisRouter = Router()
 hisRouter.use(requireAuth)
+
+const hisPlanRequestSchema = z.object({
+  idempotencyKey: z.string().min(8).max(128),
+  intent: z.unknown().refine((value) => value !== undefined),
+}).strict()
+const hisApprovalSchema = z.object({
+  planDigest: z.string().regex(/^[a-f0-9]{64}$/),
+  acknowledgeRisks: z.literal(true),
+  backupReviewed: z.boolean().optional(),
+  secondConfirmation: z.string().max(128).optional(),
+}).strict()
 
 const hisSimulationSchema = z.object({
   selected: z.array(z.string().min(1).max(64)).min(1).max(50),
@@ -53,6 +65,112 @@ hisRouter.post('/simulate', asyncHandler(async (req, res) => {
     }
     throw error
   }
+}))
+
+// Lifecycle planning persists a digest-bound preview only; it never queues work.
+hisRouter.post('/plans', asyncHandler(async (req, res) => {
+  const parsed = hisPlanRequestSchema.safeParse(req.body)
+  if (!parsed.success || !req.session.userId) {
+    res.status(400).json({ error: 'Requête de planification HIS invalide.' })
+    return
+  }
+  try {
+    const plan = await createHisOperationPlan(req.session.userId, parsed.data.intent, parsed.data.idempotencyKey)
+    res.setHeader('Cache-Control', 'no-store')
+    res.status(201).json({ plan })
+  } catch (error) {
+    if (error instanceof HisOrchestrationError) {
+      const status = error.code === 'not_found' ? 404 : error.code === 'invalid' ? 400 : error.code === 'conflict' ? 409 : 422
+      res.status(status).json({ error: error.message })
+      return
+    }
+    throw error
+  }
+}))
+
+hisRouter.get('/plans/:planId', asyncHandler(async (req, res) => {
+  if (!req.session.userId) { res.status(401).json({ error: 'Authentification requise.' }); return }
+  try {
+    const plan = await getHisOperationPlan(req.session.userId, req.params.planId)
+    res.setHeader('Cache-Control', 'no-store')
+    res.json({ plan })
+  } catch (error) {
+    if (error instanceof HisOrchestrationError) {
+      res.status(error.code === 'not_found' ? 404 : 400).json({ error: error.message })
+      return
+    }
+    throw error
+  }
+}))
+
+hisRouter.post('/plans/:planId/approve', requireAdmin, asyncHandler(async (req, res) => {
+  const parsed = hisApprovalSchema.safeParse(req.body)
+  if (!parsed.success || !req.session.userId) { res.status(400).json({ error: 'Approbation HIS invalide.' }); return }
+  try {
+    const plan = await approveHisOperationPlan({ ownerId: req.session.userId, planId: req.params.planId, ...parsed.data })
+    res.setHeader('Cache-Control', 'no-store')
+    res.json({ plan, executionAvailable: false })
+  } catch (error) {
+    if (error instanceof HisOrchestrationError) {
+      const status = error.code === 'not_found' ? 404 : error.code === 'conflict' ? 409 : error.code === 'blocked' ? 422 : 400
+      res.status(status).json({ error: error.message })
+      return
+    }
+    throw error
+  }
+}))
+
+hisRouter.post('/plans/:planId/reject', requireAdmin, asyncHandler(async (req, res) => {
+  if (!req.session.userId || (req.body !== undefined && (req.body === null || typeof req.body !== 'object' || Object.keys(req.body).length !== 0))) {
+    res.status(400).json({ error: 'Requête de rejet invalide.' }); return
+  }
+  try {
+    const plan = await cancelHisOperationPlan(req.session.userId, req.params.planId)
+    res.setHeader('Cache-Control', 'no-store')
+    res.json({ plan })
+  } catch (error) {
+    if (error instanceof HisOrchestrationError) {
+      res.status(error.code === 'not_found' ? 404 : 409).json({ error: error.message })
+      return
+    }
+    throw error
+  }
+}))
+
+hisRouter.post('/plans/:planId/cancel', requireAdmin, asyncHandler(async (req, res) => {
+  if (!req.session.userId || req.body === null || typeof req.body !== 'object' || Object.keys(req.body).length !== 0) {
+    res.status(400).json({ error: 'Requête d’annulation invalide.' }); return
+  }
+  try {
+    const plan = await cancelHisOperationPlan(req.session.userId, req.params.planId)
+    res.setHeader('Cache-Control', 'no-store')
+    res.json({ plan })
+  } catch (error) {
+    if (error instanceof HisOrchestrationError) {
+      res.status(error.code === 'not_found' ? 404 : 409).json({ error: error.message })
+      return
+    }
+    throw error
+  }
+}))
+
+// Explicit fixed route, permanently fail-closed until a separately reviewed gate.
+hisRouter.post('/plans/:planId/execute', requireAdmin, asyncHandler(async (req, res) => {
+  try { await requestHisPlanExecution(req.session.userId!, req.params.planId) } catch (error) {
+    if (error instanceof HisOrchestrationError && error.code === 'execution_disabled') {
+      res.status(423).json({ error: error.message, executionAvailable: false })
+      return
+    }
+    if (error instanceof HisOrchestrationError && error.code === 'not_found') {
+      res.status(404).json({ error: error.message })
+      return
+    }
+    throw error
+  }
+}))
+
+hisRouter.post('/plans/:planId/resume', requireAdmin, asyncHandler(async (_req, res) => {
+  res.status(423).json({ error: 'Reprise désactivée : aucune exécution distante n’est activée.', executionAvailable: false })
 }))
 
 // The catalogue stays descriptive. Only the read-only status API can be

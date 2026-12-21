@@ -21,6 +21,7 @@ type HisService = {
   defaultMode: HisMode | boolean
   configurable: boolean
   risk: 'low' | 'moderate' | 'high' | 'destructive'
+  operations: Array<'status' | 'install' | 'reconfigure' | 'update' | 'remove'>
   execution: 'catalog-only'
 }
 const router = useRouter()
@@ -248,6 +249,112 @@ type HisSimulation = {
   reviewRequired: Array<{ id: string; name: string; risk: string }>
   executionAvailable: false
 }
+
+type HisLifecyclePlan = {
+  _id: string
+  planDigest: string
+  status: 'pending-approval' | 'approved' | 'rejected' | 'cancelled' | 'expired' | 'execution-blocked'
+  expiresAt: string
+  plan: {
+    serviceId: string
+    operation: 'install' | 'reconfigure' | 'update' | 'remove'
+    risk: string
+    status: 'reviewable' | 'blocked'
+    preconditions: Array<{ code: string; state: 'passed' | 'failed' | 'unknown' | 'acknowledgement-required'; detail: string }>
+    steps: Array<{ index: number; serviceId: string; operation: 'install' | 'reconfigure' | 'update' | 'remove' | 'no-op'; target: { guestType: 'ct' | 'vm'; guestId: number }; reason: string }>
+    integrations: Array<{ service: string; requires: string }>
+    impacts: string[]
+    requiresSecondConfirmation: boolean
+    executionAvailable: false
+  }
+}
+const lifecycleOperation = ref<'install' | 'reconfigure' | 'remove'>('install')
+const lifecycleServiceId = ref('swag')
+const lifecycleServerId = ref('')
+const lifecycleRuntimeIdentity = ref('')
+const lifecyclePlan = ref<HisLifecyclePlan | null>(null)
+const lifecycleLoading = ref(false)
+const lifecycleError = ref('')
+const lifecycleAcknowledged = ref(false)
+const lifecycleBackupReviewed = ref(false)
+const lifecycleSecondConfirmation = ref('')
+const lifecycleStateLabels = { passed: 'Validée', failed: 'Échec', unknown: 'Inconnue', 'acknowledgement-required': 'Confirmation requise' } as const
+const lifecycleService = computed(() => services.value.find((item) => item.id === lifecycleServiceId.value))
+const lifecycleOperations = computed(() => (lifecycleService.value?.operations ?? []).filter((item): item is 'install' | 'reconfigure' | 'remove' => ['install', 'reconfigure', 'remove'].includes(item) && !(item === 'install' && lifecycleService.value?.kind === 'dynamic')))
+const lifecycleRuntimeTargets = computed(() => runtime.value?.entries.filter((entry) => entry.serviceId === lifecycleServiceId.value) ?? [])
+const lifecycleCanApprove = computed(() => auth.user?.role === 'admin' && lifecyclePlan.value?.status === 'pending-approval' && lifecyclePlan.value.plan.status === 'reviewable' && lifecycleAcknowledged.value && lifecyclePlan.value.plan.preconditions.every((item) => item.state === 'passed' || (item.code === 'backup-reviewed' && item.state === 'acknowledgement-required' && lifecycleBackupReviewed.value)) && (lifecyclePlan.value.plan.operation !== 'remove' || lifecycleSecondConfirmation.value === 'REMOVE ' + lifecyclePlan.value.plan.serviceId))
+function onLifecycleServiceChange() {
+  resetLifecyclePlan()
+  const available = lifecycleService.value?.operations.filter((item): item is 'install' | 'reconfigure' | 'remove' => ['install', 'reconfigure', 'remove'].includes(item) && !(item === 'install' && lifecycleService.value?.kind === 'dynamic')) ?? []
+  if (!available.includes(lifecycleOperation.value)) lifecycleOperation.value = available[0] ?? 'install'
+}
+function resetLifecyclePlan() {
+  lifecyclePlan.value = null
+  lifecycleError.value = ''
+  lifecycleAcknowledged.value = false
+  lifecycleBackupReviewed.value = false
+  lifecycleSecondConfirmation.value = ''
+}
+async function createLifecyclePlan() {
+  if (!lifecycleService.value || lifecycleLoading.value) return
+  lifecycleLoading.value = true
+  lifecycleError.value = ''
+  try {
+    let target: { serverId: string; guestType: 'ct' | 'vm'; guestId: number; instanceId: string }
+    if (lifecycleOperation.value === 'install') {
+      const service = lifecycleService.value
+      const parent = service.kind === 'embedded' ? services.value.find((item) => (item.kind === 'ct' || item.kind === 'vm') && item.guestId === service.guestId) : undefined
+      const guestType = service.kind === 'ct' || service.kind === 'vm' ? service.kind : parent?.kind === 'vm' ? 'vm' : 'ct'
+      if (!lifecycleServerId.value || !service.guestId) throw new Error('Choisis un serveur et un service avec un identifiant d’invité défini.')
+      target = { serverId: lifecycleServerId.value, guestType, guestId: service.guestId, instanceId: service.id + ':planned' }
+    } else {
+      const [serverId, instanceId] = lifecycleRuntimeIdentity.value.split('|')
+      const entry = lifecycleRuntimeTargets.value.find((item) => item.guest.serverId === serverId && item.instanceId === instanceId)
+      if (!entry) throw new Error('Choisis une instance runtime exacte.')
+      target = { serverId, guestType: entry.guest.type, guestId: entry.guest.id, instanceId: entry.instanceId }
+    }
+    const intent = { schemaVersion: 1, intentId: crypto.randomUUID(), serviceId: lifecycleServiceId.value, operation: lifecycleOperation.value, target, parameters: {} }
+    const response = await api.post<{ plan: HisLifecyclePlan }>('/his/plans', { idempotencyKey: crypto.randomUUID(), intent })
+    lifecyclePlan.value = response.data.plan
+  } catch (e) {
+    lifecycleError.value = e instanceof Error && e.message.startsWith('Choisis') ? e.message : apiError(e, 'Impossible de construire le plan de cycle de vie.')
+  } finally {
+    lifecycleLoading.value = false
+  }
+}
+async function approveLifecyclePlan() {
+  const plan = lifecyclePlan.value
+  if (!plan || !lifecycleCanApprove.value || lifecycleLoading.value) return
+  lifecycleLoading.value = true
+  lifecycleError.value = ''
+  try {
+    const response = await api.post<{ plan: HisLifecyclePlan }>('/his/plans/' + encodeURIComponent(plan._id) + '/approve', {
+      planDigest: plan.planDigest,
+      acknowledgeRisks: true,
+      ...(plan.plan.operation === 'remove' ? { backupReviewed: lifecycleBackupReviewed.value, secondConfirmation: lifecycleSecondConfirmation.value } : {}),
+    })
+    lifecyclePlan.value = response.data.plan
+  } catch (e) {
+    lifecycleError.value = apiError(e, 'Approbation refusée.')
+  } finally {
+    lifecycleLoading.value = false
+  }
+}
+async function closeLifecyclePlan(action: 'reject' | 'cancel') {
+  const plan = lifecyclePlan.value
+  if (!plan || lifecycleLoading.value) return
+  lifecycleLoading.value = true
+  lifecycleError.value = ''
+  try {
+    const response = await api.post<{ plan: HisLifecyclePlan }>('/his/plans/' + encodeURIComponent(plan._id) + '/' + action, {})
+    lifecyclePlan.value = response.data.plan
+  } catch (e) {
+    lifecycleError.value = apiError(e, 'Impossible de clôturer le plan.')
+  } finally {
+    lifecycleLoading.value = false
+  }
+}
+
 const selectedServices = ref<string[]>([])
 const mapsAuth = ref<'none' | 'basic' | 'authelia' | 'auto'>('none')
 const authEnabled = ref(false)
@@ -593,11 +700,85 @@ onUnmounted(() => {
       <div v-if="simulation.reviewRequired.length" class="simulation-subsection review-required"><h3>Revue humaine requise</h3><ul class="detail-list"><li v-for="item in simulation.reviewRequired" :key="item.id"><strong>{{ item.name }}</strong><small>{{ item.id }} · risque {{ item.risk }}</small></li></ul></div>
     </div>
   </section>
+
+  <section class="panel his-lifecycle-planner">
+    <div class="section-heading">
+      <div><p class="eyebrow">V0.4 · CYCLE DE VIE CONTRÔLÉ</p><h2>Préparer une opération HIS</h2></div>
+      <span class="role-label">Exécution verrouillée</span>
+    </div>
+    <p class="muted">Cette étape construit un plan persistant, calcule ses préconditions et attend une approbation administrateur liée à son empreinte. Elle ne contacte pas l’agent et ne lance aucune opération.</p>
+    <div class="his-options">
+      <label>Service
+        <select v-model="lifecycleServiceId" @change="onLifecycleServiceChange">
+          <option v-for="service in services" :key="service.id" :value="service.id">{{ service.name }}</option>
+        </select>
+      </label>
+      <label>Opération
+        <select v-model="lifecycleOperation" @change="resetLifecyclePlan">
+          <option v-for="operation in lifecycleOperations" :key="operation" :value="operation">{{ operation === 'install' ? 'Installer' : operation === 'reconfigure' ? 'Reconfigurer' : 'Supprimer' }}</option>
+        </select>
+      </label>
+      <label v-if="lifecycleOperation === 'install'">Serveur Proxmox
+        <select v-model="lifecycleServerId" @change="resetLifecyclePlan">
+          <option value="">Choisir un serveur</option>
+          <option v-for="server in inventory?.servers ?? []" :key="server.id" :value="server.id">{{ server.name }}</option>
+        </select>
+      </label>
+      <label v-else>Instance runtime cible
+        <select v-model="lifecycleRuntimeIdentity" @change="resetLifecyclePlan">
+          <option value="">Choisir une instance</option>
+          <option v-for="entry in lifecycleRuntimeTargets" :key="entry.guest.serverId + '|' + entry.instanceId" :value="entry.guest.serverId + '|' + entry.instanceId">{{ entry.instanceId }} · {{ entry.guest.type.toUpperCase() }} {{ entry.guest.id }} · {{ entry.guest.serverId }}</option>
+        </select>
+      </label>
+    </div>
+    <div class="his-simulation-actions">
+      <span class="muted">Aucune commande libre ; paramètres stricts et fermés.</span>
+      <button class="primary-button" :disabled="lifecycleLoading || !services.length || !lifecycleOperations.length" @click="createLifecyclePlan">{{ lifecycleLoading ? 'Calcul…' : 'Construire le plan' }}</button>
+    </div>
+    <p v-if="lifecycleError" class="notice error-notice" role="alert">{{ lifecycleError }}</p>
+    <div v-if="lifecyclePlan" class="his-simulation-result">
+      <div class="simulation-banner"><strong>{{ lifecyclePlan.plan.status === 'reviewable' ? 'Plan prêt pour revue humaine' : 'Plan bloqué par des préconditions' }}</strong><span>{{ lifecyclePlan.status }} · {{ lifecyclePlan.plan.risk }}</span></div>
+      <p class="muted">Empreinte SHA-256 : <code>{{ lifecyclePlan.planDigest }}</code></p>
+      <p class="muted">Expiration : {{ new Date(lifecyclePlan.expiresAt).toLocaleString() }} · Exécution : désactivée</p>
+      <h3>Préconditions</h3>
+      <ul class="detail-list">
+        <li v-for="item in lifecyclePlan.plan.preconditions" :key="item.code"><strong>{{ item.code }} · {{ lifecycleStateLabels[item.state] }}</strong><small>{{ item.detail }}</small></li>
+      </ul>
+      <h3>Étapes prévues</h3>
+      <ol class="deployment-list"><li v-for="step in lifecyclePlan.plan.steps" :key="step.index"><span class="step-number">{{ step.index }}</span><span>{{ serviceName(step.serviceId) }} · {{ step.operation }}</span><small>{{ step.target.guestType.toUpperCase() }} {{ step.target.guestId }} · {{ step.reason }}</small></li></ol>
+      <div v-if="lifecyclePlan.plan.impacts.length" class="simulation-subsection"><h3>Impacts possibles</h3><ul class="detail-list"><li v-for="impact in lifecyclePlan.plan.impacts" :key="impact">{{ impact }}</li></ul></div>
+      <div v-if="lifecyclePlan.status === 'pending-approval' && auth.user?.role === 'admin'" class="his-approval-panel">
+        <label class="his-option-check"><input v-model="lifecycleAcknowledged" type="checkbox"> J’ai lu les préconditions, les risques et les impacts de ce plan.</label>
+        <template v-if="lifecyclePlan.plan.operation === 'remove'">
+          <label class="his-option-check"><input v-model="lifecycleBackupReviewed" type="checkbox"> Je confirme avoir vérifié hors bande une sauvegarde exploitable.</label>
+          <label>Seconde confirmation : saisir <code>REMOVE {{ lifecyclePlan.plan.serviceId }}</code>
+            <input v-model="lifecycleSecondConfirmation" type="text" autocomplete="off">
+          </label>
+        </template>
+        <div class="his-simulation-actions">
+          <button class="primary-button" :disabled="!lifecycleCanApprove || lifecycleLoading" @click="approveLifecyclePlan">Approuver le plan</button>
+          <button class="text-button" :disabled="lifecycleLoading" @click="closeLifecyclePlan('reject')">Rejeter</button>
+        </div>
+      </div>
+      <div v-else-if="lifecyclePlan.status === 'approved'" class="notice">Plan approuvé et cible verrouillée. L’exécution reste bloquée jusqu’à la validation préproduction et à un GO distinct.</div>
+      <div v-else-if="['pending-approval', 'approved'].includes(lifecyclePlan.status)" class="his-simulation-actions">
+        <span class="muted">Approbation administrateur requise.</span>
+        <button class="text-button" :disabled="lifecycleLoading" @click="closeLifecyclePlan('cancel')">Annuler le plan</button>
+      </div>
+      <p v-else class="muted">État du plan : {{ lifecyclePlan.status }}</p>
+      <p class="notice">Les boutons d’exécution et de reprise ne sont pas disponibles : aucun job distant ne peut être démarré dans cette version.</p>
+    </div>
+  </section>
+
   <p class="footer-note">ProxUI · Le catalogue est informatif. Aucune installation, suppression ou reconfiguration n’est déclenchée depuis cet écran.</p>
 </main>
 </template>
 
 <style scoped>
+.his-lifecycle-planner { margin:1.5rem 0; display:grid; gap:1rem; }
+.his-approval-panel { display:grid; gap:.75rem; padding:1rem; border:1px solid var(--surface-border); border-radius:.6rem; }
+.his-approval-panel label:not(.his-option-check) { display:grid; gap:.4rem; }
+.his-approval-panel input[type=text] { max-width:32rem; padding:.6rem; border:1px solid var(--surface-border); border-radius:.4rem; background:var(--surface-card); color:inherit; }
 .his-dependency-graph { margin-bottom:1.5rem; display:grid; gap:1rem; }
 .his-inventory-overview { margin-bottom:1.5rem; display:grid; gap:.75rem; }
 .his-runtime-overview { margin-bottom:1.5rem; display:grid; gap:.75rem; }

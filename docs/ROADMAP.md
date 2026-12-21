@@ -66,13 +66,16 @@ La V0.3 est terminée côté code et interface. La collecte automatique des vers
 ## V0.4 — Préparation et orchestration contrôlée du cycle de vie HIS
 
 - [x] Définir un contrat strict d'intention déclarative install/reconfigure/update/remove, avec identité cible, risques, préconditions, effets et approbation dérivés côté serveur (sans API ni exécution). Les capacités non déclarées au catalogue restent refusées.
-- [ ] Construire un plan d'exécution explicite à partir du catalogue, des dépendances et de l'état runtime
-- [ ] Ajouter prévisualisation des changements, préconditions, risques et conséquences
-- [ ] Introduire un workflow d'approbation humaine persisté, lié au digest du plan et confirmation renforcée avant toute mutation (le contrat d'intention impose déjà une approbation conceptuelle).
-- [ ] Définir une API d'exécution à commandes fixes, sans shell arbitraire ni entrée libre
-- [ ] Ajouter idempotence, verrouillage, journalisation, annulation et reprise contrôlée des opérations
-- [ ] Tester le moteur sur environnement jetable avec scénarios d'échec et de récupération
-- [ ] Maintenir l'exécution désactivée tant que les validations sécurité et préproduction ne sont pas signées
+- [x] Construire et persister un plan déterministe à partir du catalogue, des dépendances, de l'inventaire et des identités runtime exactes ; les inconnues bloquent le plan
+- [x] Prévisualiser les étapes ordonnées, les invités cibles, les préconditions, les risques, les intégrations et les impacts
+- [x] Persister approbation/rejet/annulation administrateur, liés au digest SHA-256 ; double confirmation et attestation de revue de sauvegarde pour remove
+- [x] Exposer une surface API de cycle de vie à routes fixes et paramètres stricts ; l'endpoint execute est fermé (423) et n'accepte aucune commande ni argument libre
+- [x] Ajouter idempotence persistée, verrou unique serveur/type/ID à l'approbation, journal persistant des décisions, rejet et annulation avant exécution
+- [ ] Implémenter reprise/annulation des jobs distants en cours après définition du worker et du protocole d'exécution ; les routes restent fermées (423) tant qu'aucun job distant n'est autorisé
+- [ ] Valider le moteur et les mappings sur un environnement Proxmox jetable avec scénarios d'échec, concurrence, coupure réseau et récupération (non réalisable depuis la CI GitHub seule)
+- [x] Maintenir l'exécution et la reprise distantes désactivées tant que les validations sécurité et préproduction ne sont pas signées
+
+La préparation logicielle V0.4 (contrats, planification, revue, persistance, concurrence et API fermée) est intégrée. La V0.4 ne sera considérée opérationnellement validée qu'après les essais Proxmox jetable, la revue de sécurité et un GO humain distinct ; aucun service distant n'est exécuté par cette version.
 
 ## V0.5 — Exploitation et administration étendues
 

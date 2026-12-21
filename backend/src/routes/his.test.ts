@@ -16,6 +16,18 @@ vi.mock('../config/env.js', () => ({
   },
 }))
 
+vi.mock('../services/his/orchestration.js', () => ({
+  approveHisOperationPlan: vi.fn(),
+  cancelHisOperationPlan: vi.fn(),
+  createHisOperationPlan: vi.fn(),
+  getHisOperationPlan: vi.fn(),
+  HisOrchestrationError: class HisOrchestrationError extends Error {
+    constructor(readonly code: string, message: string) { super(message) }
+  },
+  rejectHisOperationPlan: vi.fn(),
+  requestHisPlanExecution: vi.fn(),
+}))
+
 vi.mock('../services/his/client.js', () => ({
   getHisAgentStatus: vi.fn(),
   getHisStatusJob: vi.fn(),
@@ -69,6 +81,24 @@ describe('HIS routes', () => {
     const poll = hisRouter.stack.find((layer) => layer.route?.path === '/jobs/:jobId')
     expect(submit?.route?.stack[0]?.handle).toBe(requireAdmin)
     expect(poll?.route?.stack[0]?.handle).toBe(requireAdmin)
+  })
+
+
+  it('exposes owner-scoped planning and review routes with administrator approval gates', () => {
+    const create = hisRouter.stack.find((layer) => layer.route?.path === '/plans')
+    const get = hisRouter.stack.find((layer) => layer.route?.path === '/plans/:planId')
+    const approve = hisRouter.stack.find((layer) => layer.route?.path === '/plans/:planId/approve')
+    const reject = hisRouter.stack.find((layer) => layer.route?.path === '/plans/:planId/reject')
+    const cancel = hisRouter.stack.find((layer) => layer.route?.path === '/plans/:planId/cancel')
+    const execute = hisRouter.stack.find((layer) => layer.route?.path === '/plans/:planId/execute')
+    const resume = hisRouter.stack.find((layer) => layer.route?.path === '/plans/:planId/resume')
+    expect(create?.route?.stack).toHaveLength(1)
+    expect(get?.route?.stack).toHaveLength(1)
+    expect(approve?.route?.stack[0]?.handle).toBe(requireAdmin)
+    expect(reject?.route?.stack[0]?.handle).toBe(requireAdmin)
+    expect(cancel?.route?.stack[0]?.handle).toBe(requireAdmin)
+    expect(execute?.route?.stack[0]?.handle).toBe(requireAdmin)
+    expect(resume?.route?.stack[0]?.handle).toBe(requireAdmin)
   })
 
   it('mounts the HIS router in the API', () => {

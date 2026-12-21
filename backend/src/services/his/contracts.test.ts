@@ -59,6 +59,11 @@ describe('declarative HIS operation intents', () => {
     expect(intent.effects).toContain('data-delete')
     expect(intent.approval.secondConfirmation).toBe(true)
   })
+  it('does not model embedded installation as guest creation', () => {
+    const embedded = buildHisOperationIntent({ ...baseIntent, serviceId: 'crowdsec', operation: 'install', target: { ...baseIntent.target, instanceId: 'crowdsec:swag' } })
+    expect(embedded.effects).toEqual(['service-install'])
+    expect(embedded.effects).not.toContain('guest-create')
+  })
   it('does not advertise unsupported update operations as available', () => {
     expect(() => buildHisOperationIntent({ ...baseIntent, operation: 'update' })).toThrow(/non déclarée/)
   })

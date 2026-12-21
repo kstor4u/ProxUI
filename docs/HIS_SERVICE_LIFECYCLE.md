@@ -125,3 +125,14 @@ This is a **planning data contract only**:
 - service-specific parameters remain closed/empty until dedicated strict schemas and installer mappings are implemented.
 
 The model is deliberately not an execution API. The execution gate in section 6 remains fully in force.
+
+
+## 10. Orchestration contrôlée V0.4
+
+Le détail du contrat et des routes est décrit dans [HIS_ORCHESTRATION_V04.md](./HIS_ORCHESTRATION_V04.md). Le flux logiciel est désormais : intention stricte → plan déterministe → préconditions explicites → empreinte SHA-256 → approbation administrateur → verrou de concurrence sur la cible. La création du plan et son approbation ne lancent aucun job.
+
+Les plans sont isolés par propriétaire, idempotents par clé, expirent après 30 minutes et conservent un journal des décisions. L'approbation est refusée si l'empreinte a changé, si le plan a expiré, si la cible est ambiguë, si l'inventaire est incomplet ou si une précondition échoue. La suppression nécessite une attestation humaine de revue de sauvegarde et la seconde confirmation exacte.
+
+L'API expose des routes fixes de planification, approbation, rejet, annulation et demande d'exécution. La route d'exécution renvoie toujours `423 Locked`; la reprise distante est également fermée. Il n'existe aucun worker de mutation ni mapping d'installation actif. Le verrou enregistré protège la concurrence des plans approuvés et ne doit pas être interprété comme un verrou d'exécution agent.
+
+Les tests automatisés couvrent le calcul du plan, les préconditions, les services intégrés et les gardes de routes. La validation sur Proxmox jetable, les scénarios d'échec/récupération et la revue sécurité restent obligatoires avant toute activation ultérieure.
