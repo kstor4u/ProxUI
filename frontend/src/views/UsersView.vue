@@ -104,7 +104,7 @@ onMounted(async () => {
             <option value="admin">{{ t("Administrateur") }}</option>
           </select>
         </label>
-        <button class="primary-button" type="submit" :disabled="saving">{{ saving ? 'Création…' : 'Créer le compte' }}</button>
+        <button class="primary-button" type="submit" :disabled="saving">{{ t(saving ? 'Création…' : 'Créer le compte') }}</button>
       </form>
       <p class="hint">{{ t("Le mot de passe est haché côté serveur. Communique-le à l’utilisateur par un canal sécurisé.") }}</p>
     </section>
@@ -112,7 +112,7 @@ onMounted(async () => {
     <section class="panel">
       <div class="section-heading">
         <div><p class="eyebrow">{{ t("ACCÈS À L’APPLICATION") }}</p><h2>{{ t("Comptes existants") }}</h2></div>
-        <span class="muted">{{ users.length }} compte(s)</span>
+        <span class="muted">{{ users.length }} {{ t('compte(s)') }}</span>
       </div>
       <p v-if="loading" class="muted" role="status">{{ t("Chargement…") }}</p>
       <div v-else-if="users.length" class="managed-user-list">
@@ -130,7 +130,7 @@ onMounted(async () => {
             <option value="user">{{ t("Utilisateur") }}</option>
             <option value="admin">{{ t("Administrateur") }}</option>
           </select>
-          <span v-else class="current-user-label">Ton rôle : {{ t(user.role === 'admin' ? 'Administrateur' : 'Utilisateur') }}</span>
+          <span v-else class="current-user-label">{{ t('Ton rôle :') }} {{ t(user.role === 'admin' ? 'Administrateur' : 'Utilisateur') }}</span>
           <button
             v-if="user.id !== auth.user?.id"
             class="danger-button"
