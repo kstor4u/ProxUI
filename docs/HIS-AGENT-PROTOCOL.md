@@ -1,6 +1,6 @@
 # Protocole de l’agent HIS
 
-**Statut : proposition d’architecture — non implémentée, non activée.**  
+**Statut : architecture cible. Seules les sondes de statut en lecture seule sont implémentées (agent mTLS dans le dépôt HIS, client et routes dans ProxUI) ; aucune opération de modification n’existe et rien n’est installé en production.**  
 Ce document fixe les contraintes de sécurité avant toute exécution de HIS depuis ProxUI. Il ne constitue pas une autorisation d’exécuter des commandes sur l’hôte Proxmox.
 
 ## 1. Architecture et frontière de confiance
@@ -139,11 +139,12 @@ Avant d’activer une seule opération :
 
 ## 9. État actuel
 
-À la date de rédaction :
+À la date de mise à jour (21 décembre 2026) :
 
-- ProxUI expose uniquement le catalogue HIS en lecture seule.
-- Le contrat Zod côté backend est strict mais n’est pas exposé par une route HTTP.
-- Aucun agent n’est implémenté ou installé.
-- Aucune requête d’action n’est transmise à HIS.
-- Aucun déploiement réel n’a été réalisé sur le serveur Proxmox.
-- Le catalogue reste descriptif : la présence d’une opération dans le catalogue ne signifie pas qu’un wrapper sûr existe.
+- L’agent mTLS (`agent/` du dépôt `kstor4u/HIS`) et le client ProxUI (`backend/src/services/his/client.ts`) existent. Une seule opération est acceptée : `status`, en lecture seule, pour 13 services via des sondes à commande fixe.
+- ProxUI : `POST /api/his/services/:serviceId/status` (administrateur uniquement, audité) crée un job ; `GET /api/his/jobs/:jobId` en lit le résultat. Une sonde déjà en file ou en cours pour le même service est réutilisée plutôt que dupliquée, et toute réponse de l’agent dont l’identité ne correspond pas à la demande est rejetée.
+- Le client est autorisé par son CN **et** par le SAN URI `urn:proxui:instance:<CN>` émis par `agent/certificates/issue.sh`.
+- Aucune opération d’installation, de configuration ou de suppression n’est exposée : le catalogue reste descriptif pour celles-ci.
+- Aucun déploiement réel n’a été réalisé sur un serveur Proxmox ; le plan de validation préproduction est dans le dépôt HIS (`docs/HIS_AGENT_PREPROD_VALIDATION.md`).
+- Non encore automatisé dans HIS : règle de pare-feu CT 114 → hôte:9443 et dépôt des certificats clients dans `/opt/proxui/secrets/his-agent` avec le propriétaire attendu par le backend.
+- Les identifiants d’invités des sondes sont fixés dans l’agent (valeurs par défaut de HIS) ; une installation qui les modifie devra adapter l’agent.

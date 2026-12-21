@@ -29,6 +29,7 @@ ProxUI is an independent web application for managing Proxmox VE through its API
 - Administrator-only start, graceful shutdown and reboot actions
 - Proxmox task status, task logs and persisted recent task history
 - Administrator audit log for authentication, user and infrastructure operations
+- Read-only HIS service status probes through an mTLS agent (administrators only, audited; no install/remove operation is exposed)
 - Vue dashboard with French UI, server selection and automatic refresh
 - Backend/frontend build and test workflows in GitHub Actions
 

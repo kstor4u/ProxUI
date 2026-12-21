@@ -3,8 +3,14 @@
 ## État actuel
 
 ProxUI expose un catalogue descriptif des services gérés par HIS via
-`GET /api/his/services`. La réponse indique explicitement
-`executionReady: false` : aucune commande n'est lancée depuis cette API.
+`GET /api/his/services`, qui indique aussi si l'agent HIS est joignable en mTLS
+(`statusReady`). `executionReady` reste `false` : aucune opération d'installation,
+de configuration ou de suppression n'est possible.
+
+Seules les sondes de statut en lecture seule sont disponibles, pour les
+administrateurs : `POST /api/his/services/:serviceId/status` crée un job
+(audité, réutilisé s'il est déjà en cours pour le même service) et
+`GET /api/his/jobs/:jobId` en lit le résultat. Voir `HIS-AGENT-PROTOCOL.md`.
 
 Les identifiants du catalogue correspondent aux flags `ENABLE_*` et aux IDs
 d'invités définis dans HIS. Les modes par défaut distinguent les choix demandés
@@ -16,7 +22,7 @@ Un premier contrat Zod est défini dans `backend/src/services/his/contracts.ts`.
 Il limite les identifiants et opérations, refuse les propriétés inconnues et
 interdit tout paramètre libre. Une confirmation explicite est exigée pour
 `remove`, `cleanup` ou le mode `remove`. Ce contrat n'est volontairement pas
-exposé par une route HTTP : il ne déclenche encore aucun job.
+exposé par une route HTTP : il ne déclenche encore aucun job de modification.
 
 ## Architecture d'exécution cible
 
