@@ -210,10 +210,21 @@ export function buildHisDependencyPlan(
     || (edge.kind === 'conditional' && isConditionalActive(edge, options)),
   )
 
-  // Conditional dependencies participate in cycle detection only when their
-  // condition is active. They do not override the installer's observed order.
+  let changed = true
+  while (changed) {
+    changed = false
+    for (const edge of requiredEdges) {
+      if (included.has(edge.from) && !included.has(edge.to)) {
+        included.add(edge.to)
+        changed = true
+      }
+    }
+  }
+
+  // Conditional cycles are rejected only when the active plan reaches them.
+  // They do not override the installer's observed deployment order.
   const activeDependencyGraph = new Map<string, string[]>()
-  for (const edge of requiredEdges) {
+  for (const edge of requiredEdges.filter((item) => included.has(item.from) && included.has(item.to))) {
     activeDependencyGraph.set(edge.to, [...(activeDependencyGraph.get(edge.to) ?? []), edge.from])
   }
   const visiting = new Set<string>()
@@ -227,16 +238,6 @@ export function buildHisDependencyPlan(
     visited.add(node)
   }
   for (const node of activeDependencyGraph.keys()) visitDependency(node)
-  let changed = true
-  while (changed) {
-    changed = false
-    for (const edge of requiredEdges) {
-      if (included.has(edge.from) && !included.has(edge.to)) {
-        included.add(edge.to)
-        changed = true
-      }
-    }
-  }
 
   const activeServices = [...included]
   const orderEdges = [
