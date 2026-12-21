@@ -44,7 +44,7 @@ describe('HIS runtime persistence boundary', () => {
 
   it('rejects invalid entries before touching persistence', async () => {
     await expect(persistHisRuntimeEntry(ownerId, serverId, { ...entry, shell: 'id' }))
-      .rejects.toMatchObject<Partial<HisRuntimeRegistryError>>({ code: 'invalid_entry' })
+      .rejects.toMatchObject({ code: 'invalid_entry' } satisfies Partial<HisRuntimeRegistryError>)
     expect(mocks.exists).not.toHaveBeenCalled()
     expect(mocks.findOneAndUpdate).not.toHaveBeenCalled()
   })
