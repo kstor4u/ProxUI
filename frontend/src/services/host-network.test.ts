@@ -1,0 +1,15 @@
+import { describe, expect, it } from 'vitest'
+import { hostNetworkAvailabilityMessage, hostNetworkLabel } from './host-network.js'
+
+describe('host network labels', () => {
+  it('maps agent and NetworkManager states to French labels', () => {
+    expect(hostNetworkAvailabilityMessage('agent-not-configured')).toBe('L’agent hôte est désactivé.')
+    expect(hostNetworkLabel('portal')).toBe('Portail captif')
+    expect(hostNetworkLabel('wifi')).toBe('Wi-Fi')
+  })
+
+  it('keeps unknown values safe and readable', () => {
+    expect(hostNetworkAvailabilityMessage('unexpected')).toBe('État réseau hôte indisponible.')
+    expect(hostNetworkLabel('future-state')).toBe('future-state')
+  })
+})
