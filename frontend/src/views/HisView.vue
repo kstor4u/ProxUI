@@ -271,6 +271,15 @@ type HisLifecyclePlan = {
     executionAvailable: false
   }
 }
+type HisReconciliationRecord = {
+  _id: string
+  planDigest: string
+  decision: 'confirm-no-effect' | 'confirm-completed' | 'keep-ambiguous'
+  actorId: string
+  decidedAt: string
+  auditDetail: string
+  receipt: { effectState: 'not_started' | 'verified_complete' | 'ambiguous'; observedAt: string; checks: Array<{ code: string; passed: boolean; detail: string }> }
+}
 const lifecycleOperation = ref<'install' | 'reconfigure' | 'remove'>('install')
 const lifecycleServiceId = ref('swag')
 const lifecycleServerId = ref('')
@@ -281,6 +290,12 @@ const lifecycleError = ref('')
 const lifecycleAcknowledged = ref(false)
 const lifecycleBackupReviewed = ref(false)
 const lifecycleSecondConfirmation = ref('')
+const reconciliationRecords = ref<HisReconciliationRecord[]>([])
+const reconciliationLoading = ref(false)
+const reconciliationError = ref('')
+const reconciliationReceiptText = ref('')
+const reconciliationDecision = ref<HisReconciliationRecord['decision']>('keep-ambiguous')
+const reconciliationSubmitting = ref(false)
 const lifecycleStateLabels = { passed: 'Validée', failed: 'Échec', unknown: 'Inconnue', 'acknowledgement-required': 'Confirmation requise' } as const
 const lifecycleService = computed(() => services.value.find((item) => item.id === lifecycleServiceId.value))
 const lifecycleOperations = computed(() => (lifecycleService.value?.operations ?? []).filter((item): item is 'install' | 'reconfigure' | 'remove' => ['install', 'reconfigure', 'remove'].includes(item) && !(item === 'install' && lifecycleService.value?.kind === 'dynamic')))
@@ -297,6 +312,41 @@ function resetLifecyclePlan() {
   lifecycleAcknowledged.value = false
   lifecycleBackupReviewed.value = false
   lifecycleSecondConfirmation.value = ''
+  reconciliationRecords.value = []
+  reconciliationReceiptText.value = ''
+  reconciliationError.value = ''
+}
+async function loadLifecycleReconciliation() {
+  const plan = lifecyclePlan.value
+  if (!plan) return
+  reconciliationLoading.value = true
+  reconciliationError.value = ''
+  try {
+    const response = await api.get<{ records: HisReconciliationRecord[] }>('/his/plans/' + encodeURIComponent(plan._id) + '/reconciliation')
+    if (lifecyclePlan.value?._id === plan._id) reconciliationRecords.value = response.data.records
+  } catch (e) {
+    reconciliationError.value = apiError(e, 'Impossible de charger l’historique de réconciliation.')
+  } finally {
+    reconciliationLoading.value = false
+  }
+}
+async function submitLifecycleReconciliation() {
+  const plan = lifecyclePlan.value
+  if (!plan || auth.user?.role !== 'admin' || reconciliationSubmitting.value || !reconciliationReceiptText.value.trim()) return
+  reconciliationSubmitting.value = true
+  reconciliationError.value = ''
+  try {
+    const receipt: unknown = JSON.parse(reconciliationReceiptText.value)
+    await api.post('/his/plans/' + encodeURIComponent(plan._id) + '/reconciliation', { receipt, decision: reconciliationDecision.value })
+    reconciliationReceiptText.value = ''
+    await loadLifecycleReconciliation()
+  } catch (e) {
+    reconciliationError.value = e instanceof SyntaxError
+      ? 'Le reçu doit être un JSON valide.'
+      : apiError(e, 'Décision de réconciliation refusée.')
+  } finally {
+    reconciliationSubmitting.value = false
+  }
 }
 async function createLifecyclePlan() {
   if (!lifecycleService.value || lifecycleLoading.value) return
@@ -319,6 +369,7 @@ async function createLifecyclePlan() {
     const intent = { schemaVersion: 1, intentId: crypto.randomUUID(), serviceId: lifecycleServiceId.value, operation: lifecycleOperation.value, target, parameters: {} }
     const response = await api.post<{ plan: HisLifecyclePlan }>('/his/plans', { idempotencyKey: crypto.randomUUID(), intent })
     lifecyclePlan.value = response.data.plan
+    await loadLifecycleReconciliation()
   } catch (e) {
     lifecycleError.value = e instanceof Error && e.message.startsWith('Choisis') ? e.message : apiError(e, t('Impossible de construire le plan de cycle de vie.'))
   } finally {
@@ -337,6 +388,7 @@ async function approveLifecyclePlan() {
       ...(plan.plan.operation === 'remove' ? { backupReviewed: lifecycleBackupReviewed.value, secondConfirmation: lifecycleSecondConfirmation.value } : {}),
     })
     lifecyclePlan.value = response.data.plan
+    await loadLifecycleReconciliation()
   } catch (e) {
     lifecycleError.value = apiError(e, t('Approbation refusée.'))
   } finally {
@@ -351,6 +403,7 @@ async function closeLifecyclePlan(action: 'reject' | 'cancel') {
   try {
     const response = await api.post<{ plan: HisLifecyclePlan }>('/his/plans/' + encodeURIComponent(plan._id) + '/' + action, {})
     lifecyclePlan.value = response.data.plan
+    await loadLifecycleReconciliation()
   } catch (e) {
     lifecycleError.value = apiError(e, t('Impossible de clôturer le plan.'))
   } finally {
@@ -771,6 +824,33 @@ onUnmounted(() => {
         <button class="text-button" :disabled="lifecycleLoading" @click="closeLifecyclePlan('cancel')">Annuler le plan</button>
       </div>
       <p v-else class="muted">État du plan : {{ lifecyclePlan.status }}</p>
+      <section class="simulation-subsection" aria-labelledby="his-reconciliation-title">
+        <h3 id="his-reconciliation-title">Réconciliation humaine</h3>
+        <p class="muted">Un reçu de postcondition strict, lié au digest et à la cible exacte, est requis. Une décision ne déclenche jamais de commande distante ni de reprise automatique.</p>
+        <p v-if="reconciliationLoading" class="muted">Chargement de l’historique…</p>
+        <p v-if="reconciliationError" class="notice error-notice" role="alert">{{ reconciliationError }}</p>
+        <ul v-if="reconciliationRecords.length" class="detail-list">
+          <li v-for="record in reconciliationRecords" :key="record._id">
+            <strong>{{ record.decision }} · {{ record.receipt.effectState }}</strong>
+            <small>{{ new Date(record.decidedAt).toLocaleString(locale === 'en' ? 'en-US' : 'fr-FR') }} · {{ record.auditDetail }}</small>
+            <small v-for="check in record.receipt.checks" :key="check.code">{{ check.code }} : {{ check.passed ? 'validé' : 'échec' }} — {{ check.detail }}</small>
+          </li>
+        </ul>
+        <p v-else-if="!reconciliationLoading" class="muted">Aucune décision enregistrée pour ce plan.</p>
+        <div v-if="auth.user?.role === 'admin'" class="his-approval-panel">
+          <label>Décision humaine
+            <select v-model="reconciliationDecision">
+              <option value="confirm-no-effect">Confirmer l’absence d’effet</option>
+              <option value="confirm-completed">Confirmer les postconditions terminées</option>
+              <option value="keep-ambiguous">Conserver l’état ambigu et le verrou</option>
+            </select>
+          </label>
+          <label>Reçu JSON de postcondition
+            <textarea v-model="reconciliationReceiptText" rows="7" spellcheck="false" placeholder='{"schemaVersion":1,"planDigest":"…","target":{"serverId":"…","guestType":"ct","guestId":101,"instanceId":"…"},"effectState":"ambiguous","observedAt":"2026-12-21T12:00:00Z","checks":[{"code":"manual-review","passed":false,"detail":"Preuve à documenter"}]}'></textarea>
+          </label>
+          <button class="primary-button" :disabled="reconciliationSubmitting || !reconciliationReceiptText.trim()" @click="submitLifecycleReconciliation">{{ reconciliationSubmitting ? 'Enregistrement…' : 'Enregistrer la décision' }}</button>
+        </div>
+      </section>
       <p class="notice">Les boutons d’exécution et de reprise ne sont pas disponibles : aucun job distant ne peut être démarré dans cette version.</p>
     </div>
   </section>

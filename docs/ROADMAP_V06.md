@@ -14,11 +14,11 @@ Faire passer ProxUI d'une orchestration préparée et observable à un système 
 - [x] Aucun secret, token, manifeste complet ou journal brut dans une notification ; les notifications d'opérations utilisent uniquement l'action et une cible bornée.
 
 ### B. Fiabilité des opérations HIS
-- [ ] Réconciliation humaine des opérations ambiguës, avec preuve, acteur, horodatage et décision audités.
-- [ ] Reçus de postconditions versionnés et liés à l'identité exacte de la cible et au digest du plan.
+- [x] Réconciliation humaine des opérations ambiguës, avec reçu de preuve, acteur, horodatage et décision audités.
+- [x] Reçus de postconditions versionnés et liés à l'identité exacte de la cible et au digest du plan.
 - [ ] Annulation coopérative et reprise uniquement lorsqu'un wrapper prouve qu'aucun effet ambigu ne peut être répété.
-- [ ] Verrous conservés tant qu'une cible est en état ambigu ; aucune relance automatique d'une mutation incertaine.
-- [ ] API et UI de consultation explicites, sans endpoint de commande libre.
+- [x] Verrous conservés tant qu'une cible est en état ambigu ; aucune relance automatique d'une mutation incertaine.
+- [x] API et UI de consultation et d'enregistrement des décisions, sans endpoint de commande libre.
 
 ### C. Préflight distant strictement non mutateur
 - [ ] Enregistrer un parcours dédié de demande/consultation du préflight SWAG derrière un drapeau distinct, désactivé par défaut.
@@ -37,7 +37,7 @@ Faire passer ProxUI d'une orchestration préparée et observable à un système 
 
 1. [x] Notifications d'état des nœuds et de fin de tâches, avec déduplication persistante.
 2. [x] Historique, préférences, anti-bruit et extension aux alertes stockage et opérations Proxmox.
-3. Modèle de réconciliation humaine et reçus de postconditions, sans dispatch mutateur.
+3. [x] Modèle de réconciliation humaine, reçus de postconditions et UI/API de décision, sans dispatch mutateur.
 4. Parcours de préflight SWAG dédié, mTLS, cible locale root-owned, désactivé par défaut.
 5. Documentation d'exploitation, matrice de tests et validation préproduction.
 

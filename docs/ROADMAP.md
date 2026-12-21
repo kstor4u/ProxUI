@@ -81,7 +81,7 @@ La V0.3 est terminée côté code et interface. La collecte automatique des vers
 - [x] Ajouter un préflight pur lié à une cible locale exacte ; résultat `preflight_passed` distinct, effet `not_started`, aucun appel Proxmox/installer et aucun enregistrement en production
 - [x] Ajouter un préflight live SWAG pour `reconfigure` : sonde existante `pct status` + `docker inspect` en lecture seule, CT exact, composant running et observation fraîche (15 s max) ; aucun dispatch de mutation et handler non enregistré en production
 - [ ] Connecter la file et le worker derrière une activation distincte après revue de sécurité
-- [ ] Implémenter la réconciliation humaine des effets ambigus et les reçus de postconditions ; aucun retry automatique d'une mutation incertaine
+- [x] Définir, persister et exposer les reçus de postconditions et les décisions de réconciliation humaine ; aucun retry automatique ni déverrouillage implicite
 - [ ] Valider le moteur et les mappings sur un environnement Proxmox jetable avec scénarios d'échec, concurrence, coupure réseau et récupération (non réalisable depuis la CI GitHub seule)
 - [x] Maintenir l'exécution et la reprise distantes désactivées tant que les validations sécurité et préproduction ne sont pas signées
 
