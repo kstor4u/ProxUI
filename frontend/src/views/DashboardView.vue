@@ -466,11 +466,11 @@ onUnmounted(()=>{if(refreshTimer)clearInterval(refreshTimer);if(overviewRefreshT
  <div v-else class="task-history-list">
   <button v-for="task in recentTasks" :key="task.taskId" class="task-history-row" :class="{selected:activeTask?.taskId===task.taskId}" @click="selectRecentTask(task)">
    <span><strong>{{ t(taskActionLabel(task.action)) }} · {{task.guestType==='qemu'?'VM':'CT'}} {{task.vmid}}</strong><small>{{task.node}} · {{task.createdAt ? new Date(task.createdAt).toLocaleString(locale === 'en' ? 'en-US' : 'fr-FR') : t('Date inconnue')}}</small></span>
-   <span class="task-history-status">{{taskStatusLabel(task.status)}}</span>
+   <span class="task-history-status">{{t(taskStatusLabel(task.status))}}</span>
   </button>
  </div>
  <div v-if="activeTask&&activeTask.serverId===selectedServer" class="task-tracker" aria-live="polite">
-  <div class="section-heading"><div><h3>{{ t("Journal de la tâche") }}</h3><small class="muted">{{activeTask.taskId}}</small></div><strong>{{taskStatusLabel(taskState?.status)}}</strong></div>
+  <div class="section-heading"><div><h3>{{ t("Journal de la tâche") }}</h3><small class="muted">{{activeTask.taskId}}</small></div><strong>{{t(taskStatusLabel(taskState?.status))}}</strong></div>
   <p v-if="taskState?.exitstatus" class="muted">Résultat : {{taskState.exitstatus}}</p>
   <p v-if="taskError" class="notice error-notice">{{taskError}}</p>
   <pre v-if="taskLog.length" class="task-log">{{taskLog.map(line=>line.t).join('\n')}}</pre>
