@@ -492,7 +492,6 @@ const english: Record<string, string> = {
   'services': 'services',
   'Réseau': 'Networking',
   'Plateforme': 'Platform',
-  'Stockage': 'Storage',
   'Sécurité': 'Security',
   'Supervision': 'Monitoring',
   'Calcul': 'Compute',
