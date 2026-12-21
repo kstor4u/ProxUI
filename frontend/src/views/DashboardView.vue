@@ -68,7 +68,7 @@ function chartOption(samples:RrdSample[]) {
  return { animation:false, tooltip:{trigger:'axis'}, legend:{textStyle:{color:'#cbd5e1'}}, grid:{left:48,right:52,top:34,bottom:42}, xAxis:{type:'category',data:times,axisLabel:{color:'#94a3b8',hideOverlap:true},axisLine:{lineStyle:{color:'#334155'}}}, yAxis:[{type:'value',min:0,max:100,axisLabel:{color:'#94a3b8',formatter:'{value}%'},splitLine:{lineStyle:{color:'#263449'}}},{type:'value',min:0,axisLabel:{color:'#94a3b8',formatter:'{value} MB/s'},splitLine:{show:false}}], series:[{name:'CPU',type:'line',smooth:true,showSymbol:false,data:cpu},{name:'RAM',type:'line',smooth:true,showSymbol:false,data:memory},{name:'Réseau entrant',type:'line',smooth:true,showSymbol:false,yAxisIndex:1,data:netIn},{name:'Réseau sortant',type:'line',smooth:true,showSymbol:false,yAxisIndex:1,data:netOut}] }
 }
 async function loadServers(){const r=await api.get<{servers:Server[]}>('/proxmox/servers');servers.value=r.data.servers}
-async function loadOverview(silent=false){if(overviewLoading.value)return;overviewLoading.value=true;if(!silent)overviewError.value='';try{const r=await api.get<{servers:OverviewServer[];fetchedAt:string}>('/proxmox/overview');overviewServers.value=r.data.servers;overviewFetchedAt.value=r.data.fetchedAt;overviewError.value=''}catch(e){if(!silent)overviewError.value=apiError(e,'Impossible de charger la vue multi-serveurs.')}finally{overviewLoading.value=false}}
+async function loadOverview(silent=false){if(overviewLoading.value)return;overviewLoading.value=true;if(!silent)overviewError.value='';try{const r=await api.get<{servers:OverviewServer[];fetchedAt:string}>('/proxmox/overview');overviewServers.value=r.data.servers;overviewFetchedAt.value=r.data.fetchedAt;overviewError.value=''}catch(e){if(!silent)overviewError.value=apiError(e,t('Impossible de charger la vue multi-serveurs.'))}finally{overviewLoading.value=false}}
 async function loadGuestRrd(){
  if(!selectedServer.value||!selectedGuest.value)return
  const guest=selectedGuest.value,serverId=selectedServer.value,period=timeframe.value
@@ -77,7 +77,7 @@ async function loadGuestRrd(){
  try {
   const r=await api.get<{rrd:RrdSample[];rrdError?:string}>('/proxmox/servers/'+serverId+'/guests/'+encodeURIComponent(guest.node)+'/'+guest.type+'/'+guest.guest.vmid+'/rrd?timeframe='+period)
   if(isCurrent()){guestRrd.value=r.data.rrd??[];guestRrdError.value=r.data.rrdError??''}
- } catch(e) {if(isCurrent())guestRrdError.value=apiError(e,'Historique de cette machine indisponible.')}
+ } catch(e) {if(isCurrent())guestRrdError.value=apiError(e,t('Historique de cette machine indisponible.'))}
  finally {if(isCurrent())guestRrdLoading.value=false}
 }
 async function loadGuestConfig(){
@@ -88,7 +88,7 @@ async function loadGuestConfig(){
   const r=await api.get<{config:Record<string,string|number|boolean>}>('/proxmox/servers/'+serverId+'/guests/'+encodeURIComponent(guest.node)+'/'+guest.type+'/'+guest.guest.vmid+'/config')
   if(selectedServer.value===serverId&&selectedGuest.value?.node===guest.node&&selectedGuest.value.guest.vmid===guest.guest.vmid&&selectedGuest.value.type===guest.type)guestConfig.value=r.data.config??{}
  } catch(e) {
-  if(selectedServer.value===serverId&&selectedGuest.value?.node===guest.node&&selectedGuest.value.guest.vmid===guest.guest.vmid&&selectedGuest.value.type===guest.type)guestConfigError.value=apiError(e,'Configuration de cette machine indisponible.')
+  if(selectedServer.value===serverId&&selectedGuest.value?.node===guest.node&&selectedGuest.value.guest.vmid===guest.guest.vmid&&selectedGuest.value.type===guest.type)guestConfigError.value=apiError(e,t('Configuration de cette machine indisponible.'))
  } finally {
   if(selectedServer.value===serverId&&selectedGuest.value?.node===guest.node&&selectedGuest.value.guest.vmid===guest.guest.vmid&&selectedGuest.value.type===guest.type)guestConfigLoading.value=false
  }
@@ -102,7 +102,7 @@ async function loadSnapshots(){
   const path='/proxmox/servers/'+serverId+'/guests/'+encodeURIComponent(guest.node)+'/'+guest.type+'/'+guest.guest.vmid+'/snapshots'
   const r=await api.get<{snapshots:SnapshotInfo[]}>(path)
   if(isCurrent())snapshots.value=r.data.snapshots??[]
- }catch(e){if(isCurrent())snapshotsError.value=apiError(e,'Impossible de charger les snapshots.')}
+ }catch(e){if(isCurrent())snapshotsError.value=apiError(e,t('Impossible de charger les snapshots.'))}
  finally{if(isCurrent())snapshotsLoading.value=false}
 }
 async function loadBackups(){
@@ -118,7 +118,7 @@ async function loadBackups(){
    backupStorages.value=r.data.backupStorages??[]
    if(!backupStorages.value.some(item=>item.storage===backupStorage.value))backupStorage.value=backupStorages.value[0]?.storage??''
   }
- }catch(e){if(isCurrent())backupsError.value=apiError(e,'Impossible de charger les sauvegardes.')}
+ }catch(e){if(isCurrent())backupsError.value=apiError(e,t('Impossible de charger les sauvegardes.'))}
  finally{if(isCurrent())backupsLoading.value=false}
 }
 async function runBackupAction(action:'create'|'restore',backup?:BackupInfo){
@@ -149,7 +149,7 @@ async function runBackupAction(action:'create'|'restore',backup?:BackupInfo){
   watchTask({serverId,taskId:r.data.taskId,node:guest.node,vmid:taskVmid,guestType:guest.type,action:r.data.action})
   void loadRecentTasks(serverId)
   void loadBackups()
- }catch(e){backupsError.value=apiError(e,'Opération de sauvegarde impossible.')}
+ }catch(e){backupsError.value=apiError(e,t('Opération de sauvegarde impossible.'))}
  finally{backupActionLoading.value=false}
 }
 async function runSnapshotAction(action:'create'|'delete'|'rollback',name?:string){
@@ -170,7 +170,7 @@ async function runSnapshotAction(action:'create'|'delete'|'rollback',name?:strin
   if(r.data.trackingWarning)snapshotsError.value='Opération lancée, mais le suivi local n’a pas pu être enregistré.'
   void loadRecentTasks(serverId)
   void loadSnapshots()
- }catch(e){snapshotsError.value=apiError(e,'Opération de snapshot impossible.')}
+ }catch(e){snapshotsError.value=apiError(e,t('Opération de snapshot impossible.'))}
  finally{snapshotActionLoading.value=false}
 }
 
@@ -184,7 +184,7 @@ async function loadProvisioningOptions(){
   const compatible=r.data.diskStorages.filter(s=>s.content.split(',').includes(provisioningForm.value.type==='qemu'?'images':'rootdir'))
   if(!compatible.some(s=>s.storage===provisioningForm.value.storage))provisioningForm.value.storage=compatible[0]?.storage??''
   if(!r.data.templates.some(t=>t.volid===provisioningForm.value.template))provisioningForm.value.template=r.data.templates[0]?.volid??''
- }catch(e){provisioningError.value=apiError(e,'Impossible de charger les stockages et modèles disponibles.')}
+ }catch(e){provisioningError.value=apiError(e,t('Impossible de charger les stockages et modèles disponibles.'))}
  finally{provisioningOptionsLoading.value=false}
 }
 function openProvisioning(){
@@ -214,7 +214,7 @@ async function createProvisionedGuest(){
   void loadRecentTasks(selectedServer.value)
   showProvisioning.value=false
   await loadResources()
- }catch(e){provisioningError.value=apiError(e,'Création de la machine impossible.')}
+ }catch(e){provisioningError.value=apiError(e,t('Création de la machine impossible.'))}
  finally{provisioningLoading.value=false}
 }
 async function loadRecentTasks(serverId=selectedServer.value){
@@ -229,7 +229,7 @@ async function loadRecentTasks(serverId=selectedServer.value){
     watchTask({...latest,serverId})
    }
   }
- }catch(e){if(selectedServer.value===serverId)tasksError.value=apiError(e,'Historique des tâches indisponible.')}
+ }catch(e){if(selectedServer.value===serverId)tasksError.value=apiError(e,t('Historique des tâches indisponible.'))}
  finally{if(selectedServer.value===serverId)tasksLoading.value=false}
 }
 function selectRecentTask(task:TrackedTask){
@@ -253,7 +253,7 @@ async function refreshTask(){
   recentTasks.value=recentTasks.value.map(item=>item.taskId===task.taskId?{...item,...statusResponse.data.task}:item)
   taskError.value=''
   if(taskState.value.status==='stopped'){stopTaskPolling();if(task.action.startsWith('snapshot-')&&selectedGuest.value?.guest.vmid===task.vmid)void loadSnapshots();if(task.action.startsWith('backup-')&&selectedGuest.value&&selectedServer.value===task.serverId)void loadBackups()}
- }catch(e){if(activeTask.value?.taskId===task.taskId)taskError.value=apiError(e,'Suivi de la tâche indisponible.')}
+ }catch(e){if(activeTask.value?.taskId===task.taskId)taskError.value=apiError(e,t('Suivi de la tâche indisponible.'))}
 }
 function watchTask(task:TrackedTask){
  stopTaskPolling();activeTask.value=task;taskState.value=task.status?{status:task.status,exitstatus:task.exitStatus,startedAt:task.startedAt,finishedAt:task.finishedAt}:null;taskLog.value=[];taskError.value=''
@@ -302,7 +302,7 @@ async function saveGuestConfig(){
   await api.put('/proxmox/servers/'+serverId+'/guests/'+encodeURIComponent(guest.node)+'/'+guest.type+'/'+guest.guest.vmid+'/config',payload)
   configEditorOpen.value=false;configSaveMessage.value='Configuration mise à jour et journalisée.'
   await loadGuestConfig();await loadResources(true)
- }catch(e){configSaveError.value=apiError(e,'Modification de la configuration impossible.')}
+ }catch(e){configSaveError.value=apiError(e,t('Modification de la configuration impossible.'))}
  finally{configSaving.value=false}
 }
 function openGuestNetworkEditor(){
@@ -334,7 +334,7 @@ async function saveGuestNetwork(){
   await api.put('/proxmox/servers/'+serverId+'/guests/'+encodeURIComponent(guest.node)+'/'+guest.type+'/'+guest.guest.vmid+'/network',{interfaceName:f.interfaceName,bridge:f.bridge,firewall:f.firewall,vlanTag:f.vlanTag===''?null:Number(f.vlanTag)})
   networkEditorOpen.value=false;networkSaveMessage.value='Configuration de '+f.interfaceName+' mise à jour et journalisée.'
   await loadGuestConfig()
- }catch(e){networkSaveError.value=apiError(e,'Modification de la configuration réseau impossible.')}
+ }catch(e){networkSaveError.value=apiError(e,t('Modification de la configuration réseau impossible.'))}
  finally{networkSaving.value=false}
 }
 function availableResizeDisks(){
@@ -361,7 +361,7 @@ async function resizeGuestDisk(){
   await api.put('/proxmox/servers/'+serverId+'/guests/'+encodeURIComponent(guest.node)+'/'+guest.type+'/'+guest.guest.vmid+'/disk/resize',{disk:f.disk,increaseGb:f.increaseGb})
   diskResizeOpen.value=false;diskResizeMessage.value='Demande d’agrandissement envoyée. Vérifie ensuite le partitionnement et le système de fichiers dans la machine.'
   await loadGuestConfig();await loadResources(true)
- }catch(e){diskResizeError.value=apiError(e,'Agrandissement du disque impossible.')}
+ }catch(e){diskResizeError.value=apiError(e,t('Agrandissement du disque impossible.'))}
  finally{diskResizeSaving.value=false}
 }
 function configLabel(key:string){return key.replace(/(\d+)/g,' $1').replace(/^./,letter=>letter.toUpperCase())}
