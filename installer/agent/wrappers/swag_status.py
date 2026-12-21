@@ -20,6 +20,7 @@ MAX_OUTPUT_BYTES = 1024
 MAX_NGINX_CONFIG_BYTES = 65536
 MAX_ROUTE_DOMAINS = 64
 MAX_CERTIFICATES = 8
+MAX_CERTIFICATE_NAMES = 4
 CERT_EXPIRING_DAYS = 30
 DOMAIN_PATTERN = re.compile(r"(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(?:[.](?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?))+$")
 CERT_PATH_PATTERN = re.compile(r"^/config/etc/letsencrypt/live/([A-Za-z0-9.-]{1,253})/fullchain[.]pem$|^/config/keys/letsencrypt/fullchain[.]pem$")
@@ -155,17 +156,30 @@ def certificate_inventory(certificates: list[tuple[str, str]]) -> tuple[list[dic
             output = run_fixed([
                 "/usr/sbin/pct", "exec", CT_ID, "--",
                 "/usr/bin/docker", "exec", "swag", "openssl",
-                "x509", "-enddate", "-noout", "-in", path,
-            ], max_output_bytes=512, timeout_seconds=2)
-            if not output.startswith("notAfter="):
+                "x509", "-enddate", "-ext", "subjectAltName", "-noout", "-in", path,
+            ], max_output_bytes=4096, timeout_seconds=2)
+            expiry_line = next((line for line in output.splitlines() if line.startswith("notAfter=")), "")
+            if not expiry_line:
                 raise ProbeError("certificate_expiry_unrecognized")
-            expiry = datetime.strptime(output.removeprefix("notAfter=").strip(), "%b %d %H:%M:%S %Y %Z").replace(tzinfo=timezone.utc)
+            expiry = datetime.strptime(expiry_line.removeprefix("notAfter=").strip(), "%b %d %H:%M:%S %Y %Z").replace(tzinfo=timezone.utc)
+            san_names = []
+            for candidate in re.findall(r"DNS:([A-Za-z0-9*.-]{1,253})", output):
+                wildcard = candidate.startswith("*.")
+                hostname = candidate[2:] if wildcard else candidate
+                if DOMAIN_PATTERN.fullmatch(hostname):
+                    normalized = ("*." if wildcard else "") + hostname.lower()
+                    if normalized not in san_names:
+                        san_names.append(normalized)
+            names_truncated = len(san_names) > MAX_CERTIFICATE_NAMES
+            san_names = sorted(san_names)[:MAX_CERTIFICATE_NAMES]
+            if names_truncated:
+                partial = True
             days_left = math.floor((expiry - now).total_seconds() / 86400)
             state = "expired" if days_left < 0 else "expiring_soon" if days_left <= CERT_EXPIRING_DAYS else "valid"
-            results.append({"name": name, "expiresAt": expiry.isoformat(), "state": state})
+            results.append({"name": name, "expiresAt": expiry.isoformat(), "state": state, "domains": san_names})
         except (ProbeError, ValueError):
             partial = True
-            results.append({"name": name, "expiresAt": None, "state": "unknown"})
+            results.append({"name": name, "expiresAt": None, "state": "unknown", "domains": []})
     return results, partial
 
 
