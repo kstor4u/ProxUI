@@ -60,7 +60,7 @@ describe('HIS dependency registry', () => {
     expect(plan.addedRequired).toEqual(expect.arrayContaining(['swag', 'docker']))
     expect(plan.deploymentOrder.indexOf('docker')).toBeLessThan(plan.deploymentOrder.indexOf('arr'))
     expect(plan.deploymentOrder.indexOf('swag')).toBeLessThan(plan.deploymentOrder.indexOf('proxui'))
-    expect(plan.integrations).toEqual([])
+    expect(plan.integrations).toContainEqual({ service: 'swag', requires: 'docker', kind: 'integration' })
   })
 
   it('activates Maps to Authelia only for an effective Authelia mode', () => {
@@ -73,6 +73,7 @@ describe('HIS dependency registry', () => {
   it('activates WireGuard to DNS only when both options are enabled', () => {
     expect(buildHisDependencyPlan(['wireguard'], { dnsEnabled: true, dnsForWireguard: false }).services).toEqual(['wireguard'])
     expect(buildHisDependencyPlan(['wireguard'], { dnsEnabled: true, dnsForWireguard: true }).services).toEqual(['wireguard', 'dns'])
+    expect(buildHisDependencyPlan(['dns', 'wireguard'], { dnsEnabled: true, dnsForWireguard: true }).services).toEqual(['wireguard', 'dns'])
   })
 
   it('does not make Mail depend on SWAG', () => {
