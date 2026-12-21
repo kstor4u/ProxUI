@@ -197,6 +197,9 @@ export async function getHisSwagPreflightOperation(
   operationId: string,
   expected: { planId: string; planDigest: string },
 ): Promise<HisAgentV2Operation> {
+  if (!env.HIS_AGENT_V2_PREFLIGHT_ENABLED) {
+    throw new HisAgentClientError('not_configured', 'Le préflight V2 HIS est désactivé.')
+  }
   if (!z.string().uuid().safeParse(operationId).success) {
     throw new HisAgentClientError('rejected', 'Identifiant de préflight HIS invalide.')
   }
