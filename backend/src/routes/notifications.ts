@@ -1,9 +1,11 @@
 import { Router } from 'express'
+import { Types } from 'mongoose'
 import { z } from 'zod'
 import { asyncHandler } from '../middleware/async-handler.js'
 import { requireAuth } from '../middleware/require-auth.js'
 import { NotificationDelivery } from '../models/NotificationDelivery.js'
 import { TelegramAlertSubscription } from '../models/TelegramAlertSubscription.js'
+import { TelegramEventState } from '../models/TelegramEventState.js'
 
 export const notificationsRouter = Router()
 notificationsRouter.use(requireAuth)
@@ -98,6 +100,13 @@ notificationsRouter.patch('/preferences', asyncHandler(async (req, res) => {
   if (!subscription) {
     res.status(409).json({ error: 'Associe d’abord ton compte Telegram à ProxOS avant de modifier ces préférences.' })
     return
+  }
+  if (parsed.data.notifyOperationalEvents === true) {
+    await TelegramEventState.updateOne(
+      { _id: 'audit:' + ownerId },
+      { $set: { state: new Types.ObjectId().toHexString(), updatedAt: new Date() } },
+      { upsert: true },
+    )
   }
   res.setHeader('Cache-Control', 'no-store')
   res.json({ preferences: publicPreferences(subscription) })
