@@ -44,10 +44,13 @@ Les endpoints suivants sont implémentés derrière `HIS_AGENT_V2_ENABLED=1`, d�
 
 - `POST /v2/operations` : authentifie le client mTLS, valide les clés JSON dupliquées, vérifie le manifeste Ed25519, l'émetteur, l'audience, l'expiration et le nonce, puis persiste l'état `accepted`. Réponse `202` si nouveau, `200` si répétition strictement identique, `409` si identifiant/nonce réutilisé avec un contenu différent.
 - `GET /v2/operations/{operationId}` : lit l'état et le reçu public sans exposer le manifeste.
+- `POST /v2/operations/{operationId}/cancel` : annule immédiatement un job `accepted` ou `queued`, ou passe un job `running` à `cancel_requested`. Une annulation en cours est un signal coopératif ; l'agent ne tue pas le processus et ne prétend pas annuler un effet déjà appliqué. Un job terminal retourne `409`.
 
-L'API V2 ne fait volontairement pas passer les opérations à `queued`, ne possède aucun worker V2 et n'appelle aucun dispatcher. `/capabilities` continue d'annoncer uniquement le protocole V1 `status`. Le drapeau V2 exige un `HIS_AGENT_INSTANCE_ID` et un keyring Ed25519 root-owned non vide. L'installateur conserve le drapeau à `0`.
+L'API V2 ne fait volontairement pas passer les opérations acceptées à `queued`, ne possède aucun worker V2 et n'appelle aucun dispatcher. `/capabilities` continue d'annoncer uniquement le protocole V1 `status`. Le drapeau V2 exige un `HIS_AGENT_INSTANCE_ID` et un keyring Ed25519 root-owned non vide. L'installateur conserve le drapeau à `0`.
 
-Aucun endpoint `/shell`, `/command`, `/exec` générique, téléchargement de script, endpoint d'annulation ou choix de wrapper par le client n'est autorisé. Les routes V1 de statut restent séparées et inchangées.
+Au démarrage, tout job V2 resté `running` ou `cancel_requested` est converti en `reconciliation_required` ; il n'est jamais remis automatiquement en file. La réconciliation humaine et le worker V2 restent à implémenter.
+
+Aucun endpoint `/shell`, `/command`, `/exec` générique, téléchargement de script ou choix de wrapper par le client n'est autorisé. Les routes V1 de statut restent séparées et inchangées.
 
 ## États du job et transitions
 

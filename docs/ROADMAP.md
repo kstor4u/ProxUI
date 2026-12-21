@@ -75,7 +75,9 @@ La V0.3 est terminée côté code et interface. La collecte automatique des vers
 - [x] Implémenter le modèle SQLite V2 de jobs et les transitions durables, sans opération mutante autorisée (aucun dispatch)
 - [x] Implémenter et tester le vérificateur Ed25519 des manifestes V2 (primitive isolée, sans endpoint ni dispatch)
 - [x] Raccorder la vérification Ed25519, le contrôle d'audience et le nonce unique à l'API d'intake V2 ; intake désactivée par défaut, état accepted uniquement, aucun dispatch
-- [ ] Implémenter la reprise/réconciliation et l'annulation coopérative des jobs distants ; aucune relance automatique d'une mutation ambiguë
+- [x] Ajouter l'API d'annulation coopérative : accepted/queued deviennent cancelled ; running devient cancel_requested, sans kill brutal
+- [x] Convertir au redémarrage les jobs running/cancel_requested en reconciliation_required, sans relance automatique
+- [ ] Implémenter le worker V2 à wrappers fixes et la réconciliation humaine des effets ambigus ; aucun retry automatique d'une mutation incertaine
 - [ ] Valider le moteur et les mappings sur un environnement Proxmox jetable avec scénarios d'échec, concurrence, coupure réseau et récupération (non réalisable depuis la CI GitHub seule)
 - [x] Maintenir l'exécution et la reprise distantes désactivées tant que les validations sécurité et préproduction ne sont pas signées
 

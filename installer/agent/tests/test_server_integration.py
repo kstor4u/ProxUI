@@ -440,6 +440,75 @@ class MTLSAgentIntegrationTests(unittest.TestCase):
         self.assertEqual(response["error"], "operation_not_found")
 
 
+    def cancel_v2(self, operation_id, *, body=None, headers=None):
+        return self.request(
+            "POST", "/v2/operations/" + operation_id + "/cancel",
+            body=body, headers=headers,
+        )
+
+    def test_v2_cancel_acceptance_before_queue(self):
+        self.enable_v2()
+        manifest = self.signed_v2_manifest()
+        self.assertEqual(self.post_v2(manifest)[0], 202)
+        status, cancelled = self.cancel_v2(manifest["operationId"])
+        self.assertEqual(status, 200)
+        self.assertEqual(cancelled["status"], "cancelled")
+        status, repeated = self.cancel_v2(manifest["operationId"])
+        self.assertEqual(status, 200)
+        self.assertEqual(repeated["status"], "cancelled")
+        self.assertIsNone(self.v2_store.claim_next())
+
+    def test_v2_cancel_queued_operation_prevents_claim(self):
+        self.enable_v2()
+        manifest = self.signed_v2_manifest()
+        self.assertEqual(self.post_v2(manifest)[0], 202)
+        self.v2_store.queue(manifest["operationId"])
+        status, cancelled = self.cancel_v2(manifest["operationId"])
+        self.assertEqual(status, 200)
+        self.assertEqual(cancelled["status"], "cancelled")
+        self.assertIsNone(self.v2_store.claim_next())
+
+    def test_v2_cancel_running_operation_is_cooperative(self):
+        self.enable_v2()
+        manifest = self.signed_v2_manifest()
+        self.assertEqual(self.post_v2(manifest)[0], 202)
+        self.v2_store.queue(manifest["operationId"])
+        self.assertEqual(self.v2_store.claim_next()["status"], "running")
+        status, requested = self.cancel_v2(manifest["operationId"])
+        self.assertEqual(status, 200)
+        self.assertEqual(requested["status"], "cancel_requested")
+        self.assertEqual(self.v2_store.get(manifest["operationId"])["status"], "cancel_requested")
+
+    def test_v2_cancel_terminal_operation_is_rejected(self):
+        self.enable_v2()
+        manifest = self.signed_v2_manifest()
+        self.assertEqual(self.post_v2(manifest)[0], 202)
+        self.v2_store.queue(manifest["operationId"])
+        self.v2_store.claim_next()
+        self.v2_store.finish(
+            manifest["operationId"],
+            "succeeded",
+            receipt={
+                "effectState": "verified",
+                "receiptCode": "postconditions_verified",
+                "observedAt": datetime.now(timezone.utc).isoformat(),
+            },
+        )
+        status, response = self.cancel_v2(manifest["operationId"])
+        self.assertEqual(status, 409)
+        self.assertEqual(response["error"], "operation_transition_conflict")
+
+    def test_v2_cancel_rejects_request_body(self):
+        self.enable_v2()
+        manifest = self.signed_v2_manifest()
+        self.assertEqual(self.post_v2(manifest)[0], 202)
+        status, response = self.cancel_v2(
+            manifest["operationId"], body="{}", headers={"Content-Type": "application/json"},
+        )
+        self.assertEqual(status, 400)
+        self.assertEqual(response["error"], "cancel_body_not_allowed")
+
+
 
 if __name__ == "__main__":
     unittest.main()
