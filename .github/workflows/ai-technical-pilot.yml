@@ -22,11 +22,13 @@ jobs:
         uses: actions/github-script@v7
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          OPENAI_MODEL: ${{ vars.PROXOS_PILOT_MODEL || 'gpt-6.3-astra' }}
+          OPENAI_MODEL: ${{ vars.PROXOS_PILOT_MODEL }}
         with:
           script: |
             const crypto = require('crypto');
             const { owner, repo } = context.repo;
+            const model = process.env.OPENAI_MODEL;
+            if (!model) throw new Error('Set the repository variable PROXOS_PILOT_MODEL to an API model available to your project.');
             const trackingTitle = 'ProxUI AI technical pilot';
             if (!process.env.OPENAI_API_KEY) {
               core.warning('OPENAI_API_KEY is missing. Add it in Settings > Secrets and variables > Actions to activate the AI pilot.');
@@ -96,7 +98,7 @@ jobs:
                 'Content-Type': 'application/json'
               },
               body: JSON.stringify({
-                model: process.env.OPENAI_MODEL || 'gpt-6.3-astra',
+                model,
                 store: false,
                 max_output_tokens: 1800,
                 instructions: [
