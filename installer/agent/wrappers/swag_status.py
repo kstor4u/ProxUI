@@ -23,11 +23,6 @@ MAX_CERTIFICATES = 32
 CERT_EXPIRING_DAYS = 30
 DOMAIN_PATTERN = re.compile(r"(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(?:[.](?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?))+$")
 CERT_PATH_PATTERN = re.compile(r"^/config/etc/letsencrypt/live/([A-Za-z0-9.-]{1,253})/fullchain[.]pem$")
-MAX_OUTPUT_BYTES = 65536
-MAX_NGINX_CONFIG_BYTES = 65536
-MAX_ROUTE_DOMAINS = 64
-MAX_CERTIFICATES = 32
-CERT_EXPIRING_DAYS = 30
 
 
 class ProbeError(Exception):
