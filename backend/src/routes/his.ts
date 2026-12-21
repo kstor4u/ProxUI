@@ -18,6 +18,8 @@ import { approveHisOperationPlan, cancelHisOperationPlan, createHisOperationPlan
 import {
   getHisAgentStatus,
   getHisStatusJob,
+  getHisSwagPreflightOperation,
+  submitHisSwagPreflight,
   HisAgentClientError,
   hisStatusServiceIdSchema,
   submitHisStatusJob,
@@ -30,6 +32,18 @@ const hisPlanRequestSchema = z.object({
   idempotencyKey: z.string().min(8).max(128),
   intent: z.unknown().refine((value) => value !== undefined),
 }).strict()
+const hisPreflightTargetSchema = z.object({
+  serverId: z.string().regex(/^[a-f0-9]{24}$/),
+  guestType: z.literal('ct'),
+  guestId: z.number().int().min(1).max(999999999),
+  instanceId: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/),
+}).strict()
+const hisSwagPreflightPlanSchema = z.object({
+  serviceId: z.literal('swag'),
+  operation: z.literal('reconfigure'),
+  target: hisPreflightTargetSchema,
+}).passthrough()
+
 const hisApprovalSchema = z.object({
   planDigest: z.string().regex(/^[a-f0-9]{64}$/),
   acknowledgeRisks: z.literal(true),
@@ -118,6 +132,76 @@ hisRouter.post('/plans/:planId/approve', requireAdmin, asyncHandler(async (req, 
       return
     }
     throw error
+  }
+}))
+
+// Dedicated SWAG preflight: signed, target-bound and read-only; never executes the plan.
+hisRouter.post('/plans/:planId/preflight', requireAdmin, asyncHandler(async (req, res) => {
+  if (!req.session.userId || (req.body !== undefined && (req.body === null || typeof req.body !== 'object' || Array.isArray(req.body) || Object.keys(req.body).length > 0))) {
+    res.status(400).json({ error: 'Requête de préflight HIS invalide.' })
+    return
+  }
+  try {
+    const plan = await getHisOperationPlan(req.session.userId, req.params.planId)
+    if (plan.status !== 'approved') {
+      res.status(409).json({ error: 'Le plan doit être approuvé avant le préflight.' })
+      return
+    }
+    const parsedPlan = hisSwagPreflightPlanSchema.safeParse(plan.plan)
+    if (!parsedPlan.success) {
+      res.status(422).json({ error: 'Seul le préflight SWAG/reconfigure est disponible.' })
+      return
+    }
+    const operation = await submitHisSwagPreflight({
+      planId: String(plan._id),
+      planDigest: plan.planDigest,
+      target: parsedPlan.data.target,
+    })
+    await recordAuditEvent(req, {
+      action: 'his.preflight.request',
+      targetType: 'service',
+      targetId: 'swag',
+      targetLabel: 'SWAG',
+      details: { planId: String(plan._id), operation: 'reconfigure', operationId: operation.operationId, planDigest: plan.planDigest },
+    })
+    res.setHeader('Cache-Control', 'no-store')
+    res.status(['preflight_passed', 'failed', 'cancelled', 'expired'].includes(operation.status) ? 200 : 202)
+      .json({ operation, executionAvailable: false })
+  } catch (error) {
+    if (error instanceof HisOrchestrationError) {
+      res.status(error.code === 'not_found' ? 404 : error.code === 'invalid' ? 400 : 409).json({ error: error.message })
+      return
+    }
+    const status = error instanceof HisAgentClientError
+      ? error.code === 'not_configured' ? 503 : error.code === 'rejected' ? 422 : 502
+      : 502
+    res.status(status).json({ error: error instanceof HisAgentClientError ? error.message : 'Préflight HIS impossible.' })
+  }
+}))
+
+hisRouter.get('/plans/:planId/preflight/:operationId', requireAdmin, asyncHandler(async (req, res) => {
+  if (!req.session.userId) { res.status(401).json({ error: 'Authentification requise.' }); return }
+  try {
+    const plan = await getHisOperationPlan(req.session.userId, req.params.planId)
+    if (!hisSwagPreflightPlanSchema.safeParse(plan.plan).success) {
+      res.status(422).json({ error: 'Plan non compatible avec le préflight SWAG.' })
+      return
+    }
+    const operation = await getHisSwagPreflightOperation(req.params.operationId, {
+      planId: String(plan._id),
+      planDigest: plan.planDigest,
+    })
+    res.setHeader('Cache-Control', 'no-store')
+    res.json({ operation, executionAvailable: false })
+  } catch (error) {
+    if (error instanceof HisOrchestrationError) {
+      res.status(error.code === 'not_found' ? 404 : 400).json({ error: error.message })
+      return
+    }
+    const status = error instanceof HisAgentClientError
+      ? error.code === 'not_configured' ? 503 : error.code === 'rejected' ? 404 : 502
+      : 502
+    res.status(status).json({ error: error instanceof HisAgentClientError ? error.message : 'Préflight HIS introuvable.' })
   }
 }))
 

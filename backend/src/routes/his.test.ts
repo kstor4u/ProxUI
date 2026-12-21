@@ -38,6 +38,7 @@ vi.mock('../services/his/reconciliation-records.js', () => ({
 vi.mock('../services/his/client.js', () => ({
   getHisAgentStatus: vi.fn(),
   getHisStatusJob: vi.fn(),
+  getHisSwagPreflightOperation: vi.fn(),
   HisAgentClientError: class HisAgentClientError extends Error {
     constructor(readonly code: string, message: string) { super(message) }
   },
@@ -46,6 +47,7 @@ vi.mock('../services/his/client.js', () => ({
     data: value,
   }) },
   submitHisStatusJob: vi.fn(),
+  submitHisSwagPreflight: vi.fn(),
 }))
 
 vi.mock('../services/his/runtime-registry.js', () => ({
@@ -121,6 +123,15 @@ describe('HIS routes', () => {
     )
     expect(rejectHisOperationPlan).toHaveBeenCalledWith('owner-1', 'plan-1')
     expect(cancelHisOperationPlan).not.toHaveBeenCalled()
+  })
+
+  it('restricts SWAG preflight request and polling to administrators', () => {
+    const submit = hisRouter.stack.find((layer) => layer.route?.path === '/plans/:planId/preflight')
+    const poll = hisRouter.stack.find((layer) => layer.route?.path === '/plans/:planId/preflight/:operationId')
+    expect(submit?.route?.stack[0]?.handle).toBe(requireAdmin)
+    expect(poll?.route?.stack[0]?.handle).toBe(requireAdmin)
+    expect(submit?.route?.stack).toHaveLength(2)
+    expect(poll?.route?.stack).toHaveLength(2)
   })
 
   it('mounts the HIS router in the API', () => {

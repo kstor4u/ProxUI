@@ -1,6 +1,6 @@
 import { lstatSync, readFileSync } from 'node:fs'
 import { request as httpsRequest } from 'node:https'
-import { randomUUID } from 'node:crypto'
+import { randomUUID, sign } from 'node:crypto'
 import { z } from 'zod'
 import { env } from '../../config/env.js'
 import { validateHisAgentBaseUrl } from './target.js'
@@ -80,6 +80,137 @@ const capabilitiesSchema = z.object({
 }).strict()
 
 export type HisAgentJob = z.infer<typeof jobSchema>
+
+const preflightReceiptSchema = z.object({
+  effectState: z.enum(['not_started', 'verified', 'partial', 'unknown']),
+  receiptCode: z.string().regex(/^[a-z0-9_]{1,64}$/),
+  observedAt: z.string().datetime({ offset: true }),
+}).strict()
+const v2OperationSchema = z.object({
+  operationId: z.string().uuid(),
+  stepId: z.string().uuid(),
+  planId: z.string().regex(/^[a-f0-9]{24}$/),
+  planDigest: z.string().regex(/^[a-f0-9]{64}$/),
+  manifestSha256: z.string().regex(/^[a-f0-9]{64}$/),
+  status: z.enum(['accepted', 'queued', 'running', 'cancel_requested', 'succeeded', 'failed', 'cancelled', 'preflight_passed', 'reconciliation_required', 'expired']),
+  createdAt: z.string().datetime({ offset: true }),
+  updatedAt: z.string().datetime({ offset: true }),
+  receipt: preflightReceiptSchema.optional(),
+  error: z.string().max(64).optional(),
+}).strict()
+
+export type HisAgentV2Operation = z.infer<typeof v2OperationSchema>
+export type HisSwagPreflightTarget = {
+  serverId: string
+  guestType: 'ct'
+  guestId: number
+  instanceId: string
+}
+
+function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) return '[' + value.map(canonicalJson).join(',') + ']'
+  if (value !== null && typeof value === 'object') {
+    const record = value as Record<string, unknown>
+    return '{' + Object.keys(record).sort().map((key) => JSON.stringify(key) + ':' + canonicalJson(record[key])).join(',') + '}'
+  }
+  return JSON.stringify(value) ?? 'null'
+}
+
+function assertPreflightMatches(
+  operation: HisAgentV2Operation,
+  expected: { operationId?: string; planId: string; planDigest: string },
+): HisAgentV2Operation {
+  if (
+    (expected.operationId !== undefined && operation.operationId !== expected.operationId) ||
+    operation.planId !== expected.planId ||
+    operation.planDigest !== expected.planDigest
+  ) {
+    throw new HisAgentClientError('response_invalid', 'La réponse de préflight HIS ne correspond pas au plan demandé.')
+  }
+  return operation
+}
+
+export async function submitHisSwagPreflight(input: {
+  planId: string
+  planDigest: string
+  target: HisSwagPreflightTarget
+}): Promise<HisAgentV2Operation> {
+  if (!env.HIS_AGENT_V2_PREFLIGHT_ENABLED) {
+    throw new HisAgentClientError('not_configured', 'Le préflight V2 HIS est désactivé.')
+  }
+  const planId = z.string().regex(/^[a-f0-9]{24}$/).safeParse(input.planId)
+  const planDigest = z.string().regex(/^[a-f0-9]{64}$/).safeParse(input.planDigest)
+  const target = z.object({
+    serverId: z.string().regex(/^[a-f0-9]{24}$/),
+    guestType: z.literal('ct'),
+    guestId: z.number().int().min(1).max(999999999),
+    instanceId: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/),
+  }).strict().safeParse(input.target)
+  if (!planId.success || !planDigest.success || !target.success) {
+    throw new HisAgentClientError('rejected', 'Cible ou plan SWAG invalide pour le préflight.')
+  }
+  if (!isConfigured() || !env.HIS_AGENT_V2_AUDIENCE || !env.HIS_AGENT_V2_KEY_ID || !env.HIS_AGENT_V2_SIGNING_KEY_FILE) {
+    throw new HisAgentClientError('not_configured', 'La signature V2 du préflight HIS n’est pas configurée.')
+  }
+  const now = new Date()
+  const manifest: Record<string, unknown> = {
+    protocolVersion: 2,
+    issuer: 'proxui',
+    audience: env.HIS_AGENT_V2_AUDIENCE,
+    operationId: randomUUID(),
+    stepId: randomUUID(),
+    planId: planId.data,
+    planDigest: planDigest.data,
+    serviceId: 'swag',
+    operation: 'reconfigure',
+    target: target.data,
+    parameters: {},
+    issuedAt: now.toISOString(),
+    expiresAt: new Date(now.getTime() + 5 * 60_000).toISOString(),
+    nonce: randomUUID(),
+    keyId: env.HIS_AGENT_V2_KEY_ID,
+    signature: '',
+  }
+  try {
+    const privateKey = readTlsFile(env.HIS_AGENT_V2_SIGNING_KEY_FILE, 'key')
+    const unsignedManifest = { ...manifest }
+    delete unsignedManifest.signature
+    manifest.signature = sign(null, Buffer.from(canonicalJson(unsignedManifest), 'utf8'), privateKey).toString('base64')
+  } catch (error) {
+    if (error instanceof HisAgentClientError) throw error
+    throw new HisAgentClientError('not_configured', 'Clé de signature V2 HIS invalide ou inaccessible.')
+  }
+  const operation = await requestAgent(
+    '/v2/preflight/swag/reconfigure',
+    'POST',
+    v2OperationSchema,
+    manifest,
+    [200, 202],
+  )
+  return assertPreflightMatches(operation, {
+    operationId: manifest.operationId as string,
+    planId: planId.data,
+    planDigest: planDigest.data,
+  })
+}
+
+export async function getHisSwagPreflightOperation(
+  operationId: string,
+  expected: { planId: string; planDigest: string },
+): Promise<HisAgentV2Operation> {
+  if (!env.HIS_AGENT_V2_PREFLIGHT_ENABLED) {
+    throw new HisAgentClientError('not_configured', 'Le préflight V2 HIS est désactivé.')
+  }
+  if (!z.string().uuid().safeParse(operationId).success) {
+    throw new HisAgentClientError('rejected', 'Identifiant de préflight HIS invalide.')
+  }
+  const operation = await requestAgent(
+    '/v2/operations/' + encodeURIComponent(operationId),
+    'GET',
+    v2OperationSchema,
+  )
+  return assertPreflightMatches(operation, { operationId, ...expected })
+}
 
 export class HisAgentClientError extends Error {
   constructor(
