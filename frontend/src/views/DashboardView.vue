@@ -540,10 +540,10 @@ onUnmounted(()=>{if(refreshTimer)clearInterval(refreshTimer);if(overviewRefreshT
  <div v-else-if="Object.keys(guestConfig).length" class="guest-config-grid"><div v-for="(value,key) in guestConfig" :key="key" class="guest-config-item"><span>{{configLabel(String(key))}}</span><strong>{{value}}</strong></div></div>
  <p v-else class="muted">{{ t("Aucun paramètre de configuration disponible.") }}</p>
  <section class="snapshot-panel">
-  <div class="section-heading"><div><p class="eyebrow">PROTECTION</p><h3>Snapshots</h3></div><button class="text-button" :disabled="snapshotsLoading||snapshotActionLoading" @click="loadSnapshots">{{snapshotsLoading ? t('Chargement…') : t('Actualiser')}}</button></div>
+  <div class="section-heading"><div><p class="eyebrow">{{ t("PROTECTION") }}</p><h3>{{ t("Snapshots") }}</h3></div><button class="text-button" :disabled="snapshotsLoading||snapshotActionLoading" @click="loadSnapshots">{{snapshotsLoading ? t('Chargement…') : t('Actualiser')}}</button></div>
   <p v-if="snapshotsError" class="notice error-notice">{{snapshotsError}}</p>
-  <p v-else-if="snapshotsLoading&&!snapshots.length" class="muted">Chargement des snapshots…</p>
-  <p v-else-if="!snapshots.length" class="muted">Aucun snapshot pour cette machine.</p>
+  <p v-else-if="snapshotsLoading&&!snapshots.length" class="muted">{{ t("Chargement des snapshots…") }}</p>
+  <p v-else-if="!snapshots.length" class="muted">{{ t("Aucun snapshot pour cette machine.") }}</p>
   <div v-else class="task-history-list">
    <div v-for="snapshot in snapshots" :key="snapshot.name" class="task-history-row">
     <span><strong>{{snapshot.name}}</strong><small>{{snapshot.snaptime?new Date(snapshot.snaptime*1000).toLocaleString(locale === 'en' ? 'en-US' : 'fr-FR'):'Date inconnue'}}<template v-if="snapshot.description"> · {{snapshot.description}}</template></small></span>
