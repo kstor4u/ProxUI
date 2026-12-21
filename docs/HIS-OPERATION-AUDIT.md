@@ -59,3 +59,65 @@ Ces fonctions ne sont **pas encore autorisées** par un agent. Elles sont seulem
 5. Conserver l'API catalogue actuelle en lecture seule jusqu'à validation complète de cette chaîne.
 
 **Aucune opération listée dans ce document ne doit être considérée comme exécutable depuis ProxUI aujourd'hui.**
+
+
+## Audit approfondi des deux premières candidates (21 décembre 2026)
+
+### ProxUI — `proxui_status`
+
+Le corps de la fonction HIS appelle :
+- `pct status "$PROXUI_ID"` ;
+- puis `pct exec "$PROXUI_ID" -- bash -lc 'cd /opt/proxui/source/deployment && docker compose ps'`.
+
+Les commandes et le chemin sont fixes dans le code HIS ; aucun argument utilisateur n'est nécessaire. Cela reste une **candidate**, pas une opération autorisée : il faut encore vérifier que le wrapper ne peut pas hériter d'un `PROXUI_ID` modifié, borner la sortie de Compose, définir un timeout global et traiter séparément « CT absent », « CT arrêté » et « Docker indisponible ». Le wrapper doit utiliser un identifiant CT constant issu d'une configuration root-owned validée, pas une valeur du corps HTTP.
+
+### CrowdSec — `crowdsec_status`
+
+La fonction appelle quatre commandes `cscli` dans le CT SWAG :
+- `bouncers list` ;
+- `decisions list` ;
+- `alerts list --limit 10` ;
+- `metrics show acquisition`.
+
+Deux problèmes empêchent son exposition telle quelle :
+1. Les quatre commandes sont suivies de `|| true` : une panne ou un échec d'authentification peut être présenté comme un succès avec des sections vides ou partielles.
+2. Les décisions et alertes contiennent des adresses IP et des éléments de sécurité opérationnels. Les transmettre tels quels au backend et à l'interface augmente inutilement la surface de divulgation.
+
+Décision : ne pas wrapperiser `crowdsec_status` en l'état. Concevoir une nouvelle sortie dédiée et minimale (état de disponibilité, présence du bouncer attendu, compteurs agrégés), sans IP, détails d'alertes ni journaux bruts. Chaque sous-commande doit avoir un code de retour contrôlé ; une erreur doit produire un état `failed` explicite, jamais un succès silencieux.
+
+### Chargement des modules HIS : point bloquant pour le lanceur
+
+`install.sh` source tous les fichiers de `MANIFEST`, et `MANIFEST` termine par `main.sh`. Or `main.sh` contient un dispatcher exécuté au chargement : il traite les arguments du processus et, avec `--run`, exécute directement `"$@"`. Il ne peut donc pas être utilisé comme simple bibliothèque par un agent.
+
+En conséquence :
+- l'agent ne doit appeler ni `install.sh --run`, ni `main.sh --run` ;
+- le wrapper ne doit pas sourcer `install.sh` tel quel ;
+- un futur chargeur dédié devra sourcer une liste explicite de modules nécessaires en excluant `main.sh`, depuis un répertoire root-owned non modifiable par ProxUI ;
+- le chargement de configuration devra être non interactif, contrôlé et limité aux fichiers locaux de confiance ;
+- le wrapper appellera ensuite directement une fonction HIS codée en dur, après vérification de ses préconditions.
+
+Cette contrainte doit être couverte par un test négatif : une requête réseau ne doit jamais pouvoir choisir le fichier source, le module chargé, le nom de fonction ou les arguments positionnels.
+
+## Contrat minimal de sortie d'un wrapper (proposition)
+
+Chaque wrapper doit produire un seul objet JSON borné, sur stdout, et réserver stderr aux diagnostics expurgés. Champs recommandés :
+
+```json
+{
+  "schemaVersion": 1,
+  "serviceId": "proxui",
+  "operation": "status",
+  "guestId": 114,
+  "state": "running",
+  "components": [
+    { "name": "backend", "state": "running" },
+    { "name": "frontend", "state": "running" },
+    { "name": "mongodb", "state": "running" }
+  ],
+  "observedAt": "2026-12-21T00:00:00Z"
+}
+```
+
+Valeurs d'état fermées : `running`, `stopped`, `degraded`, `not_found`, `unknown`, `failed`. Pas de logs bruts, variables d'environnement, IP, domaines, chemins arbitraires ou sortie libre de commandes. La taille maximale, le timeout et le nombre de composants doivent être bornés. Le code de sortie doit distinguer une observation valide d'une erreur technique.
+
+Ce format est une proposition de contrat, pas une sortie actuellement implémentée.
