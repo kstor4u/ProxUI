@@ -16,11 +16,34 @@ const unavailableMessages: Record<string, string> = {
   'network-manager-unavailable': 'NetworkManager est indisponible sur cet hôte.',
 }
 
-export function hostNetworkAvailabilityMessage(reason?: string): string {
+export function hostNetworkAvailabilityMessage(reason?: string, locale: 'fr' | 'en' = 'fr'): string {
+  if (locale === 'en') {
+    const messages: Record<string, string> = {
+      'agent-not-configured': 'The host agent is disabled.',
+      'agent-unavailable': 'The host agent is not responding.',
+      'agent-response-invalid': 'The host agent response is invalid.',
+      'unsupported-platform': 'This host platform is not supported.',
+      'network-manager-unavailable': 'NetworkManager is unavailable on this host.',
+    }
+    return messages[reason ?? ''] ?? 'Host network status is unavailable.'
+  }
   return unavailableMessages[reason ?? ''] ?? 'État réseau hôte indisponible.'
 }
 
-export function hostNetworkLabel(value: string): string {
+export function hostNetworkLabel(value: string, locale: 'fr' | 'en' = 'fr'): string {
+  if (locale === 'en') {
+    const labels: Record<string, string> = {
+      wifi: 'Wi-Fi', ethernet: 'Ethernet', other: 'Other', unknown: 'Unknown',
+      activated: 'Connected', unavailable: 'Unavailable', disconnected: 'Disconnected',
+      unmanaged: 'Unmanaged', prepare: 'Preparing', config: 'Configuring',
+      'ip-config': 'IP configuration', 'ip-check': 'IP check', secondaries: 'Finalizing',
+      deactivating: 'Disconnecting', failed: 'Failed', asleep: 'Asleep', connecting: 'Connecting',
+      'connected-local': 'Connected locally', 'connected-site': 'Limited connectivity',
+      'connected-global': 'Connected to the internet', none: 'No access', portal: 'Captive portal',
+      limited: 'Limited access', full: 'Internet access',
+    }
+    return labels[value] ?? value
+  }
   const labels: Record<string, string> = {
     wifi: 'Wi-Fi', ethernet: 'Ethernet', other: 'Autre', unknown: 'Inconnu',
     activated: 'Connectée', unavailable: 'Indisponible', disconnected: 'Déconnectée',
