@@ -7,7 +7,8 @@ export interface HisService {
   description: string
   kind: 'ct' | 'vm' | 'host' | 'embedded' | 'dynamic'
   guestId?: number
-  configKey: string
+  configKey?: string
+  configSource?: 'answers-schema' | 'runtime-registry'
   defaultMode: HisMode | boolean
   configurable: boolean
   risk: HisRisk
@@ -15,10 +16,10 @@ export interface HisService {
   execution: 'catalog-only'
 }
 
-// Source of truth: kstor4u/HIS core/00-config.sh, core/04-answers-schema.sh,
+// Source of truth: installer/core/00-config.sh, installer/core/04-answers-schema.sh,
 // MANIFEST and the corresponding CT/VM modules. HIS modes are not booleans:
-// Blank means HIS asks for a choice; defaults below follow config/schema exactly.
-// This catalogue is descriptive only; no operation can be submitted yet.
+// "prompt" represents an intentionally empty installer default (interactive choice).
+// The catalogue is descriptive only; no operation can be submitted yet.
 export const hisServices: HisService[] = [
   { id: 'swag', name: 'SWAG', description: 'Reverse proxy HTTPS et certificats TLS.', kind: 'ct', guestId: 101, configKey: 'ENABLE_SWAG', defaultMode: 'prompt', configurable: true, risk: 'high', operations: ['status', 'install', 'reconfigure', 'remove'], execution: 'catalog-only' },
   { id: 'docker', name: 'Docker', description: 'VM des applications conteneurisées (Nextcloud, Sync-in, Immich, Home Assistant, Jellyfin…).', kind: 'vm', guestId: 103, configKey: 'ENABLE_DOCKER', defaultMode: 'prompt', configurable: true, risk: 'high', operations: ['status', 'install', 'reconfigure', 'remove'], execution: 'catalog-only' },
@@ -36,6 +37,5 @@ export const hisServices: HisService[] = [
   { id: 'crowdsec', name: 'CrowdSec', description: 'Protection anti-bruteforce et détection de scans intégrée à SWAG.', kind: 'embedded', guestId: 101, configKey: 'ENABLE_CROWDSEC', defaultMode: false, configurable: true, risk: 'high', operations: ['status', 'install', 'reconfigure', 'remove'], execution: 'catalog-only' },
   { id: 'portal', name: 'Portail', description: 'Page d’accueil des services, hébergée avec SWAG ; activée par défaut.', kind: 'embedded', guestId: 101, configKey: 'ENABLE_PORTAL', defaultMode: true, configurable: true, risk: 'moderate', operations: ['status', 'reconfigure'], execution: 'catalog-only' },
   { id: 'arr', name: 'ARR', description: 'Sonarr, Radarr, Prowlarr et qBittorrent dans la VM Docker.', kind: 'embedded', guestId: 103, configKey: 'ENABLE_ARR', defaultMode: false, configurable: true, risk: 'high', operations: ['status', 'install', 'reconfigure', 'remove'], execution: 'catalog-only' },
-  { id: 'webapps', name: 'Applications web', description: 'CT dynamiques Node.js/MongoDB, identifiants attribués à la demande.', kind: 'dynamic', configKey: 'WEBAPP_LIST', defaultMode: 'skip', configurable: true, risk: 'high', operations: ['status', 'install', 'reconfigure', 'remove'], execution: 'catalog-only' },
+  { id: 'webapps', name: 'Applications web', description: 'CT dynamiques Node.js/MongoDB, identifiants attribués à la demande.', kind: 'dynamic', configSource: 'runtime-registry', defaultMode: 'skip', configurable: true, risk: 'high', operations: ['status', 'install', 'reconfigure', 'remove'], execution: 'catalog-only' },
 ]
-
