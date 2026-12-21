@@ -43,6 +43,46 @@ type HisStatusJob = {
   result?: { schemaVersion: 1; requestId: string; result: { schemaVersion: 1; serviceId: string; operation: 'status'; guestId: number; state: HisStatusState; components: Array<{ name: string; state: HisStatusState }>; observedAt: string } }
   error?: string
 }
+type HisInventoryMatch = {
+  serverId: string
+  serverName: string
+  node: string
+  type: 'ct' | 'vm'
+  vmid: number
+  name?: string
+  status: string
+}
+type HisInventoryService = {
+  serviceId: string
+  state: 'present' | 'multiple' | 'absent' | 'unknown' | 'host-present' | 'host-absent' | 'untracked'
+  guestId?: number
+  guestType?: 'ct' | 'vm'
+  matches: HisInventoryMatch[]
+  explanation: string
+}
+type HisInventory = {
+  coverage: 'complete' | 'partial' | 'unavailable'
+  servers: Array<{ id: string; name: string; status: 'online' | 'partial' | 'offline'; guestCount: number; error?: string }>
+  services: HisInventoryService[]
+  fetchedAt: string
+}
+const inventory = ref<HisInventory | null>(null)
+const inventoryLoading = ref(false)
+const inventoryError = ref('')
+const inventoryStateLabels: Record<HisInventoryService['state'], string> = {
+  present: 'Invité Proxmox présent',
+  multiple: 'Plusieurs invités trouvés',
+  absent: 'Invité Proxmox absent',
+  unknown: 'Présence inconnue',
+  'host-present': 'Machine hôte présente',
+  'host-absent': 'Machine hôte absente',
+  untracked: 'Non suivi automatiquement',
+}
+const inventoryCoverageLabels: Record<HisInventory['coverage'], string> = {
+  complete: 'Inventaire Proxmox complet',
+  partial: 'Inventaire Proxmox partiel',
+  unavailable: 'Aucun inventaire Proxmox disponible',
+}
 const statusJobs = ref<Record<string, HisStatusJob>>({})
 const statusLoading = ref<Record<string, boolean>>({})
 const statusErrors = ref<Record<string, string>>({})
@@ -218,6 +258,30 @@ const riskLabels: Record<HisService['risk'], string> = {
   high: 'Élevé',
   destructive: 'Destructif',
 }
+function serviceInventory(serviceId: string) {
+  return inventory.value?.services.find((item) => item.serviceId === serviceId)
+}
+function proxmoxGuestState(status: string) {
+  if (status === 'running') return 'En fonctionnement'
+  if (status === 'stopped') return 'Arrêté'
+  return status
+}
+async function loadInventory() {
+  inventoryLoading.value = true
+  inventoryError.value = ''
+  try {
+    const response = await api.get<HisInventory>('/his/inventory')
+    inventory.value = response.data
+  } catch (e) {
+    inventory.value = null
+    inventoryError.value = apiError(e, 'Impossible de récupérer l’inventaire Proxmox.')
+  } finally {
+    inventoryLoading.value = false
+  }
+}
+async function loadPageData() {
+  await Promise.all([loadServices(), loadInventory()])
+}
 async function loadServices() {
   loading.value = true
   error.value = ''
@@ -288,7 +352,7 @@ async function pollStatus(serviceId: string, jobId: string, attempt = 0) {
     statusLoading.value[serviceId] = false
   }
 }
-onMounted(() => void loadServices())
+onMounted(() => void loadPageData())
 onUnmounted(() => {
   viewActive = false
   for (const timer of pollTimers.values()) clearTimeout(timer)
@@ -307,7 +371,7 @@ onUnmounted(() => {
     <div class="topbar-actions">
       <button class="text-button" @click="router.push('/')">Vue d’ensemble</button>
       <button v-if="auth.user?.role === 'admin'" class="text-button" @click="router.push('/audit')">Journal d’audit</button>
-      <button class="text-button" @click="loadServices" :disabled="loading">{{ loading ? 'Chargement…' : 'Actualiser' }}</button>
+      <button class="text-button" @click="loadPageData" :disabled="loading || inventoryLoading">{{ loading || inventoryLoading ? 'Chargement…' : 'Actualiser' }}</button>
     </div>
   </header>
 
@@ -343,6 +407,20 @@ onUnmounted(() => {
     <p class="muted dependency-note">Le socle Proxmox, réseau et stockage est commun à l’infrastructure et n’est pas représenté comme une dépendance entre services. Ce graphe ne déclenche aucune action.</p>
   </section>
 
+  <section class="panel his-inventory-overview">
+    <div class="section-heading">
+      <div><p class="eyebrow">RAPPROCHEMENT PROXMOX</p><h2>Présence des machines</h2></div>
+      <span class="role-label">{{ inventory ? inventoryCoverageLabels[inventory.coverage] : inventoryLoading ? 'Interrogation…' : 'Indisponible' }}</span>
+    </div>
+    <p v-if="inventoryError" class="notice error-notice" role="alert">{{ inventoryError }}</p>
+    <p class="muted">Comparaison des identifiants CT/VM du catalogue HIS avec les invités des serveurs Proxmox enregistrés. La présence d’une machine ne prouve pas que son service est installé, fonctionnel ou à jour.</p>
+    <div v-if="inventory" class="his-inventory-servers">
+      <span v-for="server in inventory.servers" :key="server.id" class="inventory-server">
+        {{ server.name }} · {{ server.status === 'online' ? 'Complet' : server.status === 'partial' ? 'Partiel' : 'Hors ligne' }} · {{ server.guestCount }} invités
+      </span>
+    </div>
+    <p v-else-if="!inventoryLoading && !inventoryError" class="muted">Aucun inventaire disponible.</p>
+  </section>
   <section class="resource-inventory">
     <div class="section-heading">
       <div><p class="eyebrow">INVENTAIRE LOGICIEL</p><h2>Services HIS</h2></div>
@@ -367,6 +445,16 @@ onUnmounted(() => {
           <span v-else-if="service.configSource === 'runtime-registry'">Configuration : registre dynamique des applications</span>
           <span>Défaut HIS : {{ modeLabels[String(service.defaultMode)] ?? String(service.defaultMode) }}</span>
         </div>
+        <div v-if="serviceInventory(service.id)" class="his-inventory-panel">
+          <div class="his-inventory-result">
+            <strong :class="'inventory-state-' + serviceInventory(service.id)!.state">{{ inventoryStateLabels[serviceInventory(service.id)!.state] }}</strong>
+            <small v-for="match in serviceInventory(service.id)!.matches" :key="match.serverId + match.node + match.type + match.vmid">
+              {{ match.serverName }} · {{ match.node }} · {{ match.type === 'vm' ? 'VM' : 'CT' }} {{ match.vmid }} · {{ proxmoxGuestState(match.status) }}
+            </small>
+          </div>
+          <p class="muted inventory-explanation">{{ serviceInventory(service.id)!.explanation }}</p>
+        </div>
+        <p v-else-if="inventoryLoading" class="muted">Inventaire Proxmox en cours…</p>
         <div v-if="canQueryStatus(service)" class="his-status-panel">
           <div class="his-status-actions">
             <button class="text-button" :disabled="statusLoading[service.id]" @click="queryStatus(service)">
@@ -442,6 +530,17 @@ onUnmounted(() => {
 
 <style scoped>
 .his-dependency-graph { margin-bottom:1.5rem; display:grid; gap:1rem; }
+.his-inventory-overview { margin-bottom:1.5rem; display:grid; gap:.75rem; }
+.his-inventory-servers { display:flex; flex-wrap:wrap; gap:.5rem; }
+.inventory-server { padding:.35rem .6rem; border:1px solid var(--surface-border); border-radius:999px; font-size:.8rem; }
+.his-inventory-panel { margin-top:.75rem; padding:.7rem; border:1px solid var(--surface-border); border-radius:.6rem; display:grid; gap:.4rem; }
+.his-inventory-result { display:flex; flex-wrap:wrap; gap:.35rem .8rem; align-items:center; }
+.his-inventory-result small { color:var(--text-color-secondary); }
+.inventory-explanation { font-size:.78rem; margin:0; }
+.inventory-state-present,.inventory-state-host-present { color:#16a34a; }
+.inventory-state-absent,.inventory-state-host-absent { color:#d97706; }
+.inventory-state-multiple,.inventory-state-unknown { color:#b45309; }
+.inventory-state-untracked { color:var(--text-color-secondary); }
 .dependency-chart { width:100%; height:560px; min-height:420px; }
 .dependency-legend { display:flex; flex-wrap:wrap; gap:.9rem 1.4rem; color:var(--text-color-secondary); font-size:.85rem; }
 .dependency-legend span { display:inline-flex; align-items:center; gap:.45rem; }
