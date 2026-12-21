@@ -72,7 +72,7 @@ export function buildHisLifecyclePlan(input: {
   now?: number
 }): HisLifecyclePlan {
   const now = input.now ?? Date.now()
-  let intent
+  let intent: ReturnType<typeof buildHisOperationIntent>
   try {
     intent = buildHisOperationIntent(hisOperationIntentInputSchema.parse(input.intent))
   } catch (error) {
