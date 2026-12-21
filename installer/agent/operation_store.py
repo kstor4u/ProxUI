@@ -24,9 +24,9 @@ MAX_MANIFEST_LIFETIME_SECONDS = 10 * 60
 
 STATES = frozenset({
     "accepted", "queued", "running", "cancel_requested",
-    "succeeded", "failed", "cancelled", "reconciliation_required", "expired",
+    "succeeded", "failed", "cancelled", "preflight_passed", "reconciliation_required", "expired",
 })
-TERMINAL_STATES = frozenset({"succeeded", "failed", "cancelled", "expired"})
+TERMINAL_STATES = frozenset({"succeeded", "failed", "cancelled", "preflight_passed", "expired"})
 OPERATIONS = frozenset({"install", "reconfigure", "update", "remove"})
 EFFECT_STATES = frozenset({"not_started", "verified", "partial", "unknown"})
 SERVICE_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
@@ -221,7 +221,7 @@ class OperationStore:
         with closing(self._connect()) as connection:
             connection.execute("BEGIN IMMEDIATE")
             connection.execute(
-                "DELETE FROM lifecycle_operations WHERE expires_at < ? AND status IN ('succeeded','failed','cancelled','expired')",
+                "DELETE FROM lifecycle_operations WHERE expires_at < ? AND status IN ('succeeded','failed','cancelled','preflight_passed','expired')",
                 (int(now.timestamp()),),
             )
             existing = connection.execute(
@@ -241,7 +241,7 @@ class OperationStore:
                 connection.execute("ROLLBACK")
                 raise OperationStoreError("manifest_nonce_reused")
             active = connection.execute(
-                "SELECT COUNT(*) FROM lifecycle_operations WHERE status NOT IN ('succeeded','failed','cancelled','expired')"
+                "SELECT COUNT(*) FROM lifecycle_operations WHERE status NOT IN ('succeeded','failed','cancelled','preflight_passed','expired')"
             ).fetchone()[0]
             if active >= MAX_ACTIVE_OPERATIONS:
                 connection.execute("ROLLBACK")
@@ -345,7 +345,7 @@ class OperationStore:
         receipt: dict[str, Any] | None = None,
         error_code: str | None = None,
     ) -> dict[str, Any]:
-        if not isinstance(outcome, str) or outcome not in {"succeeded", "failed", "cancelled", "reconciliation_required"}:
+        if not isinstance(outcome, str) or outcome not in {"succeeded", "failed", "cancelled", "preflight_passed", "reconciliation_required"}:
             raise OperationStoreError("operation_outcome_invalid")
         if outcome == "failed" and (not isinstance(error_code, str) or error_code not in {"operation_failed", "precondition_failed"}):
             raise OperationStoreError("operation_error_code_invalid")
@@ -370,6 +370,8 @@ class OperationStore:
             raise OperationStoreError("success_requires_verified_effect")
         if outcome == "cancelled" and effect != "not_started":
             raise OperationStoreError("cancel_requires_no_effect")
+        if outcome == "preflight_passed" and effect != "not_started":
+            raise OperationStoreError("preflight_requires_no_effect")
         if outcome == "failed" and effect not in {"not_started", "verified"}:
             raise OperationStoreError("ambiguous_failure_requires_reconciliation")
         if outcome == "reconciliation_required" and effect not in {"partial", "unknown"}:

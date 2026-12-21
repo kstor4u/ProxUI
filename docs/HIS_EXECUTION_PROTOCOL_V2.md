@@ -46,7 +46,7 @@ Les endpoints suivants sont implémentés derrière `HIS_AGENT_V2_ENABLED=1`, d�
 - `GET /v2/operations/{operationId}` : lit l'état et le reçu public sans exposer le manifeste.
 - `POST /v2/operations/{operationId}/cancel` : annule immédiatement un job `accepted` ou `queued`, ou passe un job `running` à `cancel_requested`. Une annulation en cours est un signal coopératif ; l'agent ne tue pas le processus et ne prétend pas annuler un effet déjà appliqué. Un job terminal retourne `409`.
 
-L'API V2 ne fait volontairement pas passer les opérations acceptées à `queued` et n'appelle aucun dispatcher. Un framework de worker V2 isolé est présent, mais `server.py` ne l'importe ni ne le démarre ; son registre de handlers de production est vide. Un couple service/opération sans handler échoue avant tout effet. Une exception de wrapper est traitée comme résultat ambigu (`reconciliation_required`), jamais relancée automatiquement. `/capabilities` continue d'annoncer uniquement le protocole V1 `status`. Le drapeau V2 exige un `HIS_AGENT_INSTANCE_ID` et un keyring Ed25519 root-owned non vide. L'installateur conserve le drapeau à `0`.
+L'API V2 ne fait volontairement pas passer les opérations acceptées à `queued` et n'appelle aucun dispatcher. Un framework de worker V2 isolé est présent, mais `server.py` ne l'importe ni ne le démarre ; son registre de handlers de production est vide. Un couple service/opération sans handler échoue avant tout effet. Un constructeur de préflight pur (`preflight_wrapper.py`) permet de vérifier l'identité service/opération et une cible locale exacte (serverId, type, guestId, instanceId et parent éventuel), avec paramètres distants vides. Son résultat distinct `preflight_passed` porte obligatoirement `effectState=not_started` : il ne signifie jamais que l'installation ou la reconfiguration a réussi. Le wrapper n'interroge pas Proxmox, ne touche aucun fichier et n'appelle aucun installateur ; il n'est pas enregistré dans le serveur. Une exception de wrapper est traitée comme résultat ambigu (`reconciliation_required`), jamais relancée automatiquement. `/capabilities` continue d'annoncer uniquement le protocole V1 `status`. Le drapeau V2 exige un `HIS_AGENT_INSTANCE_ID` et un keyring Ed25519 root-owned non vide. L'installateur conserve le drapeau à `0`.
 
 Au démarrage, tout job V2 resté `running` ou `cancel_requested` est converti en `reconciliation_required` ; il n'est jamais remis automatiquement en file. La réconciliation humaine et le worker V2 restent à implémenter.
 
@@ -60,6 +60,7 @@ Aucun endpoint `/shell`, `/command`, `/exec` générique, téléchargement de sc
 - `queued` : en attente d'un worker ;
 - `running` : un worker a revendiqué atomiquement l'étape ;
 - `cancel_requested` : demande de cancellation reçue pendant l'exécution ;
+- `preflight_passed` : uniquement les contrôles statiques non mutateurs du wrapper de préflight ont réussi ; aucun effet n'a commencé ;
 - `succeeded` : wrapper terminé et postconditions vérifiées ;
 - `failed` : échec certain avant tout effet, ou échec dont l'état final est vérifié ;
 - `cancelled` : annulation confirmée avant tout effet ;
@@ -126,8 +127,9 @@ Les tests unitaires et d'intégration simulés sont nécessaires mais insuffisan
 2. Implémenter le modèle de job V2 et les transitions SQLite sans dispatcher aucune mutation.
 3. Tester concurrence, crash, rejeu, rétention et récupération sur la seule opération de statut comme banc d'essai.
 4. Ajouter la vérification des manifestes signés et les reçus, toujours sans opération mutante autorisée. Le vérificateur Ed25519 est implémenté, testé et raccordé à l'API d'intake V2 ; aucune opération n'est mise en file ni dispatchée.
-5. Implémenter un premier wrapper non destructif sur un service de laboratoire, avec tests et préconditions dédiés.
-6. Tester sur Proxmox jetable, puis revue de sécurité indépendante.
-7. Seulement après GO humain distinct, autoriser progressivement un service/opération à la fois.
+5. Ajouter un préflight non mutateur lié à une cible locale exacte ; cette première tranche est implémentée et testée, mais ne valide ni la présence réelle de l'invité ni son état Proxmox.
+6. Implémenter un premier wrapper de service réellement non destructif (lecture seule), avec vérifications d'état live et tests dédiés.
+7. Tester sur Proxmox jetable, puis revue de sécurité indépendante.
+8. Seulement après GO humain distinct, autoriser progressivement un service/opération à la fois.
 
 Jusqu'à l'achèvement de toutes ces portes, `executionAvailable` reste `false`, les endpoints HIS `execute`/`resume` restent en 423 et aucun job de mutation n'est soumis à l'agent.
