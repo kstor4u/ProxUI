@@ -6,7 +6,7 @@ La V0.4 introduit une chaîne de préparation persistée et revue par un adminis
 
 1. **Intention stricte** : service, opération, identifiant serveur, type/ID invité et instance runtime exacte. Aucun champ de commande, shell, chemin exécutable ou argument libre.
 2. **Planification** : le serveur vérifie la propriété du serveur, rapproche le catalogue, les dépendances, l'inventaire Proxmox et les identités runtime.
-3. **Préconditions** : chaque contrôle est `passed`, `failed`, `unknown` ou `acknowledgement-required`. Un inventaire incomplet, une instance absente/ambiguë ou une dépendance non vérifiée bloque l'approbation.
+3. **Préconditions** : chaque contrôle est `passed`, `failed`, `unknown` ou `acknowledgement-required`. Un inventaire incomplet, une instance absente/ambiguë, une dépendance non vérifiée ou une capacité CPU/RAM/stockage non mesurée bloque l'approbation.
 4. **Prévisualisation** : étapes ordonnées, invités ciblés, dépendances, intégrations, impacts et niveau de risque.
 5. **Empreinte** : le plan et l'intention sont liés à un digest SHA-256. Une approbation avec un digest différent est refusée.
 6. **Approbation** : seul un administrateur dont le rôle est revérifié en base peut approuver/rejeter/annuler. L'approbation est persistée avec journal.
