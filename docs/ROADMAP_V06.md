@@ -29,7 +29,7 @@ Faire passer ProxUI d'une orchestration préparée et observable à un système 
 - [ ] Aucun handler de mutation enregistré, aucun worker générique activé, aucun changement des routes execute/resume (423).
 
 ### D. Préparation opérationnelle
-- [ ] Runbook de déploiement, rotation/révocation des certificats, permissions système, sauvegarde et restauration.
+- [x] Runbook de déploiement, rotation/révocation des certificats, permissions système, sauvegarde et restauration.
 - [ ] Tests de charge et de panne automatisés sur composants isolés ; résultats documentés.
 - [ ] Préproduction Proxmox jetable et revue indépendante obligatoires avant tout GO de production.
 
