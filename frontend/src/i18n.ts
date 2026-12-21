@@ -500,7 +500,7 @@ const english: Record<string, string> = {
   'Route non attribuée à un service HIS.': 'Route is not assigned to a known HIS service.',
   'Confirmer manuellement le certificat réellement associé au bloc serveur.': 'Manually confirm the certificate actually associated with the server block.',
   'Couverture TLS de la route inconnue.': 'Route TLS coverage is unknown.',
-  'Vérifier le SAN du certificat et la configuration TLS de cette route.': 'Check the certificate SAN and this route\\'s TLS configuration.',
+  'Vérifier le SAN du certificat et la configuration TLS de cette route.': 'Check the certificate SAN and this route\'s TLS configuration.',
   'Certificat non couvrant pour une route.': 'Certificate does not cover a route.',
   'Contrôler le fichier de certificat et relancer la sonde.': 'Check the certificate file and rerun the probe.',
   'Expiration du certificat non vérifiée.': 'Certificate expiry could not be verified.',
