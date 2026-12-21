@@ -55,11 +55,11 @@ class SwagStatusTests(unittest.TestCase):
     def test_maps_only_known_swag_site_files_to_services(self):
         config = (
             "# configuration file /config/nginx/site-confs/cloud.conf:\n"
-            "server {\\n server_name cloud.example.com;\\n }\\n"
-            "# configuration file /config/nginx/site-confs/webapp-42.conf:\\n"
-            "server {\\n server_name app.example.com;\\n }\\n"
-            "# configuration file /config/nginx/site-confs/custom.example.com.conf:\\n"
-            "server {\\n server_name custom.example.com;\\n }\\n"
+            "server {\n server_name cloud.example.com;\n }\n"
+            "# configuration file /config/nginx/site-confs/webapp-42.conf:\n"
+            "server {\n server_name app.example.com;\n }\n"
+            "# configuration file /config/nginx/site-confs/custom.example.com.conf:\n"
+            "server {\n server_name custom.example.com;\n }\n"
         )
         domains, _certificates, routes = parse_nginx_inventory(config)
         self.assertEqual(routes, [
