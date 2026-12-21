@@ -184,7 +184,32 @@ export async function getHisAgentStatus(): Promise<{
   }
 }
 
-export async function submitHisStatusJob(serviceId: HisStatusServiceId): Promise<HisAgentJob> {
+/**
+ * The agent is authenticated by mTLS, but a response is still only accepted
+ * when it describes exactly the job we asked about.
+ */
+export function assertJobMatches(
+  job: HisAgentJob,
+  expected: { jobId?: string; requestId?: string; serviceId?: HisStatusServiceId },
+): HisAgentJob {
+  const mismatch =
+    (expected.jobId !== undefined && job.jobId !== expected.jobId) ||
+    (expected.requestId !== undefined && job.requestId !== expected.requestId) ||
+    (expected.serviceId !== undefined && job.serviceId !== expected.serviceId) ||
+    (job.result !== undefined && (
+      job.result.requestId !== job.requestId || job.result.result.serviceId !== job.serviceId
+    ))
+  if (mismatch) throw new HisAgentClientError('response_invalid', 'La réponse de l’agent HIS ne correspond pas à la demande.')
+  return job
+}
+
+// Status probes are read-only but the agent has a single worker and a bounded
+// queue: reuse a probe already queued or running instead of piling up new ones.
+const REUSE_WINDOW_MS = 120_000
+const lastJobByService = new Map<HisStatusServiceId, { jobId: string; at: number }>()
+const pendingSubmissions = new Map<HisStatusServiceId, Promise<HisAgentJob>>()
+
+async function submitNewJob(serviceId: HisStatusServiceId): Promise<HisAgentJob> {
   const requestId = randomUUID()
   const payload = {
     protocolVersion: 1,
@@ -193,12 +218,54 @@ export async function submitHisStatusJob(serviceId: HisStatusServiceId): Promise
     serviceId,
     operation: 'status',
   }
-  return requestAgent('/jobs', 'POST', jobSchema, payload, [200, 202])
+  const job = assertJobMatches(
+    await requestAgent('/jobs', 'POST', jobSchema, payload, [200, 202]),
+    { requestId, serviceId },
+  )
+  if (job.status === 'queued' || job.status === 'running') {
+    lastJobByService.set(serviceId, { jobId: job.jobId, at: Date.now() })
+  } else {
+    lastJobByService.delete(serviceId)
+  }
+  return job
+}
+
+async function submitOrReuse(serviceId: HisStatusServiceId): Promise<HisAgentJob> {
+  const known = lastJobByService.get(serviceId)
+  if (known && Date.now() - known.at < REUSE_WINDOW_MS) {
+    try {
+      const current = await getHisStatusJob(known.jobId)
+      if (current.serviceId === serviceId && (current.status === 'queued' || current.status === 'running')) {
+        return current
+      }
+    } catch {
+      // Unknown or unreachable previous job: fall through and submit a fresh one.
+    }
+    lastJobByService.delete(serviceId)
+  }
+  return submitNewJob(serviceId)
+}
+
+export function submitHisStatusJob(serviceId: HisStatusServiceId): Promise<HisAgentJob> {
+  const pending = pendingSubmissions.get(serviceId)
+  if (pending) return pending
+  const created = submitOrReuse(serviceId).finally(() => pendingSubmissions.delete(serviceId))
+  pendingSubmissions.set(serviceId, created)
+  return created
 }
 
 export async function getHisStatusJob(jobId: string): Promise<HisAgentJob> {
   if (!z.string().uuid().safeParse(jobId).success) {
     throw new HisAgentClientError('rejected', 'Identifiant de tâche HIS invalide.')
   }
-  return requestAgent('/jobs/' + encodeURIComponent(jobId), 'GET', jobSchema)
+  return assertJobMatches(
+    await requestAgent('/jobs/' + encodeURIComponent(jobId), 'GET', jobSchema),
+    { jobId },
+  )
+}
+
+/** Test helper: forget reuse state between tests. */
+export function resetHisJobReuseForTests(): void {
+  lastJobByService.clear()
+  pendingSubmissions.clear()
 }

@@ -46,6 +46,7 @@ const actionLabels: Record<string, string> = {
   'proxmox.snapshot.rollback': 'Restauration snapshot',
   'proxmox.backup.create': 'Création sauvegarde',
   'proxmox.backup.restore': 'Restauration sauvegarde',
+  'his.status.request': 'Sonde de statut HIS',
 }
 
 function detailsLabel(event: AuditEvent) {

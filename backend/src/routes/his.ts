@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { requireAuth } from '../middleware/require-auth.js'
 import { requireAdmin } from '../middleware/require-admin.js'
 import { asyncHandler } from '../middleware/async-handler.js'
+import { recordAuditEvent } from '../services/audit/record.js'
 import { hisServices } from '../services/his/catalog.js'
 import {
   getHisAgentStatus,
@@ -40,6 +41,13 @@ hisRouter.post('/services/:serviceId/status', requireAdmin, asyncHandler(async (
   }
   try {
     const job = await submitHisStatusJob(service.data)
+    await recordAuditEvent(req, {
+      action: 'his.status.request',
+      targetType: 'service',
+      targetId: service.data,
+      targetLabel: service.data,
+      details: { operation: 'status' },
+    })
     res.setHeader('Cache-Control', 'no-store')
     res.status(202).json({ job })
   } catch (error) {
