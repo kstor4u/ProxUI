@@ -1,5 +1,4 @@
-import { describe, expect, it } from 'vitest'
-import { vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 vi.mock('./runtime-registry.js', () => ({ listHisRuntimeEntries: vi.fn() }))
 vi.mock('./proxmox-inventory.js', () => ({ fetchHisProxmoxServerInventories: vi.fn() }))
 import { buildHisLifecyclePlan } from './orchestration.js'
@@ -51,7 +50,7 @@ describe('HIS lifecycle plan', () => {
   })
 
   it('does not silently create an embedded guest', () => {
-    const embedded = { ...intent, serviceId: 'crowdsec' as const, target: { ...intent.target, instanceId: 'crowdsec:swag', guestId: 101 } }
+    const embedded = { ...intent, serviceId: 'crowdsec' as const, operation: 'install' as const, target: { ...intent.target, instanceId: 'crowdsec:swag', guestId: 101 } }
     const plan = buildHisLifecyclePlan({ intent: embedded, runtimeEntries: [], servers: [server] })
     expect(plan.steps[0]?.target.guestId).toBe(101)
     const componentStep = plan.steps.find((step) => step.serviceId === 'crowdsec')
