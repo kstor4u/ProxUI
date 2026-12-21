@@ -614,6 +614,9 @@ function auditEventTitle(action: string): string {
     'proxmox.backup.restore': 'Sauvegarde restaurée',
     'proxmox.guest.create': 'Invité Proxmox créé',
     'proxmox.guest.config.update': 'Configuration invité modifiée',
+    'his.plan.ambiguous': 'Plan HIS déclaré ambigu',
+    'his.plan.postcondition': 'Preuve de postcondition HIS observée',
+    'his.plan.reconcile': 'Plan HIS réconcilié',
   }
   return labels[action] ?? 'Événement Proxmox'
 }
@@ -642,7 +645,7 @@ async function scanOperationalEvents(subscription: {
       'proxmox.guest.start', 'proxmox.guest.shutdown', 'proxmox.guest.reboot',
       'proxmox.snapshot.create', 'proxmox.snapshot.delete', 'proxmox.snapshot.rollback',
       'proxmox.backup.create', 'proxmox.backup.restore', 'proxmox.guest.create',
-      'proxmox.guest.config.update',
+      'proxmox.guest.config.update', 'his.plan.ambiguous', 'his.plan.postcondition', 'his.plan.reconcile',
     ] },
   }).sort({ _id: 1 }).limit(25).lean()
   for (const event of events) {
