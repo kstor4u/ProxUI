@@ -22,7 +22,7 @@ class SwagStatusTests(unittest.TestCase):
         run_mock.side_effect = [
             "status: running",
             "running",
-            "# configuration file /config/nginx/site-confs/cloud.conf:\nserver {\n server_name app.example.com www.example.com;\n ssl_certificate /config/etc/letsencrypt/live/example.com/fullchain.pem;\n}",
+            "# configuration file /config/nginx/site-confs/cloud.conf:\nserver {\n server_name app.example.com www.example.com;\n include /config/nginx/ssl.conf;\n ssl_certificate /config/etc/letsencrypt/live/example.com/fullchain.pem;\n}",
             "notAfter=Jun 21 00:00:00 2027 GMT\nX509v3 Subject Alternative Name:\n    DNS:app.example.com, DNS:www.example.com",
         ]
         result = probe()
@@ -65,17 +65,17 @@ class SwagStatusTests(unittest.TestCase):
     def test_maps_only_known_swag_site_files_to_services(self):
         config = (
             "# configuration file /config/nginx/site-confs/cloud.conf:\n"
-            "server {\n server_name cloud.example.com;\n }\n"
+            "server {\n server_name cloud.example.com;\n include /config/nginx/ssl.conf;\n }\n"
             "# configuration file /config/nginx/site-confs/webapp-42.conf:\n"
-            "server {\n server_name app.example.com;\n }\n"
+            "server {\n server_name app.example.com;\n include /config/nginx/ssl.conf;\n }\n"
             "# configuration file /config/nginx/site-confs/custom.example.com.conf:\n"
-            "server {\n server_name custom.example.com;\n }\n"
+            "server {\n server_name custom.example.com;\n include /config/nginx/ssl.conf;\n }\n"
         )
         domains, _certificates, routes = parse_nginx_inventory(config)
         self.assertEqual(routes, [
-            {"domain": "app.example.com", "serviceId": "webapps"},
-            {"domain": "cloud.example.com", "serviceId": "docker"},
-            {"domain": "custom.example.com", "serviceId": None},
+            {"domain": "app.example.com", "serviceId": "webapps", "sslConfigured": True},
+            {"domain": "cloud.example.com", "serviceId": "docker", "sslConfigured": True},
+            {"domain": "custom.example.com", "serviceId": None, "sslConfigured": True},
         ])
 
     @patch("swag_status.run_fixed")
