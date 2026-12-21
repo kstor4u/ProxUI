@@ -77,6 +77,44 @@ const modeLabels: Record<string, string> = {
   true: 'Activé par défaut',
   false: 'Désactivé par défaut',
 }
+type HisSimulation = {
+  mode: 'simulation-only'
+  requested: string[]
+  deploymentOrder: string[]
+  automaticallyAdded: Array<{ id: string; name: string; reason: 'required-dependency' }>
+  integrations: Array<{ service: string; requires: string; explanation: string }>
+  embeddedServices: Array<{ id: string; name: string; guestId: number }>
+  reviewRequired: Array<{ id: string; name: string; risk: string }>
+  executionAvailable: false
+}
+const selectedServices = ref<string[]>([])
+const mapsAuth = ref<'none' | 'basic' | 'authelia' | 'auto'>('none')
+const authEnabled = ref(false)
+const dnsEnabled = ref(false)
+const dnsForWireguard = ref(false)
+const simulation = ref<HisSimulation | null>(null)
+const simulationLoading = ref(false)
+const simulationError = ref('')
+function serviceName(id: string) {
+  return services.value.find((service) => service.id === id)?.name ?? id
+}
+async function runSimulation() {
+  if (!selectedServices.value.length || simulationLoading.value) return
+  simulationLoading.value = true
+  simulationError.value = ''
+  simulation.value = null
+  try {
+    const response = await api.post<HisSimulation>('/his/simulate', {
+      selected: selectedServices.value,
+      options: { mapsAuth: mapsAuth.value, authEnabled: authEnabled.value, dnsEnabled: dnsEnabled.value, dnsForWireguard: dnsForWireguard.value },
+    })
+    simulation.value = response.data
+  } catch (e) {
+    simulationError.value = apiError(e, 'Impossible de calculer le plan HIS.')
+  } finally {
+    simulationLoading.value = false
+  }
+}
 const riskLabels: Record<HisService['risk'], string> = {
   low: 'Faible',
   moderate: 'Modéré',
@@ -200,7 +238,12 @@ onUnmounted(() => {
     <div class="his-service-grid">
       <article v-for="service in services" :key="service.id" class="panel his-service-card">
         <div class="his-service-heading">
-          <div><h3>{{ service.name }}</h3><small class="muted">{{ service.id }}</small></div>
+          <div class="his-service-title">
+            <label class="his-select-label">
+              <input v-model="selectedServices" type="checkbox" :value="service.id" :aria-label="'Sélectionner ' + service.name">
+              <span><h3>{{ service.name }}</h3><small class="muted">{{ service.id }}</small></span>
+            </label>
+          </div>
           <span class="role-label">{{ riskLabels[service.risk] }}</span>
         </div>
         <p>{{ service.description }}</p>
@@ -243,11 +286,72 @@ onUnmounted(() => {
       </article>
     </div>
   </section>
+  <section class="panel his-simulation">
+    <div class="section-heading">
+      <div><p class="eyebrow">PLANIFICATION SANS EXÉCUTION</p><h2>Simuler une sélection</h2></div>
+      <span class="role-label">Simulation uniquement</span>
+    </div>
+    <p class="muted">Sélectionne les services dans le catalogue, puis calcule leur ordre de déploiement et les dépendances ajoutées automatiquement.</p>
+    <div class="his-options">
+      <label>Authentification Maps
+        <select v-model="mapsAuth">
+          <option value="none">Aucune</option><option value="basic">Basic Auth</option><option value="authelia">Authelia</option><option value="auto">Automatique</option>
+        </select>
+      </label>
+      <label class="his-option-check"><input v-model="authEnabled" type="checkbox"> Authelia activé</label>
+      <label class="his-option-check"><input v-model="dnsEnabled" type="checkbox"> DNS activé</label>
+      <label class="his-option-check"><input v-model="dnsForWireguard" type="checkbox"> DNS utilisé par WireGuard</label>
+    </div>
+    <div class="his-simulation-actions">
+      <span class="muted">{{ selectedServices.length }} service(s) sélectionné(s)</span>
+      <button class="primary-button" :disabled="!selectedServices.length || simulationLoading" @click="runSimulation">
+        {{ simulationLoading ? 'Calcul du plan…' : 'Calculer le plan' }}
+      </button>
+    </div>
+    <p v-if="simulationError" class="notice error-notice" role="alert">{{ simulationError }}</p>
+    <div v-if="simulation" class="his-simulation-result" aria-live="polite">
+      <div class="simulation-banner"><strong>Plan calculé — aucune action exécutée</strong><span>executionAvailable = false</span></div>
+      <div class="simulation-columns">
+        <div><h3>Ordre de déploiement</h3><ol class="deployment-list"><li v-for="(id, index) in simulation.deploymentOrder" :key="id"><span class="step-number">{{ index + 1 }}</span><span>{{ serviceName(id) }}</span><small>{{ id }}</small></li></ol></div>
+        <div><h3>Dépendances ajoutées</h3>
+          <ul v-if="simulation.automaticallyAdded.length" class="detail-list"><li v-for="item in simulation.automaticallyAdded" :key="item.id"><strong>{{ item.name }}</strong><small>{{ item.id }} · prérequis obligatoire</small></li></ul>
+          <p v-else class="muted">Aucune dépendance supplémentaire.</p>
+        </div>
+      </div>
+      <div v-if="simulation.integrations.length" class="simulation-subsection"><h3>Intégrations détectées (facultatives)</h3><ul class="detail-list"><li v-for="item in simulation.integrations" :key="item.service + item.requires"><strong>{{ serviceName(item.service) }} ↔ {{ serviceName(item.requires) }}</strong><small>{{ item.explanation }}</small></li></ul></div>
+      <div v-if="simulation.embeddedServices.length" class="simulation-subsection"><h3>Composants intégrés</h3><p>{{ simulation.embeddedServices.map(item => item.name + ' (invité ' + item.guestId + ')').join(' · ') }}</p></div>
+      <div v-if="simulation.reviewRequired.length" class="simulation-subsection review-required"><h3>Revue humaine requise</h3><ul class="detail-list"><li v-for="item in simulation.reviewRequired" :key="item.id"><strong>{{ item.name }}</strong><small>{{ item.id }} · risque {{ item.risk }}</small></li></ul></div>
+    </div>
+  </section>
   <p class="footer-note">ProxUI · Le catalogue est informatif. Aucune installation, suppression ou reconfiguration n’est déclenchée depuis cet écran.</p>
 </main>
 </template>
 
 <style scoped>
+.his-service-title { display:flex; align-items:center; }
+.his-select-label { display:flex; align-items:center; gap:.65rem; cursor:pointer; }
+.his-select-label input,.his-option-check input { accent-color:var(--primary-color); width:1rem; height:1rem; }
+.his-select-label h3 { margin:0 0 .2rem; }
+.his-simulation { margin-top:1.5rem; display:grid; gap:1rem; }
+.his-options { display:flex; flex-wrap:wrap; align-items:center; gap:1rem; }
+.his-options label { display:grid; gap:.35rem; font-size:.9rem; }
+.his-options select { min-width:170px; padding:.55rem .7rem; border:1px solid var(--surface-border); border-radius:8px; background:var(--surface-card); color:var(--text-color); }
+.his-options .his-option-check { display:flex; align-items:center; gap:.45rem; }
+.his-simulation-actions { display:flex; align-items:center; justify-content:space-between; gap:1rem; }
+.simulation-banner { display:flex; flex-wrap:wrap; justify-content:space-between; gap:.75rem; padding:.8rem 1rem; border:1px solid var(--surface-border); border-radius:10px; background:var(--surface-ground); }
+.simulation-banner span { color:var(--text-color-secondary); font-family:monospace; font-size:.85rem; }
+.simulation-columns { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr)); gap:1.5rem; }
+.simulation-columns h3,.simulation-subsection h3 { font-size:1rem; margin:.2rem 0 .75rem; }
+.deployment-list,.detail-list { list-style:none; margin:0; padding:0; display:grid; gap:.55rem; }
+.deployment-list li,.detail-list li { display:flex; align-items:center; gap:.65rem; }
+.deployment-list li small,.detail-list li small { margin-left:auto; color:var(--text-color-secondary); font-size:.8rem; }
+.detail-list li { align-items:flex-start; flex-direction:column; gap:.15rem; }
+.detail-list li small { margin-left:0; }
+.step-number { display:grid; place-items:center; width:1.65rem; height:1.65rem; border-radius:50%; background:var(--surface-ground); font-size:.8rem; }
+.simulation-subsection { border-top:1px solid var(--surface-border); padding-top:.85rem; }
+.review-required { border-left:3px solid #d97706; padding-left:.85rem; }
+.primary-button { border:0; border-radius:8px; padding:.65rem 1rem; color:white; background:var(--primary-color); cursor:pointer; }
+.primary-button:disabled { opacity:.5; cursor:not-allowed; }
 .his-service-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr)); gap:1rem; }
 .his-service-card { display:flex; flex-direction:column; gap:.85rem; }
 .his-service-heading,.his-service-footer { display:flex; align-items:center; justify-content:space-between; gap:1rem; }
