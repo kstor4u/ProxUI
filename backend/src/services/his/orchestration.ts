@@ -136,6 +136,9 @@ export function buildHisLifecyclePlan(input: {
       if (!present && guestExists && serviceId !== intent.serviceId) {
         preconditions.push({ code: 'dependency-runtime-unverified-' + serviceId, state: 'unknown', detail: 'L’invité de la dépendance existe, mais aucune instance runtime ne confirme le service ; aucune réinstallation automatique ne sera planifiée.' })
       }
+      if (!embedded && !present && !guestExists && serviceId !== intent.serviceId) {
+        preconditions.push({ code: 'dependency-capacity-available-' + serviceId, state: 'unknown', detail: 'La capacité nécessaire à cette dépendance n’est pas encore vérifiée par un collecteur fiable.' })
+      }
       return {
         index: index + 1,
         serviceId,
