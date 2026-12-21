@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { requireAuth } from '../middleware/require-auth.js'
 import { requireAdmin } from '../middleware/require-admin.js'
 import { hisRouter } from './his.js'
-import { cancelHisOperationPlan, rejectHisOperationPlan } from '../services/his/orchestration.js'
+import { cancelHisOperationPlan, getHisOperationPlan, rejectHisOperationPlan } from '../services/his/orchestration.js'
+import { submitHisSwagPreflight } from '../services/his/client.js'
 import { listHisReconciliationRecords, recordHisReconciliationDecision } from '../services/his/reconciliation-records.js'
 import { apiRouter } from './index.js'
 
@@ -17,6 +18,8 @@ vi.mock('../config/env.js', () => ({
     PROXMOX_ALLOWED_CIDRS: [],
   },
 }))
+
+vi.mock('../services/audit/record.js', () => ({ recordAuditEvent: vi.fn() }))
 
 vi.mock('../services/his/orchestration.js', () => ({
   approveHisOperationPlan: vi.fn(),
@@ -132,6 +135,41 @@ describe('HIS routes', () => {
     expect(poll?.route?.stack[0]?.handle).toBe(requireAdmin)
     expect(submit?.route?.stack).toHaveLength(2)
     expect(poll?.route?.stack).toHaveLength(2)
+  })
+
+  it('submits preflight only for an approved SWAG reconfigure plan', async () => {
+    vi.clearAllMocks()
+    vi.mocked(getHisOperationPlan).mockResolvedValue({
+      _id: 'aaaaaaaaaaaaaaaaaaaaaaaa',
+      status: 'approved',
+      planDigest: 'b'.repeat(64),
+      plan: {
+        serviceId: 'swag',
+        operation: 'reconfigure',
+        target: { serverId: 'cccccccccccccccccccccccc', guestType: 'ct', guestId: 101, instanceId: 'swag-main' },
+      },
+    } as never)
+    vi.mocked(submitHisSwagPreflight).mockResolvedValue({
+      operationId: '11111111-1111-4111-8111-111111111111',
+      stepId: '22222222-2222-4222-8222-222222222222',
+      planId: 'aaaaaaaaaaaaaaaaaaaaaaaa',
+      planDigest: 'b'.repeat(64),
+      manifestSha256: 'c'.repeat(64),
+      status: 'preflight_passed',
+      createdAt: '2026-12-21T10:00:00.000Z',
+      updatedAt: '2026-12-21T10:00:00.000Z',
+      receipt: { effectState: 'not_started', receiptCode: 'swag_live_status_running', observedAt: '2026-12-21T10:00:00.000Z' },
+    })
+    const route = hisRouter.stack.find((layer) => layer.route?.path === '/plans/:planId/preflight')
+    const handler = route?.route?.stack[1]?.handle
+    const response = { status: vi.fn().mockReturnThis(), setHeader: vi.fn(), json: vi.fn() }
+    await handler?.({ session: { userId: 'owner-1' }, body: {}, params: { planId: 'aaaaaaaaaaaaaaaaaaaaaaaa' } } as never, response as never, vi.fn())
+    expect(submitHisSwagPreflight).toHaveBeenCalledWith({
+      planId: 'aaaaaaaaaaaaaaaaaaaaaaaa',
+      planDigest: 'b'.repeat(64),
+      target: { serverId: 'cccccccccccccccccccccccc', guestType: 'ct', guestId: 101, instanceId: 'swag-main' },
+    })
+    expect(response.status).toHaveBeenCalledWith(200)
   })
 
   it('mounts the HIS router in the API', () => {
