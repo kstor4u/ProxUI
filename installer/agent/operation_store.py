@@ -316,9 +316,9 @@ class OperationStore:
             if row is None:
                 connection.execute("ROLLBACK")
                 raise OperationStoreError("operation_not_found")
-            if row["status"] == "queued":
+            if row["status"] in {"accepted", "queued"}:
                 connection.execute(
-                    "UPDATE lifecycle_operations SET status='cancelled', updated_at=? WHERE operation_id=? AND status='queued'",
+                    "UPDATE lifecycle_operations SET status='cancelled', updated_at=? WHERE operation_id=? AND status IN ('accepted','queued')",
                     (now, operation_id),
                 )
             elif row["status"] == "running":
