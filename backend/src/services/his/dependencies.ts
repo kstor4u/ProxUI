@@ -248,8 +248,8 @@ export function buildHisDependencyPlan(
       .filter((edge) => edge.kind === 'deployment-order' && included.has(edge.from) && included.has(edge.to))
       .map((edge) => ({ from: edge.from, to: edge.to })),
   ]
-  const outgoing = new Map(activeServices.map((id) => [id, [] as string[]] as const))
-  const indegree = new Map(activeServices.map((id) => [id, 0] as const))
+  const outgoing = new Map<string, string[]>(activeServices.map((id): [string, string[]] => [id, []]))
+  const indegree = new Map<string, number>(activeServices.map((id): [string, number] => [id, 0]))
   for (const edge of orderEdges) {
     outgoing.get(edge.from)!.push(edge.to)
     indegree.set(edge.to, indegree.get(edge.to)! + 1)
