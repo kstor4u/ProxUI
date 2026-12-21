@@ -56,9 +56,7 @@ async function submit() {
       </p>
 
       <p v-if="checkingSetup" class="hint" role="status">{{ t("Vérification de l’installation…") }}</p>
-      <p v-else-if="setupUnavailable" class="form-error" role="alert">
-        Aucun compte n’existe encore, mais l’initialisation est désactivée. Active BOOTSTRAP_ADMIN_ENABLED côté backend pour créer le premier administrateur.
-      </p>
+      <p v-else-if="setupUnavailable" class="form-error" role="alert">{{ t("Aucun compte n’existe encore, mais l’initialisation est désactivée. Active BOOTSTRAP_ADMIN_ENABLED côté backend pour créer le premier administrateur.") }}</p>
       <form v-else-if="auth.setupStatus" class="auth-form" @submit.prevent="submit">
         <label for="email">{{ t("Adresse email") }}</label>
         <input id="email" v-model.trim="email" type="email" autocomplete="username" required maxlength="254" placeholder="admin@exemple.fr">
@@ -81,9 +79,7 @@ async function submit() {
         </button>
       </form>
       <p v-else-if="error" class="form-error" role="alert">{{ error }}</p>
-      <p v-if="canBootstrap" class="hint">
-        Cette initialisation est disponible uniquement avant la création du premier compte. Désactive BOOTSTRAP_ADMIN_ENABLED après la création.
-      </p>
+      <p v-if="canBootstrap" class="hint">{{ t("Cette initialisation est disponible uniquement avant la création du premier compte. Désactive BOOTSTRAP_ADMIN_ENABLED après la création.") }}</p>
     </section>
   </main>
 </template>
