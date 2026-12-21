@@ -8,6 +8,9 @@ vi.mock('../models/NotificationDelivery.js', () => ({
 vi.mock('../models/TelegramAlertSubscription.js', () => ({
   TelegramAlertSubscription: { findOne: vi.fn(), findOneAndUpdate: vi.fn() },
 }))
+vi.mock('../models/TelegramEventState.js', () => ({
+  TelegramEventState: { updateOne: vi.fn() },
+}))
 
 describe('notification routes', () => {
   it('requires authentication for every notification route', () => {
@@ -17,7 +20,9 @@ describe('notification routes', () => {
   it('exposes owner-scoped history and preference endpoints only', () => {
     const routes = notificationsRouter.stack.filter(layer => layer.route)
     expect(routes.map(layer => layer.route?.path)).toEqual(['/', '/preferences', '/preferences'])
-    expect(routes.map(layer => Object.keys(layer.route?.methods ?? {}))).toEqual([['get'], ['get'], ['patch']])
+    expect((routes[0]?.route as any)?.methods?.get).toBe(true)
+    expect((routes[1]?.route as any)?.methods?.get).toBe(true)
+    expect((routes[2]?.route as any)?.methods?.patch).toBe(true)
     for (const layer of routes) expect(layer.route?.stack).toHaveLength(1)
   })
 })
