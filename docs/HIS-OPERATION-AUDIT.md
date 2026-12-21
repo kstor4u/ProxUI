@@ -294,3 +294,10 @@ Une nouvelle sonde autonome `agent/wrappers/crowdsec_status.py` vérifie uniquem
 Limite : `running` confirme seulement que le processus du conteneur est démarré. Cela ne valide ni l'API locale CrowdSec, ni l'acquisition des journaux, ni la connexion du bouncer SWAG. Ces contrôles plus profonds nécessiteraient des sondes distinctes, à sortie agrégée et sans données sensibles.
 
 Les tests du wrapper couvrent CT arrêté, conteneur actif/absent/arrêté, état inconnu, sortie excessive, timeout et code retour non nul. Ils sont simulés et ne remplacent pas une validation live.
+
+
+### NODE (CT 107) — sonde de stack
+
+L'audit de `ct/60-node.sh` confirme le fichier fixe `/opt/node/docker-compose.yml` et les services Compose `mongo` et `node`. La sonde autonome `agent/wrappers/node_status.py` vérifie l'état du CT puis l'état de ces deux services, avec une liste blanche stricte. Un service requis absent est signalé `not_found`, et les états arrêtés/dégradés ne peuvent pas produire un succès global.
+
+La sonde ne lit ni le contenu de l'application, ni les identifiants MongoDB, ni les données de base, ni les logs. Elle ne vérifie pas le endpoint HTTP `/health` ni la capacité réelle de MongoDB à répondre à des requêtes. Les tests sont simulés. Sonde candidate uniquement, pas installée et pas autorisée à distance.
