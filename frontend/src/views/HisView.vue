@@ -70,7 +70,7 @@ type HisStatusJob = {
   status: 'queued' | 'running' | 'succeeded' | 'failed'
   createdAt: string
   updatedAt: string
-  result?: { schemaVersion: 1; requestId: string; result: { schemaVersion: 1; serviceId: string; operation: 'status'; guestId: number; state: HisStatusState; components: Array<{ name: string; state: HisStatusState }>; observedAt: string; routeInventory?: { status: 'complete' | 'partial' | 'unavailable'; domains: string[]; certificates: Array<{ name: string; expiresAt: string | null; state: 'valid' | 'expiring_soon' | 'expired' | 'unknown' }>; error?: string } } }
+  result?: { schemaVersion: 1; requestId: string; result: { schemaVersion: 1; serviceId: string; operation: 'status'; guestId: number; state: HisStatusState; components: Array<{ name: string; state: HisStatusState }>; observedAt: string; routeInventory?: { status: 'complete' | 'partial' | 'unavailable'; domains: string[]; routes?: Array<{ domain: string; serviceId: 'docker' | 'monitor' | 'ai' | 'proxui' | 'portal' | 'webapps' | null }>; certificates: Array<{ name: string; expiresAt: string | null; state: 'valid' | 'expiring_soon' | 'expired' | 'unknown' }>; error?: string } } }
   error?: string
 }
 type HisInventoryMatch = {
@@ -672,6 +672,10 @@ function guestLabel(service: HisService) {
 function canQueryStatus(service: HisService) {
   return auth.user?.role === 'admin' && statusReady.value && statusServiceIds.has(service.id) && statusServices.value.includes(service.id)
 }
+function routesForService(serviceId: string) {
+  const inventory = statusJobs.value.swag?.result?.result.routeInventory
+  return inventory?.routes?.filter((route) => route.serviceId === serviceId) ?? []
+}
 async function queryStatus(service: HisService) {
   if (!canQueryStatus(service) || statusLoading.value[service.id]) return
   statusLoading.value[service.id] = true
@@ -919,7 +923,12 @@ onUnmounted(() => {
                 <span class="status-chip" :class="'status-' + statusJobs[service.id].result!.result.routeInventory!.status">{{ t(statusJobs[service.id].result!.result.routeInventory!.status === 'complete' ? 'Inventaire complet' : statusJobs[service.id].result!.result.routeInventory!.status === 'partial' ? 'Inventaire partiel' : 'Inventaire indisponible') }}</span>
               </div>
               <p v-if="statusJobs[service.id].result!.result.routeInventory!.error" class="muted">{{ t('Détail') }} : {{ statusJobs[service.id].result!.result.routeInventory!.error }}</p>
-              <ul v-if="statusJobs[service.id].result!.result.routeInventory!.domains.length" class="his-route-domain-list">
+              <ul v-if="statusJobs[service.id].result!.result.routeInventory!.routes?.length" class="his-route-domain-list">
+                <li v-for="route in statusJobs[service.id].result!.result.routeInventory!.routes" :key="route.domain">
+                  <code>{{ route.domain }}</code><span class="muted">{{ t(route.serviceId ?? 'Non attribué') }}</span>
+                </li>
+              </ul>
+              <ul v-else-if="statusJobs[service.id].result!.result.routeInventory!.domains.length" class="his-route-domain-list">
                 <li v-for="domain in statusJobs[service.id].result!.result.routeInventory!.domains" :key="domain"><code>{{ domain }}</code></li>
               </ul>
               <p v-else class="muted">{{ t('Aucun domaine détecté dans la configuration Nginx.') }}</p>
@@ -937,7 +946,11 @@ onUnmounted(() => {
           </template>
           <p v-else-if="statusJobs[service.id]?.status === 'failed'" class="status-error">La sonde a échoué : {{ statusJobs[service.id].error || 'erreur inconnue' }}</p>
         </div>
-        <div v-else class="his-service-footer">
+        <div v-if="service.id !== 'swag' && routesForService(service.id).length" class="his-service-routes">
+          <strong>{{ t('Routes publiées via SWAG') }}</strong>
+          <ul><li v-for="route in routesForService(service.id)" :key="route.domain"><code>{{ route.domain }}</code></li></ul>
+        </div>
+        <div v-if="!canQueryStatus(service)" class="his-service-footer">
           <span class="muted">{{ service.configurable ? 'Paramétrable dans HIS' : 'Configuration fixe' }}</span>
           <strong>{{ t(!statusReady ? 'Statut non disponible' : statusServiceIds.has(service.id) ? 'Sonde non annoncée par l’agent' : 'Sonde non exposée') }}</strong>
         </div>
@@ -1185,7 +1198,9 @@ onUnmounted(() => {
 .his-service-meta code { color:var(--text-color); }
 .his-service-footer { border-top:1px solid var(--surface-border); padding-top:.8rem; font-size:.85rem; }
 .his-status-panel { border-top:1px solid var(--surface-border); padding-top:.8rem; display:grid; gap:.65rem; }
-.his-status-actions,.his-route-inventory { display:grid; gap:.45rem; margin-top:.65rem; padding:.7rem; border:1px solid var(--surface-border); border-radius:.6rem; }
+.his-status-actions,.his-service-routes { display:grid; gap:.35rem; margin-top:.55rem; padding:.6rem; border:1px solid var(--surface-border); border-radius:.55rem; }
+.his-service-routes ul { margin:0; padding-left:1.2rem; }
+.his-route-inventory { display:grid; gap:.45rem; margin-top:.65rem; padding:.7rem; border:1px solid var(--surface-border); border-radius:.6rem; }
 .his-route-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.5rem; }
 .his-route-domain-list,.his-route-cert-list { display:grid; gap:.3rem; margin:0; padding-left:1.2rem; }
 .his-route-cert-list li { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.25rem .5rem; align-items:center; }

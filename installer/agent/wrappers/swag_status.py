@@ -93,26 +93,57 @@ def run_fixed(argv: list[str], max_output_bytes: int | None = None, timeout_seco
                 process.stdout.close()
 
 
-def parse_nginx_inventory(config_dump: str) -> tuple[list[str], list[tuple[str, str]]]:
-    """Extract only public hostnames and allowlisted SWAG certificate paths."""
+ROUTE_SOURCE_SERVICE_MAP = {
+    "cloud.conf": "docker",
+    "sync.conf": "docker",
+    "photos.conf": "docker",
+    "media.conf": "docker",
+    "homeassistant.conf": "docker",
+    "kuma.conf": "monitor",
+    "ai.conf": "ai",
+    "proxui.conf": "proxui",
+    "portal.conf": "portal",
+}
+
+
+def parse_nginx_inventory(config_dump: str) -> tuple[list[str], list[tuple[str, str]], list[dict]]:
+    """Extract hostnames, allowlisted certificate paths and conservative route ownership."""
     domains: set[str] = set()
     certificates: set[tuple[str, str]] = set()
+    route_owners: dict[str, set[str | None]] = {}
+    current_source: str | None = None
     for line in config_dump.splitlines():
+        source_match = re.match(r"^# configuration file (/config/nginx/site-confs/[^/:]+):$", line)
+        if source_match:
+            current_source = source_match.group(1).rsplit("/", 1)[-1]
+        elif line.startswith("# configuration file "):
+            current_source = None
         server_match = re.match(r"^\s*server_name\s+([^;]+);", line)
         if server_match:
+            service_id = ROUTE_SOURCE_SERVICE_MAP.get(current_source or "")
+            if current_source and re.fullmatch(r"webapp-[A-Za-z0-9_-]{1,48}\.conf", current_source):
+                service_id = "webapps"
             for candidate in server_match.group(1).split():
                 candidate = candidate.rstrip(".")
                 wildcard = candidate.startswith("*.")
                 hostname = candidate[2:] if wildcard else candidate
                 if DOMAIN_PATTERN.fullmatch(hostname):
-                    domains.add(("*." if wildcard else "") + hostname.lower())
+                    normalized = ("*." if wildcard else "") + hostname.lower()
+                    domains.add(normalized)
+                    owners = route_owners.setdefault(normalized, set())
+                    owners.add(service_id)
         cert_match = re.match(r"^\s*ssl_certificate\s+([^;]+);", line)
         if cert_match:
             path = cert_match.group(1).strip()
             path_match = CERT_PATH_PATTERN.fullmatch(path)
             if path_match:
                 certificates.add(((path_match.group(1) or "default").lower(), path))
-    return sorted(domains)[:MAX_ROUTE_DOMAINS], sorted(certificates)[:MAX_CERTIFICATES]
+    domain_list = sorted(domains)[:MAX_ROUTE_DOMAINS]
+    routes = [
+        {"domain": domain, "serviceId": next(iter(route_owners[domain])) if len(route_owners.get(domain, set())) == 1 else None}
+        for domain in domain_list
+    ]
+    return domain_list, sorted(certificates)[:MAX_CERTIFICATES], routes
 
 
 def certificate_inventory(certificates: list[tuple[str, str]]) -> tuple[list[dict], bool]:
@@ -171,18 +202,21 @@ def probe() -> dict:
                 "/usr/sbin/pct", "exec", CT_ID, "--",
                 "/usr/bin/docker", "exec", "swag", "nginx", "-T",
             ], max_output_bytes=MAX_NGINX_CONFIG_BYTES)
-            domains, cert_paths = parse_nginx_inventory(config_dump)
+            domains, cert_paths, routes = parse_nginx_inventory(config_dump)
             certificates, cert_partial = certificate_inventory(cert_paths)
             truncated = len(domains) == MAX_ROUTE_DOMAINS or len(cert_paths) == MAX_CERTIFICATES
+            route_partial = any(route["serviceId"] is None for route in routes)
             result["routeInventory"] = {
-                "status": "partial" if cert_partial or truncated else "complete",
+                "status": "partial" if cert_partial or truncated or route_partial else "complete",
                 "domains": domains,
+                "routes": routes,
                 "certificates": certificates,
             }
         except ProbeError as exc:
             result["routeInventory"] = {
                 "status": "unavailable",
                 "domains": [],
+                "routes": [],
                 "certificates": [],
                 "error": str(exc),
             }

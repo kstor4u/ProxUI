@@ -54,6 +54,10 @@ const statusResultSchema = z.object({
   routeInventory: z.object({
     status: z.enum(['complete', 'partial', 'unavailable']),
     domains: z.array(z.string().regex(/^(?:[*][.])?(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(?:[.](?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?))+$/)).max(64),
+    routes: z.array(z.object({
+      domain: z.string().regex(/^(?:[*][.])?(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(?:[.](?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?))+$/),
+      serviceId: z.enum(['docker', 'monitor', 'ai', 'proxui', 'portal', 'webapps']).nullable(),
+    }).strict()).max(64).optional(),
     certificates: z.array(z.object({
       name: z.string().regex(/^(?:default|(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(?:[.](?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?))+)$/),
       expiresAt: z.string().datetime({ offset: true }).nullable(),
