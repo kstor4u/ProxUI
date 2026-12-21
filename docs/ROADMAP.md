@@ -71,7 +71,10 @@ La V0.3 est terminée côté code et interface. La collecte automatique des vers
 - [x] Persister approbation/rejet/annulation administrateur, liés au digest SHA-256 ; double confirmation et attestation de revue de sauvegarde pour remove
 - [x] Exposer une surface API de cycle de vie à routes fixes et paramètres stricts ; l'endpoint execute est fermé (423) et n'accepte aucune commande ni argument libre
 - [x] Ajouter idempotence persistée, verrou unique serveur/type/ID à l'approbation, journal persistant des décisions, rejet et annulation avant exécution
-- [ ] Implémenter reprise/annulation des jobs distants en cours après définition du worker et du protocole d'exécution ; les routes restent fermées (423) tant qu'aucun job distant n'est autorisé
+- [x] Définir le contrat V2 du protocole d'exécution, des manifestes signés, des états de jobs, de la reprise sûre et de l'annulation coopérative (conception uniquement, sans dispatcher ni mutation)
+- [ ] Implémenter le modèle V2 de jobs et les transitions durables, sans opération mutante autorisée
+- [ ] Implémenter la vérification des manifestes signés et les reçus d'opération côté agent
+- [ ] Implémenter la reprise/réconciliation et l'annulation coopérative des jobs distants ; aucune relance automatique d'une mutation ambiguë
 - [ ] Valider le moteur et les mappings sur un environnement Proxmox jetable avec scénarios d'échec, concurrence, coupure réseau et récupération (non réalisable depuis la CI GitHub seule)
 - [x] Maintenir l'exécution et la reprise distantes désactivées tant que les validations sécurité et préproduction ne sont pas signées
 
