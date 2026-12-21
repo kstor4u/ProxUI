@@ -275,3 +275,15 @@ export async function reconcileHisOperationPlan(input: {
   if (!updated) throw new HisReconciliationError('conflict', 'Le plan a changé pendant la réconciliation.')
   return updated
 }
+
+export async function listHisPostconditionReceipts(ownerId: string, planId: string) {
+  if (!Types.ObjectId.isValid(ownerId) || !Types.ObjectId.isValid(planId)) {
+    throw new HisReconciliationError('invalid', 'Identifiant de compte ou de plan invalide.')
+  }
+  const ownedPlan = await HisOperationPlan.exists({ _id: planId, ownerId })
+  if (!ownedPlan) throw new HisReconciliationError('not_found', 'Plan introuvable.')
+  return HisPostconditionReceipt.find({ ownerId, planId })
+    .sort({ observedAt: -1 })
+    .limit(20)
+    .lean()
+}
