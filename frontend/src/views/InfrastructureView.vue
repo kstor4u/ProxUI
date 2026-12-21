@@ -75,8 +75,7 @@ onMounted(async () => {
         <div><p class="eyebrow">{{ t("SERVEUR") }}</p><h2>{{ t("Inventaire infrastructure") }}</h2></div>
         <button class="text-button" type="button" :disabled="loading || !selectedServer" @click="loadInventory">{{ t("Actualiser") }}</button>
       </div>
-      <label class="infrastructure-server">Serveur Proxmox
-        <select v-model="selectedServer" @change="loadInventory">
+      <label class="infrastructure-server">{{ t("Serveur Proxmox") }}<select v-model="selectedServer" @change="loadInventory">
           <option value="" disabled>{{ t("Choisir un serveur") }}</option>
           <option v-for="server in servers" :key="server.id" :value="server.id">{{ server.name }}</option>
         </select>
