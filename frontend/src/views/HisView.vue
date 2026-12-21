@@ -271,6 +271,14 @@ type HisLifecyclePlan = {
     executionAvailable: false
   }
 }
+type HisV2PreflightOperation = {
+  operationId: string
+  planId: string
+  planDigest: string
+  status: 'accepted' | 'queued' | 'running' | 'cancel_requested' | 'succeeded' | 'failed' | 'cancelled' | 'preflight_passed' | 'reconciliation_required' | 'expired'
+  receipt?: { effectState: 'not_started' | 'verified' | 'partial' | 'unknown'; receiptCode: string; observedAt: string }
+  error?: string
+}
 type HisReconciliationRecord = {
   _id: string
   planDigest: string
@@ -296,6 +304,10 @@ const reconciliationError = ref('')
 const reconciliationReceiptText = ref('')
 const reconciliationDecision = ref<HisReconciliationRecord['decision']>('keep-ambiguous')
 const reconciliationSubmitting = ref(false)
+const lifecyclePreflight = ref<HisV2PreflightOperation | null>(null)
+const preflightLoading = ref(false)
+const preflightError = ref('')
+let preflightTimer: ReturnType<typeof setTimeout> | undefined
 const lifecycleStateLabels = { passed: 'Validée', failed: 'Échec', unknown: 'Inconnue', 'acknowledgement-required': 'Confirmation requise' } as const
 const lifecycleService = computed(() => services.value.find((item) => item.id === lifecycleServiceId.value))
 const lifecycleOperations = computed(() => (lifecycleService.value?.operations ?? []).filter((item): item is 'install' | 'reconfigure' | 'remove' => ['install', 'reconfigure', 'remove'].includes(item) && !(item === 'install' && lifecycleService.value?.kind === 'dynamic')))
@@ -307,6 +319,11 @@ function onLifecycleServiceChange() {
   if (!available.includes(lifecycleOperation.value)) lifecycleOperation.value = available[0] ?? 'install'
 }
 function resetLifecyclePlan() {
+  if (preflightTimer) clearTimeout(preflightTimer)
+  preflightTimer = undefined
+  lifecyclePreflight.value = null
+  preflightLoading.value = false
+  preflightError.value = ''
   lifecyclePlan.value = null
   lifecycleError.value = ''
   lifecycleAcknowledged.value = false
@@ -346,6 +363,46 @@ async function submitLifecycleReconciliation() {
       : apiError(e, 'Décision de réconciliation refusée.')
   } finally {
     reconciliationSubmitting.value = false
+  }
+}
+const preflightIsPending = computed(() => Boolean(lifecyclePreflight.value && ['accepted', 'queued', 'running', 'cancel_requested'].includes(lifecyclePreflight.value.status)))
+async function pollLifecyclePreflight(planId: string, operationId: string, attempt = 0) {
+  if (!viewActive || lifecyclePlan.value?._id !== planId) return
+  if (attempt >= 45) {
+    preflightError.value = 'Délai dépassé : le préflight HIS reste en cours.'
+    preflightLoading.value = false
+    return
+  }
+  try {
+    const response = await api.get<{ operation: HisV2PreflightOperation }>('/his/plans/' + encodeURIComponent(planId) + '/preflight/' + encodeURIComponent(operationId))
+    if (lifecyclePlan.value?._id !== planId) return
+    lifecyclePreflight.value = response.data.operation
+    if (preflightIsPending.value) {
+      preflightTimer = setTimeout(() => void pollLifecyclePreflight(planId, operationId, attempt + 1), 2000)
+    } else {
+      preflightLoading.value = false
+    }
+  } catch (e) {
+    preflightError.value = apiError(e, 'Impossible de consulter le préflight SWAG.')
+    preflightLoading.value = false
+  }
+}
+async function startLifecyclePreflight() {
+  const plan = lifecyclePlan.value
+  if (!plan || auth.user?.role !== 'admin' || plan.status !== 'approved' || plan.plan.serviceId !== 'swag' || plan.plan.operation !== 'reconfigure' || preflightLoading.value) return
+  if (preflightTimer) clearTimeout(preflightTimer)
+  preflightTimer = undefined
+  preflightLoading.value = true
+  preflightError.value = ''
+  lifecyclePreflight.value = null
+  try {
+    const response = await api.post<{ operation: HisV2PreflightOperation }>('/his/plans/' + encodeURIComponent(plan._id) + '/preflight', {})
+    lifecyclePreflight.value = response.data.operation
+    if (preflightIsPending.value) void pollLifecyclePreflight(plan._id, response.data.operation.operationId)
+    else preflightLoading.value = false
+  } catch (e) {
+    preflightError.value = apiError(e, 'Impossible de lancer le préflight SWAG.')
+    preflightLoading.value = false
   }
 }
 async function createLifecyclePlan() {
@@ -557,6 +614,7 @@ onUnmounted(() => {
   viewActive = false
   for (const timer of pollTimers.values()) clearTimeout(timer)
   pollTimers.clear()
+  if (preflightTimer) clearTimeout(preflightTimer)
 })
 </script>
 
@@ -824,6 +882,18 @@ onUnmounted(() => {
         <button class="text-button" :disabled="lifecycleLoading" @click="closeLifecyclePlan('cancel')">Annuler le plan</button>
       </div>
       <p v-else class="muted">État du plan : {{ lifecyclePlan.status }}</p>
+      <section v-if="lifecyclePlan.status === 'approved' && lifecyclePlan.plan.serviceId === 'swag' && lifecyclePlan.plan.operation === 'reconfigure' && auth.user?.role === 'admin'" class="simulation-subsection" aria-labelledby="his-preflight-title">
+        <h3 id="his-preflight-title">Préflight SWAG en lecture seule</h3>
+        <p class="muted">Vérifie la cible locale et l’état SWAG via l’agent mTLS. Cette sonde ne lance aucune reconfiguration et ne modifie aucun invité.</p>
+        <button class="primary-button" :disabled="preflightLoading" @click="startLifecyclePreflight">{{ preflightLoading ? 'Préflight en cours…' : 'Lancer le préflight SWAG' }}</button>
+        <p v-if="preflightError" class="notice error-notice" role="alert">{{ preflightError }}</p>
+        <div v-if="lifecyclePreflight" class="notice" aria-live="polite">
+          **État :** {{ lifecyclePreflight.status }}
+          <span v-if="lifecyclePreflight.receipt"> · effet : {{ lifecyclePreflight.receipt.effectState }} · {{ lifecyclePreflight.receipt.receiptCode }}</span>
+          <span v-if="lifecyclePreflight.error"> · {{ lifecyclePreflight.error }}</span>
+          <p class="muted">ID opération : <code>{{ lifecyclePreflight.operationId }}</code> · aucune mutation déclenchée.</p>
+        </div>
+      </section>
       <section class="simulation-subsection" aria-labelledby="his-reconciliation-title">
         <h3 id="his-reconciliation-title">Réconciliation humaine</h3>
         <p class="muted">Un reçu de postcondition strict, lié au digest et à la cible exacte, est requis. Une décision ne déclenche jamais de commande distante ni de reprise automatique.</p>
