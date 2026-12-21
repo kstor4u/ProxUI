@@ -13,7 +13,8 @@ export async function fetchHisProxmoxServerInventories(ownerId: string): Promise
 
   const servers = await mapWithConcurrency(connections, 3, async (connection): Promise<HisProxmoxServerInventory> => {
     const serverId = String(connection._id)
-    const base = { id: serverId, name: connection.name, guests: [] as HisProxmoxGuest[] }
+    const observedAt = new Date().toISOString()
+    const base = { id: serverId, name: connection.name, guests: [] as HisProxmoxGuest[], observedAt }
     try {
       const tokenSecret = decryptSecret({
         ciphertext: connection.encryptedTokenSecret,
@@ -71,6 +72,8 @@ export async function fetchHisProxmoxServerInventories(ownerId: string): Promise
       return {
         ...base,
         status: complete ? 'online' : 'partial',
+        expectedNodes: nodes.length,
+        queriedNodes: nodeResults.filter((result) => result.complete).length,
         guests: nodeResults.flatMap((result) => result.guests),
         ...(!complete ? { error: 'Certaines machines ou listes de nœuds sont indisponibles, ou aucun nœud n’a été retourné.' } : {}),
       }
