@@ -66,6 +66,28 @@ type HisInventory = {
   services: HisInventoryService[]
   fetchedAt: string
 }
+type HisRuntimeState = {
+  guest: { state: 'running' | 'stopped' | 'unknown'; freshness: 'fresh' | 'stale' | 'unknown' }
+  service: { state: 'healthy' | 'degraded' | 'stopped' | 'unknown' | 'not-installed'; freshness: 'fresh' | 'stale' | 'unknown' }
+  version: { value?: string; freshness: 'fresh' | 'stale' | 'unknown' }
+}
+type HisRuntimeEntry = {
+  serviceId: string
+  instanceId: string
+  relation: 'standalone' | 'embedded'
+  parentInstanceId?: string
+  guest: { serverId: string; type: 'ct' | 'vm'; id: number }
+  source: 'his-installer' | 'his-agent'
+  discoveredAt: string
+  lastSeenAt: string
+  state: HisRuntimeState
+}
+type HisRuntimeResponse = { generatedAt: string; entries: HisRuntimeEntry[]; duplicateInstanceIds: string[] }
+const runtime = ref<HisRuntimeResponse | null>(null)
+const runtimeLoading = ref(false)
+const runtimeError = ref('')
+const runtimeStateLabels = { running: 'En fonctionnement', stopped: 'Arrêté', unknown: 'Inconnu', healthy: 'Sain', degraded: 'Dégradé', 'not-installed': 'Non installé' } as const
+const freshnessLabels = { fresh: 'À jour', stale: 'Périmé', unknown: 'Non vérifié' } as const
 const inventory = ref<HisInventory | null>(null)
 const inventoryLoading = ref(false)
 const inventoryError = ref('')
@@ -266,6 +288,19 @@ function proxmoxGuestState(status: string) {
   if (status === 'stopped') return 'Arrêté'
   return status
 }
+async function loadRuntime() {
+  runtimeLoading.value = true
+  runtimeError.value = ''
+  try {
+    const response = await api.get<HisRuntimeResponse>('/his/runtime')
+    runtime.value = response.data
+  } catch (e) {
+    runtime.value = null
+    runtimeError.value = apiError(e, 'Impossible de récupérer le registre runtime HIS.')
+  } finally {
+    runtimeLoading.value = false
+  }
+}
 async function loadInventory() {
   inventoryLoading.value = true
   inventoryError.value = ''
@@ -280,7 +315,7 @@ async function loadInventory() {
   }
 }
 async function loadPageData() {
-  await Promise.all([loadServices(), loadInventory()])
+  await Promise.all([loadServices(), loadInventory(), loadRuntime()])
 }
 async function loadServices() {
   loading.value = true
@@ -421,6 +456,27 @@ onUnmounted(() => {
     </div>
     <p v-else-if="!inventoryLoading && !inventoryError" class="muted">Aucun inventaire disponible.</p>
   </section>
+  <section class="panel his-runtime-overview">
+    <div class="section-heading">
+      <div><p class="eyebrow">REGISTRE RUNTIME</p><h2>État réel des instances HIS</h2></div>
+      <span class="role-label">{{ runtime ? runtime.entries.length + ' instance(s)' : runtimeLoading ? 'Actualisation…' : 'Indisponible' }}</span>
+    </div>
+    <p class="muted">Les états de l’invité, du service applicatif et de la version sont indépendants. Une VM/CT en fonctionnement ne signifie pas que son application est saine.</p>
+    <p v-if="runtimeError" class="notice error-notice" role="alert">{{ runtimeError }}</p>
+    <p v-if="runtime?.duplicateInstanceIds.length" class="notice" role="status">Identités runtime dupliquées : {{ runtime.duplicateInstanceIds.join(', ') }}. Aucun enregistrement n’est choisi automatiquement.</p>
+    <div v-if="runtime?.entries.length" class="his-runtime-grid">
+      <article v-for="entry in runtime.entries" :key="entry.instanceId + entry.guest.serverId" class="his-runtime-card">
+        <div class="his-runtime-heading"><strong>{{ serviceName(entry.serviceId) }}</strong><small>{{ entry.instanceId }}</small></div>
+        <div class="his-runtime-dimensions">
+          <div><span>Invité {{ entry.guest.type.toUpperCase() }} {{ entry.guest.id }}</span><strong :class="'runtime-' + entry.state.guest.freshness">{{ runtimeStateLabels[entry.state.guest.state] }} · {{ freshnessLabels[entry.state.guest.freshness] }}</strong></div>
+          <div><span>Service</span><strong :class="'runtime-' + entry.state.service.freshness">{{ runtimeStateLabels[entry.state.service.state] }} · {{ freshnessLabels[entry.state.service.freshness] }}</strong></div>
+          <div><span>Version</span><strong :class="'runtime-' + entry.state.version.freshness">{{ entry.state.version.value || 'Inconnue' }} · {{ freshnessLabels[entry.state.version.freshness] }}</strong></div>
+        </div>
+        <small class="muted">Serveur {{ entry.guest.serverId }} · {{ entry.relation === 'embedded' ? 'Composant intégré' : 'Instance autonome' }} · Source {{ entry.source }} · Vu {{ new Date(entry.lastSeenAt).toLocaleString() }}</small>
+      </article>
+    </div>
+    <p v-else-if="runtime && !runtimeLoading" class="muted">Aucune instance runtime déclarée par HIS.</p>
+  </section>
   <section class="resource-inventory">
     <div class="section-heading">
       <div><p class="eyebrow">INVENTAIRE LOGICIEL</p><h2>Services HIS</h2></div>
@@ -531,6 +587,15 @@ onUnmounted(() => {
 <style scoped>
 .his-dependency-graph { margin-bottom:1.5rem; display:grid; gap:1rem; }
 .his-inventory-overview { margin-bottom:1.5rem; display:grid; gap:.75rem; }
+.his-runtime-overview { margin-bottom:1.5rem; display:grid; gap:.75rem; }
+.his-runtime-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:.8rem; }
+.his-runtime-card { display:grid; gap:.7rem; padding:.85rem; border:1px solid var(--surface-border); border-radius:.6rem; }
+.his-runtime-heading,.his-runtime-dimensions>div { display:flex; justify-content:space-between; align-items:center; gap:.7rem; }
+.his-runtime-heading small,.his-runtime-card>small { color:var(--text-color-secondary); overflow-wrap:anywhere; }
+.his-runtime-dimensions { display:grid; gap:.45rem; font-size:.85rem; }
+.runtime-fresh { color:#16a34a; }
+.runtime-stale { color:#d97706; }
+.runtime-unknown { color:var(--text-color-secondary); }
 .his-inventory-servers { display:flex; flex-wrap:wrap; gap:.5rem; }
 .inventory-server { padding:.35rem .6rem; border:1px solid var(--surface-border); border-radius:999px; font-size:.8rem; }
 .his-inventory-panel { margin-top:.75rem; padding:.7rem; border:1px solid var(--surface-border); border-radius:.6rem; display:grid; gap:.4rem; }
