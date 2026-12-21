@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { hisServices } from './catalog.js'
+import { hisServices, type HisService } from './catalog.js'
 
 // Garde-fou monorepo : le catalogue de l'UI doit rester aligné sur le schéma
 // des réponses de l'installateur (installer/core/04-answers-schema.sh).
@@ -21,7 +21,7 @@ describe('catalogue HIS ↔ installateur', () => {
     expect(vars.size).toBeGreaterThan(50)
   })
 
-  const known = hisServices.filter((s) => s.configKey !== 'WEBAPP_LIST')
+  const known = hisServices.filter((s): s is HisService & { configKey: string } => s.configKey !== undefined && s.configKey !== 'WEBAPP_LIST')
   it.each(known.map((s) => [s.id, s] as const))('%s : configKey présent et typé comme le mode par défaut', (_id, svc) => {
     const v = vars.get(svc.configKey)
     expect(v, `${svc.configKey} absent du schéma`).toBeDefined()
