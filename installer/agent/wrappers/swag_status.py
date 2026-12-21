@@ -147,6 +147,15 @@ def parse_nginx_inventory(config_dump: str) -> tuple[list[str], list[tuple[str, 
     return domain_list, sorted(certificates)[:MAX_CERTIFICATES], routes
 
 
+def certificate_covers(route_domain: str, san_domain: str) -> bool:
+    if route_domain.startswith("*."):
+        return route_domain == san_domain
+    if san_domain.startswith("*."):
+        suffix = san_domain[1:]
+        return route_domain.endswith(suffix) and route_domain.count(".") == san_domain.count(".")
+    return route_domain == san_domain
+
+
 def certificate_inventory(certificates: list[tuple[str, str]]) -> tuple[list[dict], bool]:
     results = []
     partial = False
@@ -220,6 +229,13 @@ def probe() -> dict:
             certificates, cert_partial = certificate_inventory(cert_paths)
             truncated = len(domains) == MAX_ROUTE_DOMAINS or len(cert_paths) == MAX_CERTIFICATES
             route_partial = any(route["serviceId"] is None for route in routes)
+            if len(cert_paths) == 1 and len(certificates) == 1 and not cert_partial and certificates[0]["domains"]:
+                san_domains = certificates[0]["domains"]
+                for route in routes:
+                    route["certificateCoverage"] = "covered" if any(certificate_covers(route["domain"], san) for san in san_domains) else "not_covered"
+            else:
+                for route in routes:
+                    route["certificateCoverage"] = "unknown"
             result["routeInventory"] = {
                 "status": "partial" if cert_partial or truncated or route_partial else "complete",
                 "domains": domains,
