@@ -278,6 +278,33 @@ class OperationStore:
             ).fetchone()
             return self._public(row)
 
+    def claim_specific(self, operation_id: str) -> dict[str, Any]:
+        """Claim only the named queued operation; never consume another job."""
+        try:
+            normalized = str(uuid.UUID(operation_id))
+        except (ValueError, AttributeError) as exc:
+            raise OperationStoreError("operation_id_invalid") from exc
+        now = _utc_now()
+        with closing(self._connect()) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            now_text = _iso(now)
+            connection.execute(
+                "UPDATE lifecycle_operations SET status='expired', updated_at=? WHERE operation_id=? AND status='queued' AND expires_at<=?",
+                (now_text, normalized, int(now.timestamp())),
+            )
+            cursor = connection.execute(
+                "UPDATE lifecycle_operations SET status='running', updated_at=? WHERE operation_id=? AND status='queued' AND expires_at>?",
+                (now_text, normalized, int(now.timestamp())),
+            )
+            if cursor.rowcount != 1:
+                connection.execute("ROLLBACK")
+                raise OperationStoreError("operation_transition_conflict")
+            row = connection.execute(
+                "SELECT * FROM lifecycle_operations WHERE operation_id=?", (normalized,)
+            ).fetchone()
+            connection.execute("COMMIT")
+            return self._public(row)
+
     def claim_next(self) -> dict[str, Any] | None:
         with closing(self._connect()) as connection:
             connection.execute("BEGIN IMMEDIATE")
