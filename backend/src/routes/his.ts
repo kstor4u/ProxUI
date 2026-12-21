@@ -187,12 +187,13 @@ hisRouter.post('/services/:serviceId/status', requireAdmin, asyncHandler(async (
 }))
 
 hisRouter.get('/jobs/:jobId', requireAdmin, asyncHandler(async (req, res) => {
-  if (!z.string().uuid().safeParse(req.params.jobId).success) {
-    res.status(400).json({ error: 'Identifiant de tâche HIS invalide.' })
+  const query = z.object({ serviceId: hisStatusServiceIdSchema }).strict().safeParse(req.query)
+  if (!z.string().uuid().safeParse(req.params.jobId).success || !query.success) {
+    res.status(400).json({ error: 'Identifiant de tâche ou service HIS invalide.' })
     return
   }
   try {
-    const job = await getHisStatusJob(req.params.jobId)
+    const job = await getHisStatusJob(req.params.jobId, query.data.serviceId)
     res.setHeader('Cache-Control', 'no-store')
     res.json({ job })
   } catch (error) {
