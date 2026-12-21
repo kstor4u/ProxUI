@@ -211,6 +211,7 @@ proxmoxRouter.post('/servers/:id/guests/:node/:type/:vmid/actions', requireAdmin
     let trackingWarning = false
     try {
       await ProxmoxTask.create({
+        notificationEligibleAt: new Date(),
         ownerId: req.session.userId,
         serverId: connection._id,
         node: req.params.node,
