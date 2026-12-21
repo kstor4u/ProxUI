@@ -58,6 +58,8 @@ describe('HIS dependency registry', () => {
     expect(plan.services).toContain('swag')
     expect(plan.services).toContain('docker')
     expect(plan.addedRequired).toEqual(expect.arrayContaining(['swag', 'docker']))
+    expect(plan.deploymentOrder.indexOf('docker')).toBeLessThan(plan.deploymentOrder.indexOf('arr'))
+    expect(plan.deploymentOrder.indexOf('swag')).toBeLessThan(plan.deploymentOrder.indexOf('proxui'))
     expect(plan.integrations).toEqual([])
   })
 
@@ -87,6 +89,20 @@ describe('HIS dependency registry', () => {
   it('uses the installer deployment order for selected services', () => {
     const plan = buildHisDependencyPlan(['files', 'docker', 'swag'])
     expect(plan.deploymentOrder).toEqual(['files', 'docker', 'swag'])
+  })
+
+
+  it('rejects a cycle formed by active conditional dependencies', () => {
+    const evidence = [{ file: 'test', detail: 'conditional cycle fixture' }]
+    const conditionalCycle: ServiceDependency[] = [
+      { from: 'swag', to: 'docker', kind: 'conditional', condition: 'maps-auth-authelia', evidence },
+      { from: 'docker', to: 'swag', kind: 'conditional', condition: 'maps-auth-authelia', evidence },
+    ]
+    expect(() => buildHisDependencyPlan(
+      ['swag'],
+      { mapsAuth: 'authelia' },
+      conditionalCycle,
+    )).toThrow(/Cycle de dépendances actives/)
   })
 
   it('rejects unknown selected service identifiers', () => {
