@@ -808,7 +808,7 @@ onUnmounted(() => {
       <p class="muted">{{ t('Expiration :') }} {{ new Date(lifecyclePlan.expiresAt).toLocaleString(locale === 'en' ? 'en-US' : 'fr-FR') }} · {{ t('Exécution : désactivée') }}</p>
       <h3>Préconditions</h3>
       <ul class="detail-list">
-        <li v-for="item in lifecyclePlan.plan.preconditions" :key="item.code"><strong>{{ item.code }} · {{ lifecycleStateLabels[item.state] }}</strong><small>{{ item.detail }}</small></li>
+        <li v-for="item in lifecyclePlan.plan.preconditions" :key="item.code"><strong>{{ item.code }} · {{ t(lifecycleStateLabels[item.state]) }}</strong><small>{{ item.detail }}</small></li>
       </ul>
       <h3>Étapes prévues</h3>
       <ol class="deployment-list"><li v-for="step in lifecyclePlan.plan.steps" :key="step.index"><span class="step-number">{{ step.index }}</span><span>{{ serviceName(step.serviceId) }} · {{ step.operation }}</span><small>{{ step.target.guestType.toUpperCase() }} {{ step.target.guestId }} · {{ step.reason }}</small></li></ol>
@@ -882,7 +882,8 @@ onUnmounted(() => {
 .his-lifecycle-planner { margin:1.5rem 0; display:grid; gap:1rem; }
 .his-approval-panel { display:grid; gap:.75rem; padding:1rem; border:1px solid var(--surface-border); border-radius:.6rem; }
 .his-approval-panel label:not(.his-option-check) { display:grid; gap:.4rem; }
-.his-approval-panel input[type=text] { max-width:32rem; padding:.6rem; border:1px solid var(--surface-border); border-radius:.4rem; background:var(--surface-card); color:inherit; }
+.his-approval-panel input[type=text],.his-approval-panel textarea { max-width:32rem; padding:.6rem; border:1px solid var(--surface-border); border-radius:.4rem; background:var(--surface-card); color:inherit; }
+.postcondition-receipt { display:grid; gap:.6rem; padding:.8rem; border:1px solid var(--surface-border); border-radius:.6rem; overflow-wrap:anywhere; }
 .his-dependency-graph { margin-bottom:1.5rem; display:grid; gap:1rem; }
 .his-inventory-overview { margin-bottom:1.5rem; display:grid; gap:.75rem; }
 .his-runtime-overview { margin-bottom:1.5rem; display:grid; gap:.75rem; }
