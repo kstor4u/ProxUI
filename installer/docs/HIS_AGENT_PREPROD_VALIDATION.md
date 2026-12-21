@@ -255,7 +255,7 @@ It requires the existing mTLS client allowlist plus a valid Ed25519-signed V2 ma
 
 The handler invokes only the existing fixed SWAG `status` probe. It checks the exact CT ID, SWAG component state and observation freshness (15 seconds maximum). It does not call the HIS installer, run a shell, modify the guest, enqueue a generic worker job or register a mutation handler. A successful response is `preflight_passed` with `effectState=not_started`; it is not an installation or reconfiguration success. Probe failures are `precondition_failed` with `effectState=not_started`. Cancellation is cooperative and also records `not_started`.
 
-The generic V2 intake remains accepted-only. The generic V2 worker is not started. The ProxUI-side signed-manifest creation and operator workflow must be separately reviewed and delivered before this endpoint can be used as an end-to-end ProxUI feature; do not improvise signatures or expose the agent endpoint to browsers.
+The generic V2 intake remains accepted-only. The generic V2 worker is not started. The ProxUI-side signed-manifest client and administrator UI are implemented behind disabled-by-default flags. End-to-end use still requires independent security review and the complete disposable-host matrix; do not expose the agent endpoint to browsers.
 
 ### Required negative and concurrency checks
 
