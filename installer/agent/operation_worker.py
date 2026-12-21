@@ -116,6 +116,18 @@ class OperationWorker(threading.Thread):
         outcome = result.get("outcome")
         receipt = result.get("receipt")
         error_code = result.get("errorCode")
+        if (
+            not isinstance(outcome, str)
+            or outcome not in {"succeeded", "failed", "cancelled", "reconciliation_required"}
+            or not isinstance(receipt, dict)
+            or (error_code is not None and not isinstance(error_code, str))
+        ):
+            self._finish(
+                operation_id,
+                "reconciliation_required",
+                _receipt("unknown", "wrapper_result_invalid"),
+            )
+            return
         if outcome == "failed" and error_code is None:
             error_code = "operation_failed"
         try:
