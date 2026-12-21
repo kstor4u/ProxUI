@@ -553,6 +553,13 @@ async function deliverNotification(input: {
     { upsert: true, new: true, setDefaultsOnInsert: true },
   )
   if (delivery.status === 'sent' || delivery.status === 'suppressed') return delivery.status
+  if (delivery.status === 'sending' && delivery.attempts >= 3) {
+    if (delivery.lastAttemptAt && Date.now() - delivery.lastAttemptAt.getTime() < 5 * 60_000) return 'pending'
+    delivery.status = 'failed'
+    delivery.errorCode = 'telegram_delivery_failed'
+    await delivery.save()
+    return 'failed'
+  }
   if (!canRetryNotification(delivery.status, delivery.attempts, delivery.lastAttemptAt ?? null)) {
     return delivery.status === 'failed' && delivery.attempts >= 3 ? 'failed' : 'pending'
   }
