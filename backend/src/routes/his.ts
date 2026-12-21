@@ -39,8 +39,11 @@ const hisApprovalSchema = z.object({
 
 
 const evidenceRefSchema = z.string().regex(/^(ticket|change|incident):[A-Z0-9._-]{3,64}$/)
-const evidenceSummarySchema = z.string().min(12).max(500).regex(/^[^\\r\\n]+$/)
-  .refine(value => !/-----BEGIN|Bearer\\s|(?:token|secret|password)\\s*[:=]/i.test(value))
+const evidenceSummarySchema = z.string().min(12).max(500).refine(value =>
+  !value.includes(String.fromCharCode(10)) && !value.includes(String.fromCharCode(13)) &&
+  !value.includes('-----BEGIN') && !value.toLowerCase().includes('bearer ') &&
+  !/(?:token|secret|password)\\s*[:=]/i.test(value),
+)
 const ambiguitySchema = z.object({
   confirmation: z.string().max(128),
   evidenceRef: evidenceRefSchema,
