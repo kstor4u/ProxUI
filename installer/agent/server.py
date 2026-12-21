@@ -490,7 +490,7 @@ class AgentHandler(BaseHTTPRequestHandler):
             self._send(200, completed)
         except (UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
             code = str(exc) if isinstance(exc, (ManifestVerificationError, OperationStoreError)) else "manifest_invalid"
-            status = 409 if code in {"operation_id_reused", "manifest_nonce_reused", "operation_queue_full", "operation_transition_conflict"} else 400
+            status = 409 if code in {"operation_id_reused", "manifest_nonce_reused", "operation_queue_full", "operation_transition_conflict", "operation_expired"} else 400
             self._send(status, {"error": code})
         except sqlite3.Error:
             self._send(503, {"error": "storage_unavailable"})
