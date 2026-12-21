@@ -1,9 +1,12 @@
 <script setup lang="ts">
+import { useI18n } from '../i18n'
+import LocaleSwitcher from '../components/LocaleSwitcher.vue'
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { apiError } from '../services/api'
 
+const { t } = useI18n()
 const router = useRouter()
 const auth = useAuthStore()
 const email = ref('')
@@ -45,22 +48,22 @@ async function submit() {
 <template>
   <main class="auth-page">
     <section class="auth-card">
-      <div class="brand-mark">P</div>
-      <p class="eyebrow">PROXOS / CONSOLE PRIVÉE</p>
+      <div class="brand-mark">P</div><LocaleSwitcher />
+      <p class="eyebrow">{{ t("PROXOS / CONSOLE PRIVÉE") }}</p>
       <h1>{{ canBootstrap ? 'Créer l’administrateur' : 'Bon retour.' }}</h1>
       <p class="muted">
         {{ canBootstrap ? 'Initialise le premier compte de cette installation.' : 'Connecte-toi pour gérer ton infrastructure.' }}
       </p>
 
-      <p v-if="checkingSetup" class="hint" role="status">Vérification de l’installation…</p>
+      <p v-if="checkingSetup" class="hint" role="status">{{ t("Vérification de l’installation…") }}</p>
       <p v-else-if="setupUnavailable" class="form-error" role="alert">
         Aucun compte n’existe encore, mais l’initialisation est désactivée. Active BOOTSTRAP_ADMIN_ENABLED côté backend pour créer le premier administrateur.
       </p>
       <form v-else-if="auth.setupStatus" class="auth-form" @submit.prevent="submit">
-        <label for="email">Adresse email</label>
+        <label for="email">{{ t("Adresse email") }}</label>
         <input id="email" v-model.trim="email" type="email" autocomplete="username" required maxlength="254" placeholder="admin@exemple.fr">
 
-        <label for="password">Mot de passe</label>
+        <label for="password">{{ t("Mot de passe") }}</label>
         <input
           id="password"
           v-model="password"
