@@ -20,8 +20,6 @@ vi.mock('../config/env.js', () => ({
 
 vi.mock('../services/his/orchestration.js', () => ({
   approveHisOperationPlan: vi.fn(),
-  listHisReconciliationRecords: vi.fn(),
-  recordHisReconciliationDecision: vi.fn(),
   cancelHisOperationPlan: vi.fn(),
   createHisOperationPlan: vi.fn(),
   getHisOperationPlan: vi.fn(),
@@ -30,6 +28,11 @@ vi.mock('../services/his/orchestration.js', () => ({
   },
   rejectHisOperationPlan: vi.fn(),
   requestHisPlanExecution: vi.fn(),
+}))
+
+vi.mock('../services/his/reconciliation-records.js', () => ({
+  listHisReconciliationRecords: vi.fn(),
+  recordHisReconciliationDecision: vi.fn(),
 }))
 
 vi.mock('../services/his/client.js', () => ({
