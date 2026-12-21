@@ -672,6 +672,10 @@ function guestLabel(service: HisService) {
 function canQueryStatus(service: HisService) {
   return auth.user?.role === 'admin' && statusReady.value && statusServiceIds.has(service.id) && statusServices.value.includes(service.id)
 }
+function routesForService(serviceId: string) {
+  const inventory = statusJobs.value.swag?.result?.result.routeInventory
+  return inventory?.routes?.filter((route) => route.serviceId === serviceId) ?? []
+}
 async function queryStatus(service: HisService) {
   if (!canQueryStatus(service) || statusLoading.value[service.id]) return
   statusLoading.value[service.id] = true
@@ -942,6 +946,10 @@ onUnmounted(() => {
           </template>
           <p v-else-if="statusJobs[service.id]?.status === 'failed'" class="status-error">La sonde a échoué : {{ statusJobs[service.id].error || 'erreur inconnue' }}</p>
         </div>
+        <div v-if="service.id !== 'swag' && routesForService(service.id).length" class="his-service-routes">
+          <strong>{{ t('Routes publiées via SWAG') }}</strong>
+          <ul><li v-for="route in routesForService(service.id)" :key="route.domain"><code>{{ route.domain }}</code></li></ul>
+        </div>
         <div v-else class="his-service-footer">
           <span class="muted">{{ service.configurable ? 'Paramétrable dans HIS' : 'Configuration fixe' }}</span>
           <strong>{{ t(!statusReady ? 'Statut non disponible' : statusServiceIds.has(service.id) ? 'Sonde non annoncée par l’agent' : 'Sonde non exposée') }}</strong>
@@ -1190,7 +1198,9 @@ onUnmounted(() => {
 .his-service-meta code { color:var(--text-color); }
 .his-service-footer { border-top:1px solid var(--surface-border); padding-top:.8rem; font-size:.85rem; }
 .his-status-panel { border-top:1px solid var(--surface-border); padding-top:.8rem; display:grid; gap:.65rem; }
-.his-status-actions,.his-route-inventory { display:grid; gap:.45rem; margin-top:.65rem; padding:.7rem; border:1px solid var(--surface-border); border-radius:.6rem; }
+.his-status-actions,.his-service-routes { display:grid; gap:.35rem; margin-top:.55rem; padding:.6rem; border:1px solid var(--surface-border); border-radius:.55rem; }
+.his-service-routes ul { margin:0; padding-left:1.2rem; }
+.his-route-inventory { display:grid; gap:.45rem; margin-top:.65rem; padding:.7rem; border:1px solid var(--surface-border); border-radius:.6rem; }
 .his-route-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.5rem; }
 .his-route-domain-list,.his-route-cert-list { display:grid; gap:.3rem; margin:0; padding-left:1.2rem; }
 .his-route-cert-list li { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.25rem .5rem; align-items:center; }
