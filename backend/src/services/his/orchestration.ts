@@ -148,7 +148,7 @@ export function buildHisLifecyclePlan(input: {
         reason: present
           ? 'Instance runtime déjà enregistrée ; aucune action prévue.'
           : embedded
-            ? 'Installation du composant dans le parent existant ; aucune VM/CT autonome ne sera créée.'
+            ? 'Installation du composant intégré dans le parent existant ; aucune VM/CT autonome ne sera créée.'
             : guestExists
               ? 'Invité déjà présent ; état applicatif non vérifié, aucune création ni réinstallation.'
               : 'Dépendance ou service demandé dans l’ordre HIS déclaré.',
