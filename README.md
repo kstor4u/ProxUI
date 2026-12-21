@@ -1,81 +1,111 @@
 # ProxUI
 
-ProxUI is an independent web application for managing Proxmox VE through its API, with a clear, French-first interface for homelabs.
+ProxUI is a French-first web application for managing a Proxmox VE homelab through the Proxmox API. The repository also contains the HIS homelab installer and its optional read-only mTLS status agent.
 
-> **Early development:** the MVP foundation is implemented, but this project is not yet production-ready. Review the security and deployment documentation before exposing an instance to any network.
+> **Development status:** automated builds and tests are active, but this project is not production-ready. A successful CI run does not replace deployment, security and recovery validation on a disposable Proxmox environment.
 
 ## Stack
 
-- Frontend: Vue 3, TypeScript, Vite, Pinia, Vue Router, PrimeVue, ECharts
+- Frontend: Vue 3, TypeScript, Vite, Pinia, Vue Router, PrimeVue and ECharts
 - Backend: Node.js, TypeScript, Express, Socket.IO, Zod
 - Database: MongoDB and Mongoose
-- Tests: Vitest
+- Host diagnostics: optional unprivileged TypeScript agent
+- HIS installer/agent: modular Bash installer and Python mTLS status agent
 - Deployment: Docker Compose and Nginx
 
-## Layout
+## Repository layout
 
-- frontend/ — Vue application and dashboard
-- backend/ — authenticated API and Proxmox integration
-- deployment/ — container orchestration and reverse proxy baseline
-- docs/ — architecture, security and roadmap
+- `frontend/` — Vue application and dashboard
+- `backend/` — authenticated API, Proxmox integration and HIS adapter
+- `host-agent/` — optional read-only Linux host network diagnostics
+- `installer/` — canonical HIS installer, modules, monolith builder, backup-server tools and mTLS status agent
+- `deployment/` — container orchestration and optional agent overlays
+- `docs/` — architecture, security, validation procedures and roadmap
+
+**Source of truth:** HIS is maintained in `installer/` in this repository. The former standalone `kstor4u/HIS` repository is retained only as a historical reference and must not receive new development.
 
 ## Implemented capabilities
 
-- User login, session management, first-admin bootstrap and admin/user roles
+### Proxmox management
+
+- User authentication, session management, first-admin bootstrap and admin/user roles
 - Per-user Proxmox server registration with encrypted API token secrets
-- Proxmox node, QEMU VM, LXC container and storage inventory
+- Multi-server node, QEMU VM, LXC container and storage inventory
 - CPU, memory and network metrics with historical RRD charts
-- VM/CT configuration summaries with an explicit safe-field allowlist
+- VM/CT configuration summaries with explicit safe-field allowlists
 - Administrator-only start, graceful shutdown and reboot actions
 - Proxmox task status, task logs and persisted recent task history
-- Administrator audit log for authentication, user and infrastructure operations
-- Read-only HIS service status probes through an mTLS agent (administrators only, audited; no install/remove operation is exposed)
-- Vue dashboard with French UI, server selection and automatic refresh
-- Backend/frontend build and test workflows in GitHub Actions
+- VM/CT creation from validated storage/templates, optional QEMU ISO boot and cluster-wide ID checks
+- VM/CT snapshots, backup inventory, backup creation and restore to a new guest ID
+- Restricted VM/CT CPU, RAM, name, autostart and network-interface configuration
+- Telegram notifications and account-scoped storage alerts
+
+### HIS integration
+
+- HIS installer maintained as modular Bash sources under `installer/`
+- Reproducible monolithic installer generated from `installer/MANIFEST` by `installer/build.sh`
+- UI catalogue checked against the installer answer schema
+- Optional mTLS connection from ProxUI to the HIS agent for a fixed allowlist of read-only service status probes
+- Agent operations are limited to `status`; install, reconfigure and remove are not remotely exposed
+- Agent installation is disabled by default; certificates, firewall and live-host validation require a separate explicit procedure
+
+### Host diagnostics
+
+- Optional read-only Linux host network diagnostics through a dedicated unprivileged agent and Unix socket
+- No Wi-Fi profile access, network writes, VPN management or captive-portal operations
 
 ## Security boundaries
 
 - The browser never connects directly to Proxmox and never receives Proxmox API tokens.
-- Proxmox access uses HTTPS, IPv4 literals, explicit port 8006 and PROXMOX_ALLOWED_CIDRS; DNS names and IPv6 are currently unsupported.
-- Proxmox API token secrets are encrypted at rest using AES-256-GCM. Keep PROXOS_ENCRYPTION_KEY outside Git and MongoDB.
+- Proxmox access uses HTTPS, IPv4 literals, explicit port 8006 and `PROXMOX_ALLOWED_CIDRS`; DNS names and IPv6 are currently unsupported.
+- Proxmox API token secrets are encrypted at rest using AES-256-GCM. Keep `PROXOS_ENCRYPTION_KEY` outside Git and MongoDB.
 - Session cookies are HttpOnly and SameSite strict; state-changing browser requests require the configured frontend Origin.
 - User administration and infrastructure mutations require a database-backed administrator role.
 - Proxmox actions are validated, audited and require explicit confirmation in the UI.
-- Arbitrary shell execution and direct root access are not provided.
+- The HIS agent accepts only mTLS-authenticated, bounded status requests and dispatches fixed local probes; it does not expose a remote shell or arbitrary command interface.
+- HIS and host-network agents remain optional and disabled until their dedicated pre-production validation gates pass.
 
-Read docs/SECURITY.md and docs/ARCHITECTURE.md before deployment.
+Read `docs/SECURITY.md`, `docs/ARCHITECTURE.md` and `installer/docs/HIS_AGENT_PREPROD_VALIDATION.md` before deployment.
 
 ## Development
 
-Requirements: Node.js 20+, npm 10+, Docker with the Compose plugin.
+Requirements: Node.js 20+, npm 10+, Python 3 and Docker with the Compose plugin.
 
 Install dependencies in each application:
 
 ```bash
-cd frontend && npm install
-cd ../backend && npm install
+cd frontend && npm ci
+cd ../backend && npm ci
+cd ../host-agent && npm ci
 ```
 
-Copy backend/.env.example to backend/.env and configure the required secrets and network allowlist. Configure the frontend environment as documented by its example file. Never commit secrets or production environment files.
+Copy `backend/.env.example` to `backend/.env` and configure the required secrets and network allowlist. Configure frontend and optional agent settings as documented by their example files. Never commit secrets or production environment files.
 
-Run the frontend and backend in separate terminals using npm run dev in their respective directories.
+Run frontend and backend in separate terminals using `npm run dev` in their respective directories.
 
-## Deployment status
+Validate the HIS installer:
+
+```bash
+cd installer
+./build.sh > /tmp/proxmox-homelab-install.sh
+bash -n /tmp/proxmox-homelab-install.sh
+python3 -m unittest discover -s agent/tests -v
+```
+
+## CI and deployment status
+
+GitHub Actions validates frontend, backend, host-agent and container builds, dependency audits, HIS Bash syntax, installer manifest/build consistency and HIS agent tests.
 
 The Compose setup is a development-oriented baseline, not a hardened production deployment. Before production use, configure TLS termination, restricted network access, persistent secret management, backups and recovery, container hardening, monitoring and an operational update strategy. MongoDB currently runs as a standalone instance; do not assume multi-document transaction support.
 
-See deployment/README.md.
+CI success does not replace security review, real Proxmox integration tests or end-to-end testing on a disposable pre-production host.
 
-## Project status
+See `deployment/README.md`, `docs/ROADMAP.md` and `installer/docs/HIS_AGENT_PREPROD_VALIDATION.md`.
 
-The project is under active development. See docs/ROADMAP.md for completed and outstanding MVP work. CI success verifies builds and automated tests; it does not replace security review or end-to-end testing against a real Proxmox installation.
+## Branch policy
+
+`main` is the canonical integration branch. The current `preprod` ref is identical to `main`; it is not evidence of a separate deployed pre-production environment. Do not treat either branch as proof that a live installation has been validated.
 
 ## License
 
 No license has been selected yet. All rights remain with the copyright holders unless a license is added.
-
-## Installateur Proxmox (HIS)
-
-L'installateur du homelab et son agent mTLS vivent dans [`installer/`](installer/README.md) (anciennement dépôt HIS).
-Une seule branche porte l'UI et le script : `main` = production, `preprod` = serveur de préproduction.
-Le test `backend/src/services/his/installer-sync.test.ts` vérifie que le catalogue de l'UI reste aligné sur le schéma de l'installateur.
