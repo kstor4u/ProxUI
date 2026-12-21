@@ -280,7 +280,7 @@ const lifecycleBackupReviewed = ref(false)
 const lifecycleSecondConfirmation = ref('')
 const lifecycleStateLabels = { passed: 'Validée', failed: 'Échec', unknown: 'Inconnue', 'acknowledgement-required': 'Confirmation requise' } as const
 const lifecycleService = computed(() => services.value.find((item) => item.id === lifecycleServiceId.value))
-const lifecycleOperations = computed(() => (lifecycleService.value?.operations ?? []).filter((item): item is 'install' | 'reconfigure' | 'remove' => ['install', 'reconfigure', 'remove'].includes(item)))
+const lifecycleOperations = computed(() => (lifecycleService.value?.operations ?? []).filter((item): item is 'install' | 'reconfigure' | 'remove' => ['install', 'reconfigure', 'remove'].includes(item) && !(item === 'install' && lifecycleService.value?.kind === 'dynamic'))
 const lifecycleRuntimeTargets = computed(() => runtime.value?.entries.filter((entry) => entry.serviceId === lifecycleServiceId.value) ?? [])
 const lifecycleCanApprove = computed(() => auth.user?.role === 'admin' && lifecyclePlan.value?.status === 'pending-approval' && lifecyclePlan.value.plan.status === 'reviewable' && lifecycleAcknowledged.value && lifecyclePlan.value.plan.preconditions.every((item) => item.state === 'passed' || (item.code === 'backup-reviewed' && item.state === 'acknowledgement-required' && lifecycleBackupReviewed.value)))
 function resetLifecyclePlan() {
