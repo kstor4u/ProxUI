@@ -136,6 +136,8 @@ def build_swag_reconfigure_preflight(
         except Exception:
             # This path is strictly read-only; a probe error is a failed
             # precondition, not an ambiguous mutation requiring reconciliation.
+            if cancel_requested():
+                return {"outcome": "cancelled", "receipt": _receipt("preflight_cancelled")}
             return {
                 "outcome": "failed",
                 "receipt": _receipt("live_status_unavailable"),
