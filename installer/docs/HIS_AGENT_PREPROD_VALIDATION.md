@@ -207,3 +207,80 @@ Remove the TCP/9443 firewall allowance, restore `HIS_AGENT_BIND=127.0.0.1`, clea
 Record the tested Proxmox VE version, Debian/kernel/systemd/Python versions, guest-agent versions, firewall rule, certificate issuer/expiry and test results for all 13 probes. A human must explicitly approve the exact tested environment before any production enablement.
 
 Passing CI or this disposable test plan is not blanket approval for future mutation operations. Every future HIS write operation requires a separate protocol, authorization, audit, confirmation, rollback and test review.
+
+
+## 11. Optional V2 SWAG preflight gate (not a mutation path)
+
+The dedicated SWAG preflight is a separate, read-only path. It must not be treated as permission to execute a lifecycle operation. It is unavailable unless both flags are explicitly enabled:
+
+- `HIS_AGENT_V2_ENABLED=1`
+- `HIS_AGENT_V2_PREFLIGHT_ENABLED=1` (default `0`)
+
+The installer leaves both flags disabled. Keep them disabled until the V2 signing keyring, ProxUI client identity, target mapping and disposable-host review are complete. Enabling the preflight flag while V2 is disabled must prevent agent startup.
+
+### Root-owned target identity
+
+The only target is loaded at agent startup from `/etc/his-agent/preflight-target.json` (or the explicitly configured absolute path in `HIS_AGENT_PREFLIGHT_TARGET_FILE`). The file must be a regular, root-owned file with mode `0600`, no symlink, and exactly these JSON fields:
+
+```json
+{
+  "serverId": "<24-character ProxUI server ObjectId>",
+  "guestType": "ct",
+  "guestId": 101,
+  "instanceId": "<exact SWAG runtime instance ID>"
+}
+```
+
+The values above are a schema example only. Do not copy them as live configuration. Obtain the server ID and runtime identity from the reviewed ProxUI inventory; confirm the SWAG CT ID on the disposable host. Do not add `parentInstanceId`, command fields, parameters or caller-selected target data.
+
+Create the file only after independent verification of all four values:
+
+```bash
+sudo install -o root -g root -m 0600 /dev/null /etc/his-agent/preflight-target.json
+sudoedit /etc/his-agent/preflight-target.json
+sudo stat -c '%U:%G %a %F' /etc/his-agent/preflight-target.json
+```
+
+Expected ownership/mode/type: `root:root 600 regular file`. The loader rejects relative paths, symlinks, non-regular files, other owners, broader permissions, duplicate JSON keys, oversized input and target fields outside the strict schema.
+
+### Request and response contract
+
+The only accepted route is:
+
+```text
+POST /v2/preflight/swag/reconfigure
+```
+
+It requires the existing mTLS client allowlist plus a valid Ed25519-signed V2 manifest. The signed manifest must identify `serviceId=swag`, `operation=reconfigure`, an empty `parameters` object and a target exactly equal to the root-owned local target. Other services, operations, targets and replayed nonces are rejected.
+
+The handler invokes only the existing fixed SWAG `status` probe. It checks the exact CT ID, SWAG component state and observation freshness (15 seconds maximum). It does not call the HIS installer, run a shell, modify the guest, enqueue a generic worker job or register a mutation handler. A successful response is `preflight_passed` with `effectState=not_started`; it is not an installation or reconfiguration success. Probe failures are `precondition_failed` with `effectState=not_started`. Cancellation is cooperative and also records `not_started`.
+
+The generic V2 intake remains accepted-only. The generic V2 worker is not started. The ProxUI-side signed-manifest creation and operator workflow must be separately reviewed and delivered before this endpoint can be used as an end-to-end ProxUI feature; do not improvise signatures or expose the agent endpoint to browsers.
+
+### Required negative and concurrency checks
+
+On the disposable host, with both flags enabled only for the test window, record these results:
+
+- [ ] The route returns 404 with `HIS_AGENT_V2_PREFLIGHT_ENABLED=0`.
+- [ ] Agent startup fails closed if the preflight flag is 1 while V2 is 0.
+- [ ] A valid signed `swag/reconfigure` request for the exact local target passes only when the live SWAG status is running and fresh.
+- [ ] A stale observation, stopped/degraded SWAG, probe failure or wrong guest ID fails with `effectState=not_started`.
+- [ ] Wrong signature, audience, service, operation or target is rejected.
+- [ ] Replaying the same operation returns the persisted result without a second status probe; reusing a nonce with a new operation ID is rejected.
+- [ ] Cancellation during the probe ends as cancelled with `effectState=not_started`.
+- [ ] An unrelated queued V2 operation is not claimed or dispatched by the preflight route.
+- [ ] No install, reconfigure, update, remove, shell, network or firewall effect occurs.
+- [ ] The generic V2 worker remains stopped and the V1 capabilities response still advertises only `status`.
+
+### Rollback
+
+To close the route, set both flags to `0` and restart the agent:
+
+```bash
+sudo sed -i -e 's/^HIS_AGENT_V2_ENABLED=.*/HIS_AGENT_V2_ENABLED=0/' \
+  -e 's/^HIS_AGENT_V2_PREFLIGHT_ENABLED=.*/HIS_AGENT_V2_PREFLIGHT_ENABLED=0/' \
+  /etc/his-agent/agent.env
+sudo systemctl restart his-agent.service
+```
+
+Verify the route returns 404, then remove the preflight target file if the test is abandoned. Preserve sanitized test evidence and the exact configuration used. Any failure, unexpected state change or ambiguous result is NO-GO. Production activation remains a separate human decision after the complete disposable-host matrix and independent security review.
