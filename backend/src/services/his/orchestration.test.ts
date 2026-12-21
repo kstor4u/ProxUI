@@ -51,8 +51,9 @@ describe('HIS lifecycle plan', () => {
     const embedded = { ...intent, serviceId: 'crowdsec' as const, target: { ...intent.target, instanceId: 'crowdsec:swag', guestId: 101 } }
     const plan = buildHisLifecyclePlan({ intent: embedded, runtimeEntries: [], servers: [server] })
     expect(plan.steps[0]?.target.guestId).toBe(101)
-    expect(plan.steps[0]?.operation).toBe('install')
-    expect(plan.steps[0]?.reason).toContain('intégré')
+    const componentStep = plan.steps.find((step) => step.serviceId === 'crowdsec')
+    expect(componentStep?.operation).toBe('install')
+    expect(componentStep?.reason).toContain('intégré')
   })
 
 
