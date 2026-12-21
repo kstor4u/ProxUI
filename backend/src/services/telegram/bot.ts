@@ -612,6 +612,13 @@ async function processMessage(update: TelegramUpdate): Promise<void> {
         }
         await configureAlerts(message.chat.id, user, args[0] === 'on')
         break
+      case '/events':
+        if ((args[0] !== 'nodes' && args[0] !== 'tasks') || (args[1] !== 'on' && args[1] !== 'off') || args.length !== 2) {
+          await sendMessage(message.chat.id, 'Syntaxe : /events nodes|tasks on|off')
+          break
+        }
+        await configureEventNotifications(message.chat.id, user, args[0], args[1] === 'on')
+        break
       case '/storage':
         if (!args[0]) { await sendMessage(message.chat.id, 'Syntaxe : /storage SERVER_ID'); break }
         await listStorage(message.chat.id, user, args[0])
