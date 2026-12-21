@@ -36,7 +36,7 @@ fi
 install -d -o root -g root -m 0755 "${DEST_DIR}" "${DEST_DIR}/wrappers"
 install -d -o root -g root -m 0700 "${ETC_DIR}" "${TLS_DIR}" "${KEY_DIR}" "${STATE_DIR}"
 
-for source in dispatch.py protocol.py job_store.py operation_store.py manifest_verifier.py server.py; do
+for source in dispatch.py protocol.py job_store.py operation_store.py manifest_verifier.py operation_worker.py server.py; do
   install -o root -g root -m 0644 "${AGENT_SOURCE_DIR}/${source}" "${DEST_DIR}/${source}"
 done
 
