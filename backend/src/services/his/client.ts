@@ -53,9 +53,9 @@ const statusResultSchema = z.object({
   observedAt: z.string().datetime({ offset: true }),
   routeInventory: z.object({
     status: z.enum(['complete', 'partial', 'unavailable']),
-    domains: z.array(z.string().regex(/^(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(?:[.](?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?))+$/)).max(64),
+    domains: z.array(z.string().regex(/^(?:[*][.])?(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(?:[.](?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?))+$/)).max(64),
     certificates: z.array(z.object({
-      name: z.string().max(253),
+      name: z.string().regex(/^(?:default|(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(?:[.](?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?))+$/),
       expiresAt: z.string().datetime({ offset: true }).nullable(),
       state: z.enum(['valid', 'expiring_soon', 'expired', 'unknown']),
     }).strict()).max(32),
