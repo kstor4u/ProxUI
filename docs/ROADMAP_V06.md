@@ -7,11 +7,11 @@ Faire passer ProxUI d'une orchestration préparée et observable à un système 
 ## Périmètre
 
 ### A. Événements et observabilité
-- [ ] Notifications configurables pour les changements d'état des nœuds Proxmox, les tâches et les événements opérationnels importants.
-- [ ] Préférences par utilisateur et par canal, avec désactivation simple et seuils anti-bruit.
-- [ ] Déduplication persistante, transitions d'état uniquement, reprise après redémarrage sans renvoi massif.
-- [ ] Historique consultable des notifications et état de livraison (envoyée, différée, échec).
-- [ ] Aucun secret, token, manifeste complet ou journal brut dans une notification.
+- [x] Notifications configurables pour les changements d'état des nœuds Proxmox, la fin des tâches, les alertes de seuil stockage et les opérations Proxmox importantes (issues du journal d'audit).
+- [x] Préférences par utilisateur et canal Telegram : activation séparée des nœuds/tâches/opérations et limite anti-bruit de 1 à 60 notifications/heure (20 par défaut).
+- [x] Déduplication persistante par propriétaire/canal/eventKey, transitions d'état uniquement, curseur d'audit initialisé à l'activation et reprise après redémarrage.
+- [x] Historique consultable des notifications avec état de livraison (envoyée, en cours, échec, supprimée par limite), tentatives et code d'erreur borné.
+- [x] Aucun secret, token, manifeste complet ou journal brut dans une notification ; les notifications d'opérations utilisent uniquement l'action et une cible bornée.
 
 ### B. Fiabilité des opérations HIS
 - [ ] Réconciliation humaine des opérations ambiguës, avec preuve, acteur, horodatage et décision audités.
@@ -35,8 +35,8 @@ Faire passer ProxUI d'une orchestration préparée et observable à un système 
 
 ## Ordre de livraison
 
-1. Notifications d'état des nœuds et de fin de tâches, avec déduplication persistante.
-2. Historique et préférences de notification, puis extension aux autres événements.
+1. [x] Notifications d'état des nœuds et de fin de tâches, avec déduplication persistante.
+2. [x] Historique, préférences, anti-bruit et extension aux alertes stockage et opérations Proxmox.
 3. Modèle de réconciliation humaine et reçus de postconditions, sans dispatch mutateur.
 4. Parcours de préflight SWAG dédié, mTLS, cible locale root-owned, désactivé par défaut.
 5. Documentation d'exploitation, matrice de tests et validation préproduction.
