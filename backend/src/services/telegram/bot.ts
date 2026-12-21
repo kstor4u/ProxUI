@@ -436,22 +436,40 @@ async function scanStorageAlerts(): Promise<void> {
                   const stateId = [String(user._id), String(server._id), node.node, storage.storage].join(':')
                   const previous = await TelegramAlertState.findById(stateId).lean().exec() as { severity?: 'normal' | 'warning' | 'critical' } | null
                   if (previous?.severity !== severity) {
+                    let outcome: DeliveryOutcome | 'none' = 'none'
                     if (severity === 'critical' || severity === 'warning') {
-                      await sendMessage(subscription.telegramUserId,
-                        '⚠️ Stockage ' + severity.toUpperCase() + '\n' + server.name + ' · ' +
-                        node.node + ' · ' + storage.storage + '\nOccupation : ' + percent + '%')
+                      const title = 'Stockage ' + severity.toUpperCase()
+                      outcome = await deliverNotification({
+                        ownerId: String(user._id),
+                        telegramUserId: subscription.telegramUserId,
+                        maxPerHour: subscription.maxPerHour ?? 20,
+                        eventType: 'storage_threshold',
+                        eventKey: 'storage:' + String(server._id) + ':' + node.node + ':' + storage.storage + ':' + (previous?.severity ?? 'initial') + ':' + severity,
+                        title,
+                        message: '⚠️ ' + title + String.fromCharCode(10) + server.name + ' · ' +
+                          node.node + ' · ' + storage.storage + String.fromCharCode(10) + 'Occupation : ' + percent + '%',
+                      })
                     } else if (previous?.severity === 'critical' || previous?.severity === 'warning') {
-                      await sendMessage(subscription.telegramUserId,
-                        '✅ Stockage revenu à la normale\n' + server.name + ' · ' +
-                        node.node + ' · ' + storage.storage + '\nOccupation : ' + percent + '%')
+                      const title = 'Stockage revenu à la normale'
+                      outcome = await deliverNotification({
+                        ownerId: String(user._id),
+                        telegramUserId: subscription.telegramUserId,
+                        maxPerHour: subscription.maxPerHour ?? 20,
+                        eventType: 'storage_threshold',
+                        eventKey: 'storage:' + String(server._id) + ':' + node.node + ':' + storage.storage + ':' + previous.severity + ':normal',
+                        title,
+                        message: '✅ ' + title + String.fromCharCode(10) + server.name + ' · ' +
+                          node.node + ' · ' + storage.storage + String.fromCharCode(10) + 'Occupation : ' + percent + '%',
+                      })
                     }
-                    await TelegramAlertState.findOneAndUpdate(
-                      { _id: stateId },
-                      { $set: { severity, updatedAt: new Date() } },
-                      { upsert: true },
-                    )
+                    if (outcome === 'sent' || outcome === 'suppressed' || outcome === 'none') {
+                      await TelegramAlertState.findOneAndUpdate(
+                        { _id: stateId },
+                        { $set: { severity, updatedAt: new Date() } },
+                        { upsert: true },
+                      )
+                    }
                   }
-                }
               } catch { /* A node failure must not stop checks for other nodes. */ }
             }
           } catch { /* A server failure must not stop checks for other servers. */ }
