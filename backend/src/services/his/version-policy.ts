@@ -5,7 +5,7 @@ export interface HisVersionEvidence {
   observedAt: string
   maxAgeSeconds: number
 }
-export type HisVersionComparison = 'update-available' | 'current' | 'behind' | 'unknown'
+export type HisVersionComparison = 'update-available' | 'current' | 'installed-newer' | 'unknown'
 
 const semverPattern = /^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-([0-9A-Za-z.-]+))?(?:\\+[0-9A-Za-z.-]+)?$/
 
@@ -59,5 +59,5 @@ export function compareHisVersions(
     current.minor - candidate.minor ||
     current.patch - candidate.patch ||
     comparePrerelease(current.prerelease, candidate.prerelease)
-  return order < 0 ? 'update-available' : order > 0 ? 'behind' : 'current'
+  return order < 0 ? 'update-available' : order > 0 ? 'installed-newer' : 'current'
 }
