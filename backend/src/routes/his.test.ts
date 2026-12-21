@@ -41,6 +41,11 @@ describe('HIS routes', () => {
     expect(simulation?.route?.stack).toHaveLength(1)
   })
 
+  it('exposes Proxmox inventory as an authenticated read-only route', () => {
+    const inventory = hisRouter.stack.find((layer) => layer.route?.path === '/inventory')
+    expect(inventory?.route?.stack).toHaveLength(1)
+  })
+
   it('requires a persisted administrator for status submission and polling', () => {
     const submit = hisRouter.stack.find((layer) => layer.route?.path === '/services/:serviceId/status')
     const poll = hisRouter.stack.find((layer) => layer.route?.path === '/jobs/:jobId')
