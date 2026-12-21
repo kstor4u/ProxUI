@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "wrappers"))
 
-from swag_status import ProbeError, probe, run_fixed
+from swag_status import ProbeError, parse_nginx_inventory, probe, run_fixed
 
 
 class SwagStatusTests(unittest.TestCase):
@@ -14,17 +14,51 @@ class SwagStatusTests(unittest.TestCase):
         run_mock.return_value = "status: stopped"
         result = probe()
         self.assertEqual(result["state"], "stopped")
+        self.assertNotIn("routeInventory", result)
         run_mock.assert_called_once_with(["/usr/sbin/pct", "status", "101"])
 
     @patch("swag_status.run_fixed")
-    def test_running_ct_checks_only_fixed_swag_container(self, run_mock):
-        run_mock.side_effect = ["status: running", "running"]
+    def test_running_ct_checks_routes_and_certificate_expiry(self, run_mock):
+        run_mock.side_effect = [
+            "status: running",
+            "running",
+            "server {\n server_name app.example.com www.example.com;\n ssl_certificate /config/etc/letsencrypt/live/example.com/fullchain.pem;\n}",
+            "notAfter=Jun 21 00:00:00 2027 GMT",
+        ]
         result = probe()
         self.assertEqual(result["state"], "running")
+        self.assertEqual(result["routeInventory"]["status"], "complete")
+        self.assertEqual(result["routeInventory"]["domains"], ["app.example.com", "www.example.com"])
+        self.assertEqual(result["routeInventory"]["certificates"][0]["name"], "example.com")
         self.assertEqual(run_mock.call_args_list[1].args[0], [
             "/usr/sbin/pct", "exec", "101", "--",
             "/usr/bin/docker", "inspect", "--format", "{{.State.Status}}", "swag",
         ])
+        self.assertEqual(run_mock.call_args_list[2].args[0][-2:], ["nginx", "-T"])
+
+    def test_parse_nginx_inventory_ignores_invalid_names_and_certificate_paths(self):
+        config = (
+            "server {\n"
+            " server_name valid.example.com _ localhost *.wild.example.com $host;\n"
+            " ssl_certificate /etc/ssl/private/untrusted.pem;\n"
+            " ssl_certificate /config/etc/letsencrypt/live/valid.example.com/fullchain.pem;\n"
+            " ssl_certificate /config/keys/letsencrypt/fullchain.pem;\n"
+            "}\n"
+        )
+        domains, certificates = parse_nginx_inventory(config)
+        self.assertEqual(domains, ["*.wild.example.com", "valid.example.com"])
+        self.assertEqual(certificates, [
+            ("default", "/config/keys/letsencrypt/fullchain.pem"),
+            ("valid.example.com", "/config/etc/letsencrypt/live/valid.example.com/fullchain.pem"),
+        ])
+
+    @patch("swag_status.run_fixed")
+    def test_nginx_inventory_failure_does_not_hide_guest_status(self, run_mock):
+        run_mock.side_effect = ["status: running", "running", ProbeError("probe_timeout")]
+        result = probe()
+        self.assertEqual(result["state"], "running")
+        self.assertEqual(result["routeInventory"]["status"], "unavailable")
+        self.assertEqual(result["routeInventory"]["error"], "probe_timeout")
 
     @patch("swag_status.run_fixed")
     def test_non_running_container_is_degraded(self, run_mock):
