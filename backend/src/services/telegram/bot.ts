@@ -304,6 +304,7 @@ async function confirmGuestAction(chatId: number, telegramUserId: number, user: 
   let trackingWarning = false
   try {
     await ProxmoxTask.create({
+      notificationEligibleAt: new Date(),
       ownerId: user._id,
       serverId: connection._id,
       node: pending.node,
