@@ -6,7 +6,7 @@ import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { api, apiError } from '../services/api'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 interface Server { id: string; name: string }
 interface Storage { storage: string; type?: string; content?: string; active?: number; enabled?: number; used?: number; total?: number; avail?: number }
 interface NetworkInterface { iface: string; type?: string; active?: boolean | number; bridge_ports?: string; address?: string; netmask?: string; gateway?: string; cidr?: string; vlan_raw_device?: string }
