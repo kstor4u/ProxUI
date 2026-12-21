@@ -392,6 +392,23 @@ class OperationStore:
             ).fetchone()
             return self._public(row)
 
+    def get_manifest_for_worker(self, operation_id: str) -> dict[str, Any] | None:
+        """Return the private manifest only to an internal worker holding a claim."""
+        try:
+            normalized = str(uuid.UUID(operation_id))
+        except (ValueError, AttributeError):
+            raise OperationStoreError("operation_id_invalid")
+        with closing(self._connect()) as connection:
+            row = connection.execute(
+                "SELECT manifest_json, status FROM lifecycle_operations WHERE operation_id=?",
+                (normalized,),
+            ).fetchone()
+            if row is None:
+                return None
+            if row["status"] not in {"running", "cancel_requested"}:
+                raise OperationStoreError("operation_not_claimed")
+            return json.loads(row["manifest_json"])
+
     def get(self, operation_id: str) -> dict[str, Any] | None:
         try:
             normalized = str(uuid.UUID(operation_id))
