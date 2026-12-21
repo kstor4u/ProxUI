@@ -33,19 +33,25 @@ type HisService = {
   networkExposure: 'internal' | 'vpn' | 'public' | 'embedded' | 'variable'
   dataAccess: string[]
   reviewNotes: string[]
+  backupTarget: 'guest' | 'parent-guest' | 'dynamic-guest'
+  backupScope: string[]
+  restoreNotes: string[]
 }
 const router = useRouter()
 const auth = useAuthStore()
 const services = ref<HisService[]>([])
 const catalogSearch = ref('')
 const catalogCategory = ref('all')
+const catalogHealth = ref('all')
+const backupTargetLabels: Record<HisService['backupTarget'], string> = { guest: 'Sauvegarde de l’invité Proxmox', 'parent-guest': 'Sauvegarde de l’invité parent', 'dynamic-guest': 'Sauvegarde de l’invité runtime exact' }
 const categoryLabels: Record<HisService['category'], string> = { network: 'Réseau', platform: 'Plateforme', storage: 'Stockage', security: 'Sécurité', monitoring: 'Supervision', compute: 'Calcul', communication: 'Communication', media: 'Média', productivity: 'Productivité' }
 const filteredServices = computed(() => {
   const query = catalogSearch.value.trim().toLocaleLowerCase()
   return services.value.filter((service) => {
     const categoryMatches = catalogCategory.value === 'all' || service.category === catalogCategory.value
     const searchable = [service.name, service.id, service.description, ...service.tags].join(' ').toLocaleLowerCase()
-    return categoryMatches && (!query || searchable.includes(query))
+    const healthMatches = catalogHealth.value === 'all' || serviceHealth(service.id) === catalogHealth.value
+    return categoryMatches && healthMatches && (!query || searchable.includes(query))
   })
 })
 const executionReady = ref(false)
@@ -108,6 +114,24 @@ type HisRuntimeCoverage = { status: 'complete' | 'partial' | 'unavailable'; serv
 type HisEmbeddedDiscovery = { serviceId: string; name: string; parentServiceId?: string; serverId: string; serverName: string; guestId: number; guestType?: 'ct' | 'vm'; parentInstanceId?: string; componentInstanceId?: string; state: 'observed' | 'host-present-unverified' | 'host-absent' | 'unknown' | 'ambiguous' | 'orphaned'; explanation: string }
 type HisRuntimeResponse = { generatedAt: string; coverage: HisRuntimeCoverage; embeddedComponents: HisEmbeddedDiscovery[]; entries: HisRuntimeEntry[]; duplicateInstanceIds: string[] }
 const runtime = ref<HisRuntimeResponse | null>(null)
+type CatalogHealth = 'healthy' | 'degraded' | 'stopped' | 'not-installed' | 'stale' | 'unknown'
+function serviceRuntimeEntries(serviceId: string) {
+  return runtime.value?.entries.filter((entry) => entry.serviceId === serviceId) ?? []
+}
+function serviceHealth(serviceId: string): CatalogHealth {
+  const entries = serviceRuntimeEntries(serviceId)
+  if (!entries.length) return 'unknown'
+  const states = entries.map((entry) => {
+    if (entry.state.service.freshness === 'stale') return 'stale'
+    if (entry.state.service.freshness !== 'fresh') return 'unknown'
+    return entry.state.service.state
+  })
+  if (states.every((state) => state === states[0])) return states[0] as CatalogHealth
+  return 'unknown'
+}
+const catalogHealthLabels: Record<CatalogHealth, string> = {
+  healthy: 'Sain', degraded: 'Dégradé', stopped: 'Arrêté', 'not-installed': 'Non installé', stale: 'Donnée périmée', unknown: 'Inconnu',
+}
 const runtimeLoading = ref(false)
 const runtimeError = ref('')
 const runtimeStateLabels = { running: 'En fonctionnement', stopped: 'Arrêté', unknown: 'Inconnu', healthy: 'Sain', degraded: 'Dégradé', 'not-installed': 'Non installé' } as const
@@ -744,6 +768,7 @@ onUnmounted(() => {
     <div class="his-catalog-toolbar" role="search" aria-label="Recherche dans le catalogue HIS">
       <label>{{ t('Rechercher un service') }}<input v-model="catalogSearch" type="search" :placeholder="t('Nom, fonction ou mot-clé…')"></label>
       <label>{{ t('Catégorie') }}<select v-model="catalogCategory"><option value="all">{{ t('Toutes les catégories') }}</option><option v-for="(label, key) in categoryLabels" :key="key" :value="key">{{ t(label) }}</option></select></label>
+      <label>{{ t('Santé du service') }}<select v-model="catalogHealth"><option value="all">{{ t('Tous les états') }}</option><option v-for="(label, key) in catalogHealthLabels" :key="key" :value="key">{{ t(label) }}</option></select></label>
       <span class="muted">{{ filteredServices.length }} / {{ services.length }} {{ t('services') }}</span>
     </div>
     <div v-if="filteredServices.length" class="his-service-grid">
@@ -769,10 +794,21 @@ onUnmounted(() => {
           <span>{{ t('Exposition :') }} {{ t(service.networkExposure === 'public' ? 'Publique' : service.networkExposure === 'vpn' ? 'VPN' : service.networkExposure === 'internal' ? 'Interne' : service.networkExposure === 'embedded' ? 'Intégrée' : 'Variable') }}</span>
           <span v-if="service.prerequisites.length">{{ t('Prérequis :') }} {{ service.prerequisites.map(serviceName).join(', ') }}</span>
         </div>
-        <details class="his-service-details"><summary>{{ t('Accès aux données et points de vigilance') }}</summary>
+        <details class="his-service-details"><summary>{{ t('Accès, sauvegarde et points de vigilance') }}</summary>
           <div><strong>{{ t('Données et ressources accessibles') }}</strong><ul><li v-for="item in service.dataAccess" :key="item">{{ t(item) }}</li></ul></div>
+          <div><strong>{{ t('Périmètre de sauvegarde à couvrir') }}</strong><p>{{ t(backupTargetLabels[service.backupTarget]) }}</p><ul><li v-for="item in service.backupScope" :key="item">{{ t(item) }}</li></ul><p class="muted">{{ t('Ce périmètre est une recommandation descriptive, pas une preuve de sauvegarde existante ou vérifiée.') }}</p></div>
+          <div><strong>{{ t('Précautions de restauration') }}</strong><ul><li v-for="item in service.restoreNotes" :key="item">{{ t(item) }}</li></ul></div>
           <div><strong>{{ t('À vérifier avant intervention') }}</strong><ul><li v-for="item in service.reviewNotes" :key="item">{{ t(item) }}</li></ul></div>
         </details>
+        <div v-if="serviceRuntimeEntries(service.id).length" class="his-service-runtime">
+          <strong>{{ t('Santé applicative') }} · {{ t(catalogHealthLabels[serviceHealth(service.id)]) }}</strong>
+          <div v-for="entry in serviceRuntimeEntries(service.id)" :key="entry.instanceId + entry.guest.serverId">
+            <span>{{ entry.instanceId }} · {{ entry.guest.type.toUpperCase() }} {{ entry.guest.id }}</span>
+            <span :class="'runtime-' + entry.state.service.freshness">{{ t(runtimeStateLabels[entry.state.service.state]) }} · {{ t(freshnessLabels[entry.state.service.freshness]) }}</span>
+            <small>{{ t('Version') }} : {{ entry.state.version.value || t('Inconnue') }} · {{ t(freshnessLabels[entry.state.version.freshness]) }}</small>
+          </div>
+        </div>
+        <div v-else class="his-service-runtime muted">{{ t('Aucune preuve runtime fraîche disponible.') }}</div>
         <div v-if="serviceInventory(service.id)" class="his-inventory-panel">
           <div class="his-inventory-result">
             <strong :class="'inventory-state-' + serviceInventory(service.id)!.state">{{ t(inventoryStateLabels[serviceInventory(service.id)!.state]) }}</strong>
@@ -1032,6 +1068,9 @@ onUnmounted(() => {
 .his-catalog-toolbar label { display:grid; gap:.35rem; font-size:.85rem; }
 .his-catalog-toolbar input,.his-catalog-toolbar select { min-width:min(100%,240px); padding:.6rem .7rem; border:1px solid var(--surface-border); border-radius:8px; background:var(--surface-card); color:var(--text-color); }
 .his-catalog-toolbar>span { margin-left:auto; font-size:.82rem; }
+.his-service-runtime { display:grid; gap:.4rem; padding:.65rem; border:1px solid var(--surface-border); border-radius:.55rem; font-size:.8rem; }
+.his-service-runtime>div { display:flex; flex-wrap:wrap; justify-content:space-between; gap:.3rem .8rem; }
+.his-service-runtime small { flex-basis:100%; color:var(--text-color-secondary); }
 .his-service-tags { display:flex; flex-wrap:wrap; gap:.35rem; }
 .his-category-chip,.his-tag { border:1px solid var(--surface-border); border-radius:999px; padding:.2rem .55rem; font-size:.72rem; }
 .his-category-chip { font-weight:650; }

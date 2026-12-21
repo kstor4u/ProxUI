@@ -30,6 +30,11 @@ describe('HIS service catalogue', () => {
       expect(networkExposures.has(service.networkExposure), service.id + ': network exposure').toBe(true)
       expect(service.dataAccess.length, service.id + ': data access').toBeGreaterThan(0)
       expect(service.reviewNotes.length, service.id + ': review notes').toBeGreaterThan(0)
+      expect(service.backupScope.length, service.id + ': backup scope').toBeGreaterThan(0)
+      expect(service.restoreNotes.length, service.id + ': restore notes').toBeGreaterThan(0)
+      expect(service.backupTarget, service.id + ': backup target').toBe(
+        service.kind === 'embedded' ? 'parent-guest' : service.kind === 'dynamic' ? 'dynamic-guest' : 'guest',
+      )
       expect(service.execution).toBe('catalog-only')
     }
   })
