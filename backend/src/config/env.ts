@@ -35,9 +35,9 @@ const envSchema = z.object({
     value.split(',').map((cidr) => cidr.trim()).filter(Boolean),
   ).refine((cidrs) => cidrs.every(isValidIpv4Cidr), 'PROXMOX_ALLOWED_CIDRS must contain valid IPv4 CIDR ranges.'),
   HIS_AGENT_URL: z.string().max(512).default(''),
-  HIS_AGENT_CA_FILE: z.string().max(512).default('').refine((value) => !value || value.startsWith('/') && !value.includes('\\0'), 'HIS_AGENT_CA_FILE must be an absolute path.'),
-  HIS_AGENT_CERT_FILE: z.string().max(512).default('').refine((value) => !value || value.startsWith('/') && !value.includes('\\0'), 'HIS_AGENT_CERT_FILE must be an absolute path.'),
-  HIS_AGENT_KEY_FILE: z.string().max(512).default('').refine((value) => !value || value.startsWith('/') && !value.includes('\\0'), 'HIS_AGENT_KEY_FILE must be an absolute path.'),
+  HIS_AGENT_CA_FILE: z.string().max(512).default('').refine((value) => !value || value.startsWith('/') && !value.includes('\0'), 'HIS_AGENT_CA_FILE must be an absolute path.'),
+  HIS_AGENT_CERT_FILE: z.string().max(512).default('').refine((value) => !value || value.startsWith('/') && !value.includes('\0'), 'HIS_AGENT_CERT_FILE must be an absolute path.'),
+  HIS_AGENT_KEY_FILE: z.string().max(512).default('').refine((value) => !value || value.startsWith('/') && !value.includes('\0'), 'HIS_AGENT_KEY_FILE must be an absolute path.'),
   HIS_AGENT_ALLOWED_CIDRS: z.string().default('').transform((value) =>
     value.split(',').map((cidr) => cidr.trim()).filter(Boolean),
   ).refine((cidrs) => cidrs.every(isValidIpv4Cidr), 'HIS_AGENT_ALLOWED_CIDRS must contain valid IPv4 CIDR ranges.'),
