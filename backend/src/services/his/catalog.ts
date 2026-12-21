@@ -34,7 +34,7 @@ export interface HisService {
 // MANIFEST and the corresponding CT/VM modules. HIS modes are not booleans:
 // "prompt" represents an intentionally empty installer default (interactive choice).
 // The catalogue is descriptive only; no operation can be submitted yet.
-const baseHisServices: Omit<HisService, 'category' | 'tags' | 'prerequisites' | 'resourceDemand' | 'networkExposure' | 'dataAccess' | 'reviewNotes'>[] = [
+const baseHisServices: Omit<HisService, 'category' | 'tags' | 'prerequisites' | 'resourceDemand' | 'networkExposure' | 'dataAccess' | 'reviewNotes' | 'backupTarget' | 'backupScope' | 'restoreNotes'>[] = [
   { id: 'swag', name: 'SWAG', description: 'Reverse proxy HTTPS et certificats TLS.', kind: 'ct', guestId: 101, configKey: 'ENABLE_SWAG', defaultMode: 'prompt', configurable: true, risk: 'high', operations: ['status', 'install', 'reconfigure', 'remove'], execution: 'catalog-only' },
   { id: 'docker', name: 'Docker', description: 'VM des applications conteneurisées (Nextcloud, Sync-in, Immich, Home Assistant, Jellyfin…).', kind: 'vm', guestId: 103, configKey: 'ENABLE_DOCKER', defaultMode: 'prompt', configurable: true, risk: 'high', operations: ['status', 'install', 'reconfigure', 'remove'], execution: 'catalog-only' },
   { id: 'files', name: 'Files', description: 'VM de stockage partagé, Samba et Webmin.', kind: 'vm', guestId: 104, configKey: 'ENABLE_FILES', defaultMode: 'prompt', configurable: true, risk: 'high', operations: ['status', 'install', 'reconfigure', 'remove'], execution: 'catalog-only' },
@@ -57,7 +57,7 @@ const baseHisServices: Omit<HisService, 'category' | 'tags' | 'prerequisites' | 
 
 // Curated descriptive metadata for catalogue discovery and human review.
 // These labels are not installer parameters and never grant execution capability.
-const hisServiceDetails: Record<string, Pick<HisService, 'category' | 'tags' | 'prerequisites' | 'resourceDemand' | 'networkExposure' | 'dataAccess' | 'reviewNotes' | 'backupTarget' | 'backupScope' | 'restoreNotes'>> = {
+const hisServiceDetails: Record<string, Pick<HisService, 'category' | 'tags' | 'prerequisites' | 'resourceDemand' | 'networkExposure' | 'dataAccess' | 'reviewNotes'>> = {
   swag: { category: 'network', tags: ['reverse-proxy', 'https', 'tls'], prerequisites: ['docker'], resourceDemand: 'moderate', networkExposure: 'public', dataAccess: ['Domaines et noms d’hôtes', 'Certificats TLS', 'Métadonnées des connexions entrantes'], reviewNotes: ['Point d’entrée exposé : vérifier les domaines, ports et règles de pare-feu.', 'Les certificats et clés privées doivent rester protégés.'] },
   docker: { category: 'platform', tags: ['containers', 'applications', 'runtime'], prerequisites: [], resourceDemand: 'variable', networkExposure: 'variable', dataAccess: ['Volumes et données des applications hébergées', 'Secrets et variables des stacks selon configuration'], reviewNotes: ['La consommation dépend des applications et images déployées.', 'Évaluer les volumes persistants avant toute opération de maintenance.'] },
   files: { category: 'storage', tags: ['samba', 'files', 'webmin'], prerequisites: [], resourceDemand: 'moderate', networkExposure: 'internal', dataAccess: ['Fichiers partagés', 'Comptes et permissions de partage'], reviewNotes: ['Les données partagées nécessitent une sauvegarde cohérente indépendante de la VM.'] },
