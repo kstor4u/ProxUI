@@ -75,12 +75,12 @@ async function loadEvents(nextPage = 1) {
     pages.value = Math.max(1, data.pagination.pages)
     total.value = data.pagination.total
   } catch (cause) {
-    error.value = apiError(cause, 'Impossible de charger le journal d’audit.')
+    error.value = apiError(cause, t('Impossible de charger le journal d’audit.'))
   } finally { loading.value = false }
 }
 
 function formatDate(value: string) {
-  return new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'medium' }).format(new Date(value))
+  return new Intl.DateTimeFormat(locale.value === 'en' ? 'en-US' : 'fr-FR', { dateStyle: 'medium', timeStyle: 'medium' }).format(new Date(value))
 }
 
 async function logout() {
@@ -117,8 +117,8 @@ onMounted(() => loadEvents())
         <article v-for="event in events" :key="event.id" class="audit-row">
           <div class="audit-event-main">
             <div class="audit-event-title">
-              <strong>{{ actionLabels[event.action] ?? event.action }}</strong>
-              <span v-if="detailsLabel(event)" class="audit-detail">{{ detailsLabel(event) }}</span>
+              <strong>{{ t(actionLabels[event.action] ?? event.action) }}</strong>
+              <span v-if="detailsLabel(event)" class="audit-detail">{{ t(detailsLabel(event)) }}</span>
             </div>
             <p class="audit-target">{{ event.targetLabel || event.targetId || event.targetType }}</p>
             <small class="muted">Par {{ event.actorEmail }}<span v-if="event.ipAddress"> · {{ event.ipAddress }}</span></small>
