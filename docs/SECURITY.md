@@ -19,6 +19,7 @@ This project manages virtualization infrastructure. The MVP includes the control
 - [x] Explicit confirmation for destructive or disruptive guest actions in the frontend
 - [x] VM/CT provisioning is administrator-only, validates node/storage/template selections, creates guests stopped, and records task/audit events
 - [x] VM/CT network edits are administrator-only, limited to an existing interface on a stopped guest, strictly validated, and audited
+- [x] Host network diagnostics are administrator-only and read-only; the optional agent has no capabilities and uses a read-only socket mount. The code applies a D-Bus read allowlist, but the service account's host D-Bus/Polkit rights are not yet independently sandboxed and must be validated before enabling the agent.
 - [ ] Backups and tested recovery procedure
 - [ ] Production container and network hardening
 
