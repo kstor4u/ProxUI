@@ -1,10 +1,4 @@
 import { Router } from 'express'
-import { ServerConnection } from '../models/ServerConnection.js'
-import { decryptSecret } from '../services/security/crypto.js'
-import { ProxmoxApiError, ProxmoxClient, type ProxmoxGuest, type ProxmoxNode } from '../services/proxmox/client.js'
-import { mapWithConcurrency } from '../services/proxmox/overview.js'
-import { isCompleteProxmoxNodeInventory, reconcileHisInventory, type HisProxmoxGuest, type HisProxmoxServerInventory } from '../services/his/inventory.js'
-import { env } from '../config/env.js'
 import { z } from 'zod'
 import { requireAuth } from '../middleware/require-auth.js'
 import { requireAdmin } from '../middleware/require-admin.js'
@@ -14,6 +8,9 @@ import { hisServices } from '../services/his/catalog.js'
 import { HisDependencyError } from '../services/his/dependencies.js'
 import { simulateHisInstallSelection } from '../services/his/simulation.js'
 import { listHisRuntimeEntries } from '../services/his/runtime-registry.js'
+import { fetchHisProxmoxServerInventories } from '../services/his/proxmox-inventory.js'
+import { applyProxmoxGuestObservations } from '../services/his/runtime-proxmox.js'
+import { reconcileHisInventory } from '../services/his/inventory.js'
 import { findDuplicateHisRuntimeInstances, resolveHisRuntimeState } from '../services/his/runtime.js'
 import {
   getHisAgentStatus,
@@ -83,11 +80,13 @@ hisRouter.get('/runtime', asyncHandler(async (req, res) => {
     return
   }
   const entries = await listHisRuntimeEntries(ownerId)
+  const servers = await fetchHisProxmoxServerInventories(ownerId)
+  const observedEntries = applyProxmoxGuestObservations(entries, servers)
   const duplicateInstanceIds = findDuplicateHisRuntimeInstances(entries)
   res.setHeader('Cache-Control', 'no-store')
   res.json({
     generatedAt: new Date().toISOString(),
-    entries: entries.map((entry) => ({
+    entries: observedEntries.map((entry) => ({
       ...entry,
       state: resolveHisRuntimeState(entry),
     })),
@@ -101,81 +100,7 @@ hisRouter.get('/runtime', asyncHandler(async (req, res) => {
  * service installation, health, or version.
  */
 hisRouter.get('/inventory', asyncHandler(async (req, res) => {
-  const connections = await ServerConnection.find({ ownerId: req.session.userId })
-    .sort({ createdAt: -1 })
-    .select('+encryptedTokenSecret +encryptionIv +encryptionAuthTag')
-
-  const servers = await mapWithConcurrency(connections, 3, async (connection): Promise<HisProxmoxServerInventory> => {
-    const serverId = String(connection._id)
-    const base = { id: serverId, name: connection.name, guests: [] as HisProxmoxGuest[] }
-    try {
-      const tokenSecret = decryptSecret({
-        ciphertext: connection.encryptedTokenSecret,
-        iv: connection.encryptionIv,
-        authTag: connection.encryptionAuthTag,
-      })
-      const client = new ProxmoxClient({
-        baseUrl: connection.baseUrl,
-        username: connection.username,
-        tokenId: connection.tokenId,
-        tokenSecret,
-      }, fetch, 8_000, env.PROXMOX_ALLOWED_CIDRS)
-      const nodes = await client.getNodes()
-      if (!Array.isArray(nodes)) throw new ProxmoxApiError('Inventaire des nœuds Proxmox invalide.')
-
-      const nodeResults = await mapWithConcurrency(nodes, 4, async (node: ProxmoxNode) => {
-        if (!node || typeof node.node !== 'string' || !/^[A-Za-z0-9._-]{1,64}$/.test(node.node) || node.status !== 'online') {
-          return { complete: false, guests: [] as HisProxmoxGuest[] }
-        }
-        const [qemuResult, lxcResult] = await Promise.allSettled([
-          client.getNodeQemu(node.node),
-          client.getNodeLxc(node.node),
-        ])
-        let complete = qemuResult.status === 'fulfilled' && Array.isArray(qemuResult.value) &&
-          lxcResult.status === 'fulfilled' && Array.isArray(lxcResult.value)
-        const guests: HisProxmoxGuest[] = []
-        const addGuests = (items: ProxmoxGuest[], type: 'vm' | 'ct') => {
-          for (const guest of items) {
-            if (!guest || !Number.isSafeInteger(guest.vmid) || guest.vmid < 100 ||
-                typeof guest.status !== 'string' || guest.status.length > 32 ||
-                (guest.name !== undefined && (typeof guest.name !== 'string' || guest.name.length > 128))) {
-              complete = false
-              continue
-            }
-            guests.push({
-              serverId,
-              serverName: connection.name,
-              node: node.node,
-              type,
-              vmid: guest.vmid,
-              status: guest.status,
-              ...(guest.name ? { name: guest.name } : {}),
-            })
-          }
-        }
-        if (qemuResult.status === 'fulfilled' && Array.isArray(qemuResult.value)) addGuests(qemuResult.value, 'vm')
-        if (lxcResult.status === 'fulfilled' && Array.isArray(lxcResult.value)) addGuests(lxcResult.value, 'ct')
-        return { complete, guests }
-      })
-
-      const complete = isCompleteProxmoxNodeInventory(
-        nodes.length,
-        nodeResults.map((result) => result.complete),
-      )
-      return {
-        ...base,
-        status: complete ? 'online' : 'partial',
-        guests: nodeResults.flatMap((result) => result.guests),
-        ...(!complete ? { error: 'Certaines machines ou listes de nœuds sont indisponibles, ou aucun nœud n’a été retourné.' } : {}),
-      }
-    } catch {
-      return {
-        ...base,
-        status: 'offline',
-        error: 'Inventaire Proxmox indisponible pour ce serveur.',
-      }
-    }
-  })
+  const servers = await fetchHisProxmoxServerInventories(req.session.userId ?? '')
 
   const inventory = reconcileHisInventory(hisServices, servers)
   res.setHeader('Cache-Control', 'no-store')
