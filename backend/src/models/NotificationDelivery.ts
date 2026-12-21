@@ -3,7 +3,7 @@ import { Schema, model, models } from 'mongoose'
 const notificationDeliverySchema = new Schema({
   ownerId: { type: Schema.Types.ObjectId, required: true, index: true },
   channel: { type: String, enum: ['telegram'], required: true },
-  eventType: { type: String, enum: ['node_state', 'task_completion', 'audit_event'], required: true },
+  eventType: { type: String, enum: ['node_state', 'task_completion', 'audit_event', 'storage_threshold'], required: true },
   eventKey: { type: String, required: true, maxlength: 256 },
   title: { type: String, required: true, maxlength: 160 },
   message: { type: String, required: true, maxlength: 3900 },
