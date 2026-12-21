@@ -24,9 +24,9 @@ MAX_MANIFEST_LIFETIME_SECONDS = 10 * 60
 
 STATES = frozenset({
     "accepted", "queued", "running", "cancel_requested",
-    "succeeded", "failed", "cancelled", "reconciliation_required", "expired",
+    "succeeded", "failed", "cancelled", "preflight_passed", "reconciliation_required", "expired",
 })
-TERMINAL_STATES = frozenset({"succeeded", "failed", "cancelled", "expired"})
+TERMINAL_STATES = frozenset({"succeeded", "failed", "cancelled", "preflight_passed", "expired"})
 OPERATIONS = frozenset({"install", "reconfigure", "update", "remove"})
 EFFECT_STATES = frozenset({"not_started", "verified", "partial", "unknown"})
 SERVICE_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
@@ -345,7 +345,7 @@ class OperationStore:
         receipt: dict[str, Any] | None = None,
         error_code: str | None = None,
     ) -> dict[str, Any]:
-        if not isinstance(outcome, str) or outcome not in {"succeeded", "failed", "cancelled", "reconciliation_required"}:
+        if not isinstance(outcome, str) or outcome not in {"succeeded", "failed", "cancelled", "preflight_passed", "reconciliation_required"}:
             raise OperationStoreError("operation_outcome_invalid")
         if outcome == "failed" and (not isinstance(error_code, str) or error_code not in {"operation_failed", "precondition_failed"}):
             raise OperationStoreError("operation_error_code_invalid")
@@ -368,8 +368,8 @@ class OperationStore:
         effect = receipt["effectState"]
         if outcome == "succeeded" and effect != "verified":
             raise OperationStoreError("success_requires_verified_effect")
-        if outcome == "cancelled" and effect != "not_started":
-            raise OperationStoreError("cancel_requires_no_effect")
+        if outcome in {"cancelled", "preflight_passed"} and effect != "not_started":
+            raise OperationStoreError("outcome_requires_no_effect")
         if outcome == "failed" and effect not in {"not_started", "verified"}:
             raise OperationStoreError("ambiguous_failure_requires_reconciliation")
         if outcome == "reconciliation_required" and effect not in {"partial", "unknown"}:
