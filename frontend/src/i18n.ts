@@ -487,6 +487,8 @@ const english: Record<string, string> = {
   'Invité Proxmox créé': 'Proxmox guest created',
   'Configuration invité modifiée': 'Guest configuration updated',
   'Historique consultable des événements envoyés au canal Telegram associé à ton compte.': 'Searchable history of events sent to the Telegram channel linked to your account.',
+  'PRÉFÉRENCES': 'PREFERENCES',
+  'Les alertes de stockage utilisent également cette limite. Les événements supprimés par la limite restent visibles dans l’historique.': 'Storage alerts also use this limit. Events suppressed by the limit remain visible in the history.',
 }
 
 export function setLocale(next: AppLocale): void {
