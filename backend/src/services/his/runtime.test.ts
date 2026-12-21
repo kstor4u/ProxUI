@@ -45,6 +45,11 @@ describe('HIS runtime registry contract', () => {
     expect(result.version).toEqual({ value: '1.4.2', freshness: 'fresh' })
   })
 
+  it('preserves explicit version provenance without requiring legacy records to have it', () => {
+    const withSource = { ...entry, observations: { ...entry.observations, version: { ...entry.observations.version!, source: 'package-manager' as const } } }
+    expect(resolveHisRuntimeState(withSource, now).version).toEqual({ value: '1.4.2', source: 'package-manager', freshness: 'fresh' })
+  })
+
   it('does not infer service health from a running guest', () => {
     const { service: _service, ...observations } = entry.observations
     const result = resolveHisRuntimeState({ ...entry, observations }, now)
