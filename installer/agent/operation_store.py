@@ -62,20 +62,28 @@ def validate_manifest(manifest: Any) -> dict[str, Any]:
     if not isinstance(manifest, dict):
         raise OperationStoreError("manifest_invalid")
     required = {
-        "protocolVersion", "operationId", "stepId", "planId", "planDigest",
-        "serviceId", "operation", "target", "parameters", "expiresAt",
+        "protocolVersion", "issuer", "audience", "operationId", "stepId",
+        "planId", "planDigest", "serviceId", "operation", "target",
+        "parameters", "issuedAt", "expiresAt", "nonce", "keyId", "signature",
     }
     if set(manifest) != required:
         raise OperationStoreError("manifest_shape_invalid")
     if type(manifest["protocolVersion"]) is not int or manifest["protocolVersion"] != 2:
         raise OperationStoreError("protocol_version_unsupported")
-    for key in ("operationId", "stepId"):
+    for key in ("issuer", "audience"):
+        if not isinstance(manifest[key], str) or not 1 <= len(manifest[key]) <= 128:
+            raise OperationStoreError("manifest_identity_invalid")
+    for key in ("operationId", "stepId", "nonce"):
         if not isinstance(manifest[key], str):
             raise OperationStoreError("manifest_id_invalid")
         try:
             uuid.UUID(manifest[key])
         except ValueError as exc:
             raise OperationStoreError("manifest_id_invalid") from exc
+    if not isinstance(manifest["keyId"], str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", manifest["keyId"]):
+        raise OperationStoreError("key_id_invalid")
+    if not isinstance(manifest["signature"], str) or not 1 <= len(manifest["signature"]) <= 128:
+        raise OperationStoreError("signature_invalid")
     if not isinstance(manifest["planId"], str) or not OBJECT_ID.fullmatch(manifest["planId"]):
         raise OperationStoreError("plan_id_invalid")
     if not isinstance(manifest["planDigest"], str) or not SHA256.fullmatch(manifest["planDigest"]):
@@ -108,6 +116,14 @@ def validate_manifest(manifest: Any) -> dict[str, Any]:
     # remote parameters are accepted at all.
     if manifest["parameters"] != {}:
         raise OperationStoreError("parameters_not_enabled")
+    if not isinstance(manifest["issuedAt"], str) or len(manifest["issuedAt"]) > 40:
+        raise OperationStoreError("manifest_issued_at_invalid")
+    try:
+        issued = datetime.fromisoformat(manifest["issuedAt"].replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise OperationStoreError("manifest_issued_at_invalid") from exc
+    if issued.tzinfo is None or issued.utcoffset() is None:
+        raise OperationStoreError("manifest_issued_at_timezone_required")
     if not isinstance(manifest["expiresAt"], str) or len(manifest["expiresAt"]) > 40:
         raise OperationStoreError("manifest_expiry_invalid")
     try:
@@ -144,9 +160,15 @@ class OperationStore:
                     error_code TEXT,
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL,
-                    expires_at INTEGER NOT NULL
+                    expires_at INTEGER NOT NULL,
+                    nonce TEXT
                 )"""
             )
+            columns = {row["name"] for row in connection.execute("PRAGMA table_info(lifecycle_operations)")}
+            if "nonce" not in columns:
+                connection.execute("ALTER TABLE lifecycle_operations ADD COLUMN nonce TEXT")
+                connection.execute("UPDATE lifecycle_operations SET nonce=operation_id WHERE nonce IS NULL")
+            connection.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_lifecycle_operations_nonce ON lifecycle_operations(nonce)")
             # A mutation may have happened before a crash but before its receipt
             # was committed. It is unsafe to retry: force explicit reconciliation.
             connection.execute(
@@ -211,6 +233,13 @@ class OperationStore:
                 if existing["manifest_sha256"] != actual_digest:
                     raise OperationStoreError("operation_id_reused")
                 return self._public(existing), False
+            nonce_owner = connection.execute(
+                "SELECT operation_id FROM lifecycle_operations WHERE nonce=?",
+                (value["nonce"],),
+            ).fetchone()
+            if nonce_owner is not None:
+                connection.execute("ROLLBACK")
+                raise OperationStoreError("manifest_nonce_reused")
             active = connection.execute(
                 "SELECT COUNT(*) FROM lifecycle_operations WHERE status NOT IN ('succeeded','failed','cancelled','expired')"
             ).fetchone()[0]
@@ -220,12 +249,12 @@ class OperationStore:
             connection.execute(
                 """INSERT INTO lifecycle_operations (
                     operation_id, step_id, plan_id, plan_digest, manifest_sha256,
-                    manifest_json, status, created_at, updated_at, expires_at
-                ) VALUES (?, ?, ?, ?, ?, ?, 'accepted', ?, ?, ?)""",
+                    manifest_json, status, created_at, updated_at, expires_at, nonce
+                ) VALUES (?, ?, ?, ?, ?, ?, 'accepted', ?, ?, ?, ?)""",
                 (
                     value["operationId"], value["stepId"], value["planId"],
                     value["planDigest"], actual_digest, encoded,
-                    now_text, now_text, expiry_epoch,
+                    now_text, now_text, expiry_epoch, value["nonce"],
                 ),
             )
             row = connection.execute(
