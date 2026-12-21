@@ -332,7 +332,7 @@ async function pollStatus(serviceId: string, jobId: string, attempt = 0) {
     return
   }
   try {
-    const response = await api.get<{ job: HisStatusJob }>('/his/jobs/' + encodeURIComponent(jobId))
+    const response = await api.get<{ job: HisStatusJob }>('/his/jobs/' + encodeURIComponent(jobId) + '?serviceId=' + encodeURIComponent(serviceId))
     const job = response.data.job
     statusJobs.value[serviceId] = job
     if (job.status === 'succeeded' || job.status === 'failed') {
