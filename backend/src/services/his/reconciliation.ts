@@ -230,29 +230,48 @@ export async function reconcileHisOperationPlan(input: {
   const now = new Date()
   const finalStatus = input.decision === 'confirmed-applied' ? 'reconciled-applied'
     : input.decision === 'confirmed-not-applied' ? 'reconciled-not-applied' : 'execution-ambiguous'
-  const update: Record<string, unknown> = {
-    $push: {
-      reconciliations: {
-        at: now, actorId: new Types.ObjectId(input.ownerId), decision: input.decision,
-        evidenceRef: input.evidenceRef, summary: input.summary, planDigest: record.planDigest,
-        targetIdentity: targetIdentity(record.intent.target), receiptId,
-      },
-      journal: {
-        at: now, actorId: new Types.ObjectId(input.ownerId), event: 'reconciliation-recorded',
-        detail: 'Décision ' + input.decision + ' enregistrée avec référence ' + input.evidenceRef + '.',
-        digest: record.planDigest,
-      },
-    },
+  const filter = {
+    _id: input.planId,
+    ownerId: input.ownerId,
+    status: 'execution-ambiguous',
+    lockKey: record.lockKey,
+    planDigest: record.planDigest,
   }
-  if (input.decision !== 'still-ambiguous') {
-    update.$set = { status: finalStatus, expiresAt: new Date(now.getTime() + 30 * 24 * 60 * 60_000) }
-    update.$unset = { lockKey: 1 }
+  const reconciliation = {
+    at: now,
+    actorId: new Types.ObjectId(input.ownerId),
+    decision: input.decision,
+    evidenceRef: input.evidenceRef,
+    summary: input.summary,
+    planDigest: record.planDigest,
+    targetIdentity: targetIdentity(record.intent.target),
+    receiptId,
   }
-  const updated = await HisOperationPlan.findOneAndUpdate(
-    { _id: input.planId, ownerId: input.ownerId, status: 'execution-ambiguous', lockKey: record.lockKey, planDigest: record.planDigest },
-    update,
-    { new: true, runValidators: true },
-  ).lean()
+  const journal = {
+    at: now,
+    actorId: new Types.ObjectId(input.ownerId),
+    event: 'reconciliation-recorded',
+    detail: 'Décision ' + input.decision + ' enregistrée avec référence ' + input.evidenceRef + '.',
+    digest: record.planDigest,
+  }
+  const updated = input.decision === 'still-ambiguous'
+    ? await HisOperationPlan.findOneAndUpdate(
+        filter,
+        { $push: { reconciliations: reconciliation, journal } },
+        { new: true, runValidators: true },
+      ).lean()
+    : await HisOperationPlan.findOneAndUpdate(
+        filter,
+        {
+          $set: {
+            status: input.decision === 'confirmed-applied' ? 'reconciled-applied' : 'reconciled-not-applied',
+            expiresAt: new Date(now.getTime() + 30 * 24 * 60 * 60_000),
+          },
+          $unset: { lockKey: 1 },
+          $push: { reconciliations: reconciliation, journal },
+        },
+        { new: true, runValidators: true },
+      ).lean()
   if (!updated) throw new HisReconciliationError('conflict', 'Le plan a changé pendant la réconciliation.')
   return updated
 }
