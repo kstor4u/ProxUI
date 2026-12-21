@@ -14,7 +14,7 @@ onMounted(async () => {
     const response = await api.get<HostNetworkStatus>('/host-network/status')
     status.value = response.data
   } catch (reason) {
-    error.value = apiError(reason, 'État réseau hôte indisponible.')
+    error.value = apiError(reason, t('État réseau hôte indisponible.'))
   } finally {
     loading.value = false
   }
