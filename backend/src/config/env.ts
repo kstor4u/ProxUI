@@ -44,7 +44,7 @@ const envSchema = z.object({
   HIS_AGENT_V2_PREFLIGHT_ENABLED: z.string().default('false').transform((value) => value === 'true'),
   HIS_AGENT_V2_AUDIENCE: z.string().max(128).default(''),
   HIS_AGENT_V2_KEY_ID: z.string().max(64).default(''),
-  HIS_AGENT_V2_SIGNING_KEY_FILE: z.string().max(512).default('').refine((value) => !value || value.startsWith('/') && !value.includes('\\0'), 'HIS_AGENT_V2_SIGNING_KEY_FILE must be an absolute path.'),
+  HIS_AGENT_V2_SIGNING_KEY_FILE: z.string().max(512).default('').refine((value) => !value || value.startsWith('/') && !value.includes(String.fromCharCode(0)), 'HIS_AGENT_V2_SIGNING_KEY_FILE must be an absolute path.'),
   HOST_NETWORK_SOCKET_PATH: z.string().max(100).default('').refine((value) => !value || value.startsWith('/') && !value.includes('\0'), 'HOST_NETWORK_SOCKET_PATH must be an absolute Unix socket path.'),
 }).superRefine((value, context) => {
   if (value.HIS_AGENT_V2_PREFLIGHT_ENABLED) {
