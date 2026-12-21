@@ -5,6 +5,7 @@ export type HisOperatorFinding = {
   severity: HisDiagnosticSeverity
   serviceId: string
   message: string
+  detail?: string
   recommendation: string
 }
 
@@ -56,21 +57,21 @@ export function buildHisOperatorFindings(
     }
     for (const certificate of inventory.certificates) {
       if (certificate.state === 'expired') {
-        add({ id: `certificate:${certificate.name}`, severity: 'critical', serviceId: 'swag', message: `Le certificat ${certificate.name} est expiré.`, recommendation: 'Contrôler le renouvellement ACME et les journaux SWAG avant de réexposer les routes.' })
+        add({ id: `certificate:${certificate.name}`, severity: 'critical', serviceId: 'swag', message: 'Certificat expiré.', detail: certificate.name, recommendation: 'Contrôler le renouvellement ACME et les journaux SWAG avant de réexposer les routes.' })
       } else if (certificate.state === 'expiring_soon') {
-        add({ id: `certificate:${certificate.name}`, severity: 'warning', serviceId: 'swag', message: `Le certificat ${certificate.name} expire bientôt.`, recommendation: 'Vérifier le renouvellement automatique et la validation DNS/HTTP ACME.' })
+        add({ id: `certificate:${certificate.name}`, severity: 'warning', serviceId: 'swag', message: 'Certificat proche de l’expiration.', detail: certificate.name, recommendation: 'Vérifier le renouvellement automatique et la validation DNS/HTTP ACME.' })
       } else if (certificate.state === 'unknown') {
-        add({ id: `certificate:${certificate.name}`, severity: 'info', serviceId: 'swag', message: `L’expiration du certificat ${certificate.name} n’a pas pu être vérifiée.`, recommendation: 'Contrôler le fichier de certificat et relancer la sonde.' })
+        add({ id: `certificate:${certificate.name}`, severity: 'info', serviceId: 'swag', message: 'Expiration du certificat non vérifiée.', detail: certificate.name, recommendation: 'Contrôler le fichier de certificat et relancer la sonde.' })
       }
     }
     for (const route of inventory.routes ?? []) {
       if (route.certificateCoverage === 'not_covered') {
-        add({ id: `route-cert:${route.domain}`, severity: 'critical', serviceId: route.serviceId ?? 'swag', message: `Le certificat détecté ne couvre pas la route ${route.domain}.`, recommendation: 'Vérifier le SAN du certificat et la configuration TLS de cette route.' })
+        add({ id: `route-cert:${route.domain}`, severity: 'critical', serviceId: route.serviceId ?? 'swag', message: 'Certificat non couvrant pour une route.', detail: route.domain, recommendation: 'Vérifier le SAN du certificat et la configuration TLS de cette route.' })
       } else if (route.certificateCoverage === 'unknown') {
-        add({ id: `route-cert:${route.domain}`, severity: 'warning', serviceId: route.serviceId ?? 'swag', message: `La couverture TLS de ${route.domain} reste à vérifier.`, recommendation: 'Confirmer manuellement le certificat réellement associé au bloc serveur.' })
+        add({ id: `route-cert:${route.domain}`, severity: 'warning', serviceId: route.serviceId ?? 'swag', message: 'Couverture TLS de la route inconnue.', detail: route.domain, recommendation: 'Confirmer manuellement le certificat réellement associé au bloc serveur.' })
       }
       if (!route.serviceId) {
-        add({ id: `route-owner:${route.domain}`, severity: 'info', serviceId: 'swag', message: `La route ${route.domain} n’est pas attribuée à un service HIS connu.`, recommendation: 'Identifier le fichier de site correspondant avant de modifier cette route.' })
+        add({ id: `route-owner:${route.domain}`, severity: 'info', serviceId: 'swag', message: 'Route non attribuée à un service HIS.', detail: route.domain, recommendation: 'Identifier le fichier de site correspondant avant de modifier cette route.' })
       }
     }
   }
@@ -78,9 +79,9 @@ export function buildHisOperatorFindings(
   for (const [serviceId, targets] of Object.entries(backupResults)) {
     for (const target of targets) {
       if (target.error) {
-        add({ id: `backup-error:${serviceId}:${target.key}`, severity: 'warning', serviceId, message: `La consultation des archives a échoué pour ${target.label}.`, recommendation: 'Vérifier les droits Proxmox et le stockage de sauvegarde.' })
+        add({ id: `backup-error:${serviceId}:${target.key}`, severity: 'warning', serviceId, message: 'Consultation des archives indisponible.', detail: target.label, recommendation: 'Vérifier les droits Proxmox et le stockage de sauvegarde.' })
       } else if (target.backups.length === 0) {
-        add({ id: `backup-empty:${serviceId}:${target.key}`, severity: 'warning', serviceId, message: `Aucune archive Proxmox n’est listée pour ${target.label}.`, recommendation: 'Vérifier les jobs de sauvegarde, leur rétention et le stockage cible.' })
+        add({ id: `backup-empty:${serviceId}:${target.key}`, severity: 'warning', serviceId, message: 'Aucune archive Proxmox listée pour la cible.', detail: target.label, recommendation: 'Vérifier les jobs de sauvegarde, leur rétention et le stockage cible.' })
       }
     }
   }
