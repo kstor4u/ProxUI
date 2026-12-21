@@ -4,6 +4,18 @@ import { requireAdmin } from '../middleware/require-admin.js'
 import { hisRouter } from './his.js'
 import { apiRouter } from './index.js'
 
+vi.mock('../config/env.js', () => ({
+  env: {
+    HIS_AGENT_URL: '',
+    HIS_AGENT_CA_FILE: '',
+    HIS_AGENT_CERT_FILE: '',
+    HIS_AGENT_KEY_FILE: '',
+    HIS_AGENT_ALLOWED_CIDRS: [],
+    HOST_NETWORK_SOCKET_PATH: '',
+    PROXMOX_ALLOWED_CIDRS: [],
+  },
+}))
+
 vi.mock('../services/his/client.js', () => ({
   getHisAgentStatus: vi.fn(),
   getHisStatusJob: vi.fn(),
