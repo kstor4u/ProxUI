@@ -10,6 +10,7 @@ import { simulateHisInstallSelection } from '../services/his/simulation.js'
 import { listHisRuntimeEntries } from '../services/his/runtime-registry.js'
 import { fetchHisProxmoxServerInventories } from '../services/his/proxmox-inventory.js'
 import { applyProxmoxGuestObservations } from '../services/his/runtime-proxmox.js'
+import { discoverEmbeddedHisComponents } from '../services/his/runtime-discovery.js'
 import { reconcileHisInventory } from '../services/his/inventory.js'
 import { findDuplicateHisRuntimeInstances, resolveHisRuntimeState } from '../services/his/runtime.js'
 import {
@@ -86,6 +87,19 @@ hisRouter.get('/runtime', asyncHandler(async (req, res) => {
   res.setHeader('Cache-Control', 'no-store')
   res.json({
     generatedAt: new Date().toISOString(),
+    coverage: {
+      status: servers.length === 0 ? 'unavailable' : servers.every((server) => server.status === 'online') ? 'complete' : 'partial',
+      servers: servers.map((server) => ({
+        serverId: server.id,
+        serverName: server.name,
+        status: server.status,
+        ...(server.expectedNodes !== undefined ? { expectedNodes: server.expectedNodes } : {}),
+        ...(server.queriedNodes !== undefined ? { queriedNodes: server.queriedNodes } : {}),
+        ...(server.observedAt ? { observedAt: server.observedAt } : {}),
+        ...(server.error ? { reason: server.error } : {}),
+      })),
+    },
+    embeddedComponents: discoverEmbeddedHisComponents(hisServices, entries, servers),
     entries: observedEntries.map((entry) => ({
       ...entry,
       state: resolveHisRuntimeState(entry),
