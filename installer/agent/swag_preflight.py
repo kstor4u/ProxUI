@@ -10,7 +10,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any, Callable
 
-from dispatch import DispatchError, dispatch
+from dispatch import dispatch
 from operation_worker import CancelCheck
 
 def _receipt(code: str) -> dict[str, str]:
