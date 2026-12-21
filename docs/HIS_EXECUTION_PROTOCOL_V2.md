@@ -46,7 +46,7 @@ Les endpoints suivants sont implémentés derrière `HIS_AGENT_V2_ENABLED=1`, d�
 - `GET /v2/operations/{operationId}` : lit l'état et le reçu public sans exposer le manifeste.
 - `POST /v2/operations/{operationId}/cancel` : annule immédiatement un job `accepted` ou `queued`, ou passe un job `running` à `cancel_requested`. Une annulation en cours est un signal coopératif ; l'agent ne tue pas le processus et ne prétend pas annuler un effet déjà appliqué. Un job terminal retourne `409`.
 
-L'API V2 ne fait volontairement pas passer les opérations acceptées à `queued`, ne possède aucun worker V2 et n'appelle aucun dispatcher. `/capabilities` continue d'annoncer uniquement le protocole V1 `status`. Le drapeau V2 exige un `HIS_AGENT_INSTANCE_ID` et un keyring Ed25519 root-owned non vide. L'installateur conserve le drapeau à `0`.
+L'API V2 ne fait volontairement pas passer les opérations acceptées à `queued` et n'appelle aucun dispatcher. Un framework de worker V2 isolé est présent, mais `server.py` ne l'importe ni ne le démarre ; son registre de handlers de production est vide. Un couple service/opération sans handler échoue avant tout effet. Une exception de wrapper est traitée comme résultat ambigu (`reconciliation_required`), jamais relancée automatiquement. `/capabilities` continue d'annoncer uniquement le protocole V1 `status`. Le drapeau V2 exige un `HIS_AGENT_INSTANCE_ID` et un keyring Ed25519 root-owned non vide. L'installateur conserve le drapeau à `0`.
 
 Au démarrage, tout job V2 resté `running` ou `cancel_requested` est converti en `reconciliation_required` ; il n'est jamais remis automatiquement en file. La réconciliation humaine et le worker V2 restent à implémenter.
 
