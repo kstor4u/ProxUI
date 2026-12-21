@@ -49,7 +49,9 @@ Ce document est la feuille de route de référence du dépôt. Les cases cochée
 
 - [ ] Définir un modèle d'état distinct pour l'invité Proxmox, le service applicatif et la version installée
 - [ ] Distinguer explicitement les états running/stopped de l'invité et healthy/degraded/unknown du service
-- [ ] Définir des sources de vérité et une fraîcheur maximale pour chaque information de statut
+- [x] Définir le contrat de fraîcheur et de provenance par dimension dans le registre runtime
+- [x] Ajouter le mapping pur des observations Proxmox vers la seule dimension invité (clé serveur + type + ID exacts)
+- [ ] Raccorder le rafraîchissement live Proxmox à l’API runtime sans inférer l’état des services
 - [x] Créer un registre runtime HIS persistant pour les services et webapps dont les IDs VM/CT sont attribués dynamiquement
 - [x] Exposer une API authentifiée de consultation du registre, isolée par propriétaire, avec fraîcheur et détection des identités dupliquées
 - [ ] Découvrir les services intégrés à une VM/CT sans les confondre avec des invités autonomes
