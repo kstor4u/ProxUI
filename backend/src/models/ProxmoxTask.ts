@@ -13,6 +13,8 @@ const proxmoxTaskSchema = new Schema({
   startedAt: { type: Date, default: Date.now },
   finishedAt: { type: Date, default: null },
   lastCheckedAt: { type: Date, default: null },
+  notificationEligibleAt: { type: Date, default: null },
+  notificationSentAt: { type: Date, default: null },
 }, { timestamps: true, versionKey: false })
 
 proxmoxTaskSchema.index({ serverId: 1, taskId: 1 }, { unique: true })
