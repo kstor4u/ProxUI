@@ -4,12 +4,39 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { env } from '../../config/env.js'
 import { validateHisAgentBaseUrl } from './target.js'
+import { hisServices } from './catalog.js'
 
 export const hisStatusServiceIdSchema = z.enum([
   'proxui', 'docker', 'docker-engine', 'docker-apps', 'swag', 'monitor',
   'dns', 'mail', 'crowdsec', 'node', 'xmrig', 'ai', 'wireguard',
 ])
 export type HisStatusServiceId = z.infer<typeof hisStatusServiceIdSchema>
+
+const statusGuestIds: Record<HisStatusServiceId, number> = {
+  proxui: 114,
+  docker: 103,
+  'docker-engine': 103,
+  'docker-apps': 103,
+  swag: 101,
+  monitor: 110,
+  dns: 109,
+  mail: 108,
+  crowdsec: 101,
+  node: 107,
+  xmrig: 105,
+  ai: 111,
+  wireguard: 106,
+}
+
+// Keep the fixed guest mapping aligned with the HIS catalogue where an
+// equivalent catalogue entry exists. Docker sub-probes intentionally share VM 103.
+for (const [serviceId, guestId] of Object.entries(statusGuestIds) as Array<[HisStatusServiceId, number]>) {
+  const catalogueId = serviceId === 'docker-engine' || serviceId === 'docker-apps' ? 'docker' : serviceId
+  const catalogueGuestId = hisServices.find((service) => service.id === catalogueId)?.guestId
+  if (catalogueGuestId !== undefined && catalogueGuestId !== guestId) {
+    throw new Error(`HIS status guest mapping mismatch for ${serviceId}`)
+  }
+}
 
 const normalizedStateSchema = z.enum(['running', 'stopped', 'degraded', 'not_found', 'unknown', 'failed'])
 const componentSchema = z.object({
@@ -222,7 +249,8 @@ export function assertJobMatches(
     (expected.requestId !== undefined && job.requestId !== expected.requestId) ||
     (expected.serviceId !== undefined && job.serviceId !== expected.serviceId) ||
     (job.result !== undefined && (
-      job.result.requestId !== job.requestId || job.result.result.serviceId !== job.serviceId
+      job.result.requestId !== job.requestId || job.result.result.serviceId !== job.serviceId ||
+      (expected.serviceId !== undefined && job.result.result.guestId !== statusGuestIds[expected.serviceId])
     ))
   if (mismatch) throw new HisAgentClientError('response_invalid', 'La réponse de l’agent HIS ne correspond pas à la demande.')
   return job
@@ -259,7 +287,7 @@ async function submitOrReuse(serviceId: HisStatusServiceId): Promise<HisAgentJob
   const known = lastJobByService.get(serviceId)
   if (known && Date.now() - known.at < REUSE_WINDOW_MS) {
     try {
-      const current = await getHisStatusJob(known.jobId)
+      const current = await getHisStatusJob(known.jobId, serviceId)
       if (current.serviceId === serviceId && (current.status === 'queued' || current.status === 'running')) {
         return current
       }
@@ -279,13 +307,13 @@ export function submitHisStatusJob(serviceId: HisStatusServiceId): Promise<HisAg
   return created
 }
 
-export async function getHisStatusJob(jobId: string): Promise<HisAgentJob> {
+export async function getHisStatusJob(jobId: string, serviceId: HisStatusServiceId): Promise<HisAgentJob> {
   if (!z.string().uuid().safeParse(jobId).success) {
     throw new HisAgentClientError('rejected', 'Identifiant de tâche HIS invalide.')
   }
   return assertJobMatches(
     await requestAgent('/jobs/' + encodeURIComponent(jobId), 'GET', jobSchema),
-    { jobId },
+    { jobId, serviceId },
   )
 }
 
