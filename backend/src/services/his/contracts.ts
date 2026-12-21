@@ -72,7 +72,7 @@ export type HisOperationIntent = z.infer<typeof hisOperationIntentSchema>
 export function buildHisOperationIntent(input: HisOperationIntentInput): HisOperationIntent {
   const parsed = hisOperationIntentInputSchema.parse(input)
   const service = hisServices.find((item) => item.id === parsed.serviceId)
-  if (!service || !service.operations.includes(parsed.operation)) {
+  if (!service || !(service.operations as readonly string[]).includes(parsed.operation)) {
     throw new Error(`Opération ${parsed.operation} non déclarée pour le service ${parsed.serviceId}.`)
   }
 
