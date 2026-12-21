@@ -60,7 +60,7 @@ describe('declarative HIS operation intents', () => {
     expect(intent.approval.secondConfirmation).toBe(true)
   })
   it('does not model embedded installation as guest creation', () => {
-    const embedded = buildHisOperationIntent({ ...baseIntent, serviceId: 'crowdsec', target: { ...baseIntent.target, instanceId: 'crowdsec:swag' } })
+    const embedded = buildHisOperationIntent({ ...baseIntent, serviceId: 'crowdsec', operation: 'install', target: { ...baseIntent.target, instanceId: 'crowdsec:swag' } })
     expect(embedded.effects).toEqual(['service-install'])
     expect(embedded.effects).not.toContain('guest-create')
   })
