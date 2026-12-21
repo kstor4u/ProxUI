@@ -253,26 +253,16 @@ export async function approveHisOperationPlan(input: {
 }
 
 export async function rejectHisOperationPlan(ownerId: string, planId: string) {
+  const record = await HisOperationPlan.findOne({ _id: planId, ownerId }).lean()
+  if (!record) throw new HisOrchestrationError('not_found', 'Plan introuvable.')
   const now = new Date()
   const updated = await HisOperationPlan.findOneAndUpdate(
-    { _id: planId, ownerId, status: 'pending-approval' },
-    { $set: { status: 'rejected' }, $push: { journal: { at: now, actorId: new Types.ObjectId(ownerId), event: 'rejected', detail: 'Plan rejeté par un administrateur ; aucune exécution lancée.', digest: '$planDigest' } } },
+    { _id: record._id, ownerId, status: 'pending-approval' },
+    { $set: { status: 'rejected' }, $push: { journal: { at: now, actorId: new Types.ObjectId(ownerId), event: 'rejected', detail: 'Plan rejeté par un administrateur ; aucune exécution lancée.', digest: record.planDigest } } },
     { new: true, runValidators: true },
   ).lean()
-  if (updated) {
-    // Replace the journal digest placeholder with the persisted plan digest in a
-    // separate atomic update; no state transition is possible after rejection.
-    const digestValue = updated.planDigest
-    const journal = updated.journal
-    const last = journal[journal.length - 1]
-    if (last?.digest !== digestValue) {
-      await HisOperationPlan.updateOne({ _id: updated._id, ownerId, status: 'rejected' }, { $set: { 'journal.$[entry].digest': digestValue } }, { arrayFilters: [{ 'entry.event': 'rejected', 'entry.digest': '$planDigest' }] })
-    }
-    return await HisOperationPlan.findById(updated._id).lean()
-  }
-  const exists = await HisOperationPlan.exists({ _id: planId, ownerId })
-  if (!exists) throw new HisOrchestrationError('not_found', 'Plan introuvable.')
-  throw new HisOrchestrationError('conflict', 'Seul un plan en attente peut être rejeté.')
+  if (!updated) throw new HisOrchestrationError('conflict', 'Seul un plan en attente peut être rejeté.')
+  return updated
 }
 
 export async function cancelHisOperationPlan(ownerId: string, planId: string) {
@@ -300,17 +290,12 @@ export async function getHisOperationPlan(ownerId: string, planId: string) {
 }
 
 export async function requestHisPlanExecution(ownerId: string, planId: string): Promise<never> {
-  const now = new Date()
-  const record = await HisOperationPlan.findOneAndUpdate(
-    { _id: planId, ownerId },
-    { $push: { journal: { at: now, actorId: new Types.ObjectId(ownerId), event: 'execution-blocked', detail: 'Tentative refusée : la porte d’exécution reste fermée.', digest: '0'.repeat(64) } } },
-    { new: true },
-  ).lean()
+  const record = await HisOperationPlan.findOne({ _id: planId, ownerId }).lean()
   if (!record) throw new HisOrchestrationError('not_found', 'Plan introuvable.')
-  const journal = record.journal
-  const last = journal[journal.length - 1]
-  if (last?.digest !== record.planDigest) {
-    await HisOperationPlan.updateOne({ _id: record._id, ownerId }, { $set: { 'journal.$[entry].digest': record.planDigest } }, { arrayFilters: [{ 'entry.event': 'execution-blocked', 'entry.at': now }] })
-  }
+  const now = new Date()
+  await HisOperationPlan.updateOne(
+    { _id: record._id, ownerId },
+    { $push: { journal: { at: now, actorId: new Types.ObjectId(ownerId), event: 'execution-blocked', detail: 'Tentative refusée : la porte d’exécution reste fermée.', digest: record.planDigest } } },
+  )
   throw new HisOrchestrationError('execution_disabled', 'Exécution désactivée : validation préproduction Proxmox, revue sécurité et GO explicite requis.')
 }
