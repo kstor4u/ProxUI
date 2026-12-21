@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { requireAuth } from '../middleware/require-auth.js'
 import { requireAdmin } from '../middleware/require-admin.js'
 import { hisRouter } from './his.js'
+import { cancelHisOperationPlan, rejectHisOperationPlan } from '../services/his/orchestration.js'
 import { apiRouter } from './index.js'
 
 vi.mock('../config/env.js', () => ({
@@ -99,6 +100,21 @@ describe('HIS routes', () => {
     expect(cancel?.route?.stack[0]?.handle).toBe(requireAdmin)
     expect(execute?.route?.stack[0]?.handle).toBe(requireAdmin)
     expect(resume?.route?.stack[0]?.handle).toBe(requireAdmin)
+  })
+
+
+  it('uses the rejection transition instead of cancellation for the reject route', async () => {
+    vi.clearAllMocks()
+    const route = hisRouter.stack.find((layer) => layer.route?.path === '/plans/:planId/reject')
+    const handler = route?.route?.stack[1]?.handle
+    expect(handler).toBeDefined()
+    await handler?.(
+      { session: { userId: 'owner-1' }, body: {}, params: { planId: 'plan-1' } } as never,
+      { setHeader: vi.fn(), json: vi.fn() } as never,
+      vi.fn(),
+    )
+    expect(rejectHisOperationPlan).toHaveBeenCalledWith('owner-1', 'plan-1')
+    expect(cancelHisOperationPlan).not.toHaveBeenCalled()
   })
 
   it('mounts the HIS router in the API', () => {

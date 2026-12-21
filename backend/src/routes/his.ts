@@ -125,7 +125,7 @@ hisRouter.post('/plans/:planId/reject', requireAdmin, asyncHandler(async (req, r
     res.status(400).json({ error: 'Requête de rejet invalide.' }); return
   }
   try {
-    const plan = await cancelHisOperationPlan(req.session.userId, req.params.planId)
+    const plan = await rejectHisOperationPlan(req.session.userId, req.params.planId)
     res.setHeader('Cache-Control', 'no-store')
     res.json({ plan })
   } catch (error) {
