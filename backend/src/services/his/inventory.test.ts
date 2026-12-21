@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { hisServices } from './catalog.js'
-import { reconcileHisInventory, type HisProxmoxServerInventory } from './inventory.js'
+import {
+  isCompleteProxmoxNodeInventory,
+  reconcileHisInventory,
+  type HisProxmoxServerInventory,
+} from './inventory.js'
 
 const completeServer: HisProxmoxServerInventory = {
   id: 'server-1',
@@ -12,6 +16,23 @@ const completeServer: HisProxmoxServerInventory = {
     { serverId: 'server-1', serverName: 'PVE principal', node: 'pve-1', type: 'ct', vmid: 109, name: 'dns', status: 'stopped' },
   ],
 }
+
+describe('isCompleteProxmoxNodeInventory', () => {
+  it('does not treat an empty node list as a complete inventory', () => {
+    expect(isCompleteProxmoxNodeInventory(0, [])).toBe(false)
+  })
+
+  it('requires a completion result for every returned node', () => {
+    expect(isCompleteProxmoxNodeInventory(2, [true])).toBe(false)
+    expect(isCompleteProxmoxNodeInventory(2, [true, false])).toBe(false)
+    expect(isCompleteProxmoxNodeInventory(2, [true, true])).toBe(true)
+  })
+
+  it('rejects invalid node counts', () => {
+    expect(isCompleteProxmoxNodeInventory(-1, [])).toBe(false)
+    expect(isCompleteProxmoxNodeInventory(1.5, [true])).toBe(false)
+  })
+})
 
 describe('reconcileHisInventory', () => {
   it('marks fixed CT and VM resources present only from matching Proxmox guest IDs and types', () => {
