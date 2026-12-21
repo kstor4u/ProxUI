@@ -502,6 +502,15 @@ const english: Record<string, string> = {
   'Confirmer appliquée (preuve requise)': 'Confirm applied (receipt required)',
   'Confirmer non appliquée': 'Confirm not applied',
   'Maintenir l’ambiguïté': 'Keep ambiguous',
+
+  'Plan approuvé et cible verrouillée. L’exécution distante reste bloquée. Si une action externe a été tentée et que son résultat est incertain, déclare explicitement l’état ambigu.': 'Plan approved and target locked. Remote execution remains blocked. If an external action was attempted and its result is uncertain, explicitly mark the state as ambiguous.',
+  'Référence de preuve (ticket:ID, change:ID ou incident:ID)': 'Evidence reference (ticket:ID, change:ID or incident:ID)',
+  'Résumé de la preuve (sans secret ni journal brut)': 'Evidence summary (no secrets or raw logs)',
+  'Seconde confirmation : saisir': 'Second confirmation: enter',
+  'État ambigu : la cible reste verrouillée. Aucune reprise automatique n’est possible.': 'Ambiguous state: the target remains locked. Automatic resume is unavailable.',
+  'Résumé de la décision (sans secret ni journal brut)': 'Decision summary (no secrets or raw logs)',
+  'Postconditions d’installation confirmées. La cible est déverrouillée ; aucune opération distante n’a été exécutée par ProxUI.': 'Installation postconditions confirmed. The target is unlocked; ProxUI did not execute any remote operation.',
+  'L’administrateur a attesté l’absence d’effet externe avec une référence de preuve. La cible est déverrouillée.': 'The administrator attested that no external effect occurred and provided an evidence reference. The target is unlocked.',
 }
 
 export function setLocale(next: AppLocale): void {
