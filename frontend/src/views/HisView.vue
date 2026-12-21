@@ -407,6 +407,11 @@ async function startLifecyclePreflight() {
 }
 async function createLifecyclePlan() {
   if (!lifecycleService.value || lifecycleLoading.value) return
+  if (preflightTimer) clearTimeout(preflightTimer)
+  preflightTimer = undefined
+  lifecyclePreflight.value = null
+  preflightLoading.value = false
+  preflightError.value = ''
   lifecycleLoading.value = true
   lifecycleError.value = ''
   try {
