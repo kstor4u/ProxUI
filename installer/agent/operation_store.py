@@ -221,7 +221,7 @@ class OperationStore:
         with closing(self._connect()) as connection:
             connection.execute("BEGIN IMMEDIATE")
             connection.execute(
-                "DELETE FROM lifecycle_operations WHERE expires_at < ? AND status IN ('succeeded','failed','cancelled','expired')",
+                "DELETE FROM lifecycle_operations WHERE expires_at < ? AND status IN ('succeeded','failed','cancelled','preflight_passed','expired')",
                 (int(now.timestamp()),),
             )
             existing = connection.execute(
@@ -241,7 +241,7 @@ class OperationStore:
                 connection.execute("ROLLBACK")
                 raise OperationStoreError("manifest_nonce_reused")
             active = connection.execute(
-                "SELECT COUNT(*) FROM lifecycle_operations WHERE status NOT IN ('succeeded','failed','cancelled','expired')"
+                "SELECT COUNT(*) FROM lifecycle_operations WHERE status NOT IN ('succeeded','failed','cancelled','preflight_passed','expired')"
             ).fetchone()[0]
             if active >= MAX_ACTIVE_OPERATIONS:
                 connection.execute("ROLLBACK")
