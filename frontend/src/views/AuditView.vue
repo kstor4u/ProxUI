@@ -6,7 +6,7 @@ import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { api, apiError } from '../services/api'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 interface AuditEvent {
   id: string
   actorEmail: string
