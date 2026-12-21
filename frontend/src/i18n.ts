@@ -403,6 +403,7 @@ const english: Record<string, string> = {
   'compte(s)': 'account(s)',
   'Ton rôle :': 'Your role:',
   'Date inconnue': 'Unknown date',
+  'version inconnue': 'unknown version',
 }
 
 export function setLocale(next: AppLocale): void {
