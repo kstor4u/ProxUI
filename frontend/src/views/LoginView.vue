@@ -23,7 +23,7 @@ onMounted(async () => {
   try {
     await auth.loadSetupStatus()
   } catch (cause) {
-    error.value = apiError(cause, 'Impossible de vérifier l’état de cette installation.')
+    error.value = apiError(cause, t('Impossible de vérifier l’état de cette installation.'))
   } finally {
     checkingSetup.value = false
   }
@@ -38,7 +38,7 @@ async function submit() {
     else await auth.login(email.value, password.value)
     await router.replace('/')
   } catch (cause) {
-    error.value = apiError(cause, 'Une erreur est survenue. Vérifie la configuration du serveur.')
+    error.value = apiError(cause, t('Une erreur est survenue. Vérifie la configuration du serveur.'))
   } finally {
     loading.value = false
   }
@@ -50,9 +50,9 @@ async function submit() {
     <section class="auth-card">
       <div class="brand-mark">P</div><LocaleSwitcher />
       <p class="eyebrow">{{ t("PROXOS / CONSOLE PRIVÉE") }}</p>
-      <h1>{{ canBootstrap ? 'Créer l’administrateur' : 'Bon retour.' }}</h1>
+      <h1>{{ t(canBootstrap ? 'Créer l’administrateur' : 'Bon retour.') }}</h1>
       <p class="muted">
-        {{ canBootstrap ? 'Initialise le premier compte de cette installation.' : 'Connecte-toi pour gérer ton infrastructure.' }}
+        {{ t(canBootstrap ? 'Initialise le premier compte de cette installation.' : 'Connecte-toi pour gérer ton infrastructure.') }}
       </p>
 
       <p v-if="checkingSetup" class="hint" role="status">{{ t("Vérification de l’installation…") }}</p>
@@ -75,7 +75,7 @@ async function submit() {
 
         <p v-if="error" class="form-error" role="alert">{{ error }}</p>
         <button class="primary-button full-width" type="submit" :disabled="loading">
-          {{ loading ? 'Patiente…' : canBootstrap ? 'Créer le compte' : 'Se connecter' }}
+          {{ t(loading ? 'Patiente…' : canBootstrap ? 'Créer le compte' : 'Se connecter') }}
         </button>
       </form>
       <p v-else-if="error" class="form-error" role="alert">{{ error }}</p>
