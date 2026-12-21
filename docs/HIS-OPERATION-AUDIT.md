@@ -199,3 +199,27 @@ La sonde ne retourne ni ID/nom de conteneur, image, port, IP, variable d'environ
 - La sonde reste non installée et non autorisée à distance.
 
 Aucune de ces sondes n'est branchée à un agent ou à l'interface ProxUI. La supervision applicative reste une capacité candidate jusqu'à revue et validation live.
+
+
+## Vérification des sondes Docker et état CI (21 décembre 2026)
+
+La sonde applicative Docker couvre désormais également ARR :
+- services requis : `prowlarr`, `sonarr`, `radarr` ;
+- services optionnels : `qbittorrent`, `gluetun`, uniquement s'ils apparaissent dans la sortie Compose.
+
+La correction finale des fixtures de test est commitée dans HIS (`98f7d03d`). Le run HIS `50701021409` est **success**. Le run ProxUI `50700994458` est également **success** sur les trois jobs (backend, frontend, images/Compose). Ces résultats valident les suites automatisées correspondantes, pas le comportement sur les hôtes réels.
+
+### Nouvelle candidate : SWAG (CT 101)
+
+HIS contient maintenant `agent/wrappers/swag_status.py`, son test unitaire et sa documentation :
+- CT 101 fixé dans le code ;
+- si le CT est arrêté, aucune commande n'est exécutée dans le guest ;
+- si le CT tourne, une commande fixe `docker inspect` lit uniquement l'état du conteneur `swag` ;
+- aucun shell, argument CLI, chemin ou nom de conteneur contrôlé par l'appelant ;
+- sortie bornée, timeout, états normalisés et erreurs fermées.
+
+Cette sonde ne vérifie pas la validité des certificats, la configuration Nginx, les domaines ou l'accessibilité externe. Elle reste candidate en attente de CI puis de validation sur préproduction.
+
+### Périmètre restant
+
+Les sondes disponibles dans HIS sont toujours des programmes isolés de développement : ProxUI CT 114, Docker VM 103 (alimentation, moteur Docker, applications Compose) et SWAG CT 101. Elles ne sont ni installées ni joignables à distance. Le catalogue ProxUI reste strictement en lecture seule.
