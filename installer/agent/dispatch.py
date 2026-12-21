@@ -217,7 +217,7 @@ def _validate_result(result: Any, service_id: str) -> None:
         domains = inventory["domains"]
         if not isinstance(domains, list) or len(domains) > 64:
             raise DispatchError("wrapper_route_inventory_invalid")
-        domain_pattern = re.compile(r"(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(?:[.](?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?))+$")
+        domain_pattern = re.compile(r"^(?:[*][.])?(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(?:[.](?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?))+$")
         if any(not isinstance(domain, str) or not domain_pattern.fullmatch(domain) for domain in domains):
             raise DispatchError("wrapper_route_inventory_invalid")
         certificates = inventory["certificates"]
@@ -226,7 +226,7 @@ def _validate_result(result: Any, service_id: str) -> None:
         for certificate in certificates:
             if not isinstance(certificate, dict) or set(certificate) != {"name", "expiresAt", "state"}:
                 raise DispatchError("wrapper_certificate_invalid")
-            if not isinstance(certificate["name"], str) or not domain_pattern.fullmatch(certificate["name"]):
+            if not isinstance(certificate["name"], str) or (certificate["name"] != "default" and not domain_pattern.fullmatch(certificate["name"])):
                 raise DispatchError("wrapper_certificate_invalid")
             if certificate["expiresAt"] is not None and (not isinstance(certificate["expiresAt"], str) or len(certificate["expiresAt"]) > 64):
                 raise DispatchError("wrapper_certificate_invalid")
