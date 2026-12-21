@@ -36,7 +36,7 @@ def load_preflight_target(
     required_uid: int = 0,
 ) -> dict[str, Any]:
     """Read and validate a root-owned, non-writable exact SWAG CT identity."""
-    if not isinstance(path, str) or not path or type(required_uid) is not int or required_uid < 0:
+    if not isinstance(path, str) or not os.path.isabs(path) or type(required_uid) is not int or required_uid < 0:
         raise PreflightConfigError("preflight_config_invalid")
     flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
     try:
@@ -49,7 +49,7 @@ def load_preflight_target(
             raise PreflightConfigError("preflight_config_not_regular")
         if metadata.st_uid != required_uid:
             raise PreflightConfigError("preflight_config_owner_invalid")
-        if stat.S_IMODE(metadata.st_mode) & 0o077:
+        if stat.S_IMODE(metadata.st_mode) != 0o600:
             raise PreflightConfigError("preflight_config_permissions_invalid")
         raw = os.read(descriptor, MAX_CONFIG_BYTES + 1)
     finally:
