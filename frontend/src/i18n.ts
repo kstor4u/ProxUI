@@ -389,6 +389,20 @@ const english: Record<string, string> = {
   'Couverture de l’inventaire :': 'Inventory coverage:',
   'Identités runtime dupliquées :': 'Duplicate runtime identities:',
   'Aucun paramètre de configuration disponible.': 'No configuration parameters available.',
+
+  'Serveur': 'Server',
+  'Source': 'Source',
+  'Vu': 'Seen',
+  'Défaut HIS :': 'HIS default:',
+  'Aucun enregistrement n’est choisi automatiquement.': 'No record is selected automatically.',
+  'serveur(s) enregistré(s)': 'registered server(s)',
+  'Dernière mise à jour :': 'Last updated:',
+  'Dernière lecture :': 'Last read:',
+  'Par': 'By',
+  'événement(s)': 'event(s)',
+  'compte(s)': 'account(s)',
+  'Ton rôle :': 'Your role:',
+  'Date inconnue': 'Unknown date',
 }
 
 export function setLocale(next: AppLocale): void {
