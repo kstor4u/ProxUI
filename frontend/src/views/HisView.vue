@@ -817,7 +817,7 @@ onUnmounted(() => {
         <label class="his-option-check"><input v-model="lifecycleAcknowledged" type="checkbox"> J’ai lu les préconditions, les risques et les impacts de ce plan.</label>
         <template v-if="lifecyclePlan.plan.operation === 'remove'">
           <label class="his-option-check"><input v-model="lifecycleBackupReviewed" type="checkbox"> Je confirme avoir vérifié hors bande une sauvegarde exploitable.</label>
-          <label>Seconde confirmation : saisir <code>REMOVE {{ lifecyclePlan.plan.serviceId }}</code>
+          <label>{{ t("Seconde confirmation : saisir") }} <code>REMOVE {{ lifecyclePlan.plan.serviceId }}</code>
             <input v-model="lifecycleSecondConfirmation" type="text" autocomplete="off">
           </label>
         </template>
@@ -827,20 +827,20 @@ onUnmounted(() => {
         </div>
       </div>
       <div v-else-if="lifecyclePlan.status === 'approved'" class="his-approval-panel">
-        <p class="notice">Plan approuvé et cible verrouillée. L’exécution distante reste bloquée. Si une action externe a été tentée et que son résultat est incertain, déclare explicitement l’état ambigu.</p>
-        <label>Référence de preuve (ticket:ID, change:ID ou incident:ID)
+        <p class="notice">{{ t("Plan approuvé et cible verrouillée. L’exécution distante reste bloquée. Si une action externe a été tentée et que son résultat est incertain, déclare explicitement l’état ambigu.") }}</p>
+        <label>{{ t("Référence de preuve (ticket:ID, change:ID ou incident:ID)") }}
           <input v-model="reconciliationEvidenceRef" type="text" autocomplete="off" placeholder="incident:PROX-123">
         </label>
-        <label>Résumé de la preuve (sans secret ni journal brut)
+        <label>{{ t("Résumé de la preuve (sans secret ni journal brut)") }}
           <textarea v-model="reconciliationSummary" rows="2" maxlength="500"></textarea>
         </label>
-        <label>Seconde confirmation : saisir <code>AMBIGUOUS {{ lifecyclePlan.plan.serviceId }}</code>
+        <label>{{ t("Seconde confirmation : saisir") }} <code>AMBIGUOUS {{ lifecyclePlan.plan.serviceId }}</code>
           <input v-model="ambiguityConfirmation" type="text" autocomplete="off">
         </label>
         <button class="text-button" :disabled="lifecycleLoading" @click="markLifecycleAmbiguous">Déclarer le plan ambigu</button>
       </div>
       <div v-else-if="lifecyclePlan.status === 'execution-ambiguous' && auth.user?.role === 'admin'" class="his-approval-panel">
-        <p class="notice">État ambigu : la cible reste verrouillée. Aucune reprise automatique n’est possible.</p>
+        <p class="notice">{{ t("État ambigu : la cible reste verrouillée. Aucune reprise automatique n’est possible.") }}</p>
         <button class="text-button" :disabled="lifecycleLoading" @click="createLifecyclePostconditions">Observer les postconditions (lecture seule)</button>
         <div v-if="postconditionReceipt" class="postcondition-receipt">
           <strong>{{ t('Résultat de la preuve') }} : {{ t(postconditionReceipt.result) }}</strong>
@@ -851,10 +851,10 @@ onUnmounted(() => {
             </li>
           </ul>
         </div>
-        <label>Référence de preuve (ticket:ID, change:ID ou incident:ID)
+        <label>{{ t("Référence de preuve (ticket:ID, change:ID ou incident:ID)") }}
           <input v-model="reconciliationEvidenceRef" type="text" autocomplete="off">
         </label>
-        <label>Résumé de la décision (sans secret ni journal brut)
+        <label>{{ t("Résumé de la décision (sans secret ni journal brut)") }}
           <textarea v-model="reconciliationSummary" rows="2" maxlength="500"></textarea>
         </label>
         <div class="his-simulation-actions">
@@ -863,8 +863,8 @@ onUnmounted(() => {
           <button class="text-button" :disabled="lifecycleLoading" @click="reconcileLifecycle('still-ambiguous')">Maintenir l’ambiguïté</button>
         </div>
       </div>
-      <div v-else-if="lifecyclePlan.status === 'reconciled-applied'" class="notice">Postconditions d’installation confirmées. La cible est déverrouillée ; aucune opération distante n’a été exécutée par ProxUI.</div>
-      <div v-else-if="lifecyclePlan.status === 'reconciled-not-applied'" class="notice">L’administrateur a attesté l’absence d’effet externe avec une référence de preuve. La cible est déverrouillée.</div>
+      <div v-else-if="lifecyclePlan.status === 'reconciled-applied'" class="notice">{{ t("Postconditions d’installation confirmées. La cible est déverrouillée ; aucune opération distante n’a été exécutée par ProxUI.") }}</div>
+      <div v-else-if="lifecyclePlan.status === 'reconciled-not-applied'" class="notice">{{ t("L’administrateur a attesté l’absence d’effet externe avec une référence de preuve. La cible est déverrouillée.") }}</div>
       <div v-else-if="['pending-approval', 'approved'].includes(lifecyclePlan.status)" class="his-simulation-actions">
         <span class="muted">Approbation administrateur requise.</span>
         <button class="text-button" :disabled="lifecycleLoading" @click="closeLifecyclePlan('cancel')">Annuler le plan</button>
