@@ -308,3 +308,16 @@ La sonde ne lit ni le contenu de l'application, ni les identifiants MongoDB, ni 
 L'audit de `ct/40-xmrig.sh` confirme l'unité systemd `xmrig` dans le CT 105. La sonde autonome `agent/wrappers/xmrig_status.py` vérifie le CT puis lit uniquement `ActiveState` de cette unité via une commande fixe `systemctl show`. Aucun argument n'est accepté ; aucune configuration de minage, adresse de pool, portefeuille, statistique, métrique ou journal n'est exposé.
 
 La sonde ne vérifie pas la connexion au pool, les shares acceptées, le hashrate ni le service de surveillance `xmrig-monitor`. Elle décrit uniquement l'état systemd du processus XMRig. Les tests sont simulés ; pas de validation live ni d'autorisation d'exécution distante.
+
+
+### IA (CT 111) — sonde limitée aux processus
+
+L'audit de `ct/65-ai.sh` confirme l'unité systemd `ollama`, le conteneur Docker fixe `open-webui` et le Compose `/opt/ai/docker-compose.yml`. La sonde `agent/wrappers/ai_status.py` vérifie uniquement l'état de ces deux composants. Elle ne liste aucun modèle, ne révèle aucune information GPU, aucun prompt, compte, document, configuration ni journal.
+
+Cette sonde ne teste ni l'API Ollama, ni l'inférence, ni le GPU, ni le endpoint HTTP Open WebUI. Un processus actif n'est pas une preuve de fonctionnement applicatif. Les tests sont simulés.
+
+### WireGuard (CT 106) — sonde d'unité systemd
+
+L'audit de `ct/50-wireguard.sh` confirme l'unité `wg-quick@wg0`. La sonde `agent/wrappers/wireguard_status.py` lit uniquement son état systemd. Elle n'exécute jamais `wg show`, `wg-homelab status`, les listes de pairs, les tests de sortie VPN ou Tor. Elle ne révèle donc ni clés publiques, ni adresses VPN, ni endpoints, ni handshakes, ni noms de pairs.
+
+Cette vérification ne prouve pas qu'un tunnel distant fonctionne, que l'UDP est accessible, ni que le routage ou le DNS sont corrects. Les tests sont simulés. Les deux sondes restent candidates, non installées et non autorisées à distance.
