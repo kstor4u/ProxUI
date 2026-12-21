@@ -241,3 +241,15 @@ La CI des commits MONITOR est en cours au moment de cette mise à jour. La sonde
 
 
 Le run HIS `50702631269` est maintenant **success** sur le commit documentaire qui inclut la sonde MONITOR et ses tests. Les étapes Bash, tests Python de toutes les sondes et validation MANIFEST sont passées. Le commit suivant ne fait que renommer l'étape CI pour indiquer qu'elle teste toutes les sondes ; son run est encore en file d'attente. La sonde MONITOR est donc validée par tests automatisés, mais pas sur le CT réel.
+
+
+## Extension des sondes DNS et Mail (21 décembre 2026)
+
+Deux nouvelles sondes fixes et read-only ont été ajoutées dans HIS :
+
+- **DNS (CT 109)** : vérifie l'état du CT puis l'état systemd exact de `AdGuardHome`. Aucun appel à l'API AdGuard, aucune lecture de statistiques, requêtes DNS, clients, règles, upstreams ou secrets. Un service inactif/failed est signalé dégradé.
+- **Mail (CT 108)** : vérifie l'état du CT puis le seul service Compose `mailserver` dans `/opt/mail/docker-compose.yml`. La sortie est réduite à un état normalisé. Aucun compte, message, file SMTP, adresse, configuration ou log n'est exposé.
+
+Limites : ces sondes vérifient un état de processus/conteneur, pas la résolution DNS, le filtrage, la connectivité SMTP/IMAP, le TLS ou la délivrabilité. Les tests sont simulés et ne remplacent pas une validation sur les CT réels.
+
+Les deux sondes et leurs tests sont commités dans HIS. Leurs runs CI sont en attente au moment de cette mise à jour ; aucune validation automatisée n'est revendiquée pour ces deux nouveaux wrappers tant que ces runs ne sont pas terminés.
