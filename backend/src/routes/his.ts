@@ -159,10 +159,10 @@ hisRouter.post('/plans/:planId/preflight', requireAdmin, asyncHandler(async (req
     })
     await recordAuditEvent(req, {
       action: 'his.preflight.request',
-      targetType: 'plan',
-      targetId: String(plan._id),
-      targetLabel: 'swag',
-      details: { operation: 'reconfigure', operationId: operation.operationId, planDigest: plan.planDigest },
+      targetType: 'service',
+      targetId: 'swag',
+      targetLabel: 'SWAG',
+      details: { planId: String(plan._id), operation: 'reconfigure', operationId: operation.operationId, planDigest: plan.planDigest },
     })
     res.setHeader('Cache-Control', 'no-store')
     res.status(['preflight_passed', 'failed', 'cancelled', 'expired'].includes(operation.status) ? 200 : 202)
