@@ -36,3 +36,4 @@
 - [ ] Optional HIS adapter for explicitly supported workflows
 - [x] Optional Telegram bot interface with Telegram-ID allowlist, role mapping, confirmation and audit
 - [ ] English localization
+- [ ] Host Wi-Fi, captive portal and VPN management: architecture defined in [HOST_NETWORK_DESIGN.md](HOST_NETWORK_DESIGN.md); read-only diagnostics implemented as an optional stage, pending disposable-VM validation. Write operations remain separate future stages.
