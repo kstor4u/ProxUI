@@ -15,6 +15,7 @@ export interface ProxmoxVersion {
 
 export interface ProxmoxNodeStatus { cpu?: number; uptime?: number; memory?: { used?: number; total?: number; free?: number } }
 export interface ProxmoxStorage { storage: string; type?: string; content?: string; active?: number; enabled?: number; used?: number; total?: number; avail?: number }
+export interface ProxmoxNetworkInterface { iface: string; type?: string; active?: boolean | number; autostart?: boolean | number; bridge_ports?: string; address?: string; netmask?: string; gateway?: string; cidr?: string; comments?: string; method?: string; method6?: string; vlan_id?: number; vlan_raw_device?: string }
 export type ProxmoxRrdTimeframe = 'hour' | 'day' | 'week' | 'month' | 'year'
 export type ProxmoxGuestType = 'qemu' | 'lxc'
 export interface ProxmoxRrdSample { time: number; cpu?: number; memused?: number; memtotal?: number; netin?: number; netout?: number }
@@ -365,6 +366,11 @@ export class ProxmoxClient {
 
   getNodeStorage(node: string): Promise<ProxmoxStorage[]> {
     return this.get<ProxmoxStorage[]>('/nodes/' + encodeURIComponent(node) + '/storage')
+  }
+
+  getNodeNetwork(node: string): Promise<ProxmoxNetworkInterface[]> {
+    if (!/^[A-Za-z0-9._-]{1,64}$/.test(node)) throw new ProxmoxApiError('Identifiant de nœud Proxmox invalide.')
+    return this.get<ProxmoxNetworkInterface[]>('/nodes/' + encodeURIComponent(node) + '/network')
   }
 
   getNodeRrdData(node: string, timeframe: ProxmoxRrdTimeframe): Promise<ProxmoxRrdSample[]> {
