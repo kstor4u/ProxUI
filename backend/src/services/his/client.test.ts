@@ -140,7 +140,31 @@ describe('HIS agent client', () => {
 
   it('rejects a job lookup answered with another job id', async () => {
     agent.handler = () => ({ status: 200, json: job({ jobId: JOB_B, requestId: JOB_B }) })
-    await expect(getHisStatusJob(JOB_A)).rejects.toMatchObject({ code: 'response_invalid' })
+    await expect(getHisStatusJob(JOB_A, 'swag')).rejects.toMatchObject({ code: 'response_invalid' })
+  })
+
+  it('rejects a completed status result for the wrong Proxmox guest', () => {
+    const mismatched: HisAgentJob = {
+      ...job({ jobId: JOB_A, requestId: JOB_A, status: 'succeeded' }),
+      result: {
+        schemaVersion: 1,
+        requestId: JOB_A,
+        result: { schemaVersion: 1, serviceId: 'swag', operation: 'status', guestId: 102, state: 'running', components: [], observedAt: NOW },
+      },
+    }
+    expect(() => assertJobMatches(mismatched, { jobId: JOB_A, serviceId: 'swag' })).toThrow()
+  })
+
+  it('accepts a completed status result for the catalogue guest', () => {
+    const matching: HisAgentJob = {
+      ...job({ jobId: JOB_A, requestId: JOB_A, status: 'succeeded' }),
+      result: {
+        schemaVersion: 1,
+        requestId: JOB_A,
+        result: { schemaVersion: 1, serviceId: 'swag', operation: 'status', guestId: 101, state: 'running', components: [], observedAt: NOW },
+      },
+    }
+    expect(assertJobMatches(matching, { jobId: JOB_A, serviceId: 'swag' })).toEqual(matching)
   })
 
   it('rejects a result whose identity differs from its job', () => {
