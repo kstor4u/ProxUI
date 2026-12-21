@@ -437,6 +437,12 @@ const english: Record<string, string> = {
   'Restauration snapshot': 'Snapshot restored',
   'Création sauvegarde': 'Backup created',
   'Restauration sauvegarde': 'Backup restored',
+  'Création machine': 'Guest created',
+  'Démarrage': 'Starting',
+  'Arrêt propre': 'Graceful shutdown',
+  'Redémarrage': 'Rebooting',
+  'Terminée': 'Completed',
+  'Non vérifié': 'Not verified',
 }
 
 export function setLocale(next: AppLocale): void {
