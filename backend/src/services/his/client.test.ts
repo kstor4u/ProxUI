@@ -247,7 +247,7 @@ describe('HIS agent client', () => {
           routeInventory: {
             status: 'complete',
             domains: ['app.example.com'],
-            certificates: [{ name: 'example.com', expiresAt: '2027-06-21T00:00:00+00:00', state: 'valid' }],
+            certificates: [{ name: 'example.com', expiresAt: '2027-06-21T00:00:00+00:00', state: 'valid', domains: ['app.example.com', '*.example.com'] }],
           },
         },
       },

@@ -70,7 +70,7 @@ type HisStatusJob = {
   status: 'queued' | 'running' | 'succeeded' | 'failed'
   createdAt: string
   updatedAt: string
-  result?: { schemaVersion: 1; requestId: string; result: { schemaVersion: 1; serviceId: string; operation: 'status'; guestId: number; state: HisStatusState; components: Array<{ name: string; state: HisStatusState }>; observedAt: string; routeInventory?: { status: 'complete' | 'partial' | 'unavailable'; domains: string[]; routes?: Array<{ domain: string; serviceId: 'docker' | 'monitor' | 'ai' | 'proxui' | 'portal' | 'webapps' | null }>; certificates: Array<{ name: string; expiresAt: string | null; state: 'valid' | 'expiring_soon' | 'expired' | 'unknown' }>; error?: string } } }
+  result?: { schemaVersion: 1; requestId: string; result: { schemaVersion: 1; serviceId: string; operation: 'status'; guestId: number; state: HisStatusState; components: Array<{ name: string; state: HisStatusState }>; observedAt: string; routeInventory?: { status: 'complete' | 'partial' | 'unavailable'; domains: string[]; routes?: Array<{ domain: string; serviceId: 'docker' | 'monitor' | 'ai' | 'proxui' | 'portal' | 'webapps' | null }>; certificates: Array<{ name: string; expiresAt: string | null; state: 'valid' | 'expiring_soon' | 'expired' | 'unknown'; domains?: string[] }>; error?: string } } }
   error?: string
 }
 type HisInventoryMatch = {
@@ -938,6 +938,7 @@ onUnmounted(() => {
                   <span>{{ certificate.name }}</span>
                   <span class="status-chip" :class="'status-' + (certificate.state === 'valid' ? 'succeeded' : certificate.state === 'unknown' ? 'queued' : 'failed')">{{ t(certificate.state === 'valid' ? 'Valide' : certificate.state === 'expiring_soon' ? 'Expire bientôt' : certificate.state === 'expired' ? 'Expiré' : 'Inconnu') }}</span>
                   <small v-if="certificate.expiresAt">{{ t('Expiration') }} : {{ new Date(certificate.expiresAt).toLocaleDateString(locale === 'en' ? 'en-US' : 'fr-FR') }}</small>
+                  <small v-if="certificate.domains?.length">{{ t('Noms DNS du certificat') }} : {{ certificate.domains.join(', ') }}</small>
                 </li>
               </ul>
               <p v-else class="muted">{{ t('Aucun certificat Let’s Encrypt correspondant détecté.') }}</p>

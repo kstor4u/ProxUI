@@ -23,13 +23,14 @@ class SwagStatusTests(unittest.TestCase):
             "status: running",
             "running",
             "# configuration file /config/nginx/site-confs/cloud.conf:\nserver {\n server_name app.example.com www.example.com;\n ssl_certificate /config/etc/letsencrypt/live/example.com/fullchain.pem;\n}",
-            "notAfter=Jun 21 00:00:00 2027 GMT",
+            "notAfter=Jun 21 00:00:00 2027 GMT\nX509v3 Subject Alternative Name:\n    DNS:app.example.com, DNS:www.example.com",
         ]
         result = probe()
         self.assertEqual(result["state"], "running")
         self.assertEqual(result["routeInventory"]["status"], "complete")
         self.assertEqual(result["routeInventory"]["domains"], ["app.example.com", "www.example.com"])
         self.assertEqual(result["routeInventory"]["certificates"][0]["name"], "example.com")
+        self.assertEqual(result["routeInventory"]["certificates"][0]["domains"], ["app.example.com", "www.example.com"])
         self.assertEqual(run_mock.call_args_list[1].args[0], [
             "/usr/sbin/pct", "exec", "101", "--",
             "/usr/bin/docker", "inspect", "--format", "{{.State.Status}}", "swag",
