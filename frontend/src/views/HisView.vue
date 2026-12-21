@@ -320,7 +320,7 @@ async function createLifecyclePlan() {
     const response = await api.post<{ plan: HisLifecyclePlan }>('/his/plans', { idempotencyKey: crypto.randomUUID(), intent })
     lifecyclePlan.value = response.data.plan
   } catch (e) {
-    lifecycleError.value = e instanceof Error && e.message.startsWith('Choisis') ? e.message : apiError(e, 'Impossible de construire le plan de cycle de vie.')
+    lifecycleError.value = e instanceof Error && e.message.startsWith('Choisis') ? e.message : apiError(e, t('Impossible de construire le plan de cycle de vie.'))
   } finally {
     lifecycleLoading.value = false
   }
@@ -338,7 +338,7 @@ async function approveLifecyclePlan() {
     })
     lifecyclePlan.value = response.data.plan
   } catch (e) {
-    lifecycleError.value = apiError(e, 'Approbation refusée.')
+    lifecycleError.value = apiError(e, t('Approbation refusée.'))
   } finally {
     lifecycleLoading.value = false
   }
@@ -352,7 +352,7 @@ async function closeLifecyclePlan(action: 'reject' | 'cancel') {
     const response = await api.post<{ plan: HisLifecyclePlan }>('/his/plans/' + encodeURIComponent(plan._id) + '/' + action, {})
     lifecyclePlan.value = response.data.plan
   } catch (e) {
-    lifecycleError.value = apiError(e, 'Impossible de clôturer le plan.')
+    lifecycleError.value = apiError(e, t('Impossible de clôturer le plan.'))
   } finally {
     lifecycleLoading.value = false
   }
@@ -381,7 +381,7 @@ async function runSimulation() {
     })
     simulation.value = response.data
   } catch (e) {
-    simulationError.value = apiError(e, 'Impossible de calculer le plan HIS.')
+    simulationError.value = apiError(e, t('Impossible de calculer le plan HIS.'))
   } finally {
     simulationLoading.value = false
   }
@@ -408,7 +408,7 @@ async function loadRuntime() {
     runtime.value = response.data
   } catch (e) {
     runtime.value = null
-    runtimeError.value = apiError(e, 'Impossible de récupérer le registre runtime HIS.')
+    runtimeError.value = apiError(e, t('Impossible de récupérer le registre runtime HIS.'))
   } finally {
     runtimeLoading.value = false
   }
@@ -421,7 +421,7 @@ async function loadInventory() {
     inventory.value = response.data
   } catch (e) {
     inventory.value = null
-    inventoryError.value = apiError(e, 'Impossible de récupérer l’inventaire Proxmox.')
+    inventoryError.value = apiError(e, t('Impossible de récupérer l’inventaire Proxmox.'))
   } finally {
     inventoryLoading.value = false
   }
@@ -443,7 +443,7 @@ async function loadServices() {
   } catch (e) {
     statusReady.value = false
     statusServices.value = []
-    error.value = apiError(e, 'Impossible de charger le catalogue HIS.')
+    error.value = apiError(e, t('Impossible de charger le catalogue HIS.'))
   } finally {
     loading.value = false
   }
@@ -467,7 +467,7 @@ async function queryStatus(service: HisService) {
     statusJobs.value[service.id] = response.data.job
     void pollStatus(service.id, response.data.job.jobId)
   } catch (e) {
-    statusErrors.value[service.id] = apiError(e, 'Impossible de lancer la sonde de statut.')
+    statusErrors.value[service.id] = apiError(e, t('Impossible de lancer la sonde de statut.'))
     statusLoading.value[service.id] = false
   }
 }
@@ -495,7 +495,7 @@ async function pollStatus(serviceId: string, jobId: string, attempt = 0) {
     }, delay)
     pollTimers.set(serviceId, timer)
   } catch (e) {
-    statusErrors.value[serviceId] = apiError(e, 'Impossible de récupérer le résultat de la sonde.')
+    statusErrors.value[serviceId] = apiError(e, t('Impossible de récupérer le résultat de la sonde.'))
     statusLoading.value[serviceId] = false
   }
 }
