@@ -121,3 +121,28 @@ Chaque wrapper doit produire un seul objet JSON borné, sur stdout, et réserver
 Valeurs d'état fermées : `running`, `stopped`, `degraded`, `not_found`, `unknown`, `failed`. Pas de logs bruts, variables d'environnement, IP, domaines, chemins arbitraires ou sortie libre de commandes. La taille maximale, le timeout et le nombre de composants doivent être bornés. Le code de sortie doit distinguer une observation valide d'une erreur technique.
 
 Ce format est une proposition de contrat, pas une sortie actuellement implémentée.
+
+
+## Première sonde isolée créée dans HIS (21 décembre 2026)
+
+Le dépôt HIS contient maintenant `agent/wrappers/proxui_status.py`, une sonde autonome en lecture seule pour le CT 114.
+
+Choix volontaire : elle **ne rappelle pas** la fonction HIS `proxui_status`. Celle-ci passe par `pct exec ... bash -lc`; pour cette première opération, la sonde autonome est plus petite et évite de charger le dispatcher HIS ou des variables de configuration générales.
+
+Garde-fous codés :
+- identifiant CT 114 constant, aucun argument CLI accepté ;
+- chemins de commandes fixes et arguments transmis sous forme de tableau, sans shell ;
+- pas de source de `install.sh`, `MANIFEST` ou `main.sh` ;
+- timeout par commande, limite de sortie, stderr supprimé des commandes système ;
+- noms de composants limités à `backend`, `frontend`, `mongodb` ;
+- sortie JSON réduite, erreurs techniques sous forme de codes fixes.
+
+Tests automatisés :
+- liste blanche des composants et normalisation d'état ;
+- rejet d'une sortie Compose vide/invalide ;
+- absence d'exécution dans un CT arrêté ;
+- vérification du nombre d'appels et du caractère fixe des commandes.
+
+Le run CI HIS `50700108911` (commit `5d468542`) est **success** : syntaxe Bash, tests de la sonde et validation du MANIFEST réussis. Un commit documentaire ultérieur `4ce35fa` a sa CI encore en attente au dernier contrôle.
+
+**Limites restantes :** sonde non installée, non appelée par ProxUI, pas de service agent, pas de listener réseau, pas de mTLS, pas de file de jobs. Les tests simulent les commandes ; ils ne prouvent pas encore le comportement sur un vrai hôte Proxmox. La sonde reste donc candidate et non autorisée en production.
