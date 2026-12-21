@@ -421,28 +421,17 @@ const english: Record<string, string> = {
   'Impossible de calculer le plan HIS.': 'Unable to calculate the HIS plan.',
   'Impossible de récupérer le registre runtime HIS.': 'Unable to retrieve the HIS runtime registry.',
   'Impossible de récupérer l’inventaire Proxmox.': 'Unable to retrieve the Proxmox inventory.',
-  'Impossible de charger le catalogue HIS.': 'Unable to load the HIS catalogue.',
   'Impossible de lancer la sonde de statut.': 'Unable to start the status probe.',
   'Impossible de récupérer le résultat de la sonde.': 'Unable to retrieve the probe result.',
   'Impossible de charger l’inventaire stockage et réseau.': 'Unable to load the storage and network inventory.',
   'Impossible de charger les serveurs Proxmox.': 'Unable to load Proxmox servers.',
 
-  'Connexion réussie': 'Connection successful',
-  'Démarrage VM / CT': 'VM / CT started',
-  'Arrêt VM / CT': 'VM / CT shut down',
-  'Redémarrage VM / CT': 'VM / CT rebooted',
   'Arrêt gracieux': 'Graceful shutdown',
-  'Création snapshot': 'Snapshot created',
-  'Suppression snapshot': 'Snapshot deleted',
-  'Restauration snapshot': 'Snapshot restored',
-  'Création sauvegarde': 'Backup created',
-  'Restauration sauvegarde': 'Backup restored',
   'Création machine': 'Guest created',
   'Démarrage': 'Starting',
   'Arrêt propre': 'Graceful shutdown',
   'Redémarrage': 'Rebooting',
   'Terminée': 'Completed',
-  'Non vérifié': 'Not verified',
 }
 
 export function setLocale(next: AppLocale): void {
