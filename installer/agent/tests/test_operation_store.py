@@ -13,6 +13,8 @@ from operation_store import OperationStore, OperationStoreError, manifest_digest
 def _manifest(**overrides):
     value = {
         "protocolVersion": 2,
+        "issuer": "proxui",
+        "audience": "proxmox-lab-agent",
         "operationId": str(uuid.uuid4()),
         "stepId": str(uuid.uuid4()),
         "planId": "a" * 24,
@@ -26,7 +28,11 @@ def _manifest(**overrides):
             "instanceId": "swag-main",
         },
         "parameters": {},
+        "issuedAt": datetime.now(timezone.utc).isoformat(),
         "expiresAt": (datetime.now(timezone.utc) + timedelta(minutes=5)).isoformat(),
+        "nonce": str(uuid.uuid4()),
+        "keyId": "proxui-test-2026",
+        "signature": "A" * 88,
     }
     value.update(overrides)
     return value
@@ -68,6 +74,12 @@ class OperationStoreTests(unittest.TestCase):
         self.store.accept(self.manifest, self.digest)
         changed = dict(self.manifest, serviceId="dns")
         with self.assertRaisesRegex(OperationStoreError, "operation_id_reused"):
+            self.store.accept(changed, manifest_digest(changed))
+
+    def test_nonce_reuse_across_operation_ids_is_rejected(self):
+        self.store.accept(self.manifest, self.digest)
+        changed = _manifest(nonce=self.manifest["nonce"])
+        with self.assertRaisesRegex(OperationStoreError, "manifest_nonce_reused"):
             self.store.accept(changed, manifest_digest(changed))
 
     def test_digest_mismatch_is_rejected(self):

@@ -5,6 +5,7 @@ AGENT_SOURCE_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 DEST_DIR="/opt/his/agent"
 ETC_DIR="/etc/his-agent"
 TLS_DIR="${ETC_DIR}/tls"
+KEY_DIR="${ETC_DIR}/keys"
 STATE_DIR="/var/lib/his-agent"
 UNIT_SOURCE="${AGENT_SOURCE_DIR}/systemd/his-agent.service"
 UNIT_DEST="/etc/systemd/system/his-agent.service"
@@ -33,9 +34,9 @@ if [[ ! -f "${UNIT_SOURCE}" ]]; then
 fi
 
 install -d -o root -g root -m 0755 "${DEST_DIR}" "${DEST_DIR}/wrappers"
-install -d -o root -g root -m 0700 "${ETC_DIR}" "${TLS_DIR}" "${STATE_DIR}"
+install -d -o root -g root -m 0700 "${ETC_DIR}" "${TLS_DIR}" "${KEY_DIR}" "${STATE_DIR}"
 
-for source in dispatch.py protocol.py job_store.py server.py; do
+for source in dispatch.py protocol.py job_store.py operation_store.py manifest_verifier.py server.py; do
   install -o root -g root -m 0644 "${AGENT_SOURCE_DIR}/${source}" "${DEST_DIR}/${source}"
 done
 
@@ -61,6 +62,8 @@ HIS_AGENT_DB=/var/lib/his-agent/jobs.sqlite3
 HIS_AGENT_CERT=/etc/his-agent/tls/server.crt
 HIS_AGENT_KEY=/etc/his-agent/tls/server.key
 HIS_AGENT_CLIENT_CA=/etc/his-agent/tls/client-ca.crt
+HIS_AGENT_SIGNING_KEYS_DIR=/etc/his-agent/keys
+HIS_AGENT_INSTANCE_ID=
 # Comma-separated exact client certificate Common Names. Empty disables startup.
 HIS_ALLOWED_CLIENT_CN=
 # Optional: root-owned file (one CN per line) re-read on every request. When set it
@@ -83,11 +86,14 @@ Before enabling it:
   1. Provision a dedicated CA and server/client certificates through a trusted process.
   2. Install server.crt, server.key and client-ca.crt in /etc/his-agent/tls.
   3. Keep the CA private key offline; set server.key to root:root mode 0600.
-  4. Edit /etc/his-agent/agent.env and set HIS_ALLOWED_CLIENT_CN to the exact
+  4. For the future V2 protocol, install only approved Ed25519 public keys as
+     /etc/his-agent/keys/<keyId>.pub.pem (root:root, mode 0644). Never copy the
+     ProxUI signing private key to this host. Set a unique HIS_AGENT_INSTANCE_ID.
+  5. Edit /etc/his-agent/agent.env and set HIS_ALLOWED_CLIENT_CN to the exact
      Common Name of the ProxUI client certificate.
-  5. Keep HIS_AGENT_BIND=127.0.0.1 until the Proxmox firewall is restricted to
+  6. Keep HIS_AGENT_BIND=127.0.0.1 until the Proxmox firewall is restricted to
      the ProxUI CT address; then bind only to the intended private host IP.
-  6. Validate the systemd sandbox and all fixed probes on a disposable
+  7. Validate the systemd sandbox and all fixed probes on a disposable
      pre-production Proxmox host before starting the service.
 
 Only after those checks, explicitly run:

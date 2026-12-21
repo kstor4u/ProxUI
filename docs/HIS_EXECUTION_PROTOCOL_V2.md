@@ -32,7 +32,7 @@ Le backend émet un manifeste par étape, jamais un manifeste global autorisant 
 - `target` : `serverId`, `guestType`, `guestId`, `instanceId`, et `parentInstanceId` si intégré ;
 - `parameters` : objet validé par le schéma versionné propre au service, absent ou vide tant qu'aucun mapping n'est audité ;
 - `issuedAt`, `expiresAt`, `nonce` : fenêtre courte et usage unique ;
-- `keyId` et `signature` : signature asymétrique sur une sérialisation canonique.
+- `keyId` et `signature` : signature Ed25519 détachée en Base64 sur le JSON canonique trié par clés, tous les champs sauf `signature` ; l'agent n'accepte que les clés publiques `<keyId>.pub.pem` root-owned. Le vérificateur utilise OpenSSL en `shell=False`, refuse les autres algorithmes et contrôle la fenêtre temporelle, l'émetteur et l'audience.
 
 Les clés privées de signature restent côté backend dans un stockage de secrets dédié ; elles ne sont jamais copiées sur l'hôte Proxmox. L'agent ne détient que les clés publiques autorisées et une politique de rotation. Le canal mTLS reste obligatoire en complément de la signature.
 
@@ -119,7 +119,7 @@ Les tests unitaires et d'intégration simulés sont nécessaires mais insuffisan
 1. Revue indépendante de ce contrat et validation des schémas de signature/rotation.
 2. Implémenter le modèle de job V2 et les transitions SQLite sans dispatcher aucune mutation.
 3. Tester concurrence, crash, rejeu, rétention et récupération sur la seule opération de statut comme banc d'essai.
-4. Ajouter la vérification des manifestes signés et les reçus, toujours sans opération mutante autorisée.
+4. Ajouter la vérification des manifestes signés et les reçus, toujours sans opération mutante autorisée. Le vérificateur Ed25519 isolé est implémenté et testé ; son raccordement à l'API V2 reste à faire.
 5. Implémenter un premier wrapper non destructif sur un service de laboratoire, avec tests et préconditions dédiés.
 6. Tester sur Proxmox jetable, puis revue de sécurité indépendante.
 7. Seulement après GO humain distinct, autoriser progressivement un service/opération à la fois.
