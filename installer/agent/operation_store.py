@@ -81,7 +81,7 @@ def validate_manifest(manifest: Any) -> dict[str, Any]:
         raise OperationStoreError("plan_digest_invalid")
     if not isinstance(manifest["serviceId"], str) or not SERVICE_ID.fullmatch(manifest["serviceId"]):
         raise OperationStoreError("service_id_invalid")
-    if manifest["operation"] not in OPERATIONS:
+    if not isinstance(manifest["operation"], str) or manifest["operation"] not in OPERATIONS:
         raise OperationStoreError("operation_not_allowed")
     target = manifest["target"]
     if not isinstance(target, dict) or set(target) - {
@@ -92,7 +92,7 @@ def validate_manifest(manifest: Any) -> dict[str, Any]:
         raise OperationStoreError("target_shape_invalid")
     if not isinstance(target["serverId"], str) or not OBJECT_ID.fullmatch(target["serverId"]):
         raise OperationStoreError("target_server_invalid")
-    if target["guestType"] not in {"ct", "vm"}:
+    if not isinstance(target["guestType"], str) or target["guestType"] not in {"ct", "vm"}:
         raise OperationStoreError("target_type_invalid")
     if type(target["guestId"]) is not int or not 1 <= target["guestId"] <= 999999999:
         raise OperationStoreError("target_guest_invalid")
@@ -321,7 +321,7 @@ class OperationStore:
             raise OperationStoreError("operation_error_code_invalid")
         if not isinstance(receipt, dict) or set(receipt) != {"effectState", "receiptCode", "observedAt"}:
             raise OperationStoreError("operation_receipt_invalid")
-        if receipt["effectState"] not in EFFECT_STATES:
+        if not isinstance(receipt["effectState"], str) or receipt["effectState"] not in EFFECT_STATES:
             raise OperationStoreError("operation_receipt_invalid")
         if not isinstance(receipt["receiptCode"], str) or not re.fullmatch(r"[a-z0-9_]{1,64}", receipt["receiptCode"]):
             raise OperationStoreError("operation_receipt_invalid")
