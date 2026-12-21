@@ -396,6 +396,10 @@ const english: Record<string, string> = {
   'Snapshots': 'Snapshots',
   'Chargement des snapshots…': 'Loading snapshots…',
   'Aucun snapshot pour cette machine.': 'No snapshots for this guest.',
+  'Expiration :': 'Expires:',
+  'Exécution : désactivée': 'Execution: disabled',
+  'Nœuds interrogés': 'Nodes queried',
+  'Observé': 'Observed',
 }
 
 export function setLocale(next: AppLocale): void {
