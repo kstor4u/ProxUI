@@ -22,7 +22,7 @@ class SwagStatusTests(unittest.TestCase):
         run_mock.side_effect = [
             "status: running",
             "running",
-            "server {\n server_name app.example.com www.example.com;\n ssl_certificate /config/etc/letsencrypt/live/example.com/fullchain.pem;\n}",
+            "# configuration file /config/nginx/site-confs/cloud.conf:\nserver {\n server_name app.example.com www.example.com;\n ssl_certificate /config/etc/letsencrypt/live/example.com/fullchain.pem;\n}",
             "notAfter=Jun 21 00:00:00 2027 GMT",
         ]
         result = probe()
