@@ -210,7 +210,7 @@ def _validate_result(result: Any, service_id: str) -> None:
         if service_id != "swag" or not isinstance(inventory, dict):
             raise DispatchError("wrapper_route_inventory_invalid")
         inventory_required = {"status", "domains", "certificates"}
-        inventory_allowed = inventory_required | {"error"}
+        inventory_allowed = inventory_required | {"error", "routes"}
         if not inventory_required <= set(inventory) or not set(inventory) <= inventory_allowed:
             raise DispatchError("wrapper_route_inventory_invalid")
         if inventory["status"] not in {"complete", "partial", "unavailable"}:
