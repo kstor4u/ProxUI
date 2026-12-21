@@ -69,7 +69,7 @@ type HisInventory = {
 type HisRuntimeState = {
   guest: { state: 'running' | 'stopped' | 'unknown'; freshness: 'fresh' | 'stale' | 'unknown' }
   service: { state: 'healthy' | 'degraded' | 'stopped' | 'unknown' | 'not-installed'; freshness: 'fresh' | 'stale' | 'unknown' }
-  version: { value?: string; freshness: 'fresh' | 'stale' | 'unknown' }
+  version: { value?: string; source?: 'his-installer' | 'package-manager' | 'container-image' | 'service-probe'; freshness: 'fresh' | 'stale' | 'unknown' }
 }
 type HisRuntimeEntry = {
   serviceId: string
@@ -82,7 +82,9 @@ type HisRuntimeEntry = {
   lastSeenAt: string
   state: HisRuntimeState
 }
-type HisRuntimeResponse = { generatedAt: string; entries: HisRuntimeEntry[]; duplicateInstanceIds: string[] }
+type HisRuntimeCoverage = { status: 'complete' | 'partial' | 'unavailable'; servers: Array<{ serverId: string; serverName: string; status: 'online' | 'partial' | 'offline'; expectedNodes?: number; queriedNodes?: number; observedAt?: string; reason?: string }> }
+type HisEmbeddedDiscovery = { serviceId: string; name: string; parentServiceId?: string; serverId: string; serverName: string; guestId: number; guestType?: 'ct' | 'vm'; parentInstanceId?: string; componentInstanceId?: string; state: 'observed' | 'host-present-unverified' | 'host-absent' | 'unknown' | 'ambiguous' | 'orphaned'; explanation: string }
+type HisRuntimeResponse = { generatedAt: string; coverage: HisRuntimeCoverage; embeddedComponents: HisEmbeddedDiscovery[]; entries: HisRuntimeEntry[]; duplicateInstanceIds: string[] }
 const runtime = ref<HisRuntimeResponse | null>(null)
 const runtimeLoading = ref(false)
 const runtimeError = ref('')
@@ -464,13 +466,24 @@ onUnmounted(() => {
     <p class="muted">Les états de l’invité, du service applicatif et de la version sont indépendants. Une VM/CT en fonctionnement ne signifie pas que son application est saine.</p>
     <p v-if="runtimeError" class="notice error-notice" role="alert">{{ runtimeError }}</p>
     <p v-if="runtime?.duplicateInstanceIds.length" class="notice" role="status">Identités runtime dupliquées : {{ runtime.duplicateInstanceIds.join(', ') }}. Aucun enregistrement n’est choisi automatiquement.</p>
+    <div v-if="runtime" class="his-runtime-coverage">
+      <strong>Couverture de l’inventaire : {{ runtime.coverage.status === 'complete' ? 'complète' : runtime.coverage.status === 'partial' ? 'partielle' : 'indisponible' }}</strong>
+      <ul><li v-for="server in runtime.coverage.servers" :key="server.serverId">{{ server.serverName }} · {{ server.status === 'online' ? 'Complet' : server.status === 'partial' ? 'Partiel' : 'Hors ligne' }}<span v-if="server.expectedNodes !== undefined"> · Nœuds interrogés {{ server.queriedNodes ?? 0 }}/{{ server.expectedNodes }}</span><span v-if="server.observedAt"> · Observé {{ new Date(server.observedAt).toLocaleString() }}</span><span v-if="server.reason"> · {{ server.reason }}</span></li></ul>
+    </div>
+    <div v-if="runtime?.embeddedComponents.length" class="his-embedded-discovery">
+      <h3>Découverte des composants intégrés</h3>
+      <article v-for="component in runtime.embeddedComponents" :key="component.serviceId + ':' + component.serverId">
+        <strong>{{ component.name }}</strong><span>{{ component.serverName }} · {{ component.guestType?.toUpperCase() ?? 'Invité' }} {{ component.guestId }}</span>
+        <span>{{ component.state === 'observed' ? 'Composant explicitement observé' : component.state === 'host-present-unverified' ? 'Hôte présent, composant non vérifié' : component.state === 'host-absent' ? 'Hôte absent' : component.state === 'ambiguous' ? 'Identité ambiguë' : component.state === 'orphaned' ? 'Entrée sans parent valide' : 'État inconnu' }}</span><small class="muted">{{ component.explanation }}</small>
+      </article>
+    </div>
     <div v-if="runtime?.entries.length" class="his-runtime-grid">
       <article v-for="entry in runtime.entries" :key="entry.instanceId + entry.guest.serverId" class="his-runtime-card">
         <div class="his-runtime-heading"><strong>{{ serviceName(entry.serviceId) }}</strong><small>{{ entry.instanceId }}</small></div>
         <div class="his-runtime-dimensions">
           <div><span>Invité {{ entry.guest.type.toUpperCase() }} {{ entry.guest.id }}</span><strong :class="'runtime-' + entry.state.guest.freshness">{{ runtimeStateLabels[entry.state.guest.state] }} · {{ freshnessLabels[entry.state.guest.freshness] }}</strong></div>
           <div><span>Service</span><strong :class="'runtime-' + entry.state.service.freshness">{{ runtimeStateLabels[entry.state.service.state] }} · {{ freshnessLabels[entry.state.service.freshness] }}</strong></div>
-          <div><span>Version</span><strong :class="'runtime-' + entry.state.version.freshness">{{ entry.state.version.value || 'Inconnue' }} · {{ freshnessLabels[entry.state.version.freshness] }}</strong></div>
+          <div><span>Version</span><strong :class="'runtime-' + entry.state.version.freshness">{{ entry.state.version.value || 'Inconnue' }} · {{ freshnessLabels[entry.state.version.freshness] }}{{ entry.state.version.source ? ' · ' + entry.state.version.source : '' }}</strong></div>
         </div>
         <small class="muted">Serveur {{ entry.guest.serverId }} · {{ entry.relation === 'embedded' ? 'Composant intégré' : 'Instance autonome' }} · Source {{ entry.source }} · Vu {{ new Date(entry.lastSeenAt).toLocaleString() }}</small>
       </article>
@@ -588,6 +601,9 @@ onUnmounted(() => {
 .his-dependency-graph { margin-bottom:1.5rem; display:grid; gap:1rem; }
 .his-inventory-overview { margin-bottom:1.5rem; display:grid; gap:.75rem; }
 .his-runtime-overview { margin-bottom:1.5rem; display:grid; gap:.75rem; }
+.his-runtime-coverage,.his-embedded-discovery { display:grid; gap:.45rem; padding:.75rem; border:1px solid var(--surface-border); border-radius:.6rem; font-size:.85rem; }
+.his-runtime-coverage ul { margin:0; padding-left:1.2rem; }
+.his-embedded-discovery article { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:.4rem; padding:.4rem 0; border-top:1px solid var(--surface-border); }
 .his-runtime-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:.8rem; }
 .his-runtime-card { display:grid; gap:.7rem; padding:.85rem; border:1px solid var(--surface-border); border-radius:.6rem; }
 .his-runtime-heading,.his-runtime-dimensions>div { display:flex; justify-content:space-between; align-items:center; gap:.7rem; }

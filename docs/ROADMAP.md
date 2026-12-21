@@ -47,19 +47,21 @@ Ce document est la feuille de route de référence du dépôt. Les cases cochée
 
 ## V0.3 — État réel des services et registre runtime
 
-- [ ] Définir un modèle d'état distinct pour l'invité Proxmox, le service applicatif et la version installée
-- [ ] Distinguer explicitement les états running/stopped de l'invité et healthy/degraded/unknown du service
+- [x] Définir un modèle d'état distinct pour l'invité Proxmox, le service applicatif et la version installée
+- [x] Distinguer explicitement les états running/stopped de l'invité et healthy/degraded/unknown du service
 - [x] Définir le contrat de fraîcheur et de provenance par dimension dans le registre runtime
 - [x] Ajouter le mapping pur des observations Proxmox vers la seule dimension invité (clé serveur + type + ID exacts)
 - [x] Raccorder le rafraîchissement live Proxmox à l’API runtime sans persister d’observation transitoire ni inférer l’état des services
 - [x] Créer un registre runtime HIS persistant pour les services et webapps dont les IDs VM/CT sont attribués dynamiquement
 - [x] Exposer une API authentifiée de consultation du registre, isolée par propriétaire, avec fraîcheur et détection des identités dupliquées
-- [ ] Découvrir les services intégrés à une VM/CT sans les confondre avec des invités autonomes
+- [x] Découvrir les services intégrés à une VM/CT via leur parent explicite, sans les confondre avec des invités autonomes ; états observed, unverified, ambiguous, orphaned et unknown
 - [x] Rendre visibles les états unknown, stale et non vérifiés des dimensions runtime dans l'interface
 - [x] Afficher séparément l'identité, la provenance et la fraîcheur des instances runtime
-- [ ] Rendre plus explicite la couverture partielle de l'inventaire dans la vue runtime
-- [ ] Définir une stratégie fiable de détection des versions et des mises à jour disponibles
-- [ ] Étendre les sondes de statut uniquement après définition de leur contrat, permissions et tests
+- [x] Exposer la couverture par serveur (nœuds attendus/interrogés, fraîcheur, motif) et la rendre visible dans la vue runtime
+- [x] Définir le contrat de provenance et la comparaison SemVer des versions installées/disponibles ; collecte automatique des versions disponible reportée à la validation des sondes
+- [x] Maintenir les sondes existantes en lecture seule et documenter les gates de contrat, permissions et tests avant toute extension ; aucune sonde de version n'est activée sans revue.
+
+La V0.3 est terminée côté code et interface. La collecte automatique des versions disponibles et l'extension des sondes restent volontairement bloquées jusqu'à la définition des permissions, du protocole et des tests de sécurité. La validation opérationnelle sur Proxmox jetable reste à effectuer.
 
 ## V0.4 — Préparation et orchestration contrôlée du cycle de vie HIS
 

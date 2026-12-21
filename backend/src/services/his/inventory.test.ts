@@ -38,6 +38,7 @@ describe('reconcileHisInventory', () => {
   it('marks fixed CT and VM resources present only from matching Proxmox guest IDs and types', () => {
     const result = reconcileHisInventory(hisServices, [completeServer])
     expect(result.coverage).toBe('complete')
+    expect(result.servers[0]).toMatchObject({ status: 'online', guestCount: 3 })
     expect(result.services.find((item) => item.serviceId === 'swag')).toMatchObject({
       state: 'present', guestId: 101, guestType: 'ct',
     })
@@ -60,6 +61,11 @@ describe('reconcileHisInventory', () => {
     }])
     expect(partial.coverage).toBe('partial')
     expect(partial.services.find((item) => item.serviceId === 'maps')?.state).toBe('unknown')
+  })
+
+  it('exposes per-server node coverage and observation timestamp', () => {
+    const result = reconcileHisInventory(hisServices, [{ ...completeServer, expectedNodes: 3, queriedNodes: 2, observedAt: '2026-12-21T12:00:00.000Z', status: 'partial' }])
+    expect(result.servers[0]).toMatchObject({ expectedNodes: 3, queriedNodes: 2, observedAt: '2026-12-21T12:00:00.000Z' })
   })
 
   it('does not infer absence when no Proxmox server is configured or reachable', () => {
