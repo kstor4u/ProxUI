@@ -118,7 +118,7 @@ class OperationWorker(threading.Thread):
         error_code = result.get("errorCode")
         if (
             not isinstance(outcome, str)
-            or outcome not in {"succeeded", "failed", "cancelled", "reconciliation_required"}
+            or outcome not in {"succeeded", "failed", "cancelled", "preflight_passed", "reconciliation_required"}
             or not isinstance(receipt, dict)
             or (error_code is not None and not isinstance(error_code, str))
         ):
