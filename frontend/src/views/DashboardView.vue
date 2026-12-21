@@ -60,7 +60,7 @@ let refreshTimer: ReturnType<typeof setInterval> | undefined
 let overviewRefreshTimer: ReturnType<typeof setInterval> | undefined
 const form=ref({name:'',baseUrl:'https://',username:'root@pam',tokenId:'',tokenSecret:''})
 function chartOption(samples:RrdSample[]) {
- const times=samples.map(s=>new Date(s.time*1000).toLocaleTimeString([], {month:timeframe.value==='year'?'short':undefined,day:timeframe.value==='year'?'numeric':undefined,hour:'2-digit',minute:'2-digit'}))
+ const times=samples.map(s=>new Date(s.time*1000).toLocaleTimeString(locale.value === 'en' ? 'en-US' : 'fr-FR', {month:timeframe.value==='year'?'short':undefined,day:timeframe.value==='year'?'numeric':undefined,hour:'2-digit',minute:'2-digit'}))
  const cpu=samples.map(s=>s.cpu===undefined?null:Math.round(s.cpu*1000)/10)
  const memory=samples.map(s=>s.memtotal?Math.round((s.memused??0)/s.memtotal*1000)/10:null)
  const netIn=samples.map(s=>s.netin===undefined?null:Math.round(s.netin/1048576*100)/100)
