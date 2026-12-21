@@ -485,6 +485,7 @@ const english: Record<string, string> = {
   'Configuration invité modifiée': 'Guest configuration updated',
   'Historique consultable des événements envoyés au canal Telegram associé à ton compte.': 'Searchable history of events sent to the Telegram channel linked to your account.',
   'PRÉFÉRENCES': 'PREFERENCES',
+  'Routes publiées via SWAG': 'Routes published through SWAG',
   'Webapps': 'Web apps',
   'Portail': 'Portal',
   'ProxUI': 'ProxUI',
