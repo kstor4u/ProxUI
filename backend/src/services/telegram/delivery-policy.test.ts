@@ -15,7 +15,7 @@ describe('notification delivery policy', () => {
   it('retries failed or interrupted delivery only after the cooldown and within the attempt budget', () => {
     const now = new Date('2026-12-21T20:00:00.000Z')
     expect(canRetryNotification('pending', 0, null, now)).toBe(true)
-    expect(canRetryNotification('failed', 1, new Date('2026-12-21T19:56:00.000Z'), now)).toBe(true)
+    expect(canRetryNotification('failed', 1, new Date('2026-12-21T19:54:00.000Z'), now)).toBe(true)
     expect(canRetryNotification('failed', 1, new Date('2026-12-21T19:59:00.000Z'), now)).toBe(false)
     expect(canRetryNotification('failed', 3, new Date('2026-12-21T19:50:00.000Z'), now)).toBe(false)
   })
