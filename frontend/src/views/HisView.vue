@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useI18n } from '../i18n'
+import LocaleSwitcher from '../components/LocaleSwitcher.vue'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import VChart from 'vue-echarts'
@@ -9,6 +11,7 @@ import { LegendComponent, TooltipComponent } from 'echarts/components'
 import { api, apiError } from '../services/api'
 import { useAuthStore } from '../stores/auth'
 
+const { t } = useI18n()
 type HisMode = 'prompt' | 'keep' | 'run' | 'cleanup' | 'remove' | 'skip'
 type HisService = {
   id: string
@@ -508,22 +511,22 @@ onUnmounted(() => {
 <main class="dashboard">
   <header class="topbar">
     <div>
-      <p class="eyebrow">PROXUI / GESTION DES SERVICES</p>
-      <h1>Catalogue HIS</h1>
-      <p class="muted">Services et composants gérés par l’installateur HIS sur ton infrastructure.</p>
+      <p class="eyebrow">{{ t("PROXUI / GESTION DES SERVICES") }}</p>
+      <h1>{{ t("Catalogue HIS") }}</h1>
+      <p class="muted">{{ t("Services et composants gérés par l’installateur HIS sur ton infrastructure.") }}</p>
     </div>
     <div class="topbar-actions">
-      <button class="text-button" @click="router.push('/')">Vue d’ensemble</button>
-      <button v-if="auth.user?.role === 'admin'" class="text-button" @click="router.push('/audit')">Journal d’audit</button>
+      <button class="text-button" @click="router.push('/')">{{ t("Vue d’ensemble") }}</button>
+      <button v-if="auth.user?.role === 'admin'" class="text-button" @click="router.push('/audit')">{{ t("Journal d’audit") }}</button>
       <button class="text-button" @click="loadPageData" :disabled="loading || inventoryLoading">{{ loading || inventoryLoading ? 'Chargement…' : 'Actualiser' }}</button>
     </div>
   </header>
 
   <section class="welcome-card">
     <div>
-      <p class="eyebrow">INTÉGRATION HIS</p>
+      <p class="eyebrow">{{ t("INTÉGRATION HIS") }}</p>
       <h2>{{ services.length }} composants référencés</h2>
-      <p class="muted">Le catalogue décrit les possibilités connues de HIS. Il ne lance aucune commande.</p>
+      <p class="muted">{{ t("Le catalogue décrit les possibilités connues de HIS. Il ne lance aucune commande.") }}</p>
     </div>
     <span class="role-label">{{ statusReady ? 'Sondes de statut actives' : 'Lecture seule' }}</span>
   </section>
@@ -534,43 +537,43 @@ onUnmounted(() => {
   </p>
   <p v-else class="notice" role="status">{{ statusMessage }} Les opérations d’installation, reconfiguration et suppression restent désactivées.</p>
   <p v-if="error" class="notice error-notice" role="alert">{{ error }}</p>
-  <p v-if="loading && !services.length" class="muted">Chargement du catalogue…</p>
+  <p v-if="loading && !services.length" class="muted">{{ t("Chargement du catalogue…") }}</p>
   <section class="panel his-dependency-graph">
     <div class="section-heading">
-      <div><p class="eyebrow">CARTOGRAPHIE HIS</p><h2>Graphe des dépendances</h2></div>
-      <span class="role-label">Lecture seule</span>
+      <div><p class="eyebrow">{{ t("CARTOGRAPHIE HIS") }}</p><h2>{{ t("Graphe des dépendances") }}</h2></div>
+      <span class="role-label">{{ t("Lecture seule") }}</span>
     </div>
-    <p class="muted">Déplace les nœuds et zoome pour explorer les relations. Survole un lien pour lire sa justification. Les flèches des dépendances pointent vers le prérequis ; les flèches grises représentent uniquement l’ordre observé dans l’installateur.</p>
+    <p class="muted">{{ t("Déplace les nœuds et zoome pour explorer les relations. Survole un lien pour lire sa justification. Les flèches des dépendances pointent vers le prérequis ; les flèches grises représentent uniquement l’ordre observé dans l’installateur.") }}</p>
     <div class="dependency-legend">
-      <span><i class="legend-dot required"></i>Obligatoire</span>
-      <span><i class="legend-dot conditional"></i>Conditionnelle</span>
-      <span><i class="legend-dot integration"></i>Intégration</span>
-      <span><i class="legend-dot deployment"></i>Ordre observé</span>
+      <span><i class="legend-dot required"></i>{{ t("Obligatoire") }}</span>
+      <span><i class="legend-dot conditional"></i>{{ t("Conditionnelle") }}</span>
+      <span><i class="legend-dot integration"></i>{{ t("Intégration") }}</span>
+      <span><i class="legend-dot deployment"></i>{{ t("Ordre observé") }}</span>
     </div>
     <VChart class="dependency-chart" :option="dependencyGraphOption" autoresize />
-    <p class="muted dependency-note">Le socle Proxmox, réseau et stockage est commun à l’infrastructure et n’est pas représenté comme une dépendance entre services. Ce graphe ne déclenche aucune action.</p>
+    <p class="muted dependency-note">{{ t("Le socle Proxmox, réseau et stockage est commun à l’infrastructure et n’est pas représenté comme une dépendance entre services. Ce graphe ne déclenche aucune action.") }}</p>
   </section>
 
   <section class="panel his-inventory-overview">
     <div class="section-heading">
-      <div><p class="eyebrow">RAPPROCHEMENT PROXMOX</p><h2>Présence des machines</h2></div>
+      <div><p class="eyebrow">{{ t("RAPPROCHEMENT PROXMOX") }}</p><h2>{{ t("Présence des machines") }}</h2></div>
       <span class="role-label">{{ inventory ? inventoryCoverageLabels[inventory.coverage] : inventoryLoading ? 'Interrogation…' : 'Indisponible' }}</span>
     </div>
     <p v-if="inventoryError" class="notice error-notice" role="alert">{{ inventoryError }}</p>
-    <p class="muted">Comparaison des identifiants CT/VM du catalogue HIS avec les invités des serveurs Proxmox enregistrés. La présence d’une machine ne prouve pas que son service est installé, fonctionnel ou à jour.</p>
+    <p class="muted">{{ t("Comparaison des identifiants CT/VM du catalogue HIS avec les invités des serveurs Proxmox enregistrés. La présence d’une machine ne prouve pas que son service est installé, fonctionnel ou à jour.") }}</p>
     <div v-if="inventory" class="his-inventory-servers">
       <span v-for="server in inventory.servers" :key="server.id" class="inventory-server">
         {{ server.name }} · {{ server.status === 'online' ? 'Complet' : server.status === 'partial' ? 'Partiel' : 'Hors ligne' }} · {{ server.guestCount }} invités
       </span>
     </div>
-    <p v-else-if="!inventoryLoading && !inventoryError" class="muted">Aucun inventaire disponible.</p>
+    <p v-else-if="!inventoryLoading && !inventoryError" class="muted">{{ t("Aucun inventaire disponible.") }}</p>
   </section>
   <section class="panel his-runtime-overview">
     <div class="section-heading">
-      <div><p class="eyebrow">REGISTRE RUNTIME</p><h2>État réel des instances HIS</h2></div>
+      <div><p class="eyebrow">{{ t("REGISTRE RUNTIME") }}</p><h2>{{ t("État réel des instances HIS") }}</h2></div>
       <span class="role-label">{{ runtime ? runtime.entries.length + ' instance(s)' : runtimeLoading ? 'Actualisation…' : 'Indisponible' }}</span>
     </div>
-    <p class="muted">Les états de l’invité, du service applicatif et de la version sont indépendants. Une VM/CT en fonctionnement ne signifie pas que son application est saine.</p>
+    <p class="muted">{{ t("Les états de l’invité, du service applicatif et de la version sont indépendants. Une VM/CT en fonctionnement ne signifie pas que son application est saine.") }}</p>
     <p v-if="runtimeError" class="notice error-notice" role="alert">{{ runtimeError }}</p>
     <p v-if="runtime?.duplicateInstanceIds.length" class="notice" role="status">Identités runtime dupliquées : {{ runtime.duplicateInstanceIds.join(', ') }}. Aucun enregistrement n’est choisi automatiquement.</p>
     <div v-if="runtime" class="his-runtime-coverage">
@@ -578,7 +581,7 @@ onUnmounted(() => {
       <ul><li v-for="server in runtime.coverage.servers" :key="server.serverId">{{ server.serverName }} · {{ server.status === 'online' ? 'Complet' : server.status === 'partial' ? 'Partiel' : 'Hors ligne' }}<span v-if="server.expectedNodes !== undefined"> · Nœuds interrogés {{ server.queriedNodes ?? 0 }}/{{ server.expectedNodes }}</span><span v-if="server.observedAt"> · Observé {{ new Date(server.observedAt).toLocaleString() }}</span><span v-if="server.reason"> · {{ server.reason }}</span></li></ul>
     </div>
     <div v-if="runtime?.embeddedComponents.length" class="his-embedded-discovery">
-      <h3>Découverte des composants intégrés</h3>
+      <h3>{{ t("Découverte des composants intégrés") }}</h3>
       <article v-for="component in runtime.embeddedComponents" :key="component.serviceId + ':' + component.serverId">
         <strong>{{ component.name }}</strong><span>{{ component.serverName }} · {{ component.guestType?.toUpperCase() ?? 'Invité' }} {{ component.guestId }}</span>
         <span>{{ component.state === 'observed' ? 'Composant explicitement observé' : component.state === 'host-present-unverified' ? 'Hôte présent, composant non vérifié' : component.state === 'host-absent' ? 'Hôte absent' : component.state === 'ambiguous' ? 'Identité ambiguë' : component.state === 'orphaned' ? 'Entrée sans parent valide' : 'État inconnu' }}</span><small class="muted">{{ component.explanation }}</small>
@@ -589,17 +592,17 @@ onUnmounted(() => {
         <div class="his-runtime-heading"><strong>{{ serviceName(entry.serviceId) }}</strong><small>{{ entry.instanceId }}</small></div>
         <div class="his-runtime-dimensions">
           <div><span>Invité {{ entry.guest.type.toUpperCase() }} {{ entry.guest.id }}</span><strong :class="'runtime-' + entry.state.guest.freshness">{{ runtimeStateLabels[entry.state.guest.state] }} · {{ freshnessLabels[entry.state.guest.freshness] }}</strong></div>
-          <div><span>Service</span><strong :class="'runtime-' + entry.state.service.freshness">{{ runtimeStateLabels[entry.state.service.state] }} · {{ freshnessLabels[entry.state.service.freshness] }}</strong></div>
-          <div><span>Version</span><strong :class="'runtime-' + entry.state.version.freshness">{{ entry.state.version.value || 'Inconnue' }} · {{ freshnessLabels[entry.state.version.freshness] }}{{ entry.state.version.source ? ' · ' + entry.state.version.source : '' }}</strong></div>
+          <div><span>{{ t("Service") }}</span><strong :class="'runtime-' + entry.state.service.freshness">{{ runtimeStateLabels[entry.state.service.state] }} · {{ freshnessLabels[entry.state.service.freshness] }}</strong></div>
+          <div><span>{{ t("Version") }}</span><strong :class="'runtime-' + entry.state.version.freshness">{{ entry.state.version.value || 'Inconnue' }} · {{ freshnessLabels[entry.state.version.freshness] }}{{ entry.state.version.source ? ' · ' + entry.state.version.source : '' }}</strong></div>
         </div>
         <small class="muted">Serveur {{ entry.guest.serverId }} · {{ entry.relation === 'embedded' ? 'Composant intégré' : 'Instance autonome' }} · Source {{ entry.source }} · Vu {{ new Date(entry.lastSeenAt).toLocaleString() }}</small>
       </article>
     </div>
-    <p v-else-if="runtime && !runtimeLoading" class="muted">Aucune instance runtime déclarée par HIS.</p>
+    <p v-else-if="runtime && !runtimeLoading" class="muted">{{ t("Aucune instance runtime déclarée par HIS.") }}</p>
   </section>
   <section class="resource-inventory">
     <div class="section-heading">
-      <div><p class="eyebrow">INVENTAIRE LOGICIEL</p><h2>Services HIS</h2></div>
+      <div><p class="eyebrow">{{ t("INVENTAIRE LOGICIEL") }}</p><h2>{{ t("Services HIS") }}</h2></div>
       <small class="muted">{{ services.length }} entrées</small>
     </div>
     <div class="his-service-grid">
@@ -618,7 +621,7 @@ onUnmounted(() => {
           <span>{{ kindLabels[service.kind] }}</span>
           <span>{{ guestLabel(service) }}</span>
           <span v-if="service.configKey">Variable : <code>{{ service.configKey }}</code></span>
-          <span v-else-if="service.configSource === 'runtime-registry'">Configuration : registre dynamique des applications</span>
+          <span v-else-if="service.configSource === 'runtime-registry'">{{ t("Configuration : registre dynamique des applications") }}</span>
           <span>Défaut HIS : {{ modeLabels[String(service.defaultMode)] ?? String(service.defaultMode) }}</span>
         </div>
         <div v-if="serviceInventory(service.id)" class="his-inventory-panel">
@@ -630,7 +633,7 @@ onUnmounted(() => {
           </div>
           <p class="muted inventory-explanation">{{ serviceInventory(service.id)!.explanation }}</p>
         </div>
-        <p v-else-if="inventoryLoading" class="muted">Inventaire Proxmox en cours…</p>
+        <p v-else-if="inventoryLoading" class="muted">{{ t("Inventaire Proxmox en cours…") }}</p>
         <div v-if="canQueryStatus(service)" class="his-status-panel">
           <div class="his-status-actions">
             <button class="text-button" :disabled="statusLoading[service.id]" @click="queryStatus(service)">
