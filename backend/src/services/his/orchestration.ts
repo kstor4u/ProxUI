@@ -163,7 +163,7 @@ export function buildHisLifecyclePlan(input: {
     schemaVersion: 1, planId: intent.intentId, intentId: intent.intentId,
     serviceId: intent.serviceId, operation: intent.operation, target,
     risk: intent.risk,
-    status: preconditions.every((item) => item.state === 'passed') ? 'reviewable' : 'blocked',
+    status: preconditions.every((item) => item.state === 'passed' || item.state === 'acknowledgement-required') ? 'reviewable' : 'blocked',
     preconditions, steps, integrations, impacts,
     requiresHumanApproval: true, requiresSecondConfirmation: intent.approval.secondConfirmation,
     executionAvailable: false, generatedAt, expiresAt,
