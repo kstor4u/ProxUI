@@ -84,9 +84,9 @@ onMounted(async () => {
       <p v-else-if="error" class="form-error" role="alert">{{ error }}</p>
       <template v-else-if="inventory">
         <p v-if="inventory.partial" class="notice" role="status">{{ t("Inventaire partiel : certaines données n’ont pas pu être lues.") }}</p>
-        <p class="muted">Dernière lecture : {{ new Date(fetchedAt).toLocaleString() }} · Lecture seule</p>
+        <p class="muted">{{ t('Dernière lecture :') }} {{ new Date(fetchedAt).toLocaleString(locale === 'en' ? 'en-US' : 'fr-FR') }} · {{ t('Lecture seule') }}</p>
         <article v-for="node in inventory.nodes" :key="node.node" class="infrastructure-node">
-          <div class="section-heading"><h3>{{ node.node }}</h3><span class="role-label">{{ node.status }}</span></div>
+          <div class="section-heading"><h3>{{ node.node }}</h3><span class="role-label">{{ t(node.status) }}</span></div>
           <div class="infrastructure-columns">
             <section>
               <h4>{{ t("Stockages") }}</h4>
@@ -99,7 +99,7 @@ onMounted(async () => {
                       <td>{{ storage.storage }}</td><td>{{ storage.type || '—' }}</td><td>{{ storage.content || '—' }}</td>
                       <td>{{ storage.used != null ? formatBytes(storage.used) : '—' }} / {{ storage.total != null ? formatBytes(storage.total) : '—' }}</td>
                       <td>{{ storage.avail != null ? formatBytes(storage.avail) : '—' }}</td>
-                      <td>{{ storage.active === 1 && storage.enabled === 1 ? 'Actif' : 'Inactif / désactivé' }}</td>
+                      <td>{{ t(storage.active === 1 && storage.enabled === 1 ? 'Actif' : 'Inactif / désactivé') }}</td>
                     </tr>
                   </tbody>
                 </table>
@@ -115,7 +115,7 @@ onMounted(async () => {
                   <tbody>
                     <tr v-for="network in node.network" :key="network.iface">
                       <td>{{ network.iface }}</td><td>{{ network.type || '—' }}</td>
-                      <td>{{ network.active === true || network.active === 1 ? 'Oui' : 'Non' }}</td>
+                      <td>{{ t(network.active === true || network.active === 1 ? 'Oui' : 'Non') }}</td>
                       <td>{{ network.cidr || [network.address, network.netmask].filter(Boolean).join(' / ') || '—' }}</td>
                       <td>{{ network.gateway || '—' }}</td><td>{{ network.bridge_ports || network.vlan_raw_device || '—' }}</td>
                     </tr>
