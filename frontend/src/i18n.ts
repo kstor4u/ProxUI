@@ -485,6 +485,8 @@ const english: Record<string, string> = {
   'Configuration invité modifiée': 'Guest configuration updated',
   'Historique consultable des événements envoyés au canal Telegram associé à ton compte.': 'Searchable history of events sent to the Telegram channel linked to your account.',
   'PRÉFÉRENCES': 'PREFERENCES',
+  'Actualiser les inventaires runtime et Proxmox avant de conclure sur la couverture.': 'Refresh runtime and Proxmox inventories before assessing backup coverage.',
+  'Cible de sauvegarde exacte indisponible.': 'Exact backup target is unavailable.',
   'webapps': 'Web apps',
   'portal': 'Portal',
   'proxui': 'ProxUI',
