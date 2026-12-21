@@ -120,9 +120,20 @@ class OperationWorker(threading.Thread):
             error_code = "operation_failed"
         try:
             self._finish(operation_id, outcome, receipt, error_code)
-        except (OperationStoreError, sqlite3.Error):
-            # Leave the job in running/cancel_requested. Startup recovery turns
-            # it into reconciliation_required; no automatic retry is attempted.
+        except OperationStoreError:
+            # A malformed or contradictory wrapper result is ambiguous. Try to
+            # persist that fact; if storage itself is unavailable, startup
+            # recovery will make the same conservative transition.
+            try:
+                self._finish(
+                    operation_id,
+                    "reconciliation_required",
+                    _receipt("unknown", "wrapper_result_invalid"),
+                )
+            except (OperationStoreError, sqlite3.Error):
+                return
+        except sqlite3.Error:
+            # Never retry a mutation after an uncertain persistence outcome.
             return
 
     def run(self) -> None:
