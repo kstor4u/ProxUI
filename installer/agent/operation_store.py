@@ -288,10 +288,13 @@ class OperationStore:
         with closing(self._connect()) as connection:
             connection.execute("BEGIN IMMEDIATE")
             now_text = _iso(now)
-            connection.execute(
+            expired = connection.execute(
                 "UPDATE lifecycle_operations SET status='expired', updated_at=? WHERE operation_id=? AND status='queued' AND expires_at<=?",
                 (now_text, normalized, int(now.timestamp())),
             )
+            if expired.rowcount:
+                connection.execute("COMMIT")
+                raise OperationStoreError("operation_expired")
             cursor = connection.execute(
                 "UPDATE lifecycle_operations SET status='running', updated_at=? WHERE operation_id=? AND status='queued' AND expires_at>?",
                 (now_text, normalized, int(now.timestamp())),
