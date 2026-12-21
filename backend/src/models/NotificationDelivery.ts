@@ -16,6 +16,7 @@ const notificationDeliverySchema = new Schema({
 
 notificationDeliverySchema.index({ ownerId: 1, channel: 1, eventKey: 1 }, { unique: true })
 notificationDeliverySchema.index({ ownerId: 1, createdAt: -1 })
+notificationDeliverySchema.index({ ownerId: 1, channel: 1, status: 1, deliveredAt: -1 })
 
 export const NotificationDelivery = models.NotificationDelivery
   || model('NotificationDelivery', notificationDeliverySchema)
