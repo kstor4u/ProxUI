@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { requireAuth } from '../middleware/require-auth.js'
 import { requireAdmin } from '../middleware/require-admin.js'
 import { hisRouter } from './his.js'
-import { cancelHisOperationPlan, getHisOperationPlan, rejectHisOperationPlan } from '../services/his/orchestration.js'
+import { cancelHisOperationPlan, getHisOperationPlan, HisOrchestrationError, rejectHisOperationPlan, requestHisPlanExecution } from '../services/his/orchestration.js'
 import { submitHisSwagPreflight } from '../services/his/client.js'
 import { listHisReconciliationRecords, recordHisReconciliationDecision } from '../services/his/reconciliation-records.js'
 import { apiRouter } from './index.js'
@@ -113,6 +113,31 @@ describe('HIS routes', () => {
     expect(resume?.route?.stack[0]?.handle).toBe(requireAdmin)
   })
 
+
+  it('keeps execute and resume routes permanently locked with 423', async () => {
+    vi.clearAllMocks()
+    vi.mocked(requestHisPlanExecution).mockRejectedValue(
+      new HisOrchestrationError('execution_disabled', 'Execution is disabled.'),
+    )
+    const execute = hisRouter.stack.find((layer) => layer.route?.path === '/plans/:planId/execute')
+    const resume = hisRouter.stack.find((layer) => layer.route?.path === '/plans/:planId/resume')
+    const executeResponse = { status: vi.fn().mockReturnThis(), json: vi.fn() }
+    const resumeResponse = { status: vi.fn().mockReturnThis(), json: vi.fn() }
+    await execute?.route?.stack[1]?.handle(
+      { session: { userId: 'admin-1' }, params: { planId: 'plan-1' } } as never,
+      executeResponse as never,
+      vi.fn(),
+    )
+    await resume?.route?.stack[1]?.handle(
+      { session: { userId: 'admin-1' }, params: { planId: 'plan-1' } } as never,
+      resumeResponse as never,
+      vi.fn(),
+    )
+    await vi.waitFor(() => {
+      expect(executeResponse.status).toHaveBeenCalledWith(423)
+      expect(resumeResponse.status).toHaveBeenCalledWith(423)
+    })
+  })
 
   it('uses the rejection transition instead of cancellation for the reject route', async () => {
     vi.clearAllMocks()
