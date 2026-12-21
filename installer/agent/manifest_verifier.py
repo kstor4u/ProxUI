@@ -120,6 +120,13 @@ def _validate_key_directory(key_directory: str | Path, required_uid: int) -> Pat
         raise ManifestVerificationError("key_directory_unavailable") from exc
     if not stat.S_ISDIR(info.st_mode) or info.st_uid != required_uid or info.st_mode & 0o022:
         raise ManifestVerificationError("key_directory_permissions_invalid")
+    parent = directory.parent
+    try:
+        parent_info = parent.lstat()
+    except OSError as exc:
+        raise ManifestVerificationError("key_directory_permissions_invalid") from exc
+    if not stat.S_ISDIR(parent_info.st_mode) or parent_info.st_uid != required_uid or parent_info.st_mode & 0o022:
+        raise ManifestVerificationError("key_directory_permissions_invalid")
     return directory
 
 
@@ -128,7 +135,7 @@ def _load_ed25519_key(key_path: Path, required_uid: int) -> None:
         info = key_path.lstat()
     except OSError as exc:
         raise ManifestVerificationError("signing_key_unavailable") from exc
-    if not stat.S_ISREG(info.st_mode) or info.st_uid != required_uid or info.st_mode & 0o022:
+    if not stat.S_ISREG(info.st_mode) or info.st_uid != required_uid or info.st_mode & 0o022 or info.st_size > 4096:
         raise ManifestVerificationError("signing_key_permissions_invalid")
     if info.st_mode & 0o022:
         raise ManifestVerificationError("signing_key_permissions_invalid")
