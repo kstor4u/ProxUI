@@ -42,13 +42,20 @@ jobs:
               github.rest.issues.listForRepo({ owner, repo, state: 'all', per_page: 100 })
             ]);
             const tracking = allIssues.data.find(x => x.title === trackingTitle && !x.pull_request);
-            const prs = pulls.data.map(p => ({
+            // Public repository: only pull requests written by the owner or collaborators,
+            // from branches of this repository, may reach the model. Anything else is
+            // attacker-controlled text that could steer the Codex task it produces.
+            const trustedAssociations = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
+            const trustedPulls = pulls.data.filter(p =>
+              trustedAssociations.has(p.author_association) &&
+              p.head.repo && p.head.repo.full_name === p.base.repo.full_name);
+            const prs = trustedPulls.map(p => ({
               number: p.number, title: p.title, body: (p.body || '').slice(0, 4000),
               head: p.head.ref, sha: p.head.sha, updated_at: p.updated_at,
               url: p.html_url, draft: p.draft
             }));
             const diffs = {};
-            for (const p of pulls.data.slice(0, 5)) {
+            for (const p of trustedPulls.slice(0, 5)) {
               const files = await github.rest.pulls.listFiles({ owner, repo, pull_number: p.number, per_page: 25 });
               diffs[p.number] = files.data.map(f => ({
                 filename: f.filename, status: f.status,
@@ -148,7 +155,7 @@ jobs:
                 (ci ? '[Dernier CI](https://github.com/' + owner + '/' + repo + '/actions/runs/' + ci.id + ')' : 'Aucun run CI trouvé.')
             });
             if (result.codex_task.trim()) {
-              const target = pulls.data.find(p => p.number === 2);
+              const target = trustedPulls.find(p => p.number === 2);
               const targetNumber = target ? target.number : 3;
               await github.rest.issues.createComment({
                 owner, repo, issue_number: targetNumber,
