@@ -162,12 +162,20 @@ async function requestAgent<T>(
   })
 }
 
-export async function getHisAgentStatus(): Promise<{
+type HisAgentAvailability = {
   available: boolean
   reason?: 'not_configured' | 'unavailable' | 'response_invalid' | 'rejected'
   services: HisStatusServiceId[]
-}> {
-  if (!isConfigured()) return { available: false, reason: 'not_configured', services: [] }
+}
+
+// Every page load asks whether the agent is up; avoid two mTLS round trips (and
+// up to 8 s of timeout when it is down) per request.
+const AVAILABLE_TTL_MS = 10_000
+const UNAVAILABLE_TTL_MS = 3_000
+let availabilityCache: { value: HisAgentAvailability; expiresAt: number } | undefined
+let availabilityInFlight: Promise<HisAgentAvailability> | undefined
+
+async function probeAvailability(): Promise<HisAgentAvailability> {
   try {
     await requestAgent('/health', 'GET', healthSchema)
     const capabilities = await requestAgent('/capabilities', 'GET', capabilitiesSchema)
@@ -182,6 +190,23 @@ export async function getHisAgentStatus(): Promise<{
       services: [],
     }
   }
+}
+
+export async function getHisAgentStatus(): Promise<HisAgentAvailability> {
+  if (!isConfigured()) return { available: false, reason: 'not_configured', services: [] }
+  if (availabilityCache && availabilityCache.expiresAt > Date.now()) return availabilityCache.value
+  if (!availabilityInFlight) {
+    availabilityInFlight = probeAvailability()
+      .then((value) => {
+        availabilityCache = {
+          value,
+          expiresAt: Date.now() + (value.available ? AVAILABLE_TTL_MS : UNAVAILABLE_TTL_MS),
+        }
+        return value
+      })
+      .finally(() => { availabilityInFlight = undefined })
+  }
+  return availabilityInFlight
 }
 
 /**
@@ -268,4 +293,6 @@ export async function getHisStatusJob(jobId: string): Promise<HisAgentJob> {
 export function resetHisJobReuseForTests(): void {
   lastJobByService.clear()
   pendingSubmissions.clear()
+  availabilityCache = undefined
+  availabilityInFlight = undefined
 }

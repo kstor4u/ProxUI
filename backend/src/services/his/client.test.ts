@@ -49,6 +49,7 @@ vi.mock('./target.js', () => ({ validateHisAgentBaseUrl: () => 'https://10.10.10
 
 import {
   assertJobMatches,
+  getHisAgentStatus,
   getHisStatusJob,
   resetHisJobReuseForTests,
   submitHisStatusJob,
@@ -102,6 +103,34 @@ describe('HIS agent client', () => {
     const [a, b] = await Promise.all([submitHisStatusJob('swag'), submitHisStatusJob('swag')])
     expect(a.jobId).toBe(b.jobId)
     expect(agent.calls.filter((call) => call.method === 'POST')).toHaveLength(1)
+  })
+
+  it('caches agent availability so page loads do not hammer the agent', async () => {
+    agent.handler = (_method, path) => path === '/health'
+      ? { status: 200, json: { status: 'ok', protocolVersion: 1 } }
+      : { status: 200, json: { protocolVersion: 1, operations: ['status'], services: ['swag'] } }
+    const [first, second] = await Promise.all([getHisAgentStatus(), getHisAgentStatus()])
+    const third = await getHisAgentStatus()
+    expect(first).toEqual({ available: true, services: ['swag'] })
+    expect(second).toEqual(first)
+    expect(third).toEqual(first)
+    expect(agent.calls).toHaveLength(2)
+  })
+
+  it('caches an outage only briefly', async () => {
+    vi.useFakeTimers()
+    try {
+      agent.handler = () => ({ status: 503, json: { error: 'down' } })
+      expect((await getHisAgentStatus()).available).toBe(false)
+      const callsAfterFirst = agent.calls.length
+      await getHisAgentStatus()
+      expect(agent.calls.length).toBe(callsAfterFirst)
+      vi.advanceTimersByTime(3_500)
+      await getHisAgentStatus()
+      expect(agent.calls.length).toBeGreaterThan(callsAfterFirst)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('rejects a submission answered with a different service', async () => {

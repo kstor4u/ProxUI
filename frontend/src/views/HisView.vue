@@ -139,10 +139,13 @@ async function pollStatus(serviceId: string, jobId: string, attempt = 0) {
       statusLoading.value[serviceId] = false
       return
     }
+    // Back off gently, and do not spend attempts (or requests) while the tab is hidden.
+    const hidden = typeof document !== 'undefined' && document.hidden
+    const delay = hidden ? 5000 : Math.min(1000 + attempt * 250, 3000)
     const timer = setTimeout(() => {
       pollTimers.delete(serviceId)
-      void pollStatus(serviceId, jobId, attempt + 1)
-    }, 1000)
+      void pollStatus(serviceId, jobId, hidden ? attempt : attempt + 1)
+    }, delay)
     pollTimers.set(serviceId, timer)
   } catch (e) {
     statusErrors.value[serviceId] = apiError(e, 'Impossible de récupérer le résultat de la sonde.')
