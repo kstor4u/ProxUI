@@ -103,3 +103,8 @@ La préparation logicielle V0.4 (contrats, planification, revue, persistance, co
 3. **Séparation des responsabilités :** ProxUI orchestre et présente ; HIS conserve la logique locale d'installation ; l'agent distant expose uniquement des opérations explicitement autorisées.
 4. **Sécurité par défaut :** aucune commande shell arbitraire, aucun accès direct du navigateur à Proxmox et aucune activation implicite de l'exécution distante.
 5. **Validation réelle :** CI verte ne remplace pas les essais sur environnement Proxmox jetable, la revue de sécurité ni le feu vert humain.
+
+
+## V0.6 — Fiabilité, observabilité et préflight HIS contrôlé
+
+La définition détaillée, les critères de sortie et l'ordre de livraison sont décrits dans [`docs/ROADMAP_V06.md`](ROADMAP_V06.md). La V0.6 privilégie les preuves et la lecture seule ; elle ne vaut pas autorisation d'exécution mutante.
