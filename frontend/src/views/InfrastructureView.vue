@@ -1,9 +1,12 @@
 <script setup lang="ts">
+import { useI18n } from '../i18n'
+import LocaleSwitcher from '../components/LocaleSwitcher.vue'
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { api, apiError } from '../services/api'
 
+const { t } = useI18n()
 interface Server { id: string; name: string }
 interface Storage { storage: string; type?: string; content?: string; active?: number; enabled?: number; used?: number; total?: number; avail?: number }
 interface NetworkInterface { iface: string; type?: string; active?: boolean | number; bridge_ports?: string; address?: string; netmask?: string; gateway?: string; cidr?: string; vlan_raw_device?: string }
@@ -57,41 +60,41 @@ onMounted(async () => {
   <main class="dashboard infrastructure-view">
     <header class="topbar">
       <div>
-        <p class="eyebrow">PROXOS / INFRASTRUCTURE</p>
-        <h1>Stockage & réseau</h1>
-        <p class="muted">Inventaire des stockages et des interfaces réseau Proxmox, sans modification de configuration.</p>
+        <p class="eyebrow">{{ t("PROXOS / INFRASTRUCTURE") }}</p>
+        <h1>{{ t("Stockage & réseau") }}</h1>
+        <p class="muted">{{ t("Inventaire des stockages et des interfaces réseau Proxmox, sans modification de configuration.") }}</p>
       </div>
       <div class="topbar-actions">
-        <button class="text-button" type="button" @click="router.push('/')">Tableau de bord</button>
-        <button v-if="auth.user?.role === 'admin'" class="text-button" type="button" @click="router.push('/his')">HIS</button>
-        <button class="text-button" type="button" @click="logout">Déconnexion</button>
+        <button class="text-button" type="button" @click="router.push('/')">{{ t("Tableau de bord") }}</button>
+        <button v-if="auth.user?.role === 'admin'" class="text-button" type="button" @click="router.push('/his')">{{ t("HIS") }}</button>
+        <LocaleSwitcher /><button class="text-button" type="button" @click="logout">{{ t("Déconnexion") }}</button>
       </div>
     </header>
     <section class="panel">
       <div class="section-heading">
-        <div><p class="eyebrow">SERVEUR</p><h2>Inventaire infrastructure</h2></div>
-        <button class="text-button" type="button" :disabled="loading || !selectedServer" @click="loadInventory">Actualiser</button>
+        <div><p class="eyebrow">{{ t("SERVEUR") }}</p><h2>{{ t("Inventaire infrastructure") }}</h2></div>
+        <button class="text-button" type="button" :disabled="loading || !selectedServer" @click="loadInventory">{{ t("Actualiser") }}</button>
       </div>
       <label class="infrastructure-server">Serveur Proxmox
         <select v-model="selectedServer" @change="loadInventory">
-          <option value="" disabled>Choisir un serveur</option>
+          <option value="" disabled>{{ t("Choisir un serveur") }}</option>
           <option v-for="server in servers" :key="server.id" :value="server.id">{{ server.name }}</option>
         </select>
       </label>
-      <p v-if="loading" class="muted" role="status">Lecture de l’inventaire…</p>
+      <p v-if="loading" class="muted" role="status">{{ t("Lecture de l’inventaire…") }}</p>
       <p v-else-if="error" class="form-error" role="alert">{{ error }}</p>
       <template v-else-if="inventory">
-        <p v-if="inventory.partial" class="notice" role="status">Inventaire partiel : certaines données n’ont pas pu être lues.</p>
+        <p v-if="inventory.partial" class="notice" role="status">{{ t("Inventaire partiel : certaines données n’ont pas pu être lues.") }}</p>
         <p class="muted">Dernière lecture : {{ new Date(fetchedAt).toLocaleString() }} · Lecture seule</p>
         <article v-for="node in inventory.nodes" :key="node.node" class="infrastructure-node">
           <div class="section-heading"><h3>{{ node.node }}</h3><span class="role-label">{{ node.status }}</span></div>
           <div class="infrastructure-columns">
             <section>
-              <h4>Stockages</h4>
+              <h4>{{ t("Stockages") }}</h4>
               <p v-if="node.storageError" class="form-error">{{ node.storageError }}</p>
               <div v-else-if="node.storage.length" class="infrastructure-table-wrap">
                 <table>
-                  <thead><tr><th>Stockage</th><th>Type</th><th>Contenu</th><th>Utilisé</th><th>Disponible</th><th>État</th></tr></thead>
+                  <thead><tr><th>{{ t("Stockage") }}</th><th>{{ t("Type") }}</th><th>{{ t("Contenu") }}</th><th>{{ t("Utilisé") }}</th><th>{{ t("Disponible") }}</th><th>{{ t("État") }}</th></tr></thead>
                   <tbody>
                     <tr v-for="storage in node.storage" :key="storage.storage">
                       <td>{{ storage.storage }}</td><td>{{ storage.type || '—' }}</td><td>{{ storage.content || '—' }}</td>
@@ -102,14 +105,14 @@ onMounted(async () => {
                   </tbody>
                 </table>
               </div>
-              <p v-else class="muted">Aucun stockage retourné pour ce nœud.</p>
+              <p v-else class="muted">{{ t("Aucun stockage retourné pour ce nœud.") }}</p>
             </section>
             <section>
-              <h4>Interfaces réseau</h4>
+              <h4>{{ t("Interfaces réseau") }}</h4>
               <p v-if="node.networkError" class="form-error">{{ node.networkError }}</p>
               <div v-else-if="node.network.length" class="infrastructure-table-wrap">
                 <table>
-                  <thead><tr><th>Interface</th><th>Type</th><th>Actif</th><th>Adresse</th><th>Passerelle</th><th>Ports bridge</th></tr></thead>
+                  <thead><tr><th>{{ t("Interface") }}</th><th>{{ t("Type") }}</th><th>{{ t("Actif") }}</th><th>{{ t("Adresse") }}</th><th>{{ t("Passerelle") }}</th><th>{{ t("Ports bridge") }}</th></tr></thead>
                   <tbody>
                     <tr v-for="network in node.network" :key="network.iface">
                       <td>{{ network.iface }}</td><td>{{ network.type || '—' }}</td>
@@ -120,7 +123,7 @@ onMounted(async () => {
                   </tbody>
                 </table>
               </div>
-              <p v-else class="muted">Aucune interface retournée pour ce nœud.</p>
+              <p v-else class="muted">{{ t("Aucune interface retournée pour ce nœud.") }}</p>
             </section>
           </div>
         </article>
