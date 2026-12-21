@@ -38,13 +38,16 @@ Les clés privées de signature restent côté backend dans un stockage de secre
 
 L'agent rejette les clés JSON dupliquées, les champs inconnus, les valeurs hors enum, les tailles excessives, les expirations et audiences incorrectes, les nonces rejoués, les signatures invalides et les cibles non conformes à son inventaire autorisé.
 
-## API agent proposée (future version)
+## API agent V2 — intake et consultation seulement
 
-- `POST /v2/operations` : soumettre un manifeste signé ; réponse `202` si accepté, `200` si répétition strictement identique déjà connue, `409` si identifiant réutilisé avec un digest différent.
-- `GET /v2/operations/{operationId}` : lire l'état et le reçu, sans exposer de détails sensibles.
-- `POST /v2/operations/{operationId}/cancel` : demander l'annulation coopérative ; réponse décrivant `cancel_requested`, `cancelled`, `too_late` ou `reconciliation_required`.
+Les endpoints suivants sont implémentés derrière `HIS_AGENT_V2_ENABLED=1`, désactivé par défaut :
 
-Aucun endpoint `/shell`, `/command`, `/exec` générique, téléchargement de script ou choix de wrapper par le client n'est autorisé. Les routes V1 de statut restent séparées et inchangées.
+- `POST /v2/operations` : authentifie le client mTLS, valide les clés JSON dupliquées, vérifie le manifeste Ed25519, l'émetteur, l'audience, l'expiration et le nonce, puis persiste l'état `accepted`. Réponse `202` si nouveau, `200` si répétition strictement identique, `409` si identifiant/nonce réutilisé avec un contenu différent.
+- `GET /v2/operations/{operationId}` : lit l'état et le reçu public sans exposer le manifeste.
+
+L'API V2 ne fait volontairement pas passer les opérations à `queued`, ne possède aucun worker V2 et n'appelle aucun dispatcher. `/capabilities` continue d'annoncer uniquement le protocole V1 `status`. Le drapeau V2 exige un `HIS_AGENT_INSTANCE_ID` et un keyring Ed25519 root-owned non vide. L'installateur conserve le drapeau à `0`.
+
+Aucun endpoint `/shell`, `/command`, `/exec` générique, téléchargement de script, endpoint d'annulation ou choix de wrapper par le client n'est autorisé. Les routes V1 de statut restent séparées et inchangées.
 
 ## États du job et transitions
 
@@ -119,7 +122,7 @@ Les tests unitaires et d'intégration simulés sont nécessaires mais insuffisan
 1. Revue indépendante de ce contrat et validation des schémas de signature/rotation.
 2. Implémenter le modèle de job V2 et les transitions SQLite sans dispatcher aucune mutation.
 3. Tester concurrence, crash, rejeu, rétention et récupération sur la seule opération de statut comme banc d'essai.
-4. Ajouter la vérification des manifestes signés et les reçus, toujours sans opération mutante autorisée. Le vérificateur Ed25519 isolé est implémenté et testé ; son raccordement à l'API V2 reste à faire.
+4. Ajouter la vérification des manifestes signés et les reçus, toujours sans opération mutante autorisée. Le vérificateur Ed25519 est implémenté, testé et raccordé à l'API d'intake V2 ; aucune opération n'est mise en file ni dispatchée.
 5. Implémenter un premier wrapper non destructif sur un service de laboratoire, avec tests et préconditions dédiés.
 6. Tester sur Proxmox jetable, puis revue de sécurité indépendante.
 7. Seulement après GO humain distinct, autoriser progressivement un service/opération à la fois.
