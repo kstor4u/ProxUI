@@ -30,10 +30,10 @@ async function createUser() {
   try {
     await api.post('/users', { email: email.value, password: password.value, role: role.value })
     email.value = ''; password.value = ''; role.value = 'user'
-    success.value = 'Compte utilisateur créé.'
+    success.value = t('Compte utilisateur créé.')
     await loadUsers()
   } catch (cause) {
-    error.value = apiError(cause, 'Impossible de créer cet utilisateur.')
+    error.value = apiError(cause, t('Impossible de créer cet utilisateur.'))
   } finally { saving.value = false }
 }
 
@@ -43,22 +43,22 @@ async function changeRole(user: ManagedUser, nextRole: 'admin' | 'user') {
   try {
     const { data } = await api.patch<{ user: ManagedUser }>(`/users/${user.id}/role`, { role: nextRole })
     users.value = users.value.map(item => item.id === user.id ? data.user : item)
-    success.value = 'Rôle mis à jour.'
+    success.value = t('Rôle mis à jour.')
   } catch (cause) {
-    error.value = apiError(cause, 'Impossible de modifier ce rôle.')
+    error.value = apiError(cause, t('Impossible de modifier ce rôle.'))
     await loadUsers()
   }
 }
 
 async function deleteUser(user: ManagedUser) {
-  if (!window.confirm(`Supprimer le compte ${user.email} ?`)) return
+  if (!window.confirm(t('Supprimer le compte') + ` ${user.email} ?`)) return
   error.value = ''; success.value = ''
   try {
     await api.delete(`/users/${user.id}`)
     users.value = users.value.filter(item => item.id !== user.id)
-    success.value = 'Compte supprimé.'
+    success.value = t('Compte supprimé.')
   } catch (cause) {
-    error.value = apiError(cause, 'Impossible de supprimer cet utilisateur.')
+    error.value = apiError(cause, t('Impossible de supprimer cet utilisateur.'))
   }
 }
 
@@ -69,7 +69,7 @@ async function logout() {
 onMounted(async () => {
   loading.value = true
   try { await loadUsers() }
-  catch (cause) { error.value = apiError(cause, 'Impossible de charger les utilisateurs.') }
+  catch (cause) { error.value = apiError(cause, t('Impossible de charger les utilisateurs.')) }
   finally { loading.value = false }
 })
 </script>
@@ -119,7 +119,7 @@ onMounted(async () => {
         <article v-for="user in users" :key="user.id" class="managed-user-row">
           <div class="managed-user-info">
             <strong>{{ user.email }}</strong>
-            <small>{{ user.id === auth.user?.id ? 'Ton compte' : 'Compte ProxOS' }}</small>
+            <small>{{ t(user.id === auth.user?.id ? 'Ton compte' : 'Compte ProxOS') }}</small>
           </div>
           <select
             v-if="user.id !== auth.user?.id"
@@ -130,7 +130,7 @@ onMounted(async () => {
             <option value="user">{{ t("Utilisateur") }}</option>
             <option value="admin">{{ t("Administrateur") }}</option>
           </select>
-          <span v-else class="current-user-label">Ton rôle : {{ user.role === 'admin' ? 'Administrateur' : 'Utilisateur' }}</span>
+          <span v-else class="current-user-label">Ton rôle : {{ t(user.role === 'admin' ? 'Administrateur' : 'Utilisateur') }}</span>
           <button
             v-if="user.id !== auth.user?.id"
             class="danger-button"
