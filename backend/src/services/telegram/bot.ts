@@ -543,7 +543,7 @@ async function scanProxmoxEvents(): Promise<void> {
                     (task.exitStatus === 'OK' ? '✅ Tâche Proxmox terminée' : '⚠️ Tâche Proxmox terminée avec anomalie') +
                     '\n' + server.name + ' · ' + task.node + ' · ' + task.action +
                     ' · ' + task.guestType.toUpperCase() + ' ' + task.vmid +
-                    (task.exitStatus ? '\\nRésultat : ' + task.exitStatus.slice(0, 160) : ''))
+                    (task.exitStatus ? '\nRésultat : ' + task.exitStatus.slice(0, 160) : ''))
                   task.notificationSentAt = new Date()
                   await task.save()
                 }
@@ -580,8 +580,8 @@ async function processMessage(update: TelegramUpdate): Promise<void> {
           '/storage SERVER_ID — capacité des stockages et alertes\n' +
           '/alerts on|off — activer ou couper les alertes de stockage\n' +
           '/alerts thresholds [AVERTISSEMENT CRITIQUE] — consulter ou modifier les seuils\n' +
-          '/events nodes on|off — notifications de changement des nœuds\\n' +
-          '/events tasks on|off — notifications de fin des tâches\\n' +
+          '/events nodes on|off — notifications de changement des nœuds\n' +
+          '/events tasks on|off — notifications de fin des tâches\n' +
           '/tasks SERVER_ID — tâches récentes\n' +
           '/startvm SERVER_ID NODE qemu|lxc VMID — démarrer (admin)\n' +
           '/shutdownvm SERVER_ID NODE qemu|lxc VMID — arrêt propre (admin)\n' +
