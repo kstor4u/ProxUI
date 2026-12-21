@@ -29,6 +29,10 @@ vi.mock('../services/his/client.js', () => ({
   submitHisStatusJob: vi.fn(),
 }))
 
+vi.mock('../services/his/runtime-registry.js', () => ({
+  listHisRuntimeEntries: vi.fn(),
+}))
+
 vi.mock('../services/his/simulation.js', () => ({
   simulateHisInstallSelection: vi.fn(),
 }))
@@ -39,6 +43,12 @@ describe('HIS routes', () => {
     const simulation = hisRouter.stack.find((layer) => layer.route?.path === '/simulate')
     expect(simulation?.route?.path).toBe('/simulate')
     expect(simulation?.route?.stack).toHaveLength(1)
+  })
+
+  it('exposes the owner-scoped runtime registry as an authenticated read-only route', () => {
+    const runtime = hisRouter.stack.find((layer) => layer.route?.path === '/runtime')
+    expect(runtime?.route?.methods.get).toBe(true)
+    expect(runtime?.route?.stack).toHaveLength(1)
   })
 
   it('exposes Proxmox inventory as an authenticated read-only route', () => {
