@@ -24,6 +24,12 @@ Each service maps to a dedicated Python wrapper. The dispatcher uses fixed wrapp
 
 A successful status probe is not a complete application health check. In particular, guest-agent availability, Proxmox CLI behavior and service-specific checks must be verified against the actual Proxmox/guest versions.
 
+## Lifecycle operation store V2 (not enabled)
+
+`operation_store.py` provides a separate SQLite state machine for future lifecycle jobs. It is not connected to the HTTP server and does not dispatch commands. It enforces immutable manifest digests, narrow target/parameter schemas, cooperative cancellation states, bounded receipts and fail-closed recovery: a mutation interrupted while running becomes `reconciliation_required`, never `queued`. The current `job_store.py` remains dedicated to retry-safe, read-only status probes.
+
+The Python unit suite is run by the dedicated `HIS agent Python` CI job. V2 manifest signature verification, HTTP endpoints, dispatch wrappers and mutation execution are not implemented by this storage layer.
+
 ## Install (disabled by default)
 
 From this directory on a disposable/pre-production Proxmox host:

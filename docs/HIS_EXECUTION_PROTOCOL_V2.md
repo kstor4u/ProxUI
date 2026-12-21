@@ -2,7 +2,7 @@
 
 ## Statut et portée
 
-Ce document fixe le contrat à implémenter avant tout raccordement d'une opération mutante. Il ne crée ni endpoint d'exécution, ni worker de mutation, ni commande agent. Le protocole agent actuellement livré reste strictement limité à `status`. Les routes HIS `execute` et `resume` restent fermées en HTTP 423 et `executionAvailable=false`.
+Le contrat a été conçu et sa première tranche de stockage SQLite V2 est implémentée dans `installer/agent/operation_store.py`, avec tests unitaires et exécution dans la CI Python. Cette tranche ne crée ni endpoint d'exécution, ni worker de mutation, ni commande agent. Le protocole agent actuellement livré reste strictement limité à `status`. Les routes HIS `execute` et `resume` restent fermées en HTTP 423 et `executionAvailable=false`.
 
 Le worker/queue déjà présent dans `installer/agent` est conçu pour des sondes de statut idempotentes. Il ne doit pas être réutilisé tel quel pour des installations, suppressions ou reconfigurations : son redémarrage remet les jobs `running` en `queued`, ce qui pourrait répéter une mutation après un crash.
 
