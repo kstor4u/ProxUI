@@ -391,6 +391,7 @@ const english: Record<string, string> = {
   'Défaut HIS :': 'HIS default:',
   'Aucun enregistrement n’est choisi automatiquement.': 'No record is selected automatically.',
   'version inconnue': 'unknown version',
+  'Page': 'Page',
 }
 
 export function setLocale(next: AppLocale): void {
