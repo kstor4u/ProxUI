@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useI18n } from '../i18n'
+import LocaleSwitcher from '../components/LocaleSwitcher.vue'
 import { onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import VChart from 'vue-echarts'
@@ -11,6 +13,7 @@ import HostNetworkPanel from '../components/HostNetworkPanel.vue'
 import { api, apiError } from '../services/api'
 import { formatBytes as bytes, overviewGuestCount, overviewMemory, overviewPercent, overviewStatusLabel } from '../services/overview'
 
+const { t } = useI18n()
 use([CanvasRenderer, LineChart, GridComponent, LegendComponent, TooltipComponent])
 
 interface Server { id: string; name: string; baseUrl: string; lastStatus: 'unknown' | 'online' | 'offline' }
@@ -399,25 +402,25 @@ onUnmounted(()=>{if(refreshTimer)clearInterval(refreshTimer);if(overviewRefreshT
 </script>
 <template>
 <main class="dashboard">
-<header class="topbar"><div><p class="eyebrow">PROXOS / ESPACE DE GESTION</p><h1>Vue d’ensemble</h1><p class="muted">Bonjour {{auth.user?.email}}. Voici ton infrastructure.</p></div><div class="topbar-actions"><button class="text-button" @click="router.push('/infrastructure')">Stockage & réseau</button><button class="text-button" @click="router.push('/his')">Services HIS</button><button v-if="auth.user?.role==='admin'" class="text-button" @click="router.push('/users')">Utilisateurs</button><button v-if="auth.user?.role==='admin'" class="text-button" @click="router.push('/audit')">Journal d’audit</button><span class="role-label">{{auth.user?.role==='admin'?'Administrateur':'Utilisateur'}}</span><button class="text-button" @click="logout">Déconnexion</button></div></header>
-<section class="welcome-card"><div><p class="eyebrow">INFRASTRUCTURE</p><h2>{{servers.length}} serveur(s) enregistré(s)</h2><p class="muted">Vue synthétique de tes hyperviseurs Proxmox.</p></div><button v-if="auth.user?.role==='admin'" class="primary-button" @click="showForm=!showForm">{{showForm?'Fermer':'+ Ajouter un serveur'}}</button></section>
+<header class="topbar"><div><p class="eyebrow">{{ t("PROXOS / ESPACE DE GESTION") }}</p><h1>{{ t("Vue d’ensemble") }}</h1><p class="muted">Bonjour {{auth.user?.email}}. Voici ton infrastructure.</p></div><div class="topbar-actions"><button class="text-button" @click="router.push('/infrastructure')">{{ t("Stockage & réseau") }}</button><button class="text-button" @click="router.push('/his')">{{ t("Services HIS") }}</button><button v-if="auth.user?.role==='admin'" class="text-button" @click="router.push('/users')">{{ t("Utilisateurs") }}</button><button v-if="auth.user?.role==='admin'" class="text-button" @click="router.push('/audit')">{{ t("Journal d’audit") }}</button><span class="role-label">{{auth.user?.role==='admin'?'Administrateur':'Utilisateur'}}</span><LocaleSwitcher /><button class="text-button" @click="logout">{{ t("Déconnexion") }}</button></div></header>
+<section class="welcome-card"><div><p class="eyebrow">{{ t("INFRASTRUCTURE") }}</p><h2>{{servers.length}} serveur(s) enregistré(s)</h2><p class="muted">{{ t("Vue synthétique de tes hyperviseurs Proxmox.") }}</p></div><button v-if="auth.user?.role==='admin'" class="primary-button" @click="showForm=!showForm">{{showForm?'Fermer':'+ Ajouter un serveur'}}</button></section>
 <HostNetworkPanel v-if="auth.user?.role==='admin'" />
-<section v-if="showForm&&auth.user?.role==='admin'" class="panel form-panel"><h2>Nouvelle connexion Proxmox</h2><p class="muted">Utilise un API Token avec les permissions minimales nécessaires. Le secret est chiffré côté serveur.</p><form class="server-form" @submit.prevent="addServer"><label>Nom du serveur<input v-model.trim="form.name" required maxlength="80" placeholder="Mon Proxmox"></label><label>URL HTTPS<input v-model.trim="form.baseUrl" required type="url" placeholder="https://192.168.1.10:8006"></label><label>Utilisateur Proxmox<input v-model.trim="form.username" required placeholder="proxos@pve"></label><label>Identifiant du token<input v-model.trim="form.tokenId" required placeholder="proxos-token"></label><label class="wide-field">Secret du token<input v-model="form.tokenSecret" required type="password" autocomplete="off" placeholder="Secret API Token"></label><button class="primary-button" type="submit" :disabled="loading">{{loading?'Enregistrement…':'Enregistrer le serveur'}}</button></form></section>
+<section v-if="showForm&&auth.user?.role==='admin'" class="panel form-panel"><h2>{{ t("Nouvelle connexion Proxmox") }}</h2><p class="muted">{{ t("Utilise un API Token avec les permissions minimales nécessaires. Le secret est chiffré côté serveur.") }}</p><form class="server-form" @submit.prevent="addServer"><label>{{ t("Nom du serveur") }}<input v-model.trim="form.name" required maxlength="80" placeholder="Mon Proxmox"></label><label>{{ t("URL HTTPS") }}<input v-model.trim="form.baseUrl" required type="url" placeholder="https://192.168.1.10:8006"></label><label>{{ t("Utilisateur Proxmox") }}<input v-model.trim="form.username" required placeholder="proxos@pve"></label><label>{{ t("Identifiant du token") }}<input v-model.trim="form.tokenId" required placeholder="proxos-token"></label><label class="wide-field">{{ t("Secret du token") }}<input v-model="form.tokenSecret" required type="password" autocomplete="off" placeholder="Secret API Token"></label><button class="primary-button" type="submit" :disabled="loading">{{loading?'Enregistrement…':'Enregistrer le serveur'}}</button></form></section>
 <p v-if="error" class="notice error-notice" role="alert">{{error}}</p><p v-if="success" class="notice success-notice" role="status">{{success}}</p>
 <section v-if="servers.length" class="panel overview-panel" aria-labelledby="overview-title">
- <div class="section-heading"><div><p class="eyebrow">SUPERVISION</p><h2 id="overview-title">Vue multi-serveurs</h2><p class="muted">{{overviewServers.filter(server=>server.status==='online').length}}/{{overviewServers.length}} serveurs accessibles · actualisé {{overviewFetchedAt?new Date(overviewFetchedAt).toLocaleTimeString('fr-FR'):'—'}}</p></div><button class="text-button" :disabled="overviewLoading" @click="loadOverview()">{{overviewLoading?'Actualisation…':'Actualiser'}}</button></div>
+ <div class="section-heading"><div><p class="eyebrow">{{ t("SUPERVISION") }}</p><h2 id="overview-title">{{ t("Vue multi-serveurs") }}</h2><p class="muted">{{overviewServers.filter(server=>server.status==='online').length}}/{{overviewServers.length}} serveurs accessibles · actualisé {{overviewFetchedAt?new Date(overviewFetchedAt).toLocaleTimeString('fr-FR'):'—'}}</p></div><button class="text-button" :disabled="overviewLoading" @click="loadOverview()">{{overviewLoading?'Actualisation…':'Actualiser'}}</button></div>
  <p v-if="overviewError" class="notice error-notice" role="alert">{{overviewError}}</p>
- <p v-if="overviewLoading&&!overviewServers.length" class="muted" role="status">Récupération des métriques…</p>
+ <p v-if="overviewLoading&&!overviewServers.length" class="muted" role="status">{{ t("Récupération des métriques…") }}</p>
  <div v-else class="overview-grid">
   <article v-for="server in overviewServers" :key="server.id" class="overview-card">
    <header class="overview-card-heading"><div><h3>{{server.name}}</h3><small>{{server.baseUrl}}</small></div><span class="overview-status" :class="server.status">{{overviewStatusLabel(server.status)}}</span></header>
    <p v-if="server.error" class="notice error-notice overview-error">{{server.error}}</p>
    <div class="overview-metrics">
-    <div><span>Nœuds</span><strong>{{server.onlineNodeCount}} / {{server.nodeCount}}</strong></div>
-    <div><span>VM QEMU</span><strong>{{overviewGuestCount(server.qemuCount)}}</strong></div>
-    <div><span>Conteneurs LXC</span><strong>{{overviewGuestCount(server.lxcCount)}}</strong></div>
-    <div><span>CPU</span><strong>{{overviewPercent(server.cpuUsagePercent)}}</strong><small>{{overviewGuestCount(server.cpuCores)}} vCPU</small></div>
-    <div><span>Mémoire</span><strong>{{overviewPercent(server.memoryUsed!==null&&server.memoryTotal?server.memoryUsed/server.memoryTotal*100:null)}}</strong><small>{{overviewMemory(server.memoryUsed,server.memoryTotal)}}</small></div>
+    <div><span>{{ t("Nœuds") }}</span><strong>{{server.onlineNodeCount}} / {{server.nodeCount}}</strong></div>
+    <div><span>{{ t("VM QEMU") }}</span><strong>{{overviewGuestCount(server.qemuCount)}}</strong></div>
+    <div><span>{{ t("Conteneurs LXC") }}</span><strong>{{overviewGuestCount(server.lxcCount)}}</strong></div>
+    <div><span>{{ t("CPU") }}</span><strong>{{overviewPercent(server.cpuUsagePercent)}}</strong><small>{{overviewGuestCount(server.cpuCores)}} vCPU</small></div>
+    <div><span>{{ t("Mémoire") }}</span><strong>{{overviewPercent(server.memoryUsed!==null&&server.memoryTotal?server.memoryUsed/server.memoryTotal*100:null)}}</strong><small>{{overviewMemory(server.memoryUsed,server.memoryTotal)}}</small></div>
    </div>
    <ul class="overview-node-list">
     <li v-for="node in server.nodes" :key="node.node">
@@ -426,40 +429,40 @@ onUnmounted(()=>{if(refreshTimer)clearInterval(refreshTimer);if(overviewRefreshT
      <small v-if="node.error" class="overview-node-error">{{node.error}}</small>
     </li>
    </ul>
-   <button class="text-button overview-open" @click="selectServer(server.id)">Ouvrir le détail du serveur →</button>
+   <button class="text-button overview-open" @click="selectServer(server.id)">{{ t("Ouvrir le détail du serveur →") }}</button>
   </article>
  </div>
 </section>
-<section v-if="servers.length" class="panel server-panel"><div class="section-heading"><div><p class="eyebrow">MES HYPERVISEURS</p><h2>Serveurs Proxmox</h2></div><span class="muted">{{servers.length}} total</span></div>
-<div class="server-toolbar"><select :value="selectedServer" aria-label="Sélectionner un serveur" @change="selectServer(($event.target as HTMLSelectElement).value)"><option value="">Sélectionner un serveur</option><option v-for="s in servers" :key="s.id" :value="s.id">{{s.name}} — {{s.baseUrl}}</option></select><button class="primary-button" :disabled="!selectedServer||refreshing" @click="loadResources()">{{refreshing?'Actualisation…':'Actualiser maintenant'}}</button><button v-if="auth.user?.role==='admin'" class="text-button" :disabled="!selectedServer||testing" @click="testServer">{{testing?'Test…':'Tester la connexion'}}</button><button v-if="auth.user?.role==='admin'" class="primary-button" :disabled="!selectedServer||!resources.length" @click="openProvisioning">+ Créer VM / CT</button><button v-if="auth.user?.role==='admin'" class="danger-button" :disabled="!selectedServer" @click="removeServer">Supprimer</button></div>
+<section v-if="servers.length" class="panel server-panel"><div class="section-heading"><div><p class="eyebrow">{{ t("MES HYPERVISEURS") }}</p><h2>{{ t("Serveurs Proxmox") }}</h2></div><span class="muted">{{servers.length}} total</span></div>
+<div class="server-toolbar"><select :value="selectedServer" aria-label="Sélectionner un serveur" @change="selectServer(($event.target as HTMLSelectElement).value)"><option value="">{{ t("Sélectionner un serveur") }}</option><option v-for="s in servers" :key="s.id" :value="s.id">{{s.name}} — {{s.baseUrl}}</option></select><button class="primary-button" :disabled="!selectedServer||refreshing" @click="loadResources()">{{refreshing?'Actualisation…':'Actualiser maintenant'}}</button><button v-if="auth.user?.role==='admin'" class="text-button" :disabled="!selectedServer||testing" @click="testServer">{{testing?'Test…':'Tester la connexion'}}</button><button v-if="auth.user?.role==='admin'" class="primary-button" :disabled="!selectedServer||!resources.length" @click="openProvisioning">{{ t("+ Créer VM / CT") }}</button><button v-if="auth.user?.role==='admin'" class="danger-button" :disabled="!selectedServer" @click="removeServer">{{ t("Supprimer") }}</button></div>
 <p v-if="provisioningMessage" class="notice success-notice" role="status">{{provisioningMessage}}</p>
 <div v-if="showProvisioning&&auth.user?.role==='admin'" class="panel provisioning-panel">
- <div class="section-heading"><div><p class="eyebrow">DÉPLOIEMENT</p><h3>Créer une VM ou un conteneur</h3></div><button class="text-button" @click="showProvisioning=false">Fermer</button></div>
- <p class="muted">Les machines sont créées arrêtées. Les identifiants sont vérifiés dans tout le cluster avant envoi.</p>
+ <div class="section-heading"><div><p class="eyebrow">{{ t("DÉPLOIEMENT") }}</p><h3>{{ t("Créer une VM ou un conteneur") }}</h3></div><button class="text-button" @click="showProvisioning=false">{{ t("Fermer") }}</button></div>
+ <p class="muted">{{ t("Les machines sont créées arrêtées. Les identifiants sont vérifiés dans tout le cluster avant envoi.") }}</p>
  <form class="provisioning-form" @submit.prevent="createProvisionedGuest">
-  <label>Type<select v-model="provisioningForm.type" @change="provisioningForm.storage='';void loadProvisioningOptions()"><option value="qemu">VM QEMU</option><option value="lxc">Conteneur LXC</option></select></label>
-  <label>Nœud<select v-model="provisioningForm.node" required @change="void loadProvisioningOptions()"><option v-for="node in resources" :key="node.node" :value="node.node">{{node.node}}</option></select></label>
-  <label>ID VM/CT<input v-model.number="provisioningForm.vmid" type="number" min="100" max="999999999" step="1" required></label>
+  <label>{{ t("Type") }}<select v-model="provisioningForm.type" @change="provisioningForm.storage='';void loadProvisioningOptions()"><option value="qemu">{{ t("VM QEMU") }}</option><option value="lxc">{{ t("Conteneur LXC") }}</option></select></label>
+  <label>{{ t("Nœud") }}<select v-model="provisioningForm.node" required @change="void loadProvisioningOptions()"><option v-for="node in resources" :key="node.node" :value="node.node">{{node.node}}</option></select></label>
+  <label>{{ t("ID VM/CT") }}<input v-model.number="provisioningForm.vmid" type="number" min="100" max="999999999" step="1" required></label>
   <label>{{provisioningForm.type==='qemu'?'Nom de la VM':'Hostname du conteneur'}}<input v-model.trim="provisioningForm.name" required maxlength="63" pattern="[A-Za-z0-9][A-Za-z0-9._-]*"></label>
-  <label>VCPU<input v-model.number="provisioningForm.cores" type="number" min="1" max="64" required></label>
-  <label>RAM (MiB)<input v-model.number="provisioningForm.memory" type="number" :min="provisioningForm.type==='qemu'?512:256" max="1048576" required></label>
-  <label>Disque (Go)<input v-model.number="provisioningForm.diskSizeGb" type="number" :min="provisioningForm.type==='qemu'?8:2" max="4096" required></label>
-  <label v-if="provisioningForm.type==='qemu'">Image ISO (facultatif)<select v-model="provisioningForm.iso"><option value="">Aucune ISO</option><option v-for="iso in provisioningOptions.isos" :key="iso.volid" :value="iso.volid">{{iso.volid}}</option></select></label>
-  <label>Stockage<select v-model="provisioningForm.storage" required><option v-for="storage in provisioningOptions.diskStorages.filter(s=>s.content.split(',').includes(provisioningForm.type==='qemu'?'images':'rootdir'))" :key="storage.storage" :value="storage.storage">{{storage.storage}}</option></select></label>
-  <label v-if="provisioningForm.type==='lxc'">Modèle système<select v-model="provisioningForm.template" required><option v-for="template in provisioningOptions.templates" :key="template.volid" :value="template.volid">{{template.volid}}</option></select></label>
-  <label>Bridge réseau<input v-model.trim="provisioningForm.bridge" required maxlength="64" placeholder="vmbr0"></label>
-  <p v-if="provisioningOptionsLoading" class="muted">Chargement des stockages et modèles…</p>
+  <label>{{ t("VCPU") }}<input v-model.number="provisioningForm.cores" type="number" min="1" max="64" required></label>
+  <label>{{ t("RAM (MiB)") }}<input v-model.number="provisioningForm.memory" type="number" :min="provisioningForm.type==='qemu'?512:256" max="1048576" required></label>
+  <label>{{ t("Disque (Go)") }}<input v-model.number="provisioningForm.diskSizeGb" type="number" :min="provisioningForm.type==='qemu'?8:2" max="4096" required></label>
+  <label v-if="provisioningForm.type==='qemu'">{{ t("Image ISO (facultatif)") }}<select v-model="provisioningForm.iso"><option value="">{{ t("Aucune ISO") }}</option><option v-for="iso in provisioningOptions.isos" :key="iso.volid" :value="iso.volid">{{iso.volid}}</option></select></label>
+  <label>{{ t("Stockage") }}<select v-model="provisioningForm.storage" required><option v-for="storage in provisioningOptions.diskStorages.filter(s=>s.content.split(',').includes(provisioningForm.type==='qemu'?'images':'rootdir'))" :key="storage.storage" :value="storage.storage">{{storage.storage}}</option></select></label>
+  <label v-if="provisioningForm.type==='lxc'">{{ t("Modèle système") }}<select v-model="provisioningForm.template" required><option v-for="template in provisioningOptions.templates" :key="template.volid" :value="template.volid">{{template.volid}}</option></select></label>
+  <label>{{ t("Bridge réseau") }}<input v-model.trim="provisioningForm.bridge" required maxlength="64" placeholder="vmbr0"></label>
+  <p v-if="provisioningOptionsLoading" class="muted">{{ t("Chargement des stockages et modèles…") }}</p>
   <p v-if="provisioningError" class="notice error-notice" role="alert">{{provisioningError}}</p>
   <button class="primary-button" type="submit" :disabled="provisioningLoading||provisioningOptionsLoading||!provisioningForm.node||!provisioningForm.storage||(provisioningForm.type==='lxc'&&!provisioningForm.template)">{{provisioningLoading?'Création…':'Créer la machine'}}</button>
  </form>
 </div>
-<div class="refresh-status"><label class="toggle-label"><input v-model="autoRefresh" type="checkbox"> Actualisation automatique (30 s)</label><label class="toggle-label">Historique <select v-model="timeframe" :disabled="refreshing" @change="loadResources()"><option value="hour">1 heure</option><option value="day">24 heures</option><option value="week">7 jours</option><option value="month">30 jours</option><option value="year">1 an</option></select></label><small class="muted">Dernière mise à jour : {{fetchedAt?new Date(fetchedAt).toLocaleTimeString():'—'}}</small></div>
+<div class="refresh-status"><label class="toggle-label"><input v-model="autoRefresh" type="checkbox"> Actualisation automatique (30 s)</label><label class="toggle-label">Historique <select v-model="timeframe" :disabled="refreshing" @change="loadResources()"><option value="hour">{{ t("1 heure") }}</option><option value="day">{{ t("24 heures") }}</option><option value="week">{{ t("7 jours") }}</option><option value="month">{{ t("30 jours") }}</option><option value="year">{{ t("1 an") }}</option></select></label><small class="muted">Dernière mise à jour : {{fetchedAt?new Date(fetchedAt).toLocaleTimeString():'—'}}</small></div>
 <div class="server-list"><article v-for="s in servers" :key="s.id" class="server-row" :class="{selected:selectedServer===s.id}" @click="selectServer(s.id)"><span class="server-dot" :class="s.lastStatus"></span><div><strong>{{s.name}}</strong><small>{{s.baseUrl}}</small></div><span class="status-text">{{s.lastStatus==='online'?'En ligne':s.lastStatus==='offline'?'Hors ligne':'Non testé'}}</span></article></div>
 <section v-if="selectedServer" class="task-history">
- <div class="section-heading"><div><p class="eyebrow">OPÉRATIONS</p><h3>Dernières tâches Proxmox</h3></div><button class="text-button" :disabled="tasksLoading" @click="loadRecentTasks()">{{tasksLoading?'Chargement…':'Actualiser'}}</button></div>
+ <div class="section-heading"><div><p class="eyebrow">{{ t("OPÉRATIONS") }}</p><h3>{{ t("Dernières tâches Proxmox") }}</h3></div><button class="text-button" :disabled="tasksLoading" @click="loadRecentTasks()">{{tasksLoading?'Chargement…':'Actualiser'}}</button></div>
  <p v-if="tasksError" class="notice error-notice">{{tasksError}}</p>
- <p v-else-if="tasksLoading&&!recentTasks.length" class="muted">Chargement de l’historique…</p>
- <p v-else-if="!recentTasks.length" class="muted">Aucune tâche enregistrée pour ce serveur.</p>
+ <p v-else-if="tasksLoading&&!recentTasks.length" class="muted">{{ t("Chargement de l’historique…") }}</p>
+ <p v-else-if="!recentTasks.length" class="muted">{{ t("Aucune tâche enregistrée pour ce serveur.") }}</p>
  <div v-else class="task-history-list">
   <button v-for="task in recentTasks" :key="task.taskId" class="task-history-row" :class="{selected:activeTask?.taskId===task.taskId}" @click="selectRecentTask(task)">
    <span><strong>{{taskActionLabel(task.action)}} · {{task.guestType==='qemu'?'VM':'CT'}} {{task.vmid}}</strong><small>{{task.node}} · {{task.createdAt?new Date(task.createdAt).toLocaleString():'Date inconnue'}}</small></span>
@@ -467,75 +470,75 @@ onUnmounted(()=>{if(refreshTimer)clearInterval(refreshTimer);if(overviewRefreshT
   </button>
  </div>
  <div v-if="activeTask&&activeTask.serverId===selectedServer" class="task-tracker" aria-live="polite">
-  <div class="section-heading"><div><h3>Journal de la tâche</h3><small class="muted">{{activeTask.taskId}}</small></div><strong>{{taskStatusLabel(taskState?.status)}}</strong></div>
+  <div class="section-heading"><div><h3>{{ t("Journal de la tâche") }}</h3><small class="muted">{{activeTask.taskId}}</small></div><strong>{{taskStatusLabel(taskState?.status)}}</strong></div>
   <p v-if="taskState?.exitstatus" class="muted">Résultat : {{taskState.exitstatus}}</p>
   <p v-if="taskError" class="notice error-notice">{{taskError}}</p>
   <pre v-if="taskLog.length" class="task-log">{{taskLog.map(line=>line.t).join('\n')}}</pre>
-  <p v-else-if="!taskError" class="muted">Aucune ligne de journal disponible pour le moment.</p>
+  <p v-else-if="!taskError" class="muted">{{ t("Aucune ligne de journal disponible pour le moment.") }}</p>
  </div>
 </section>
-<div v-if="resources.length" class="resource-inventory"><div class="section-heading"><div><p class="eyebrow">INVENTAIRE EN DIRECT</p><h2>Nœuds et machines</h2></div><small class="muted">{{resources.length}} nœud(s)</small></div>
+<div v-if="resources.length" class="resource-inventory"><div class="section-heading"><div><p class="eyebrow">{{ t("INVENTAIRE EN DIRECT") }}</p><h2>{{ t("Nœuds et machines") }}</h2></div><small class="muted">{{resources.length}} nœud(s)</small></div>
 <article v-for="node in resources" :key="node.node" class="node-card"><div class="node-heading"><strong>{{node.node}} — {{node.status}}</strong><small class="muted">{{node.maxcpu??'—'}} CPU · uptime {{Math.floor((node.details?.uptime??0)/86400)}} j</small></div>
-<div class="usage-grid"><div class="usage-card"><div><span>CPU</span><strong>{{Math.round((node.details?.cpu??0)*100)}}%</strong></div><div class="resource-bar"><span :style="{width:Math.min(100,(node.details?.cpu??0)*100)+'%'}"></span></div></div><div class="usage-card"><div><span>Mémoire</span><strong>{{percent(node.details?.memory?.used,node.details?.memory?.total)}}%</strong></div><div class="resource-bar"><span :style="{width:percent(node.details?.memory?.used,node.details?.memory?.total)+'%'}"></span></div><small>{{bytes(node.details?.memory?.used)}} / {{bytes(node.details?.memory?.total)}}</small></div></div>
-<div class="chart-panel"><h3>Historique CPU, RAM et réseau — Proxmox RRD</h3><p v-if="node.rrdError" class="muted">Historique indisponible : {{node.rrdError}} Vérifie les droits de lecture des métriques sur le token Proxmox.</p><VChart v-else-if="node.rrd.length" class="resource-chart"  :option="chartOption(node.rrd)" autoresize /><p v-else class="muted">Aucune mesure historique disponible pour cette période.</p></div>
-<div class="storage-list"><h3>Stockages</h3><p v-if="node.storage.some(disk=>storageHealth(disk.used,disk.total)==='Critique')" class="notice error-notice" role="alert">Stockage critique : au moins un espace dépasse 90 % d’occupation.</p><p v-else-if="node.storage.some(disk=>storageHealth(disk.used,disk.total)==='À surveiller')" class="notice" role="status">Attention : au moins un espace dépasse 80 % d’occupation.</p><article v-for="disk in node.storage" :key="disk.storage" class="storage-row"><div class="storage-title"><strong>{{disk.storage}}</strong><small>{{disk.type||'stockage'}} · {{bytes(disk.used)}} / {{bytes(disk.total)}}</small></div><strong>{{percent(disk.used,disk.total)}}% · {{storageHealth(disk.used,disk.total)}}</strong><div class="resource-bar"><span :style="{width:percent(disk.used,disk.total)+'%'}"></span></div></article><p v-if="!node.storage.length" class="muted">Aucun stockage remonté par l’API.</p></div>
-<div class="guest-columns"><div><h3>Machines virtuelles QEMU <span>{{node.qemu.length}}</span></h3><article v-for="g in node.qemu" :key="'q'+g.vmid" class="guest-row" :class="{selected:selectedGuest?.node===node.node&&selectedGuest?.type==='qemu'&&selectedGuest?.guest.vmid===g.vmid}" role="button" tabindex="0" @click="toggleGuest(node.node,'qemu',g)" @keydown.enter="toggleGuest(node.node,'qemu',g)"><div><strong>{{g.name||'VM '+g.vmid}}</strong><small>ID {{g.vmid}} · {{g.status}}</small></div><small>{{bytes(g.mem)}} / {{bytes(g.maxmem)}}</small></article><p v-if="!node.qemu.length" class="muted">Aucune VM.</p></div><div><h3>Conteneurs LXC <span>{{node.lxc.length}}</span></h3><article v-for="g in node.lxc" :key="'l'+g.vmid" class="guest-row" :class="{selected:selectedGuest?.node===node.node&&selectedGuest?.type==='lxc'&&selectedGuest?.guest.vmid===g.vmid}" role="button" tabindex="0" @click="toggleGuest(node.node,'lxc',g)" @keydown.enter="toggleGuest(node.node,'lxc',g)"><div><strong>{{g.name||'CT '+g.vmid}}</strong><small>ID {{g.vmid}} · {{g.status}}</small></div><small>{{bytes(g.mem)}} / {{bytes(g.maxmem)}}</small></article><p v-if="!node.lxc.length" class="muted">Aucun conteneur.</p></div></div>
+<div class="usage-grid"><div class="usage-card"><div><span>{{ t("CPU") }}</span><strong>{{Math.round((node.details?.cpu??0)*100)}}%</strong></div><div class="resource-bar"><span :style="{width:Math.min(100,(node.details?.cpu??0)*100)+'%'}"></span></div></div><div class="usage-card"><div><span>{{ t("Mémoire") }}</span><strong>{{percent(node.details?.memory?.used,node.details?.memory?.total)}}%</strong></div><div class="resource-bar"><span :style="{width:percent(node.details?.memory?.used,node.details?.memory?.total)+'%'}"></span></div><small>{{bytes(node.details?.memory?.used)}} / {{bytes(node.details?.memory?.total)}}</small></div></div>
+<div class="chart-panel"><h3>{{ t("Historique CPU, RAM et réseau — Proxmox RRD") }}</h3><p v-if="node.rrdError" class="muted">Historique indisponible : {{node.rrdError}} Vérifie les droits de lecture des métriques sur le token Proxmox.</p><VChart v-else-if="node.rrd.length" class="resource-chart"  :option="chartOption(node.rrd)" autoresize /><p v-else class="muted">{{ t("Aucune mesure historique disponible pour cette période.") }}</p></div>
+<div class="storage-list"><h3>{{ t("Stockages") }}</h3><p v-if="node.storage.some(disk=>storageHealth(disk.used,disk.total)==='Critique')" class="notice error-notice" role="alert">{{ t("Stockage critique : au moins un espace dépasse 90 % d’occupation.") }}</p><p v-else-if="node.storage.some(disk=>storageHealth(disk.used,disk.total)==='À surveiller')" class="notice" role="status">{{ t("Attention : au moins un espace dépasse 80 % d’occupation.") }}</p><article v-for="disk in node.storage" :key="disk.storage" class="storage-row"><div class="storage-title"><strong>{{disk.storage}}</strong><small>{{disk.type||'stockage'}} · {{bytes(disk.used)}} / {{bytes(disk.total)}}</small></div><strong>{{percent(disk.used,disk.total)}}% · {{storageHealth(disk.used,disk.total)}}</strong><div class="resource-bar"><span :style="{width:percent(disk.used,disk.total)+'%'}"></span></div></article><p v-if="!node.storage.length" class="muted">{{ t("Aucun stockage remonté par l’API.") }}</p></div>
+<div class="guest-columns"><div><h3>Machines virtuelles QEMU <span>{{node.qemu.length}}</span></h3><article v-for="g in node.qemu" :key="'q'+g.vmid" class="guest-row" :class="{selected:selectedGuest?.node===node.node&&selectedGuest?.type==='qemu'&&selectedGuest?.guest.vmid===g.vmid}" role="button" tabindex="0" @click="toggleGuest(node.node,'qemu',g)" @keydown.enter="toggleGuest(node.node,'qemu',g)"><div><strong>{{g.name||'VM '+g.vmid}}</strong><small>ID {{g.vmid}} · {{g.status}}</small></div><small>{{bytes(g.mem)}} / {{bytes(g.maxmem)}}</small></article><p v-if="!node.qemu.length" class="muted">{{ t("Aucune VM.") }}</p></div><div><h3>Conteneurs LXC <span>{{node.lxc.length}}</span></h3><article v-for="g in node.lxc" :key="'l'+g.vmid" class="guest-row" :class="{selected:selectedGuest?.node===node.node&&selectedGuest?.type==='lxc'&&selectedGuest?.guest.vmid===g.vmid}" role="button" tabindex="0" @click="toggleGuest(node.node,'lxc',g)" @keydown.enter="toggleGuest(node.node,'lxc',g)"><div><strong>{{g.name||'CT '+g.vmid}}</strong><small>ID {{g.vmid}} · {{g.status}}</small></div><small>{{bytes(g.mem)}} / {{bytes(g.maxmem)}}</small></article><p v-if="!node.lxc.length" class="muted">{{ t("Aucun conteneur.") }}</p></div></div>
 <div v-if="selectedGuest?.node===node.node" class="chart-panel guest-detail-panel">
- <div class="section-heading"><div><p class="eyebrow">DÉTAIL DE LA MACHINE</p><h3>{{selectedGuest.guest.name||((selectedGuest.type==='qemu'?'VM ':'CT ')+selectedGuest.guest.vmid)}}</h3></div><button class="text-button" @click="selectedGuest=null;guestRrd=[];guestRrdError='';guestConfig={};guestConfigError=''">Fermer</button></div>
- <div class="usage-grid"><div class="usage-card"><div><span>État</span><strong>{{selectedGuest.guest.status}}</strong></div></div><div class="usage-card"><div><span>Mémoire</span><strong>{{bytes(selectedGuest.guest.mem)}} / {{bytes(selectedGuest.guest.maxmem)}}</strong></div></div><div class="usage-card"><div><span>CPU alloué</span><strong>{{selectedGuest.guest.maxcpu??'—'}}</strong></div></div><div class="usage-card"><div><span>Disque</span><strong>{{bytes(selectedGuest.guest.disk)}} / {{bytes(selectedGuest.guest.maxdisk)}}</strong></div></div></div>
+ <div class="section-heading"><div><p class="eyebrow">{{ t("DÉTAIL DE LA MACHINE") }}</p><h3>{{selectedGuest.guest.name||((selectedGuest.type==='qemu'?'VM ':'CT ')+selectedGuest.guest.vmid)}}</h3></div><button class="text-button" @click="selectedGuest=null;guestRrd=[];guestRrdError='';guestConfig={};guestConfigError=''">{{ t("Fermer") }}</button></div>
+ <div class="usage-grid"><div class="usage-card"><div><span>{{ t("État") }}</span><strong>{{selectedGuest.guest.status}}</strong></div></div><div class="usage-card"><div><span>{{ t("Mémoire") }}</span><strong>{{bytes(selectedGuest.guest.mem)}} / {{bytes(selectedGuest.guest.maxmem)}}</strong></div></div><div class="usage-card"><div><span>{{ t("CPU alloué") }}</span><strong>{{selectedGuest.guest.maxcpu??'—'}}</strong></div></div><div class="usage-card"><div><span>{{ t("Disque") }}</span><strong>{{bytes(selectedGuest.guest.disk)}} / {{bytes(selectedGuest.guest.maxdisk)}}</strong></div></div></div>
  <div v-if="auth.user?.role==='admin'" class="guest-actions">
   <button v-if="selectedGuest.guest.status==='stopped'" class="primary-button" :disabled="guestActionLoading" @click="runGuestAction('start')">{{guestActionLoading?'Envoi…':'Démarrer'}}</button>
   <button v-if="selectedGuest.guest.status==='running'" class="text-button" :disabled="guestActionLoading" @click="runGuestAction('shutdown')">{{guestActionLoading?'Envoi…':'Arrêter proprement'}}</button>
   <button v-if="selectedGuest.guest.status==='running'" class="text-button" :disabled="guestActionLoading" @click="runGuestAction('reboot')">{{guestActionLoading?'Envoi…':'Redémarrer'}}</button>
  </div>
  <p v-if="guestActionMessage" class="notice success-notice" role="status">{{guestActionMessage}}</p>
- <h3>Configuration</h3>
- <div v-if="auth.user?.role==='admin'&&selectedGuest.guest.status==='stopped'" class="guest-actions"><button class="text-button" :disabled="guestConfigLoading" @click="openGuestConfigEditor">Modifier la configuration</button></div>
+ <h3>{{ t("Configuration") }}</h3>
+ <div v-if="auth.user?.role==='admin'&&selectedGuest.guest.status==='stopped'" class="guest-actions"><button class="text-button" :disabled="guestConfigLoading" @click="openGuestConfigEditor">{{ t("Modifier la configuration") }}</button></div>
  <p v-if="configSaveMessage" class="notice success-notice" role="status">{{configSaveMessage}}</p>
  <div v-if="configEditorOpen&&auth.user?.role==='admin'" class="panel provisioning-panel">
   <h3>Modifier {{selectedGuest.type==='qemu'?'la VM':'le conteneur'}} {{selectedGuest.guest.vmid}}</h3>
-  <p class="muted">Modification autorisée uniquement lorsque la machine est arrêtée. Les changements sont enregistrés dans le journal d’audit.</p>
+  <p class="muted">{{ t("Modification autorisée uniquement lorsque la machine est arrêtée. Les changements sont enregistrés dans le journal d’audit.") }}</p>
   <form class="provisioning-form" @submit.prevent="saveGuestConfig">
    <label>{{selectedGuest.type==='qemu'?'Nom':'Hostname'}}<input v-model.trim="configForm.name" required maxlength="63" pattern="[A-Za-z0-9][A-Za-z0-9._-]*"></label>
-   <label>VCPU<input v-model.number="configForm.cores" type="number" min="1" max="64" step="1" required></label>
-   <label>RAM (MiB)<input v-model.number="configForm.memory" type="number" :min="selectedGuest.type==='qemu'?512:256" max="1048576" step="1" required></label>
+   <label>{{ t("VCPU") }}<input v-model.number="configForm.cores" type="number" min="1" max="64" step="1" required></label>
+   <label>{{ t("RAM (MiB)") }}<input v-model.number="configForm.memory" type="number" :min="selectedGuest.type==='qemu'?512:256" max="1048576" step="1" required></label>
    <label class="toggle-label"><input v-model="configForm.onboot" type="checkbox"> Démarrer automatiquement avec le nœud</label>
    <p v-if="configSaveError" class="notice error-notice" role="alert">{{configSaveError}}</p>
-   <div class="guest-actions"><button class="primary-button" type="submit" :disabled="configSaving">{{configSaving?'Enregistrement…':'Enregistrer'}}</button><button class="text-button" type="button" :disabled="configSaving" @click="configEditorOpen=false">Annuler</button></div>
+   <div class="guest-actions"><button class="primary-button" type="submit" :disabled="configSaving">{{configSaving?'Enregistrement…':'Enregistrer'}}</button><button class="text-button" type="button" :disabled="configSaving" @click="configEditorOpen=false">{{ t("Annuler") }}</button></div>
   </form>
  </div>
  <section v-if="auth.user?.role==='admin'&&selectedGuest.guest.status==='stopped'" class="snapshot-panel">
-  <div class="section-heading"><div><p class="eyebrow">RÉSEAU</p><h3>Interfaces réseau</h3></div><button class="text-button" :disabled="guestConfigLoading||networkSaving||!Object.keys(guestConfig).some(key=>/^net(?:[0-9]|[12][0-9]|3[01])$/.test(key))" @click="openGuestNetworkEditor">Configurer une interface</button></div>
-  <p class="muted">Le bridge, le pare-feu et le VLAN d’une interface existante sont modifiables. Le modèle de carte, l’adresse MAC et les autres options sont préservés.</p>
+  <div class="section-heading"><div><p class="eyebrow">{{ t("RÉSEAU") }}</p><h3>{{ t("Interfaces réseau") }}</h3></div><button class="text-button" :disabled="guestConfigLoading||networkSaving||!Object.keys(guestConfig).some(key=>/^net(?:[0-9]|[12][0-9]|3[01])$/.test(key))" @click="openGuestNetworkEditor">{{ t("Configurer une interface") }}</button></div>
+  <p class="muted">{{ t("Le bridge, le pare-feu et le VLAN d’une interface existante sont modifiables. Le modèle de carte, l’adresse MAC et les autres options sont préservés.") }}</p>
   <div v-if="networkEditorOpen" class="panel provisioning-panel">
    <form class="provisioning-form" @submit.prevent="saveGuestNetwork">
-    <label>Interface<select v-model="networkForm.interfaceName" @change="loadNetworkInterface"><option v-for="networkInterface in networkInterfaces" :key="networkInterface" :value="networkInterface">{{networkInterface}}</option></select></label>
-    <label>Bridge<input v-model.trim="networkForm.bridge" required maxlength="64" pattern="[A-Za-z0-9_.-]{1,64}" placeholder="vmbr0"></label>
+    <label>{{ t("Interface") }}<select v-model="networkForm.interfaceName" @change="loadNetworkInterface"><option v-for="networkInterface in networkInterfaces" :key="networkInterface" :value="networkInterface">{{networkInterface}}</option></select></label>
+    <label>{{ t("Bridge") }}<input v-model.trim="networkForm.bridge" required maxlength="64" pattern="[A-Za-z0-9_.-]{1,64}" placeholder="vmbr0"></label>
     <label class="toggle-label"><input v-model="networkForm.firewall" type="checkbox"> Pare-feu activé</label>
-    <label>Tag VLAN (facultatif)<input v-model="networkForm.vlanTag" type="number" min="1" max="4094" step="1" placeholder="Aucun"></label>
+    <label>{{ t("Tag VLAN (facultatif)") }}<input v-model="networkForm.vlanTag" type="number" min="1" max="4094" step="1" placeholder="Aucun"></label>
     <p v-if="networkSaveError" class="notice error-notice" role="alert">{{networkSaveError}}</p>
-    <div class="guest-actions"><button class="primary-button" type="submit" :disabled="networkSaving">{{networkSaving?'Enregistrement…':'Enregistrer le réseau'}}</button><button class="text-button" type="button" :disabled="networkSaving" @click="networkEditorOpen=false">Annuler</button></div>
+    <div class="guest-actions"><button class="primary-button" type="submit" :disabled="networkSaving">{{networkSaving?'Enregistrement…':'Enregistrer le réseau'}}</button><button class="text-button" type="button" :disabled="networkSaving" @click="networkEditorOpen=false">{{ t("Annuler") }}</button></div>
    </form>
   </div>
   <p v-if="networkSaveMessage" class="notice success-notice" role="status">{{networkSaveMessage}}</p>
  </section>
  <section v-if="auth.user?.role==='admin'&&selectedGuest.guest.status==='stopped'" class="snapshot-panel">
-  <div class="section-heading"><div><p class="eyebrow">STOCKAGE</p><h3>Agrandir un disque</h3></div><button class="text-button" :disabled="guestConfigLoading||diskResizeSaving||!availableResizeDisks().length" @click="openDiskResize">Configurer</button></div>
-  <p class="muted">Agrandissement uniquement, sans réduction. La machine doit être arrêtée. Après l’opération, étends également la partition et le système de fichiers dans l’invité si nécessaire.</p>
+  <div class="section-heading"><div><p class="eyebrow">{{ t("STOCKAGE") }}</p><h3>{{ t("Agrandir un disque") }}</h3></div><button class="text-button" :disabled="guestConfigLoading||diskResizeSaving||!availableResizeDisks().length" @click="openDiskResize">{{ t("Configurer") }}</button></div>
+  <p class="muted">{{ t("Agrandissement uniquement, sans réduction. La machine doit être arrêtée. Après l’opération, étends également la partition et le système de fichiers dans l’invité si nécessaire.") }}</p>
   <p v-if="diskResizeMessage" class="notice success-notice" role="status">{{diskResizeMessage}}</p>
   <div v-if="diskResizeOpen" class="panel provisioning-panel">
    <form class="provisioning-form" @submit.prevent="resizeGuestDisk">
-    <label>Disque<select v-model="diskResizeForm.disk" required><option v-for="disk in availableResizeDisks()" :key="disk.key" :value="disk.key">{{disk.key}} — {{disk.description}}</option></select></label>
-    <label>Augmentation (Go)<input v-model.number="diskResizeForm.increaseGb" type="number" min="1" max="2048" step="1" required></label>
+    <label>{{ t("Disque") }}<select v-model="diskResizeForm.disk" required><option v-for="disk in availableResizeDisks()" :key="disk.key" :value="disk.key">{{disk.key}} — {{disk.description}}</option></select></label>
+    <label>{{ t("Augmentation (Go)") }}<input v-model.number="diskResizeForm.increaseGb" type="number" min="1" max="2048" step="1" required></label>
     <p v-if="diskResizeError" class="notice error-notice" role="alert">{{diskResizeError}}</p>
-    <div class="guest-actions"><button class="primary-button" type="submit" :disabled="diskResizeSaving||!diskResizeForm.disk">{{diskResizeSaving?'Envoi…':'Agrandir le disque'}}</button><button class="text-button" type="button" :disabled="diskResizeSaving" @click="diskResizeOpen=false">Annuler</button></div>
+    <div class="guest-actions"><button class="primary-button" type="submit" :disabled="diskResizeSaving||!diskResizeForm.disk">{{diskResizeSaving?'Envoi…':'Agrandir le disque'}}</button><button class="text-button" type="button" :disabled="diskResizeSaving" @click="diskResizeOpen=false">{{ t("Annuler") }}</button></div>
    </form>
   </div>
  </section>
- <p v-if="guestConfigLoading" class="muted">Chargement de la configuration…</p>
+ <p v-if="guestConfigLoading" class="muted">{{ t("Chargement de la configuration…") }}</p>
  <p v-else-if="guestConfigError" class="muted">Configuration indisponible : {{guestConfigError}}</p>
  <div v-else-if="Object.keys(guestConfig).length" class="guest-config-grid"><div v-for="(value,key) in guestConfig" :key="key" class="guest-config-item"><span>{{configLabel(String(key))}}</span><strong>{{value}}</strong></div></div>
- <p v-else class="muted">Aucun paramètre de configuration disponible.</p>
+ <p v-else class="muted">{{ t("Aucun paramètre de configuration disponible.") }}</p>
  <section class="snapshot-panel">
   <div class="section-heading"><div><p class="eyebrow">PROTECTION</p><h3>Snapshots</h3></div><button class="text-button" :disabled="snapshotsLoading||snapshotActionLoading" @click="loadSnapshots">{{snapshotsLoading?'Chargement…':'Actualiser'}}</button></div>
   <p v-if="snapshotsError" class="notice error-notice">{{snapshotsError}}</p>
