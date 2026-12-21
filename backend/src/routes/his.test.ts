@@ -47,7 +47,7 @@ describe('HIS routes', () => {
 
   it('exposes the owner-scoped runtime registry as an authenticated read-only route', () => {
     const runtime = hisRouter.stack.find((layer) => layer.route?.path === '/runtime')
-    expect(runtime?.route?.methods.get).toBe(true)
+    expect((runtime?.route as unknown as { methods?: Record<string, boolean> } | undefined)?.methods?.get).toBe(true)
     expect(runtime?.route?.stack).toHaveLength(1)
   })
 
