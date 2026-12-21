@@ -164,8 +164,8 @@ const inventoryCoverageLabels: Record<HisInventory['coverage'], string> = {
 const statusJobs = ref<Record<string, HisStatusJob>>({})
 const statusLoading = ref<Record<string, boolean>>({})
 const statusErrors = ref<Record<string, string>>({})
-const operatorFindings = computed(() => buildHisOperatorFindings(statusJobs.value, backupCoverageResults.value))
-const hasOperatorObservations = computed(() => Object.keys(statusJobs.value).length > 0 || Object.keys(backupCoverageResults.value).length > 0)
+const operatorFindings = computed(() => buildHisOperatorFindings(statusJobs.value, backupCoverageResults.value, backupCoverageErrors.value))
+const hasOperatorObservations = computed(() => Object.values(statusJobs.value).some((job) => job.status === 'succeeded' || job.status === 'failed') || Object.values(backupCoverageResults.value).some((targets) => targets.length > 0) || Object.values(backupCoverageErrors.value).some(Boolean))
 const operatorSeverityCounts = computed(() => ({
   critical: operatorFindings.value.filter((finding) => finding.severity === 'critical').length,
   warning: operatorFindings.value.filter((finding) => finding.severity === 'warning').length,
