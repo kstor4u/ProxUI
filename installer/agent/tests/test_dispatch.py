@@ -184,6 +184,39 @@ class DispatcherTests(unittest.TestCase):
         self.assertEqual(response["requestId"], json.loads(raw)["requestId"])
         self.assertEqual(response["result"], expected)
 
+    def test_accepts_bounded_swag_route_inventory(self):
+        result = {
+            "schemaVersion": 1, "serviceId": "swag", "operation": "status",
+            "guestId": 101, "state": "running", "components": [],
+            "observedAt": "2026-12-21T00:00:00+00:00",
+            "routeInventory": {
+                "status": "complete",
+                "domains": ["app.example.com"],
+                "certificates": [{"name": "example.com", "expiresAt": "2027-06-21T00:00:00+00:00", "state": "valid"}],
+            },
+        }
+        dispatch._validate_result(result, "swag")
+
+    def test_rejects_route_inventory_for_other_services(self):
+        result = {
+            "schemaVersion": 1, "serviceId": "ai", "operation": "status",
+            "guestId": 111, "state": "running", "components": [],
+            "observedAt": "2026-12-21T00:00:00+00:00",
+            "routeInventory": {"status": "complete", "domains": [], "certificates": []},
+        }
+        with self.assertRaisesRegex(dispatch.DispatchError, "wrapper_response_shape_invalid"):
+            dispatch._validate_result(result, "ai")
+
+    def test_rejects_invalid_swag_route_domain(self):
+        result = {
+            "schemaVersion": 1, "serviceId": "swag", "operation": "status",
+            "guestId": 101, "state": "running", "components": [],
+            "observedAt": "2026-12-21T00:00:00+00:00",
+            "routeInventory": {"status": "complete", "domains": ["https://evil.example"], "certificates": []},
+        }
+        with self.assertRaisesRegex(dispatch.DispatchError, "wrapper_route_inventory_invalid"):
+            dispatch._validate_result(result, "swag")
+
     def test_rejects_wrong_wrapper_identity(self):
         with self.assertRaisesRegex(dispatch.DispatchError, "wrapper_response_identity_invalid"):
             dispatch._validate_result({
