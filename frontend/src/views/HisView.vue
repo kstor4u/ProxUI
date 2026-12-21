@@ -24,6 +24,7 @@ const executionReady = ref(false)
 const executionMessage = ref('')
 const statusReady = ref(false)
 const statusMessage = ref('')
+const statusServices = ref<string[]>([])
 type HisStatusState = 'running' | 'stopped' | 'degraded' | 'not_found' | 'unknown' | 'failed'
 type HisStatusJob = {
   jobId: string
@@ -85,13 +86,16 @@ async function loadServices() {
   loading.value = true
   error.value = ''
   try {
-    const response = await api.get<{ executionReady: boolean; executionMessage: string; statusReady: boolean; statusMessage: string; services: HisService[] }>('/his/services')
+    const response = await api.get<{ executionReady: boolean; executionMessage: string; statusReady: boolean; statusMessage: string; agent: { available: boolean; services: string[] }; services: HisService[] }>('/his/services')
     services.value = response.data.services
     executionReady.value = response.data.executionReady
     executionMessage.value = response.data.executionMessage
     statusReady.value = response.data.statusReady
     statusMessage.value = response.data.statusMessage
+    statusServices.value = response.data.agent?.services ?? []
   } catch (e) {
+    statusReady.value = false
+    statusServices.value = []
     error.value = apiError(e, 'Impossible de charger le catalogue HIS.')
   } finally {
     loading.value = false
@@ -105,7 +109,7 @@ function guestLabel(service: HisService) {
   return 'Non défini'
 }
 function canQueryStatus(service: HisService) {
-  return auth.user?.role === 'admin' && statusReady.value && statusServiceIds.has(service.id)
+  return auth.user?.role === 'admin' && statusReady.value && statusServiceIds.has(service.id) && statusServices.value.includes(service.id)
 }
 async function queryStatus(service: HisService) {
   if (!canQueryStatus(service) || statusLoading.value[service.id]) return
@@ -229,7 +233,7 @@ onUnmounted(() => {
         </div>
         <div v-else class="his-service-footer">
           <span class="muted">{{ service.configurable ? 'Paramétrable dans HIS' : 'Configuration fixe' }}</span>
-          <strong>{{ statusServiceIds.has(service.id) ? 'Statut non disponible' : 'Sonde non exposée' }}</strong>
+          <strong>{{ !statusReady ? 'Statut non disponible' : statusServiceIds.has(service.id) ? 'Sonde non annoncée par l’agent' : 'Sonde non exposée' }}</strong>
         </div>
       </article>
     </div>
