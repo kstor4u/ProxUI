@@ -94,6 +94,21 @@ jobs:
       - name: Run host agent tests
         run: npm test
 
+  audit:
+    name: Dependencies - production vulnerability audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Audit backend production dependencies
+        working-directory: backend
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Audit frontend production dependencies
+        working-directory: frontend
+        run: npm audit --omit=dev --audit-level=high
+
   containers:
     name: Container images - build and compose validation
     runs-on: ubuntu-latest
