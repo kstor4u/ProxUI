@@ -94,10 +94,15 @@ export function buildHisLifecyclePlan(input: {
     { code: 'dependencies-resolved', state: 'passed', detail: 'Graphe de dépendances validé et ordre de déploiement calculé.' },
   ]
   if (intent.operation === 'install') {
+    const service = hisServices.find((item) => item.id === intent.serviceId)!
+    const embedded = service.kind === 'embedded'
+    const alreadyPresent = runtimeMatches.length > 0
     preconditions.push({
       code: 'target-not-already-present',
-      state: inventoryComplete ? guestMatches.length === 0 ? 'passed' : 'failed' : 'unknown',
-      detail: guestMatches.length ? 'Un invité existe déjà à cet ID.' : inventoryComplete ? 'Aucun invité correspondant dans l’inventaire complet.' : 'Impossible de vérifier l’absence dans un inventaire incomplet.',
+      state: inventoryComplete ? alreadyPresent ? 'failed' : embedded ? guestMatches.length === 1 ? 'passed' : 'failed' : guestMatches.length === 0 ? 'passed' : 'failed' : 'unknown',
+      detail: embedded
+        ? alreadyPresent ? 'Le composant intégré est déjà enregistré.' : guestMatches.length === 1 ? 'Le parent est présent ; le composant n’est pas encore enregistré.' : 'Le parent intégré doit être observé exactement une fois.'
+        : guestMatches.length ? 'Un invité existe déjà à cet ID.' : inventoryComplete ? 'Aucun invité correspondant dans l’inventaire complet.' : 'Impossible de vérifier l’absence dans un inventaire incomplet.',
     })
   }
   if (intent.operation === 'remove') {
