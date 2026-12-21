@@ -3,7 +3,7 @@ import { Types } from 'mongoose'
 import { ServerConnection } from '../../models/ServerConnection.js'
 import { HisOperationPlan } from '../../models/HisOperationPlan.js'
 import { hisServices } from './catalog.js'
-import { buildHisDependencyPlan, type HisPlanOptions } from './dependencies.js'
+import { buildHisDependencyPlan } from './dependencies.js'
 import { buildHisOperationIntent, hisOperationIntentInputSchema, type HisOperationIntentInput } from './contracts.js'
 import { listHisRuntimeEntries } from './runtime-registry.js'
 import { fetchHisProxmoxServerInventories } from './proxmox-inventory.js'
@@ -119,17 +119,26 @@ export function buildHisLifecyclePlan(input: {
     integrations = dependencyPlan.integrations.map(({ service, requires }) => ({ service, requires }))
     steps = dependencyPlan.deploymentOrder.map((serviceId, index) => {
       const service = hisServices.find((item) => item.id === serviceId)!
-      const present = input.runtimeEntries.some((entry) => entry.serviceId === serviceId && entry.guest.serverId === target.serverId && entry.guest.id === (service.guestId ?? target.guestId) && (service.kind === 'ct' || service.kind === 'vm' ? entry.guest.type === service.kind : true))
+      const stepGuestId = service.guestId ?? target.guestId
+      const stepGuestType = service.kind === 'ct' || service.kind === 'vm' ? service.kind : target.guestType
+      const present = input.runtimeEntries.some((entry) => entry.serviceId === serviceId && entry.guest.serverId === target.serverId && entry.guest.id === stepGuestId && entry.guest.type === stepGuestType)
+      const guestExists = server?.guests.some((guest) => guest.vmid === stepGuestId && guest.type === stepGuestType) ?? false
       const embedded = service.kind === 'embedded'
+      if (!present && guestExists && serviceId !== intent.serviceId) {
+        preconditions.push({ code: 'dependency-runtime-unverified-' + serviceId, state: 'unknown', detail: 'L’invité de la dépendance existe, mais aucune instance runtime ne confirme le service ; aucune réinstallation automatique ne sera planifiée.' })
+      }
       return {
         index: index + 1,
         serviceId,
-        operation: present ? 'no-op' : 'install',
-        target: {
-          guestType: service.kind === 'ct' || service.kind === 'vm' ? service.kind : target.guestType,
-          guestId: service.guestId ?? target.guestId,
-        },
-        reason: present ? 'Instance runtime déjà enregistrée ; aucune action prévue.' : embedded ? 'Composant intégré au parent ; aucune VM/CT autonome ne sera créée.' : 'Dépendance ou service demandé dans l’ordre HIS déclaré.',
+        operation: present || guestExists ? 'no-op' : 'install',
+        target: { guestType: stepGuestType, guestId: stepGuestId },
+        reason: present
+          ? 'Instance runtime déjà enregistrée ; aucune action prévue.'
+          : guestExists
+            ? 'Invité déjà présent ; état applicatif non vérifié, aucune création ni réinstallation.'
+            : embedded
+              ? 'Composant intégré au parent ; aucune VM/CT autonome ne sera créée.'
+              : 'Dépendance ou service demandé dans l’ordre HIS déclaré.',
       }
     })
   } else {
