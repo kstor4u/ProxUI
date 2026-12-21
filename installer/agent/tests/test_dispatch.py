@@ -191,8 +191,8 @@ class DispatcherTests(unittest.TestCase):
             "observedAt": "2026-12-21T00:00:00+00:00",
             "routeInventory": {
                 "status": "complete",
-                "domains": ["app.example.com"],
-                "certificates": [{"name": "example.com", "expiresAt": "2027-06-21T00:00:00+00:00", "state": "valid"}],
+                "domains": ["*.example.com", "app.example.com"],
+                "certificates": [{"name": "default", "expiresAt": "2027-06-21T00:00:00+00:00", "state": "valid"}],
             },
         }
         dispatch._validate_result(result, "swag")
