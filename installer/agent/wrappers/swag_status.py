@@ -16,12 +16,18 @@ CT_ID = os.environ.get("HIS_GUEST_ID", "101")
 if not re.fullmatch(r"[1-9][0-9]{2,8}", CT_ID):
     raise SystemExit(2)
 TIMEOUT_SECONDS = 6
+MAX_OUTPUT_BYTES = 1024
+MAX_NGINX_CONFIG_BYTES = 65536
+MAX_ROUTE_DOMAINS = 64
+MAX_CERTIFICATES = 32
+CERT_EXPIRING_DAYS = 30
+DOMAIN_PATTERN = re.compile(r"(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(?:[.](?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?))+$")
+CERT_PATH_PATTERN = re.compile(r"^/config/etc/letsencrypt/live/([A-Za-z0-9.-]{1,253})/fullchain[.]pem$")
 MAX_OUTPUT_BYTES = 65536
 MAX_NGINX_CONFIG_BYTES = 65536
 MAX_ROUTE_DOMAINS = 64
 MAX_CERTIFICATES = 32
 CERT_EXPIRING_DAYS = 30
-DOMAIN_PATTERN = re.compile(r'(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(?:\.(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?))+\.?
 
 
 class ProbeError(Exception):
@@ -198,7 +204,6 @@ def main() -> int:
 if __name__ == "__main__":
     raise SystemExit(main())
 )
-CERT_PATH_PATTERN = re.compile(r'^/config/etc/letsencrypt/live/([A-Za-z0-9.-]{1,253})/fullchain\.pem
 
 
 class ProbeError(Exception):
