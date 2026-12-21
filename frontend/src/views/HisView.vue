@@ -822,7 +822,7 @@ onUnmounted(() => {
       <div><p class="eyebrow">V0.4 · CYCLE DE VIE CONTRÔLÉ</p><h2>Préparer une opération HIS</h2></div>
       <span class="role-label">Exécution verrouillée</span>
     </div>
-    <p class="muted">Cette étape construit un plan persistant, calcule ses préconditions et attend une approbation administrateur liée à son empreinte. Elle ne contacte pas l’agent et ne lance aucune opération.</p>
+    <p class="muted">La création du plan calcule ses préconditions et attend une approbation administrateur liée à son empreinte ; elle ne contacte pas l’agent. Après approbation, seul le préflight SWAG séparé peut lancer une sonde de statut en lecture seule, si ses drapeaux sont activés.</p>
     <div class="his-options">
       <label>Service
         <select v-model="lifecycleServiceId" @change="onLifecycleServiceChange">
