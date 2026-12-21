@@ -19,7 +19,7 @@ from typing import Any
 MAX_REQUEST_BYTES = 4096
 MAX_RESPONSE_BYTES = 16384
 PROCESS_TIMEOUT_SECONDS = 12
-SERVICE_TIMEOUT_SECONDS = {"docker-apps": 70}
+SERVICE_TIMEOUT_SECONDS = {"docker-apps": 70, "swag": 30}
 
 WRAPPERS = {
     "proxui": "proxui_status.py",
@@ -181,7 +181,8 @@ def _run_wrapper(service_id: str) -> dict[str, Any]:
 
 def _validate_result(result: Any, service_id: str) -> None:
     required = {"schemaVersion", "serviceId", "operation", "guestId", "state", "components", "observedAt"}
-    if not isinstance(result, dict) or set(result) != required:
+    allowed = required | ({"routeInventory"} if service_id == "swag" else set())
+    if not isinstance(result, dict) or not required <= set(result) or not set(result) <= allowed:
         raise DispatchError("wrapper_response_shape_invalid")
     if type(result["schemaVersion"]) is not int or result["schemaVersion"] != 1:
         raise DispatchError("wrapper_response_identity_invalid")
@@ -202,6 +203,37 @@ def _validate_result(result: Any, service_id: str) -> None:
             raise DispatchError("wrapper_component_invalid")
     if not isinstance(result["observedAt"], str) or len(result["observedAt"]) > 64:
         raise DispatchError("wrapper_timestamp_invalid")
+
+    if "routeInventory" in result:
+        inventory = result["routeInventory"]
+        if service_id != "swag" or not isinstance(inventory, dict):
+            raise DispatchError("wrapper_route_inventory_invalid")
+        inventory_required = {"status", "domains", "certificates"}
+        inventory_allowed = inventory_required | {"error"}
+        if not inventory_required <= set(inventory) or not set(inventory) <= inventory_allowed:
+            raise DispatchError("wrapper_route_inventory_invalid")
+        if inventory["status"] not in {"complete", "partial", "unavailable"}:
+            raise DispatchError("wrapper_route_inventory_invalid")
+        domains = inventory["domains"]
+        if not isinstance(domains, list) or len(domains) > 64:
+            raise DispatchError("wrapper_route_inventory_invalid")
+        domain_pattern = re.compile(r"(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(?:[.](?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?))+$")
+        if any(not isinstance(domain, str) or not domain_pattern.fullmatch(domain) for domain in domains):
+            raise DispatchError("wrapper_route_inventory_invalid")
+        certificates = inventory["certificates"]
+        if not isinstance(certificates, list) or len(certificates) > 32:
+            raise DispatchError("wrapper_route_inventory_invalid")
+        for certificate in certificates:
+            if not isinstance(certificate, dict) or set(certificate) != {"name", "expiresAt", "state"}:
+                raise DispatchError("wrapper_certificate_invalid")
+            if not isinstance(certificate["name"], str) or not domain_pattern.fullmatch(certificate["name"]):
+                raise DispatchError("wrapper_certificate_invalid")
+            if certificate["expiresAt"] is not None and (not isinstance(certificate["expiresAt"], str) or len(certificate["expiresAt"]) > 64):
+                raise DispatchError("wrapper_certificate_invalid")
+            if certificate["state"] not in {"valid", "expiring_soon", "expired", "unknown"}:
+                raise DispatchError("wrapper_certificate_invalid")
+        if "error" in inventory and (not isinstance(inventory["error"], str) or not re.fullmatch(r"[a-z0-9_]{1,64}", inventory["error"])):
+            raise DispatchError("wrapper_route_inventory_invalid")
 
 
 # Probes on the same guest never run concurrently, and a fresh result for a
