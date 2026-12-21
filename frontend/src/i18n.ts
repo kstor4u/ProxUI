@@ -347,6 +347,8 @@ const english: Record<string, string> = {
   'PLANIFICATION SANS EXÉCUTION': 'PLANNING WITHOUT EXECUTION',
   'Sélectionne les services dans le catalogue, puis calcule leur ordre de déploiement et les dépendances ajoutées automatiquement.': 'Select services in the catalogue, then calculate their deployment order and automatically added dependencies.',
   'Supprimer le compte': 'Delete account',
+  'Supprimer ce serveur enregistré ?': 'Delete this registered server?',
+  'Enregistrer le réseau': 'Save network settings',
 }
 
 export function setLocale(next: AppLocale): void {
