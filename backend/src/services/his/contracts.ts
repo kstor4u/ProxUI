@@ -81,8 +81,10 @@ export function buildHisOperationIntent(input: HisOperationIntentInput): HisOper
   ]
   const effects: HisOperationIntent['effects'] = []
   if (parsed.operation === 'install') {
-    preconditions.push('target-capacity-available', 'target-not-already-present')
-    effects.push('guest-create', 'service-install')
+    preconditions.push('target-not-already-present')
+    if (service.kind !== 'embedded') preconditions.push('target-capacity-available')
+    if (service.kind !== 'embedded') effects.push('guest-create')
+    effects.push('service-install')
   } else {
     preconditions.push('runtime-instance-unambiguous')
     if (parsed.operation === 'update') {
