@@ -328,10 +328,6 @@ const english: Record<string, string> = {
   'Composant intégré': 'Embedded component',
   'Instance autonome': 'Standalone instance',
   'Interroger le statut': 'Check status',
-  'Statut non disponible': 'Status unavailable',
-  'Sondes de statut actives': 'Status probes active',
-  'Lecture seule': 'Read-only',
-  'Agent HIS non configuré : les sondes de statut restent désactivées.': 'HIS agent is not configured: status probes remain disabled.',
   'Les opérations d’installation, reconfiguration et suppression restent désactivées.': 'Install, reconfigure and remove operations remain disabled.',
   'Connexion réussie — Proxmox VE': 'Connection successful — Proxmox VE',
   'Serveur enregistré. Le secret est chiffré côté serveur.': 'Server saved. The secret is encrypted server-side.',
@@ -346,8 +342,6 @@ const english: Record<string, string> = {
   'Impossible de vérifier l’état de cette installation.': 'Unable to check this installation status.',
   'Une erreur est survenue. Vérifie la configuration du serveur.': 'An error occurred. Check the server configuration.',
   'Impossible de charger le catalogue HIS.': 'Unable to load the HIS catalogue.',
-  'Statut non disponible': 'Status unavailable',
-  'Composant intégré': 'Embedded component',
   'Ordre de déploiement': 'Deployment order',
   'Simuler une sélection': 'Simulate a selection',
   'PLANIFICATION SANS EXÉCUTION': 'PLANNING WITHOUT EXECUTION',
@@ -357,7 +351,7 @@ const english: Record<string, string> = {
 
 export function setLocale(next: AppLocale): void {
   locale.value = next
-  if (typeof localStorage !== 'undefined') localStorage.setItem('proxui-locale', next)
+  try { if (typeof localStorage !== 'undefined') localStorage.setItem('proxui-locale', next) } catch { /* Keep the in-memory locale when storage is unavailable. */ }
 }
 
 export function useI18n() {
