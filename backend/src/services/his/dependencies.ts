@@ -128,8 +128,16 @@ export const hisDependencies: ServiceDependency[] = [
     evidence: [{ file: 'installer/main.sh', detail: 'L’orchestration exécute ProxUI avant AI.' }],
   },
   {
-    from: 'ai', to: 'xmrig', kind: 'deployment-order',
-    evidence: [{ file: 'installer/main.sh', detail: 'L’orchestration exécute AI avant XMRig.' }],
+    from: 'ai', to: 'crowdsec', kind: 'deployment-order',
+    evidence: [{ file: 'installer/main.sh', detail: 'L’orchestration exécute AI avant CrowdSec.' }],
+  },
+  {
+    from: 'crowdsec', to: 'arr', kind: 'deployment-order',
+    evidence: [{ file: 'installer/main.sh', detail: 'L’orchestration exécute CrowdSec avant ARR.' }],
+  },
+  {
+    from: 'arr', to: 'xmrig', kind: 'deployment-order',
+    evidence: [{ file: 'installer/main.sh', detail: 'L’orchestration exécute ARR avant XMRig.' }],
   },
 ]
 
@@ -201,6 +209,24 @@ export function buildHisDependencyPlan(
     edge.kind === 'required'
     || (edge.kind === 'conditional' && isConditionalActive(edge, options)),
   )
+
+  // Conditional dependencies participate in cycle detection only when their
+  // condition is active. They do not override the installer's observed order.
+  const activeDependencyGraph = new Map<string, string[]>()
+  for (const edge of requiredEdges) {
+    activeDependencyGraph.set(edge.to, [...(activeDependencyGraph.get(edge.to) ?? []), edge.from])
+  }
+  const visiting = new Set<string>()
+  const visited = new Set<string>()
+  const visitDependency = (node: string): void => {
+    if (visiting.has(node)) throw new HisDependencyError(`Cycle de dépendances actives détecté autour de ${node}`)
+    if (visited.has(node)) return
+    visiting.add(node)
+    for (const next of activeDependencyGraph.get(node) ?? []) visitDependency(next)
+    visiting.delete(node)
+    visited.add(node)
+  }
+  for (const node of activeDependencyGraph.keys()) visitDependency(node)
   let changed = true
   while (changed) {
     changed = false
