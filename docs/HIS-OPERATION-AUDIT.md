@@ -253,3 +253,14 @@ Deux nouvelles sondes fixes et read-only ont été ajoutées dans HIS :
 Limites : ces sondes vérifient un état de processus/conteneur, pas la résolution DNS, le filtrage, la connectivité SMTP/IMAP, le TLS ou la délivrabilité. Les tests sont simulés et ne remplacent pas une validation sur les CT réels.
 
 Les deux sondes et leurs tests sont commités dans HIS. Leurs runs CI sont en attente au moment de cette mise à jour ; aucune validation automatisée n'est revendiquée pour ces deux nouveaux wrappers tant que ces runs ne sont pas terminés.
+
+
+Les quatre runs HIS relatifs aux sondes DNS et Mail sont terminés avec succès :
+- `50704680599` : wrapper DNS ;
+- `50704684929` : tests DNS ;
+- `50704688531` : documentation DNS ;
+- `50704719346` : wrapper Mail ;
+- `50704722088` : tests Mail ;
+- `50704726507` : documentation Mail.
+
+Chaque run valide le workflow complet : syntaxe Bash, découverte/exécution des tests de toutes les sondes et vérification du MANIFEST. Cela reste une validation CI, sans exécution sur Proxmox réel.
