@@ -49,7 +49,7 @@ def load_preflight_target(
             raise PreflightConfigError("preflight_config_not_regular")
         if metadata.st_uid != required_uid:
             raise PreflightConfigError("preflight_config_owner_invalid")
-        if stat.S_IMODE(metadata.st_mode) & 0o077:
+        if stat.S_IMODE(metadata.st_mode) != 0o600:
             raise PreflightConfigError("preflight_config_permissions_invalid")
         raw = os.read(descriptor, MAX_CONFIG_BYTES + 1)
     finally:
