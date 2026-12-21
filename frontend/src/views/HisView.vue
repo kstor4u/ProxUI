@@ -778,7 +778,7 @@ onUnmounted(() => {
     <p class="muted">{{ t('Analyse locale des dernières sondes et consultations d’archives. Ce diagnostic ne lance aucune action et ne remplace pas une supervision continue.') }}</p>
     <ul v-if="operatorFindings.length" class="operator-finding-list">
       <li v-for="finding in operatorFindings" :key="finding.id" :class="'finding-' + finding.severity">
-        <div><strong>{{ t(finding.message) }}</strong><small class="muted">{{ t(finding.recommendation) }}</small></div>
+        <div><strong>{{ t(finding.message) }}</strong><small v-if="finding.detail" class="muted">{{ finding.detail }}</small><small class="muted">{{ t(finding.recommendation) }}</small></div>
         <span class="role-label">{{ t(finding.serviceId) }}</span>
       </li>
     </ul>
