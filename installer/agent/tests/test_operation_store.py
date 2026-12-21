@@ -1,4 +1,5 @@
 import sys
+import sqlite3
 import tempfile
 import unittest
 import uuid
@@ -92,6 +93,17 @@ class OperationStoreTests(unittest.TestCase):
         changed = dict(self.manifest, parameters={"path": "/tmp/x"})
         with self.assertRaisesRegex(OperationStoreError, "parameters_not_enabled"):
             self.store.accept(changed, manifest_digest(changed))
+
+    def test_claim_specific_persists_expiry_at_deadline(self):
+        self._queued()
+        with sqlite3.connect(self.path) as connection:
+            connection.execute(
+                "UPDATE lifecycle_operations SET expires_at=? WHERE operation_id=?",
+                (int(datetime.now(timezone.utc).timestamp()) - 1, self.manifest["operationId"]),
+            )
+        with self.assertRaisesRegex(OperationStoreError, "operation_expired"):
+            self.store.claim_specific(self.manifest["operationId"])
+        self.assertEqual(self.store.get(self.manifest["operationId"])["status"], "expired")
 
     def test_claim_and_verified_success(self):
         self._queued()
