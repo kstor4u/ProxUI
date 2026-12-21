@@ -118,10 +118,10 @@ def parse_nginx_inventory(config_dump: str) -> tuple[list[str], list[tuple[str, 
             current_source = source_match.group(1).rsplit("/", 1)[-1]
         elif line.startswith("# configuration file "):
             current_source = None
-        server_match = re.match(r"^\\s*server_name\\s+([^;]+);", line)
+        server_match = re.match(r"^\s*server_name\s+([^;]+);", line)
         if server_match:
             service_id = ROUTE_SOURCE_SERVICE_MAP.get(current_source or "")
-            if current_source and re.fullmatch(r"webapp-[A-Za-z0-9_-]{1,48}\\.conf", current_source):
+            if current_source and re.fullmatch(r"webapp-[A-Za-z0-9_-]{1,48}\.conf", current_source):
                 service_id = "webapps"
             for candidate in server_match.group(1).split():
                 candidate = candidate.rstrip(".")
@@ -132,7 +132,7 @@ def parse_nginx_inventory(config_dump: str) -> tuple[list[str], list[tuple[str, 
                     domains.add(normalized)
                     owners = route_owners.setdefault(normalized, set())
                     owners.add(service_id)
-        cert_match = re.match(r"^\\s*ssl_certificate\\s+([^;]+);", line)
+        cert_match = re.match(r"^\s*ssl_certificate\s+([^;]+);", line)
         if cert_match:
             path = cert_match.group(1).strip()
             path_match = CERT_PATH_PATTERN.fullmatch(path)
