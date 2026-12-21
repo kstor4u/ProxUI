@@ -1,9 +1,12 @@
 <script setup lang="ts">
+import { useI18n } from '../i18n'
+import LocaleSwitcher from '../components/LocaleSwitcher.vue'
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore, type AuthUser } from '../stores/auth'
 import { api, apiError } from '../services/api'
 
+const { t } = useI18n()
 interface ManagedUser extends AuthUser { createdAt?: string }
 
 const auth = useAuthStore()
@@ -75,13 +78,13 @@ onMounted(async () => {
   <main class="dashboard">
     <header class="topbar">
       <div>
-        <p class="eyebrow">PROXOS / ADMINISTRATION</p>
-        <h1>Utilisateurs</h1>
-        <p class="muted">Gère les comptes et les droits d’accès à ProxOS.</p>
+        <p class="eyebrow">{{ t("PROXOS / ADMINISTRATION") }}</p>
+        <h1>{{ t("Utilisateurs") }}</h1>
+        <p class="muted">{{ t("Gère les comptes et les droits d’accès à ProxOS.") }}</p>
       </div>
       <div class="topbar-actions">
-        <button class="text-button" type="button" @click="router.push('/')">Tableau de bord</button><button class="text-button" type="button" @click="router.push('/audit')">Journal d’audit</button>
-        <button class="text-button" type="button" @click="logout">Déconnexion</button>
+        <button class="text-button" type="button" @click="router.push('/')">{{ t("Tableau de bord") }}</button><button class="text-button" type="button" @click="router.push('/audit')">{{ t("Journal d’audit") }}</button>
+        <LocaleSwitcher /><button class="text-button" type="button" @click="logout">{{ t("Déconnexion") }}</button>
       </div>
     </header>
 
@@ -89,8 +92,8 @@ onMounted(async () => {
     <p v-if="success" class="notice success-notice" role="status">{{ success }}</p>
 
     <section class="panel">
-      <p class="eyebrow">NOUVEAU COMPTE</p>
-      <h2>Ajouter un utilisateur</h2>
+      <p class="eyebrow">{{ t("NOUVEAU COMPTE") }}</p>
+      <h2>{{ t("Ajouter un utilisateur") }}</h2>
       <form class="user-create-form" @submit.prevent="createUser">
         <label>Email
           <input v-model.trim="email" type="email" required maxlength="254" autocomplete="off" placeholder="utilisateur@exemple.fr">
@@ -100,21 +103,21 @@ onMounted(async () => {
         </label>
         <label>Rôle
           <select v-model="role">
-            <option value="user">Utilisateur</option>
-            <option value="admin">Administrateur</option>
+            <option value="user">{{ t("Utilisateur") }}</option>
+            <option value="admin">{{ t("Administrateur") }}</option>
           </select>
         </label>
         <button class="primary-button" type="submit" :disabled="saving">{{ saving ? 'Création…' : 'Créer le compte' }}</button>
       </form>
-      <p class="hint">Le mot de passe est haché côté serveur. Communique-le à l’utilisateur par un canal sécurisé.</p>
+      <p class="hint">{{ t("Le mot de passe est haché côté serveur. Communique-le à l’utilisateur par un canal sécurisé.") }}</p>
     </section>
 
     <section class="panel">
       <div class="section-heading">
-        <div><p class="eyebrow">ACCÈS À L’APPLICATION</p><h2>Comptes existants</h2></div>
+        <div><p class="eyebrow">{{ t("ACCÈS À L’APPLICATION") }}</p><h2>{{ t("Comptes existants") }}</h2></div>
         <span class="muted">{{ users.length }} compte(s)</span>
       </div>
-      <p v-if="loading" class="muted" role="status">Chargement…</p>
+      <p v-if="loading" class="muted" role="status">{{ t("Chargement…") }}</p>
       <div v-else-if="users.length" class="managed-user-list">
         <article v-for="user in users" :key="user.id" class="managed-user-row">
           <div class="managed-user-info">
@@ -127,8 +130,8 @@ onMounted(async () => {
             :aria-label="`Rôle de ${user.email}`"
             @change="changeRole(user, ($event.target as HTMLSelectElement).value as 'admin' | 'user')"
           >
-            <option value="user">Utilisateur</option>
-            <option value="admin">Administrateur</option>
+            <option value="user">{{ t("Utilisateur") }}</option>
+            <option value="admin">{{ t("Administrateur") }}</option>
           </select>
           <span v-else class="current-user-label">Ton rôle : {{ user.role === 'admin' ? 'Administrateur' : 'Utilisateur' }}</span>
           <button
@@ -136,12 +139,12 @@ onMounted(async () => {
             class="danger-button"
             type="button"
             @click="deleteUser(user)"
-          >Supprimer</button>
-          <span v-else class="current-user-label">Connecté</span>
+          >{{ t("Supprimer") }}</button>
+          <span v-else class="current-user-label">{{ t("Connecté") }}</span>
         </article>
       </div>
-      <p v-else class="muted">Aucun utilisateur trouvé.</p>
+      <p v-else class="muted">{{ t("Aucun utilisateur trouvé.") }}</p>
     </section>
-    <p class="footer-note">ProxOS · Les rôles sont vérifiés côté serveur à chaque opération privilégiée.</p>
+    <p class="footer-note">{{ t("ProxOS · Les rôles sont vérifiés côté serveur à chaque opération privilégiée.") }}</p>
   </main>
 </template>
