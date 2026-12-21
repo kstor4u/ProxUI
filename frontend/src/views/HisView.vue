@@ -9,6 +9,7 @@ import { CanvasRenderer } from 'echarts/renderers'
 import { GraphChart } from 'echarts/charts'
 import { LegendComponent, TooltipComponent } from 'echarts/components'
 import { api, apiError } from '../services/api'
+import { buildHisOperatorFindings } from '../services/hisDiagnostics'
 import { useAuthStore } from '../stores/auth'
 
 const { t, locale } = useI18n()
@@ -163,6 +164,13 @@ const inventoryCoverageLabels: Record<HisInventory['coverage'], string> = {
 const statusJobs = ref<Record<string, HisStatusJob>>({})
 const statusLoading = ref<Record<string, boolean>>({})
 const statusErrors = ref<Record<string, string>>({})
+const operatorFindings = computed(() => buildHisOperatorFindings(statusJobs.value, backupCoverageResults.value))
+const hasOperatorObservations = computed(() => Object.keys(statusJobs.value).length > 0 || Object.keys(backupCoverageResults.value).length > 0)
+const operatorSeverityCounts = computed(() => ({
+  critical: operatorFindings.value.filter((finding) => finding.severity === 'critical').length,
+  warning: operatorFindings.value.filter((finding) => finding.severity === 'warning').length,
+  info: operatorFindings.value.filter((finding) => finding.severity === 'info').length,
+}))
 const statusServiceIds = new Set(['proxui', 'docker', 'docker-engine', 'docker-apps', 'swag', 'monitor', 'dns', 'mail', 'crowdsec', 'node', 'xmrig', 'ai', 'wireguard'])
 const stateLabels: Record<HisStatusState, string> = {
   running: 'En fonctionnement',
@@ -758,6 +766,24 @@ onUnmounted(() => {
   </p>
   <p v-else class="notice" role="status">{{ statusMessage }} Les opérations d’installation, reconfiguration et suppression restent désactivées.</p>
   <p v-if="error" class="notice error-notice" role="alert">{{ error }}</p>
+  <section v-if="hasOperatorObservations" class="panel his-operator-diagnostics">
+    <div class="section-heading">
+      <div><p class="eyebrow">{{ t('AIDE À L’EXPLOITATION') }}</p><h2>{{ t('Diagnostic opérateur') }}</h2></div>
+      <div class="operator-diagnostic-counts">
+        <span v-if="operatorSeverityCounts.critical" class="status-chip status-failed">{{ operatorSeverityCounts.critical }} {{ t('critique(s)') }}</span>
+        <span v-if="operatorSeverityCounts.warning" class="status-chip status-queued">{{ operatorSeverityCounts.warning }} {{ t('alerte(s)') }}</span>
+        <span v-if="operatorSeverityCounts.info" class="status-chip">{{ operatorSeverityCounts.info }} {{ t('information(s)') }}</span>
+      </div>
+    </div>
+    <p class="muted">{{ t('Analyse locale des dernières sondes et consultations d’archives. Ce diagnostic ne lance aucune action et ne remplace pas une supervision continue.') }}</p>
+    <ul v-if="operatorFindings.length" class="operator-finding-list">
+      <li v-for="finding in operatorFindings" :key="finding.id" :class="'finding-' + finding.severity">
+        <div><strong>{{ t(finding.message) }}</strong><small class="muted">{{ t(finding.recommendation) }}</small></div>
+        <span class="role-label">{{ t(finding.serviceId) }}</span>
+      </li>
+    </ul>
+    <p v-else class="muted">{{ t('Aucun problème détecté dans les observations disponibles.') }}</p>
+  </section>
   <p v-if="loading && !services.length" class="muted">{{ t("Chargement du catalogue…") }}</p>
   <section class="panel his-dependency-graph">
     <div class="section-heading">
@@ -1199,7 +1225,15 @@ onUnmounted(() => {
 .his-service-meta code { color:var(--text-color); }
 .his-service-footer { border-top:1px solid var(--surface-border); padding-top:.8rem; font-size:.85rem; }
 .his-status-panel { border-top:1px solid var(--surface-border); padding-top:.8rem; display:grid; gap:.65rem; }
-.his-status-actions,.his-service-routes { display:grid; gap:.35rem; margin-top:.55rem; padding:.6rem; border:1px solid var(--surface-border); border-radius:.55rem; }
+.his-status-actions,.his-operator-diagnostics { display:grid; gap:.65rem; }
+.operator-diagnostic-counts { display:flex; flex-wrap:wrap; gap:.35rem; }
+.operator-finding-list { display:grid; gap:.4rem; margin:0; padding:0; list-style:none; }
+.operator-finding-list li { display:flex; justify-content:space-between; align-items:flex-start; gap:.8rem; padding:.6rem; border-left:3px solid var(--surface-border); background:var(--surface-ground); border-radius:.35rem; }
+.operator-finding-list li.finding-critical { border-left-color:var(--red-500); }
+.operator-finding-list li.finding-warning { border-left-color:var(--orange-500); }
+.operator-finding-list li div { display:grid; gap:.2rem; }
+.operator-finding-list small { font-size:.8rem; }
+.his-service-routes { display:grid; gap:.35rem; margin-top:.55rem; padding:.6rem; border:1px solid var(--surface-border); border-radius:.55rem; }
 .his-service-routes ul { margin:0; padding-left:1.2rem; }
 .his-route-inventory { display:grid; gap:.45rem; margin-top:.65rem; padding:.7rem; border:1px solid var(--surface-border); border-radius:.6rem; }
 .his-route-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.5rem; }
