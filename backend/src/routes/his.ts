@@ -3,7 +3,7 @@ import { ServerConnection } from '../models/ServerConnection.js'
 import { decryptSecret } from '../services/security/crypto.js'
 import { ProxmoxApiError, ProxmoxClient, type ProxmoxGuest, type ProxmoxNode } from '../services/proxmox/client.js'
 import { mapWithConcurrency } from '../services/proxmox/overview.js'
-import { reconcileHisInventory, type HisProxmoxGuest, type HisProxmoxServerInventory } from '../services/his/inventory.js'
+import { isCompleteProxmoxNodeInventory, reconcileHisInventory, type HisProxmoxGuest, type HisProxmoxServerInventory } from '../services/his/inventory.js'
 import { env } from '../config/env.js'
 import { z } from 'zod'
 import { requireAuth } from '../middleware/require-auth.js'
@@ -72,11 +72,10 @@ hisRouter.get('/services', asyncHandler(async (_req, res) => {
   })
 }))
 
-
 /**
- * Read-only reconciliation between the HIS catalogue and registered Proxmox
- * guests. Guest presence is infrastructure evidence, not proof of service
- * installation, health, or version.
+ * Read-only reconciliation between the HIS catalogue and Proxmox
+ * guests. Guest presence is infrastructure evidence, not proof of
+ * service installation, health, or version.
  */
 hisRouter.get('/inventory', asyncHandler(async (req, res) => {
   const connections = await ServerConnection.find({ ownerId: req.session.userId })
@@ -136,12 +135,15 @@ hisRouter.get('/inventory', asyncHandler(async (req, res) => {
         return { complete, guests }
       })
 
-      const complete = nodeResults.every((result) => result.complete)
+      const complete = isCompleteProxmoxNodeInventory(
+        nodes.length,
+        nodeResults.map((result) => result.complete),
+      )
       return {
         ...base,
         status: complete ? 'online' : 'partial',
         guests: nodeResults.flatMap((result) => result.guests),
-        ...(!complete ? { error: 'Certaines machines ou listes de nœuds n’ont pas pu être interrogées.' } : {}),
+        ...(!complete ? { error: 'Certaines machines ou listes de nœuds sont indisponibles, ou aucun nœud n’a été retourné.' } : {}),
       }
     } catch {
       return {
