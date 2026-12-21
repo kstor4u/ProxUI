@@ -78,7 +78,9 @@ La V0.3 est terminée côté code et interface. La collecte automatique des vers
 - [x] Ajouter l'API d'annulation coopérative : accepted/queued deviennent cancelled ; running devient cancel_requested, sans kill brutal
 - [x] Convertir au redémarrage les jobs running/cancel_requested en reconciliation_required, sans relance automatique
 - [x] Ajouter un framework de worker V2 dormant avec registre de handlers codés en dur ; handler absent = échec avant effet, exception = reconciliation_required ; non démarré par le serveur
-- [ ] Enregistrer et valider un premier wrapper non destructif, puis connecter la file et le worker derrière une activation distincte
+- [x] Ajouter un préflight pur lié à une cible locale exacte ; résultat `preflight_passed` distinct, effet `not_started`, aucun appel Proxmox/installer et aucun enregistrement en production
+- [ ] Ajouter un premier wrapper de service réellement non destructif (lecture seule), avec vérification d'état live et tests dédiés
+- [ ] Connecter la file et le worker derrière une activation distincte après revue de sécurité
 - [ ] Implémenter la réconciliation humaine des effets ambigus et les reçus de postconditions ; aucun retry automatique d'une mutation incertaine
 - [ ] Valider le moteur et les mappings sur un environnement Proxmox jetable avec scénarios d'échec, concurrence, coupure réseau et récupération (non réalisable depuis la CI GitHub seule)
 - [x] Maintenir l'exécution et la reprise distantes désactivées tant que les validations sécurité et préproduction ne sont pas signées
