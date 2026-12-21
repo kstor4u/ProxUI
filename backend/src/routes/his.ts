@@ -155,10 +155,14 @@ hisRouter.post('/plans/:planId/cancel', requireAdmin, asyncHandler(async (req, r
 }))
 
 // Explicit fixed route, permanently fail-closed until a separately reviewed gate.
-hisRouter.post('/plans/:planId/execute', requireAdmin, asyncHandler(async (_req, res) => {
-  try { await requestHisPlanExecution() } catch (error) {
+hisRouter.post('/plans/:planId/execute', requireAdmin, asyncHandler(async (req, res) => {
+  try { await requestHisPlanExecution(req.session.userId!, req.params.planId) } catch (error) {
     if (error instanceof HisOrchestrationError && error.code === 'execution_disabled') {
       res.status(423).json({ error: error.message, executionAvailable: false })
+      return
+    }
+    if (error instanceof HisOrchestrationError && error.code === 'not_found') {
+      res.status(404).json({ error: error.message })
       return
     }
     throw error
