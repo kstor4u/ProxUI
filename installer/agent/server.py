@@ -408,12 +408,12 @@ class AgentHandler(BaseHTTPRequestHandler):
             try:
                 operation_id = str(uuid.UUID(cancel_match.group(1)))
                 operation = self.server.v2_store.request_cancel(operation_id)
-            except ValueError:
-                self._send(404, {"error": "operation_not_found"})
-                return
             except OperationStoreError as exc:
                 status = 404 if str(exc) == "operation_not_found" else 409
                 self._send(status, {"error": str(exc)})
+                return
+            except ValueError:
+                self._send(404, {"error": "operation_not_found"})
                 return
             except sqlite3.Error:
                 self._send(503, {"error": "storage_unavailable"})
