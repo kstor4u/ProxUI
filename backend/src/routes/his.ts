@@ -27,7 +27,7 @@ hisRouter.use(requireAuth)
 
 const hisPlanRequestSchema = z.object({
   idempotencyKey: z.string().min(8).max(128),
-  intent: z.unknown(),
+  intent: z.unknown().refine((value) => value !== undefined),
 }).strict()
 const hisApprovalSchema = z.object({
   planDigest: z.string().regex(/^[a-f0-9]{64}$/),
