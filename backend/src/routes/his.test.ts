@@ -110,7 +110,7 @@ describe('HIS routes', () => {
     const ownerId = '507f1f77bcf86cd799439011'
     const reviews = [{ findingId: 'state:docker' }]
     vi.mocked(listHisOperatorReviews).mockResolvedValue(reviews as never)
-    const route = hisRouter.stack.find((layer) => layer.route?.path === '/operator-reviews' && layer.route.methods.get)
+    const route = hisRouter.stack.find((layer) => layer.route?.path === '/operator-reviews' && (layer.route as unknown as { methods?: Record<string, boolean> }).methods?.get)
     const response = { setHeader: vi.fn(), json: vi.fn() }
     await route?.route?.stack[0]?.handle(
       { session: { userId: ownerId } } as never,
@@ -134,7 +134,7 @@ describe('HIS routes', () => {
     }
     const review = { ...finding, ownerId, actorId: ownerId }
     vi.mocked(acknowledgeHisOperatorFinding).mockResolvedValue(review as never)
-    const route = hisRouter.stack.find((layer) => layer.route?.path === '/operator-reviews' && layer.route.methods.post)
+    const route = hisRouter.stack.find((layer) => layer.route?.path === '/operator-reviews' && (layer.route as unknown as { methods?: Record<string, boolean> }).methods?.post)
     const response = { setHeader: vi.fn(), status: vi.fn().mockReturnThis(), json: vi.fn() }
     await route?.route?.stack[1]?.handle(
       { session: { userId: ownerId }, body: finding } as never,
@@ -152,8 +152,8 @@ describe('HIS routes', () => {
   })
 
   it('exposes owner-scoped operator review history and administrator-only acknowledgements', () => {
-    const list = hisRouter.stack.find((layer) => layer.route?.path === '/operator-reviews' && layer.route.methods.get)
-    const acknowledge = hisRouter.stack.find((layer) => layer.route?.path === '/operator-reviews' && layer.route.methods.post)
+    const list = hisRouter.stack.find((layer) => layer.route?.path === '/operator-reviews' && (layer.route as unknown as { methods?: Record<string, boolean> }).methods?.get)
+    const acknowledge = hisRouter.stack.find((layer) => layer.route?.path === '/operator-reviews' && (layer.route as unknown as { methods?: Record<string, boolean> }).methods?.post)
     expect(list?.route?.stack).toHaveLength(1)
     expect(acknowledge?.route?.stack[0]?.handle).toBe(requireAdmin)
     expect(listHisOperatorReviews).toBeDefined()
