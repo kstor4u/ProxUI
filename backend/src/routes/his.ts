@@ -17,7 +17,7 @@ import { reconcileHisInventory } from '../services/his/inventory.js'
 import { findDuplicateHisRuntimeInstances, resolveHisRuntimeState } from '../services/his/runtime.js'
 import { listHisReconciliationRecords, recordHisReconciliationDecision } from '../services/his/reconciliation-records.js'
 import { reconcilePersistedSignedAdapterReceipt } from '../services/his/signed-receipt-reconciliation.js'
-import { activateHisAdapterTrustKey, listHisAdapterTrustKeys, registerHisAdapterTrustKey, revokeHisAdapterTrustKey, HisAdapterTrustKeyError } from '../services/his/adapter-trust-keys.js'
+import { activateHisAdapterTrustKey, emergencyRevokeHisAdapterInstance, listHisAdapterTrustKeys, registerHisAdapterTrustKey, revokeHisAdapterTrustKey, HisAdapterTrustKeyError } from '../services/his/adapter-trust-keys.js'
 import { acknowledgeHisOperatorFinding, hisOperatorReviewInputSchema, listHisOperatorReviews } from '../services/his/operator-reviews.js'
 import { hisOperatorChangeReviewInputSchema, listHisOperatorChangeReviews, saveHisOperatorChangeReview } from '../services/his/operator-change-reviews.js'
 import { createHisOperatorChangePlanDraft, decideHisOperatorChangePlanDraft, HisOperatorChangePlanDraftError, listHisOperatorChangePlanDrafts } from '../services/his/operator-change-plan-drafts.js'
@@ -703,6 +703,20 @@ hisRouter.post('/adapter-trust-keys/:keyId/activate', requireAdmin, asyncHandler
   }
 }))
 
+hisRouter.post('/adapter-trust-keys/instance/:instanceId/emergency-stop', requireAdmin, asyncHandler(async (req, res) => {
+  if (!req.session.userId) { res.status(401).json({ error: 'Authentification requise.' }); return }
+  const parsed = z.object({ confirmation: z.string().min(1).max(160) }).strict().safeParse(req.body)
+  if (!parsed.success) { res.status(400).json({ error: 'Confirmation d’arrêt d’urgence invalide.' }); return }
+  try {
+    const result = await emergencyRevokeHisAdapterInstance({ ownerId: req.session.userId, actorId: req.session.userId, instanceId: req.params.instanceId, confirmation: parsed.data.confirmation })
+    await recordAuditEvent(req, { action: 'his.adapter.key.emergency_stop', targetType: 'service', targetId: req.params.instanceId, targetLabel: req.params.instanceId, details: { revokedCount: result.revokedCount, stoppedAt: result.stoppedAt.toISOString() } })
+    res.setHeader('Cache-Control', 'no-store')
+    res.json(result)
+  } catch (error) {
+    if (error instanceof HisAdapterTrustKeyError) { res.status(error.code === 'invalid' ? 400 : error.code === 'conflict' ? 409 : 422).json({ error: error.message }); return }
+    throw error
+  }
+}))
 hisRouter.post('/adapter-trust-keys/:keyId/revoke', requireAdmin, asyncHandler(async (req, res) => {
   if (!req.session.userId) { res.status(401).json({ error: 'Authentification requise.' }); return }
   const parsed = z.object({ fingerprint: z.string().regex(/^[a-f0-9]{64}$/), confirmation: z.string().min(1).max(80) }).strict().safeParse(req.body)
