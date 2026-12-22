@@ -37,38 +37,43 @@ Repeat for the frontend image. Obtain the exact digests from the published relea
 
 ## 2. First installation
 
-1. Check out a reviewed release tag and verify its published SHA256SUMS.
+1. Check out a reviewed release tag and verify its published SHA256SUMS and cosign signatures.
 2. Copy backend/.env.example to backend/.env; keep the file root-owned and mode 0600.
-3. Generate independent values for SESSION_SECRET and PROXOS_ENCRYPTION_KEY. Store protected recovery copies offline and outside the ProxUI host.
-4. Set NODE_ENV=production, the exact HTTPS FRONTEND_ORIGIN, the private Compose MONGODB_URI, and the narrowest possible PROXMOX_ALLOWED_CIDRS.
-5. Keep BOOTSTRAP_ADMIN_ENABLED=false except during the protected first-admin setup window. Disable it immediately after creating the administrator.
-6. Start the stack and inspect all service health states:
+3. Copy deployment/.env.example to deployment/.env. Set PROXUI_BACKEND_IMAGE and PROXUI_FRONTEND_IMAGE to the immutable digest references from the verified IMAGE_DIGESTS.txt. Authenticate Docker to GHCR before pulling.
+4. Generate independent values for SESSION_SECRET and PROXOS_ENCRYPTION_KEY. Store protected recovery copies offline and outside the ProxUI host.
+5. Set NODE_ENV=production, the exact HTTPS FRONTEND_ORIGIN, the private Compose MONGODB_URI, and the narrowest possible PROXMOX_ALLOWED_CIDRS.
+6. Keep BOOTSTRAP_ADMIN_ENABLED=false except during the protected first-admin setup window. Disable it immediately after creating the administrator.
+7. Pull the pinned images and start the stack:
 
    ~~~bash
    cd deployment
-   docker compose up -d --build
+   docker compose pull
+   docker compose up -d --no-build
    docker compose ps
    docker compose logs --tail=100 backend frontend
    ~~~
 
-7. Verify /api/health and /api/health/ready through the reverse proxy. Confirm that the frontend is served only over HTTPS and WebSocket upgrades for /socket.io/ are forwarded.
+   For an offline/source build instead, leave the image variables blank and use docker compose up -d --build.
+
+8. Verify /api/health and /api/health/ready through the reverse proxy. Confirm that the frontend is served only over HTTPS and WebSocket upgrades for /socket.io/ are forwarded.
 
 ## 3. Routine upgrades
 
 1. Read the release notes and check the documented upgrade path.
 2. Take and verify a database backup before changing the application version.
 3. Check out the exact reviewed release tag; do not deploy an unreviewed branch head.
-4. Build and start the new version:
+4. Update deployment/.env with the new immutable backend/frontend image digests from that release, then pull and start:
 
    ~~~bash
    cd deployment
-   docker compose up -d --build
+   docker compose pull
+   docker compose up -d --no-build
    docker compose ps
    docker compose logs --tail=150 backend frontend
    ~~~
 
 5. Confirm readiness, authentication, server inventory reads, audit access and backup visibility.
-6. Keep the previous release tag and backup until the observation window closes.
+6. Keep the previous release digests, tag and backup until the observation window closes.
 
 Do not assume database schema changes are reversible. If a release introduces a non-backward-compatible migration, the release notes must specify a restore-based rollback rather than simply downgrading the application image.
 
