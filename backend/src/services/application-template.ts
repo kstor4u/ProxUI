@@ -154,6 +154,10 @@ export function validateApplicationTemplateParameters(
 ): ApplicationTemplateParameterValidation {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Template parameter values must be an object')
   const supplied = input as Record<string, unknown>
+  if (Object.keys(supplied).length > 100 || JSON.stringify(supplied).length > 16384
+    || Object.values(supplied).some((value) => typeof value === 'string' && value.length > 4096)) {
+    throw new Error('Template parameter payload exceeds its bounds')
+  }
   const definitions = new Map(spec.parameters.map((item) => [item.key, item]))
   const unknown = Object.keys(supplied).filter((key) => !definitions.has(key))
   if (unknown.length) throw new Error('Unknown template parameter')
