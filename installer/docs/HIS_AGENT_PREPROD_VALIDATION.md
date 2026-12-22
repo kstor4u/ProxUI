@@ -409,7 +409,7 @@ These checks validate deterministic store concurrency and fail-closed recovery. 
 
 The V1.0 pre-production attestation API records the disposable run as evidence. It does not execute the checks or certify the uploaded bundle automatically. An administrator must inspect the evidence bundle and approve its exact digest.
 
-The submitted run must contain exactly these 16 checks, each with a SHA-256 evidence digest:
+The submitted run must include the exact pending adapter key SHA-256 fingerprint and contain exactly these 16 checks, each with a SHA-256 evidence digest:
 
 - `mtls-client-auth`
 - `uri-san-binding`
