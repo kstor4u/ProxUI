@@ -131,7 +131,7 @@ export type ApplicationDeploymentBatchPreviewResult = {
   index: number
   guestId?: number
   node?: string
-  status: 'created' | 'reused' | 'failed'
+  status: 'created' | 'reused' | 'failed' | 'skipped'
   planId?: string
   planStatus?: ApplicationDeploymentPlan['status']
   planDigest?: string
@@ -147,10 +147,12 @@ export async function createApplicationDeploymentPreviewBatch(input: {
   serverId: string
   targets: Array<{ node: string; guestId: number }>
   parameters?: Record<string, unknown>
+  stopOnError?: boolean
 }) {
-  const response = await api.post<{ results: ApplicationDeploymentBatchPreviewResult[]; total: number; created: number; reused: number }>(
+  const response = await api.post<{ results: ApplicationDeploymentBatchPreviewResult[]; total: number; created: number; reused: number; failed: number; skipped: number }>(
     '/catalog/deployments/batch-preview',
     {
+      stopOnError: input.stopOnError ?? false,
       items: input.targets.map((target) => ({
         templateId: input.templateId,
         appVersion: input.appVersion,
