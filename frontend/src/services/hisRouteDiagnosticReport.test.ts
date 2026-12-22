@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildHisRouteDiagnosticMarkdown, buildHisRouteDiagnosticReport } from './hisRouteDiagnosticReport'
+import { buildHisRouteDiagnosticMarkdown, buildHisRouteDiagnosticReport, findHisRouteDiagnosticEvidenceGaps } from './hisRouteDiagnosticReport'
 
 const finding = { code: 'dns-unresolved' as const, severity: 'error' as const, domain: 'app.example.com' }
 const base = {
@@ -32,6 +32,19 @@ describe('SWAG route diagnostic report', () => {
     expect(report.conclusion).toBe('insufficient_evidence')
     expect(report.evidence).toMatchObject({ dns: 'unknown', guestMapping: 'unknown', proxmoxInventory: 'partial' })
     expect(buildHisRouteDiagnosticMarkdown(report)).toContain('| Rapprochement invité | unknown |')
+  })
+
+  it('does not call an evidence-incomplete route aligned when no finding was emitted', () => {
+    const evidence = { ...base.evidence, dns: 'unknown' as const, proxmoxInventory: 'partial' as const, certificateInventory: 'unavailable' as const }
+    const report = buildHisRouteDiagnosticReport({ ...base, evidence })
+    expect(report.conclusion).toBe('insufficient_evidence')
+    expect(report.evidenceGaps).toEqual(['dns-unknown', 'proxmox-inventory-partial', 'certificate-inventory-unavailable'])
+    expect(buildHisRouteDiagnosticMarkdown(report)).toContain('Preuves manquantes ou à confirmer')
+  })
+
+  it('reports ambiguous and unassigned mappings as review gaps', () => {
+    expect(findHisRouteDiagnosticEvidenceGaps({ ...base.evidence, guestMapping: 'ambiguous', certificateMapping: 'ambiguous' })).toEqual(['guest-mapping-ambiguous', 'certificate-mapping-ambiguous'])
+    expect(findHisRouteDiagnosticEvidenceGaps({ ...base.evidence, guestMapping: 'unassigned' })).toContain('guest-mapping-unassigned')
   })
 
   it('requires an explicit positive freshness threshold', () => {
