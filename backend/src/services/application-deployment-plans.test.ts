@@ -22,13 +22,20 @@ const freshness = () => ({
   generatedAt: now.toISOString(), expiresAt: '2026-12-22T12:05:00.000Z',
   templateDigest: 'a'.repeat(64), catalogDigest: 'b'.repeat(64), inventoryDigest: 'c'.repeat(64),
   target: { serverId: 'server-1', node: 'pve-1', guestType: 'lxc' as const, guestId: 204 },
-  policyDigest: 'd'.repeat(64),
+  policyDigest: 'd'.repeat(64), parameterDigest: '1'.repeat(64),
 })
 const preview = () => ({
   schemaVersion: 1 as const,
   template: { templateId: 'paperless-default', appId: 'paperless', version: '2.14.7', digest: 'a'.repeat(64) },
   target: { serverId: 'server-1', node: 'pve-1', guestType: 'lxc' as const, guestId: 204 },
-  inventoryDigest: 'c'.repeat(64), catalogDigest: 'b'.repeat(64), policyDigest: 'd'.repeat(64),
+  desired: {
+    guestType: 'lxc', architecture: 'amd64',
+    resources: { minimum: { vcpu: 1, memoryMiB: 512, diskGiB: 8 }, recommended: { vcpu: 2, memoryMiB: 1024, diskGiB: 16 } },
+    disk: { storageClass: 'local-lvm', sizeGiB: 8 }, network: { bridge: 'vmbr0', firewall: true },
+    ports: [], volumes: [], backupPolicy: { required: false },
+  },
+  observed: { proxmoxVersion: '8.3', architecture: 'amd64', availableVcpu: 8, availableMemoryMiB: 8192, storageClasses: [], bridges: [{ name: 'vmbr0' }], guestIdAvailable: true, backupPolicyStatus: 'not_required' },
+  inventoryDigest: 'c'.repeat(64), catalogDigest: 'b'.repeat(64), policyDigest: 'd'.repeat(64), parameterDigest: '1'.repeat(64),
   planDigest: 'e'.repeat(64), generatedAt: now.toISOString(), expiresAt: '2026-12-22T12:05:00.000Z',
   checks: [{ code: 'cpu', state: 'passed' as const, summary: 'CPU available' }],
   blockers: [], unknowns: [], readyForReview: true,
@@ -98,21 +105,38 @@ describe('application deployment plans', () => {
     expect(result.plan.status).toBe('blocked')
   })
 
+  it('expires stale previews with owner-scoped compare-and-set and an event', async () => {
+    const now = new Date('2026-12-22T12:00:00.000Z')
+    find.mockReturnValue(query([{ _id: planId, planDigest: 'e'.repeat(64) }]))
+    updateOne.mockResolvedValue({ modifiedCount: 1 })
+    await expect((await import('./application-deployment-plans.js')).expireApplicationDeploymentPlans(ownerId, now))
+      .resolves.toBe(1)
+    expect(updateOne).toHaveBeenCalledWith(
+      { _id: planId, ownerId, status: { $in: ['preview', 'blocked', 'approved'] }, expiresAt: { $lte: now } },
+      { $set: { status: 'expired', staleReasons: ['expired'] } },
+    )
+    expect(appendEvent).toHaveBeenCalledWith(expect.objectContaining({
+      ownerId, planId, type: 'preview.expired', planDigest: 'e'.repeat(64), occurredAt: now,
+    }))
+  })
+
   it('lists plans only for the owner and omits internal freshness bindings', async () => {
     const rows = [{ planDigest: 'e'.repeat(64), status: 'preview' }]
-    find.mockReturnValue(query(rows))
+    find.mockReturnValueOnce(query([])).mockReturnValueOnce(query(rows))
     await expect((await import('./application-deployment-plans.js')).listApplicationDeploymentPlans(ownerId, 10))
       .resolves.toEqual(rows)
-    expect(find).toHaveBeenCalledWith({ ownerId })
-    expect(find.mock.results[0].value.select).toHaveBeenCalledWith('-freshness -ownerId -createdBy')
+    expect(find).toHaveBeenNthCalledWith(1, { ownerId, status: { $in: ['preview', 'blocked', 'approved'] }, expiresAt: { $lte: expect.any(Date) } })
+    expect(find).toHaveBeenNthCalledWith(2, { ownerId })
+    expect(find.mock.results[1].value.select).toHaveBeenCalledWith('-freshness -ownerId -createdBy -idempotencyKey -approvedBy -revokedBy')
   })
 
   it('reads one plan through an owner-scoped query and hides internal bindings', async () => {
+    find.mockReturnValueOnce(query([]))
     findOne.mockReturnValue(query({ planDigest: 'e'.repeat(64) }))
     await expect((await import('./application-deployment-plans.js')).getApplicationDeploymentPlan(ownerId, planId))
       .resolves.toEqual({ planDigest: 'e'.repeat(64) })
     expect(findOne).toHaveBeenCalledWith({ _id: planId, ownerId })
-    expect(findOne.mock.results[0].value.select).toHaveBeenCalledWith('-ownerId -createdBy -freshness')
+    expect(findOne.mock.results[0].value.select).toHaveBeenCalledWith('-ownerId -createdBy -freshness -idempotencyKey -approvedBy -revokedBy')
   })
 
   it('marks a plan invalidated when its inventory digest changes', async () => {

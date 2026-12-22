@@ -1,14 +1,19 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
-import { apiError } from '../services/api'
+import { api, apiError } from '../services/api'
 import {
   getApplicationDeploymentPlan,
   listApplicationDeploymentPlans,
-  downloadApplicationDeploymentPlanExport,
+  createApplicationDeploymentPreview,
+  createApplicationDeploymentPreviewBatch,
+  type ApplicationDeploymentBatchPreviewResult,
+  approveApplicationDeploymentPlan,
+  revokeApplicationDeploymentPlanApproval,
   listApplicationDeploymentPlanEvents,
   type ApplicationDeploymentPlanEvent,
+  downloadApplicationDeploymentPlanExport,
   type ApplicationDeploymentPlan,
 } from '../services/applicationDeployments'
 import { useI18n } from '../i18n'
@@ -23,6 +28,66 @@ const timeline = ref<ApplicationDeploymentPlanEvent[]>([])
 const loading = ref(false)
 const detailLoading = ref(false)
 const error = ref('')
+const creating = ref(false)
+type TemplateOption = { templateId: string; appId: string; appVersion: string; trustState: string; spec: { parameters: Array<{ key: string; type: 'string' | 'integer' | 'boolean' | 'secret'; required: boolean; description: string; defaultValue?: string | number | boolean; minLength?: number; maxLength?: number; minimum?: number; maximum?: number; allowedValues?: Array<string | number | boolean> }> } }
+const templates = ref<TemplateOption[]>([])
+const selectedTemplate = computed(() => templates.value.find((item) => item.templateId + '@' + item.appVersion === templateSelection.value))
+const parameterValues = ref<Record<string, string | number | boolean>>({})
+const templateSelection = ref('')
+const servers = ref<Array<{ id: string; name: string }>>([])
+const serverId = ref('')
+const nodeName = ref('')
+const nodeOptions = ref<string[]>([])
+const guestId = ref(100)
+const batchGuestIds = ref('')
+const batchResults = ref<ApplicationDeploymentBatchPreviewResult[]>([])
+const approvalConfirmation = ref('')
+const revocationConfirmation = ref('')
+
+async function loadNodes(serverIdValue: string) {
+  nodeOptions.value = []
+  nodeName.value = ''
+  if (!serverIdValue) return
+  try {
+    const response = await api.get<{ nodes: Array<{ node: string }> }>('/proxmox/servers/' + encodeURIComponent(serverIdValue) + '/infrastructure')
+    nodeOptions.value = response.data.nodes.map((item) => item.node).filter((value) => /^[A-Za-z0-9._-]{1,64}$/.test(value))
+    if (nodeOptions.value.length) nodeName.value = nodeOptions.value[0]!
+  } catch (cause) { error.value = apiError(cause, t('Impossible de charger les nœuds Proxmox.')) }
+}
+
+async function loadOptions() {
+  try {
+    const [templateResponse, serverResponse] = await Promise.all([
+      api.get<{ templates: typeof templates.value }>('/catalog/templates', { params: { limit: 100, offset: 0 } }),
+      api.get<{ servers: typeof servers.value }>('/proxmox/servers'),
+    ])
+    templates.value = templateResponse.data.templates
+    servers.value = serverResponse.data.servers
+    if (!templateSelection.value && templates.value.length) templateSelection.value = templates.value[0]!.templateId + '@' + templates.value[0]!.appVersion
+    if (!serverId.value && servers.value.length) serverId.value = servers.value[0]!.id
+  } catch (cause) { error.value = apiError(cause, t('Impossible de charger les cibles et templates.')) }
+}
+
+function resetParameterValues() {
+  const values: Record<string, string | number | boolean> = {}
+  for (const definition of selectedTemplate.value?.spec.parameters ?? []) {
+    if (definition.defaultValue !== undefined) values[definition.key] = definition.defaultValue
+    else if (definition.type === 'boolean') values[definition.key] = false
+    else values[definition.key] = ''
+  }
+  parameterValues.value = values
+}
+
+function collectParameters() {
+  const values: Record<string, unknown> = {}
+  for (const definition of selectedTemplate.value?.spec.parameters ?? []) {
+    const value = parameterValues.value[definition.key]
+    if (value === undefined || value === '') continue
+    values[definition.key] = definition.type === 'secret' ? { secretRef: String(value) }
+      : definition.type === 'integer' ? Number(value) : value
+  }
+  return values
+}
 
 async function load() {
   loading.value = true
@@ -37,23 +102,105 @@ async function load() {
   } finally { loading.value = false }
 }
 
+async function openBatchResult(planId?: string) {
+  if (!planId) return
+  const plan = plans.value.find((item) => item._id === planId)
+  if (plan) await openPlan(plan)
+}
+
 async function openPlan(plan: ApplicationDeploymentPlan) {
   detailLoading.value = true
   error.value = ''
-  try {
-    selected.value = await getApplicationDeploymentPlan(plan._id)
-    timeline.value = await listApplicationDeploymentPlanEvents(plan._id)
-  }
+  try { selected.value = await getApplicationDeploymentPlan(plan._id) }
   catch (cause) { error.value = apiError(cause, t('Impossible de charger cette prévisualisation.')) }
   finally { detailLoading.value = false }
 }
 
 function eventLabel(type: ApplicationDeploymentPlanEvent['type']) {
-  return t(({ 'preview.created': 'Prévisualisation créée', 'preview.reused': 'Prévisualisation réutilisée', 'preview.invalidated': 'Prévisualisation invalidée', 'preview.expired': 'Prévisualisation expirée' })[type])
+  return t(({ 'preview.created': 'Prévisualisation créée', 'preview.reused': 'Prévisualisation réutilisée', 'preview.invalidated': 'Prévisualisation invalidée', 'preview.expired': 'Prévisualisation expirée', 'preview.approved': 'Prévisualisation approuvée', 'preview.revoked': 'Approbation révoquée' })[type])
 }
 
 function statusLabel(status: ApplicationDeploymentPlan['status']) {
-  return t(({ preview: 'Prévisualisation fraîche', blocked: 'Bloquée', invalidated: 'Invalidée', expired: 'Expirée' })[status])
+  return t(({ preview: 'Prévisualisation fraîche', blocked: 'Bloquée', invalidated: 'Invalidée', expired: 'Expirée', approved: 'Approuvée', revoked: 'Approbation révoquée' })[status])
+}
+
+async function createPreview() {
+  creating.value = true
+  error.value = ''
+  try {
+    if (!selectedTemplate.value) throw new Error('template-selection')
+    const parameters = collectParameters()
+    const separator = templateSelection.value.lastIndexOf('@')
+    if (separator <= 0) throw new Error('template-selection')
+    const templateId = templateSelection.value.slice(0, separator)
+    const appVersion = templateSelection.value.slice(separator + 1)
+    const targets = batchGuestIds.value.trim() ? batchGuestIds.value.split(/[,;\s]+/).filter(Boolean).map((token) => {
+      const separatorIndex = token.lastIndexOf(':')
+      const node = separatorIndex > 0 ? token.slice(0, separatorIndex) : nodeName.value.trim()
+      const guestId = Number(separatorIndex > 0 ? token.slice(separatorIndex + 1) : token)
+      return { node, guestId }
+    }) : []
+    if (targets.length) {
+      const targetKeys = targets.map((target) => target.node + ':' + target.guestId)
+      if (targets.length > 10 || targets.some((target) => !target.node || target.node.length > 64 || !Number.isSafeInteger(target.guestId) || target.guestId < 100) || new Set(targetKeys).size !== targetKeys.length) {
+        throw new Error('batch-targets')
+      }
+      const result = await createApplicationDeploymentPreviewBatch({
+        templateId, appVersion, serverId: serverId.value, targets, parameters,
+      })
+      batchResults.value = result.results
+      await load()
+      const firstPlan = result.results.find((item) => item.planId)
+      const selectedPlan = firstPlan ? plans.value.find((item) => item._id === firstPlan.planId) : undefined
+      if (selectedPlan) await openPlan(selectedPlan)
+    } else {
+      batchResults.value = []
+      const result = await createApplicationDeploymentPreview({
+        templateId, appVersion, serverId: serverId.value, node: nodeName.value.trim(), guestId: guestId.value, parameters,
+      })
+      await load()
+      await openPlan(result.plan)
+    }
+  } catch (cause) { error.value = apiError(cause, t('Impossible de créer cette prévisualisation.')) }
+  finally { creating.value = false }
+}
+
+async function approveSelected() {
+  if (!selected.value) return
+  error.value = ''
+  if (!selectedTemplate.value) { error.value = t('Sélectionnez un template.'); return }
+  const parameters = collectParameters()
+  try {
+    const result = await approveApplicationDeploymentPlan({ planId: selected.value._id, expectedPlanDigest: selected.value.planDigest, confirmation: approvalConfirmation.value, parameters })
+    selected.value = result.plan
+    timeline.value = await listApplicationDeploymentPlanEvents(result.plan._id)
+    approvalConfirmation.value = ''
+    await load()
+  } catch (cause) {
+    error.value = apiError(cause, t('L’approbation a été refusée ou la prévisualisation a changé.'))
+    await load()
+    const refreshed = plans.value.find((item) => item._id === selected.value?._id)
+    if (refreshed) await openPlan(refreshed)
+  }
+}
+
+async function revokeSelected() {
+  if (!selected.value) return
+  error.value = ''
+  try {
+    const result = await revokeApplicationDeploymentPlanApproval({
+      planId: selected.value._id, expectedPlanDigest: selected.value.planDigest, confirmation: revocationConfirmation.value,
+    })
+    selected.value = result.plan
+    timeline.value = await listApplicationDeploymentPlanEvents(result.plan._id)
+    revocationConfirmation.value = ''
+    await load()
+  } catch (cause) {
+    error.value = apiError(cause, t('La révocation a échoué.'))
+    await load()
+    const refreshed = plans.value.find((item) => item._id === selected.value?._id)
+    if (refreshed) await openPlan(refreshed)
+  }
 }
 
 async function download(format: 'json' | 'markdown') {
@@ -66,7 +213,9 @@ async function download(format: 'json' | 'markdown') {
 async function logout() {
   try { await auth.logout() } finally { await router.replace('/login') }
 }
-onMounted(load)
+watch(serverId, (value) => { void loadNodes(value) })
+watch(templateSelection, resetParameterValues, { immediate: true })
+onMounted(async () => { await Promise.all([load(), loadOptions()]) })
 </script>
 
 <template>
@@ -87,6 +236,41 @@ onMounted(load)
 
     <p v-if="error" class="notice error-notice" role="alert">{{ error }}</p>
 
+    <section class="panel preview-request">
+      <div class="section-heading"><div><p class="eyebrow">{{ t('NOUVELLE PRÉVISUALISATION') }}</p><h2>{{ t('Évaluer un déploiement') }}</h2></div></div>
+      <p class="muted">{{ t('Seuls le template et la cible sont transmis. ProxUI collecte lui-même les données Proxmox en lecture seule. Les informations inconnues bloquent la revue.') }}</p>
+      <form class="preview-form" @submit.prevent="createPreview">
+        <label>{{ t('Template et version') }}<select v-model="templateSelection" required><option v-for="template in templates" :key="template.templateId + '@' + template.appVersion" :value="template.templateId + '@' + template.appVersion">{{ template.appId }} · {{ template.templateId }} · {{ template.appVersion }} · {{ t(template.trustState) }}</option></select></label>
+        <label>{{ t('Serveur Proxmox') }}<select v-model="serverId" required><option v-for="server in servers" :key="server.id" :value="server.id">{{ server.name }}</option></select></label>
+        <label>{{ t('Nœud Proxmox') }}<select v-model="nodeName" required><option v-for="node in nodeOptions" :key="node" :value="node">{{ node }}</option></select></label>
+        <label>{{ t('ID VM/CT cible') }}<input v-model.number="guestId" type="number" min="100" max="999999999" step="1" :required="!batchGuestIds.trim()" :disabled="Boolean(batchGuestIds.trim())" /></label>
+        <label class="batch-targets">{{ t('Cibles VM/CT (optionnel, 10 maximum; ID ou nœud:ID)') }}<input v-model="batchGuestIds" type="text" maxlength="120" placeholder="204, pve2:205, pve3:206" autocomplete="off" /></label>
+        <div v-if="selectedTemplate?.spec.parameters.length" class="parameter-fields">
+          <h3>{{ t('Paramètres déclarés') }}</h3>
+          <label v-for="parameter in selectedTemplate.spec.parameters" :key="parameter.key" class="parameter-field">
+            <span><strong>{{ parameter.key }}</strong><small>{{ parameter.description }} · {{ parameter.required ? t('Obligatoire') : t('Facultatif') }}</small></span>
+            <select v-if="parameter.allowedValues?.length" v-model="parameterValues[parameter.key]" :required="parameter.required">
+              <option v-for="allowed in parameter.allowedValues" :key="String(allowed)" :value="allowed">{{ String(allowed) }}</option>
+            </select>
+            <input v-else-if="parameter.type === 'integer'" v-model.number="parameterValues[parameter.key]" type="number" :min="parameter.minimum" :max="parameter.maximum" step="1" :required="parameter.required" />
+            <input v-else-if="parameter.type === 'boolean'" v-model="parameterValues[parameter.key]" type="checkbox" />
+            <input v-else v-model="parameterValues[parameter.key]" type="text" :minlength="parameter.minLength" :maxlength="parameter.maxLength" :required="parameter.required" :placeholder="parameter.type === 'secret' ? t('Référence opaque du secret, jamais sa valeur') : ''" />
+          </label>
+        </div>
+        <button class="primary-button" type="submit" :disabled="creating">{{ t(creating ? 'Collecte en cours…' : 'Créer la prévisualisation') }}</button>
+      </form>
+      <div v-if="batchResults.length" class="batch-results">
+        <h3>{{ t('Résultats du lot') }}</h3>
+        <ul><li v-for="result in batchResults" :key="result.index">
+          <strong>{{ t('Cible') }} {{ result.guestId ?? result.index + 1 }} · {{ result.node ?? '' }}:</strong> {{ result.status }}
+          <span v-if="result.planStatus"> · {{ statusLabel(result.planStatus) }}</span>
+          <small v-if="result.blockers?.length"> · {{ t('Bloqueurs') }}: {{ result.blockers.join(', ') }}</small>
+          <small v-if="result.unknowns?.length"> · {{ t('Inconnus') }}: {{ result.unknowns.join(', ') }}</small>
+          <small v-if="result.error"> · {{ result.error }}</small>
+          <button v-if="result.planId" class="text-button" type="button" @click="openBatchResult(result.planId)">{{ t('Ouvrir le plan') }}</button>
+        </li></ul>
+      </div>
+    </section>
     <section class="panel">
       <div class="section-heading">
         <div><p class="eyebrow">{{ t('PRÉVISUALISATIONS') }}</p><h2>{{ plans.length }}</h2></div>
@@ -113,7 +297,39 @@ onMounted(load)
       <p v-if="detailLoading" class="muted" role="status">{{ t('Chargement…') }}</p>
       <template v-else>
         <p><strong>{{ statusLabel(selected.status) }}</strong> · {{ t('Expire le') }} {{ new Date(selected.expiresAt).toLocaleString() }}</p>
+        <p v-if="selected.approvedAt" class="muted">{{ t('Approuvé le') }} {{ new Date(selected.approvedAt).toLocaleString() }} · {{ t('Empreinte approuvée') }} {{ selected.approvedDigest }}</p>
+        <p v-if="selected.revokedAt" class="muted">{{ t('Approbation révoquée le') }} {{ new Date(selected.revokedAt).toLocaleString() }} · {{ t('Empreinte révoquée') }} {{ selected.revokedDigest }}</p>
         <p class="muted">{{ t('Empreinte du plan') }}: {{ selected.planDigest }}</p>
+        <section v-if="auth.user?.role === 'admin' && selected.status === 'preview' && selected.preview.readyForReview" class="approval-panel">
+          <h3>{{ t('Approbation administrateur') }}</h3>
+          <p class="muted">{{ t('ProxUI recalcule les preuves depuis Proxmox avant d’enregistrer l’approbation. Cette étape ne lance aucune installation.') }}</p>
+          <label>{{ t('Saisir la confirmation exacte') }}: <strong>APPROVE {{ selected.planDigest }}</strong>
+            <input v-model="approvalConfirmation" autocomplete="off" spellcheck="false" />
+          </label>
+          <button class="primary-button" type="button" :disabled="approvalConfirmation !== 'APPROVE ' + selected.planDigest" @click="approveSelected">{{ t('Revalider et approuver') }}</button>
+        </section>
+        <section v-if="auth.user?.role === 'admin' && selected.status === 'approved'" class="approval-panel revocation-panel">
+          <h3>{{ t('Révoquer l’approbation') }}</h3>
+          <p class="muted">{{ t('L’approbation ne lance aucune installation. La révocation ferme cette autorisation de revue avant toute évolution future.') }}</p>
+          <label>{{ t('Saisir la confirmation exacte') }}: <strong>REVOKE {{ selected.planDigest }}</strong>
+            <input v-model="revocationConfirmation" autocomplete="off" spellcheck="false" />
+          </label>
+          <button class="text-button" type="button" :disabled="revocationConfirmation !== 'REVOKE ' + selected.planDigest" @click="revokeSelected">{{ t('Révoquer l’approbation') }}</button>
+        </section>
+        <section class="state-comparison">
+          <h3>{{ t('État souhaité / état observé') }}</h3>
+          <div class="state-grid">
+            <article><strong>{{ t("Architecture") }}</strong><span>{{ selected.preview.desired.architecture }} → {{ selected.preview.observed.architecture ?? t("Inconnue") }}</span></article>
+            <article><strong>{{ t("CPU") }}</strong><span>{{ selected.preview.desired.resources.minimum.vcpu }} vCPU minimum / {{ selected.preview.desired.resources.recommended.vcpu }} recommandés → {{ selected.preview.observed.availableVcpu ?? t("Inconnu") }} disponibles</span></article>
+            <article><strong>{{ t("Mémoire") }}</strong><span>{{ selected.preview.desired.resources.minimum.memoryMiB }} MiB minimum → {{ selected.preview.observed.availableMemoryMiB ?? t("Inconnue") }} MiB libres</span></article>
+            <article><strong>{{ t("Disque") }}</strong><span>{{ selected.preview.desired.disk.storageClass }} · {{ selected.preview.desired.disk.sizeGiB }} GiB</span><small v-for="storage in selected.preview.observed.storageClasses ?? []" :key="storage.id">{{ storage.id }} · {{ storage.availableGiB }} GiB {{ t("disponibles") }}</small></article>
+            <article><strong>{{ t("Réseau") }}</strong><span>{{ selected.preview.desired.network.bridge }}<span v-if="selected.preview.desired.network.vlanTag"> · VLAN {{ selected.preview.desired.network.vlanTag }}</span></span><small v-for="bridge in selected.preview.observed.bridges ?? []" :key="bridge.name">{{ bridge.name }} · VLAN-aware: {{ bridge.vlanAware === undefined ? t("Inconnu") : bridge.vlanAware ? t("Oui") : t("Non") }}</small></article>
+            <article><strong>{{ t("ID invité") }}</strong><span>{{ selected.preview.observed.guestIdAvailable === null ? t("Disponibilité inconnue") : selected.preview.observed.guestIdAvailable ? t("Disponible") : t("Déjà utilisé") }}</span></article>
+            <article><strong>{{ t("Sauvegardes") }}</strong><span>{{ t(selected.preview.observed.backupPolicyStatus) }}</span></article>
+          </div>
+          <div v-if="selected.preview.desired.ports.length" class="desired-list"><strong>{{ t("Ports déclarés") }}</strong><span v-for="port in selected.preview.desired.ports" :key="port.name">{{ port.name }} · {{ port.protocol }} {{ port.guestPort }}<span v-if="port.hostPort"> → {{ port.hostPort }}</span></span></div>
+          <div v-if="selected.preview.desired.volumes.length" class="desired-list"><strong>{{ t("Volumes déclarés") }}</strong><span v-for="volume in selected.preview.desired.volumes" :key="volume.name">{{ volume.name }} · {{ volume.storageClass }} · {{ volume.sizeGiB }} GiB · {{ volume.mountPath }}</span></div>
+        </section>
         <div class="export-actions">
           <button class="text-button" type="button" @click="download('json')">{{ t('Exporter JSON') }}</button>
           <button class="text-button" type="button" @click="download('markdown')">{{ t('Exporter Markdown') }}</button>
@@ -128,6 +344,10 @@ onMounted(load)
             </li>
           </ol>
           <p v-else class="muted">{{ t('Aucun événement enregistré.') }}</p>
+        </section>
+        <section v-if="selected.preview.dependencyOrder.length" class="dependency-order">
+          <h3>{{ t('Ordre de résolution des dépendances') }}</h3>
+          <ol><li v-for="dependency in selected.preview.dependencyOrder" :key="dependency">{{ dependency }}</li></ol>
         </section>
         <div class="check-list">
           <div v-for="check in selected.preview.checks" :key="check.code" class="check-row">
@@ -148,6 +368,16 @@ onMounted(load)
 </template>
 
 <style scoped>
+.preview-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:.8rem;align-items:end}
+.preview-form label{display:grid;gap:.35rem}
+.preview-form .batch-targets{grid-column:1/-1}
+.batch-results{margin-top:1rem}
+.batch-results ul{display:grid;gap:.4rem;padding-left:1.2rem}
+.parameter-fields{grid-column:1/-1;display:grid;gap:.65rem}
+.parameter-field{display:grid;gap:.35rem}
+.parameter-field span{display:grid;gap:.2rem}
+.parameter-field small{color:var(--text-color-secondary)}
+.preview-form input,.preview-form select{width:100%;min-width:0;padding:.65rem;border:1px solid var(--surface-border);border-radius:.5rem;background:var(--surface-ground);color:var(--text-color)}
 .plan-list{display:grid}
 .plan-row{display:flex;justify-content:space-between;align-items:center;gap:1rem;width:100%;padding:.9rem 0;text-align:left;border:0;border-bottom:1px solid var(--surface-border);background:transparent;color:var(--text-color);cursor:pointer}
 .plan-row span:first-child{display:grid;gap:.3rem}
@@ -155,7 +385,18 @@ onMounted(load)
 .plan-status,.check-passed{color:var(--success-color,#15803d)}
 .status-blocked,.check-blocked{color:var(--danger-color,#dc2626)}
 .status-invalidated,.status-expired,.check-unknown{color:var(--warning-color,#d97706)}
-.plan-detail{margin-top:1rem}\n.export-actions{display:flex;flex-wrap:wrap;gap:.6rem;margin:.75rem 0}
+.plan-detail{margin-top:1rem}
+.approval-panel{display:grid;gap:.65rem;margin:1rem 0;padding:1rem;border:1px solid var(--surface-border);border-radius:.6rem}
+.approval-panel label{display:grid;gap:.35rem}
+.approval-panel input{padding:.65rem;border:1px solid var(--surface-border);border-radius:.5rem;background:var(--surface-ground);color:var(--text-color);font-family:monospace}
+.export-actions{display:flex;flex-wrap:wrap;gap:.6rem;margin:.75rem 0}
+.dependency-order{margin:1rem 0}
+.dependency-order ol{display:grid;gap:.35rem;padding-left:1.4rem}
+.state-comparison{margin:1rem 0}
+.state-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:.65rem}
+.state-grid article{display:grid;gap:.3rem;padding:.75rem;border:1px solid var(--surface-border);border-radius:.5rem}
+.state-grid small,.desired-list span{color:var(--text-color-secondary);overflow-wrap:anywhere}
+.desired-list{display:grid;gap:.3rem;margin-top:.75rem}
 .timeline-section{margin:1rem 0}
 .timeline-list{display:grid;gap:.6rem;padding-left:1.3rem}
 .timeline-list li{display:grid;gap:.2rem}

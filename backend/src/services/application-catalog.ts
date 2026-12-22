@@ -38,7 +38,7 @@ export const applicationCatalogEntryInputSchema = z.object({
   }, 'Documentation URL must use HTTPS without embedded credentials'),
   source: z.object({
     kind: z.enum(['his-manifest', 'github-release', 'oci-image', 'apt-package', 'local']),
-    locator: z.string().min(1).max(200).regex(/^[A-Za-z0-9][A-Za-z0-9._:/@+-]*$/).refine((value) => !value.includes('://') && !value.split('/').some((segment) => segment === '.' || segment === '..'), 'Source locator must be a bounded identifier, not a URL or traversing path'),
+    locator: z.string().min(1).max(200).regex(/^[A-Za-z0-9][A-Za-z0-9._:/@+-]*$/),
     digest: z.string().regex(/^[a-f0-9]{64}$/),
   }).strict(),
 }).strict().superRefine((entry, ctx) => {
@@ -54,6 +54,16 @@ export const applicationCatalogEntryInputSchema = z.object({
   }
   if (entry.dependencies.some((dependency) => dependency.appId === entry.appId)) {
     ctx.addIssue({ code: 'custom', path: ['dependencies'], message: 'An application cannot depend on itself' })
+  }
+  const locatorPatterns = {
+    'his-manifest': /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/,
+    'github-release': /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}\/[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/,
+    'oci-image': /^(?:[a-z0-9.-]+\/)?[a-z0-9][a-z0-9._/-]*(?::[A-Za-z0-9._-]+)?$/,
+    'apt-package': /^[a-z0-9][a-z0-9+.-]{0,127}$/,
+    local: /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/,
+  }
+  if (entry.source.locator.includes('://') || entry.source.locator.includes('..') || !locatorPatterns[entry.source.kind].test(entry.source.locator)) {
+    ctx.addIssue({ code: 'custom', path: ['source', 'locator'], message: 'Source locator does not match the selected source kind.' })
   }
   if (new Set(entry.dependencies.map((dependency) => dependency.appId)).size !== entry.dependencies.length) {
     ctx.addIssue({ code: 'custom', path: ['dependencies'], message: 'Duplicate dependencies are not allowed' })
