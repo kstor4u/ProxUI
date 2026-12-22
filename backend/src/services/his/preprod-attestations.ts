@@ -50,7 +50,7 @@ export async function submitHisAgentPreprodAttestation(input: {
   if (![input.ownerId, input.actorId, input.target.serverId].every(Types.ObjectId.isValid)
     || !/^[A-Za-z0-9._:-]{1,128}$/.test(input.instanceId)
     || input.target.instanceId !== input.instanceId
-    || !/^[0-9a-f-]{36}$/.test(input.runId)
+    || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.runId)
     || !/^[0-9]+\.[0-9]+(?:\.[0-9]+)?$/.test(input.proxmoxVersion)
     || !/^[0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9.-]+)?$/.test(input.agentVersion)
     || input.protocolVersion !== 1
@@ -79,7 +79,7 @@ export async function approveHisAgentPreprodAttestation(input: {
 }) {
   const now = input.now ?? new Date()
   if (![input.ownerId, input.actorId].every(Types.ObjectId.isValid)
-    || !/^[0-9a-f-]{36}$/.test(input.runId)
+    || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.runId)
     || !/^[A-Za-z0-9._:-]{1,128}$/.test(input.instanceId)
     || !/^[a-f0-9]{64}$/.test(input.attestationDigest)
     || input.confirmation !== 'APPROVE ' + input.attestationDigest) {
@@ -109,7 +109,7 @@ export async function revokeHisAgentPreprodAttestation(input: {
 }) {
   const now = input.now ?? new Date()
   if (![input.ownerId, input.actorId].every(Types.ObjectId.isValid)
-    || !/^[0-9a-f-]{36}$/.test(input.runId)
+    || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.runId)
     || !/^[A-Za-z0-9._:-]{1,128}$/.test(input.instanceId)
     || !/^[a-f0-9]{64}$/.test(input.attestationDigest)
     || input.confirmation !== 'REVOKE ' + input.attestationDigest) {
