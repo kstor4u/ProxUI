@@ -258,6 +258,9 @@ export async function decideHisOperatorChangePlanDraft(input: {
   if (updated) return updated
   const existing = await HisOperatorChangePlanDraft.findOne({ _id: new Types.ObjectId(input.draftId), ownerId: input.ownerId }).lean()
   if (!existing) throw new HisOperatorChangePlanDraftError('not_found', 'Change plan draft not found')
-  if (existing.expiresAt <= now) throw new HisOperatorChangePlanDraftError('expired', 'Change plan draft expired')
+  const expiresAt = existing.expiresAt instanceof Date ? existing.expiresAt.getTime() : Date.parse(String(existing.expiresAt ?? ''))
+  if (!Number.isFinite(expiresAt) || expiresAt <= now.getTime()) {
+    throw new HisOperatorChangePlanDraftError('expired', 'Change plan draft expired')
+  }
   throw new HisOperatorChangePlanDraftError('conflict', 'Digest mismatch or change plan draft already reviewed')
 }

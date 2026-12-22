@@ -5,7 +5,8 @@ export interface HisVersionEvidence {
   observedAt: string
   maxAgeSeconds: number
 }
-export type HisVersionComparison = 'update-available' | 'current' | 'installed-newer' | 'unknown'
+export type HisVersionComparison = 'update_available' | 'current' | 'ahead' | 'unsupported' | 'stale' | 'unknown' | 'source_error'
+export type HisVersionSourceStatus = 'ok' | 'source_error' | 'unsupported'
 
 const semverPattern = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/
 
@@ -39,25 +40,34 @@ function comparePrerelease(a: string[], b: string[]): number {
   return 0
 }
 
+function compareParsedVersions(current: NonNullable<ReturnType<typeof parseSemver>>, candidate: NonNullable<ReturnType<typeof parseSemver>>) {
+  return current.major - candidate.major ||
+    current.minor - candidate.minor ||
+    current.patch - candidate.patch ||
+    comparePrerelease(current.prerelease, candidate.prerelease)
+}
+
+function evidenceFreshness(item: HisVersionEvidence, now: number): 'fresh' | 'stale' {
+  const observed = Date.parse(item.observedAt)
+  return Number.isFinite(observed) && observed <= now &&
+    Number.isInteger(item.maxAgeSeconds) && item.maxAgeSeconds > 0 &&
+    now - observed <= item.maxAgeSeconds * 1000 ? 'fresh' : 'stale'
+}
+
+/** Classify drift without treating missing, stale or failed source observations as a successful comparison. */
 export function compareHisVersions(
   installed: HisVersionEvidence | undefined,
   available: HisVersionEvidence | undefined,
   now = Date.now(),
+  sourceStatus: HisVersionSourceStatus = 'ok',
 ): HisVersionComparison {
+  if (sourceStatus === 'source_error') return 'source_error'
+  if (sourceStatus === 'unsupported') return 'unsupported'
   if (!installed || !available) return 'unknown'
-  const evidenceIsFresh = (item: HisVersionEvidence) => {
-    const observed = Date.parse(item.observedAt)
-    return Number.isFinite(observed) && observed <= now &&
-      Number.isInteger(item.maxAgeSeconds) && item.maxAgeSeconds > 0 &&
-      now - observed <= item.maxAgeSeconds * 1000
-  }
-  if (!evidenceIsFresh(installed) || !evidenceIsFresh(available)) return 'unknown'
+  if (evidenceFreshness(installed, now) === 'stale' || evidenceFreshness(available, now) === 'stale') return 'stale'
   const current = parseSemver(installed.value)
   const candidate = parseSemver(available.value)
-  if (!current || !candidate) return 'unknown'
-  const order = current.major - candidate.major ||
-    current.minor - candidate.minor ||
-    current.patch - candidate.patch ||
-    comparePrerelease(current.prerelease, candidate.prerelease)
-  return order < 0 ? 'update-available' : order > 0 ? 'installed-newer' : 'current'
+  if (!current || !candidate) return 'unsupported'
+  const order = compareParsedVersions(current, candidate)
+  return order < 0 ? 'update_available' : order > 0 ? 'ahead' : 'current'
 }
