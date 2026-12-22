@@ -110,10 +110,6 @@ type HisOperatorChangePlanDraft = {
   kind: 'dns-record-review' | 'tls-san-review' | 'route-owner-review'
   idempotencyKey: string
   planDigest: string
-  sourceJobId?: string
-  routeSnapshotDigest?: string
-  sourceObservedAt?: string
-  sourceReviewedAt?: string
   proposal: Record<string, string | number | string[]>
   preconditions: string[]
   impacts: string[]
@@ -685,7 +681,9 @@ function previewServiceBackupRestore(service: HisService, target: HisBackupTarge
     backupScope: service.backupScope,
     restoreNotes: service.restoreNotes,
     target: { serverId: target.serverId, node: target.node, type: target.type, vmid: target.vmid },
-    archive: { volid: archive.volid, ...(archive.ctime !== undefined ? { ctime: archive.ctime } : {}), ...(archive.size !== undefined ? { size: archive.size } : {}) },
+    archive: { volid: archive.volid, ...(archive.ctime !== undefined ? { ctime: archive.ctime } : {}), ...(archive.size !== undefined ? { size: archive.size } : {}), ...(archive.vmid !== undefined ? { vmid: archive.vmid } : {}), ...(archive.format ? { format: archive.format } : {}) },
+    ...(backupPolicies.value[service.id] ? { retentionPolicy: { maxAgeDays: backupPolicies.value[service.id].maxAgeDays, minimumArchives: backupPolicies.value[service.id].minimumArchives } } : {}),
+    archiveCount: target.backups.length,
   })
   backupRestorePreviews.value = { ...backupRestorePreviews.value, [preview.id]: preview }
 }
@@ -893,12 +891,11 @@ async function copyOperatorChangePlanRunbook(draft: HisOperatorChangePlanDraft) 
   operatorChangePlanRunbookErrors.value[draft._id] = ''
   operatorChangePlanRunbookCopied.value[draft._id] = false
   try {
+    const review = operatorChangeReviews.value[draft.previewId]
     await navigator.clipboard.writeText(buildHisOperatorChangePlanRunbook({
       ...draft,
-      sourceJobId: draft.sourceJobId ?? 'Non disponible',
-      routeSnapshotDigest: draft.routeSnapshotDigest ?? 'Non disponible',
-      sourceObservedAt: draft.sourceObservedAt,
-      sourceReviewedAt: draft.sourceReviewedAt,
+      sourceJobId: review?.sourceJobId ?? 'Non disponible',
+      routeSnapshotDigest: review?.routeSnapshotDigest ?? 'Non disponible',
       staleReason: draft.staleReason,
       staleAt: draft.staleAt,
     }))
@@ -1349,6 +1346,11 @@ onUnmounted(() => {
                   <strong>{{ t('Prévisualisation non exécutable') }}</strong>
                   <p>{{ t('Source exacte') }} : {{ target.serverId }} · {{ target.node }} · {{ target.type.toUpperCase() }} {{ target.vmid }}</p>
                   <p>{{ t('Archive') }} : {{ archive.volid }}</p>
+                  <p><strong>{{ t('Correspondance identité source') }} :</strong> {{ backupRestorePreviews[[service.id, target.serverId, target.node, target.type, target.vmid, archive.volid].join(':')].sourceIdentityAssessment.status }}</p>
+                  <p><strong>{{ t('Profondeur de sauvegarde') }} :</strong> {{ backupRestorePreviews[[service.id, target.serverId, target.node, target.type, target.vmid, archive.volid].join(':')].depthAssessment.status }} · {{ t(backupRestorePreviews[[service.id, target.serverId, target.node, target.type, target.vmid, archive.volid].join(':')].depthAssessment.detail) }}</p>
+                  <p><strong>{{ t('Fraîcheur selon la rétention') }} :</strong> {{ backupRestorePreviews[[service.id, target.serverId, target.node, target.type, target.vmid, archive.volid].join(':')].freshnessAssessment.status }} · {{ t(backupRestorePreviews[[service.id, target.serverId, target.node, target.type, target.vmid, archive.volid].join(':')].freshnessAssessment.detail) }}</p>
+                  <p><strong>{{ t('Compatibilité du format') }} :</strong> {{ backupRestorePreviews[[service.id, target.serverId, target.node, target.type, target.vmid, archive.volid].join(':')].formatAssessment.status }} · {{ t(backupRestorePreviews[[service.id, target.serverId, target.node, target.type, target.vmid, archive.volid].join(':')].formatAssessment.detail) }}</p>
+                  <ul><li v-for="check in backupRestorePreviews[[service.id, target.serverId, target.node, target.type, target.vmid, archive.volid].join(':')].sourceIdentityAssessment.checks" :key="check.field">{{ check.field }} : {{ check.status }} — {{ t(check.detail) }}</li></ul>
                   <p>{{ t('Périmètre applicatif déclaré') }}</p>
                   <ul><li v-for="item in service.backupScope" :key="item">{{ t(item) }}</li></ul>
                   <p>{{ t('Précautions') }}</p>
