@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import type { HisVersionEvidence } from './version-policy.js'
 
 export class HisVersionCollectorError extends Error {
@@ -95,6 +96,76 @@ export async function collectGithubReleaseVersion(input: {
     if (error instanceof HisVersionCollectorError) throw error
     if (controller.signal.aborted) throw new HisVersionCollectorError('timeout', 'Version source timed out.')
     throw new HisVersionCollectorError('unavailable', 'Version source request failed.')
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+
+const ociSourcePattern = /^([a-z0-9.-]{1,253})\/([a-z0-9]+(?:[._-][a-z0-9]+)*(?:\/[a-z0-9]+(?:[._-][a-z0-9]+)*)*):([A-Za-z0-9_][A-Za-z0-9_.-]{0,127})$/
+
+/** Fetch one exact public OCI manifest from a server-allowlisted registry host. */
+export async function collectOciRegistryVersion(input: {
+  sourceId: string
+  allowedRegistryHosts: string[]
+  maxAgeSeconds: number
+  now?: Date
+  timeoutMs?: number
+  fetcher?: typeof fetch
+}): Promise<HisVersionEvidence> {
+  const match = ociSourcePattern.exec(input.sourceId)
+  if (!match || !input.allowedRegistryHosts.includes(match[1]!)
+    || !Number.isInteger(input.maxAgeSeconds) || input.maxAgeSeconds < 300 || input.maxAgeSeconds > 2592000) {
+    throw new HisVersionCollectorError('not_allowed', 'OCI version source is not allowlisted.')
+  }
+  const timeoutMs = input.timeoutMs ?? 5000
+  if (!Number.isInteger(timeoutMs) || timeoutMs < 500 || timeoutMs > 15000) {
+    throw new HisVersionCollectorError('not_allowed', 'Version source timeout is outside the allowed range.')
+  }
+  const host = match[1]!
+  const repository = match[2]!
+  const reference = match[3]!
+  const url = new URL('https://' + host + '/v2/' + repository.split('/').map(encodeURIComponent).join('/') + '/manifests/' + encodeURIComponent(reference))
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  const fetcher = input.fetcher ?? fetch
+  try {
+    const response = await fetcher(url, {
+      method: 'GET',
+      headers: { Accept: 'application/vnd.oci.image.manifest.v1+json, application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.v2+json', 'User-Agent': 'ProxUI-version-check' },
+      redirect: 'error',
+      signal: controller.signal,
+    })
+    if (!response.ok) throw new HisVersionCollectorError('unavailable', 'OCI registry is unavailable or requires authentication.')
+    if (!response.headers.get('content-type')?.toLowerCase().includes('json')) {
+      throw new HisVersionCollectorError('invalid_response', 'OCI registry did not return JSON.')
+    }
+    const body = await readBoundedBody(response, 64 * 1024)
+    let payload: unknown
+    try { payload = JSON.parse(body) } catch {
+      throw new HisVersionCollectorError('invalid_response', 'OCI registry returned invalid manifest JSON.')
+    }
+    if (!payload || typeof payload !== 'object' || !('schemaVersion' in payload) || payload.schemaVersion !== 2) {
+      throw new HisVersionCollectorError('invalid_response', 'OCI registry returned an unsupported manifest.')
+    }
+    const annotations = 'annotations' in payload && payload.annotations && typeof payload.annotations === 'object'
+      ? payload.annotations as Record<string, unknown> : {}
+    const annotatedVersion = annotations['org.opencontainers.image.version']
+    const digestHeader = response.headers.get('docker-content-digest') ?? ''
+    const digest = /^sha256:[a-f0-9]{64}$/.test(digestHeader)
+      ? digestHeader
+      : 'sha256:' + createHash('sha256').update(body, 'utf8').digest('hex')
+    const tagIsSemver = semverPattern.test(reference.replace(/^v/, ''))
+    const value = typeof annotatedVersion === 'string' && annotatedVersion.length <= 128 && semverPattern.test(annotatedVersion.replace(/^v/, ''))
+      ? annotatedVersion.replace(/^v/, '')
+      : tagIsSemver ? reference.replace(/^v/, '') : digest
+    const observedAt = input.now ?? new Date()
+    if (!Number.isFinite(observedAt.getTime())) throw new HisVersionCollectorError('invalid_response', 'Version observation time is invalid.')
+    return { value, source: 'container-image', observedAt: observedAt.toISOString(), maxAgeSeconds: input.maxAgeSeconds }
+  } catch (error) {
+    if (error instanceof HisVersionCollectorError) throw error
+    if (controller.signal.aborted) throw new HisVersionCollectorError('timeout', 'OCI registry request timed out.')
+    throw new HisVersionCollectorError('unavailable', 'OCI registry request failed.')
   } finally {
     clearTimeout(timer)
   }

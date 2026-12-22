@@ -3,7 +3,7 @@ import { Types } from 'mongoose'
 import { HisVersionObservation } from '../../models/HisVersionObservation.js'
 import { HisVersionSourcePolicy } from '../../models/HisVersionSourcePolicy.js'
 import { buildHisVersionSourcePolicy, type HisVersionSourceAllowlist, type HisVersionSourceKind } from './version-sources.js'
-import { collectGithubReleaseVersion, HisVersionCollectorError } from './version-collector.js'
+import { collectGithubReleaseVersion, collectOciRegistryVersion, HisVersionCollectorError } from './version-collector.js'
 
 export class HisVersionSourceSyncError extends Error {
   constructor(public readonly code: 'not_found' | 'disabled' | 'not_supported' | 'invalid', message: string) {
@@ -25,7 +25,7 @@ export async function saveHisVersionSourcePolicy(input: {
   let policy: ReturnType<typeof buildHisVersionSourcePolicy>
   try { policy = buildHisVersionSourcePolicy(input, allowlist) }
   catch { throw new HisVersionSourceSyncError('invalid', 'Version source is not present in the server allowlist or has an invalid policy.') }
-  if (policy.enabled && policy.sourceKind !== 'github-release') throw new HisVersionSourceSyncError('not_supported', 'Only allowlisted GitHub release sources can currently be enabled for synchronization.')
+  if (policy.enabled && !['github-release', 'oci-registry'].includes(policy.sourceKind)) throw new HisVersionSourceSyncError('not_supported', 'This source provider has no bounded synchronizer yet.')
   return HisVersionSourcePolicy.findOneAndUpdate({
     ownerId: input.ownerId,
     serviceId: policy.serviceId,
@@ -77,16 +77,24 @@ export async function syncHisVersionSource(input: {
   if (!policy.enabled) throw new HisVersionSourceSyncError('disabled', 'Version source synchronization is disabled.')
   try { buildHisVersionSourcePolicy(policy, input.allowlist) }
   catch { throw new HisVersionSourceSyncError('invalid', 'Version source policy is no longer present in the server allowlist.') }
-  if (policy.sourceKind !== 'github-release') throw new HisVersionSourceSyncError('not_supported', 'This source provider has no synchronizer yet.')
+  if (policy.sourceKind !== 'github-release' && policy.sourceKind !== 'oci-registry') throw new HisVersionSourceSyncError('not_supported', 'This source provider has no synchronizer yet.')
 
   try {
-    const evidence = await collectGithubReleaseVersion({
-      repository: policy.sourceId,
-      allowedRepositories: input.allowlist.githubRepositories,
-      maxAgeSeconds: policy.maxAgeSeconds,
-      now: input.now,
-      fetcher: input.fetcher,
-    })
+    const evidence = policy.sourceKind === 'github-release'
+      ? await collectGithubReleaseVersion({
+        repository: policy.sourceId,
+        allowedRepositories: input.allowlist.githubRepositories,
+        maxAgeSeconds: policy.maxAgeSeconds,
+        now: input.now,
+        fetcher: input.fetcher,
+      })
+      : await collectOciRegistryVersion({
+        sourceId: policy.sourceId,
+        allowedRegistryHosts: input.allowlist.registryHosts,
+        maxAgeSeconds: policy.maxAgeSeconds,
+        now: input.now,
+        fetcher: input.fetcher,
+      })
     const evidenceDigest = createHash('sha256').update(JSON.stringify(evidence), 'utf8').digest('hex')
     const record = await HisVersionObservation.findOneAndUpdate({
       ownerId: input.ownerId, serviceId: policy.serviceId, sourceKind: policy.sourceKind, sourceId: policy.sourceId,

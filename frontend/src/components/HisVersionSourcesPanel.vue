@@ -86,7 +86,7 @@ onMounted(load)
       <label>{{ t('Type de source') }}
         <select v-model="sourceKind">
           <option value="github-release">GitHub Releases</option>
-          <option value="oci-registry">OCI registry (policy only)</option>
+          <option value="oci-registry">OCI registry</option>
           <option value="apt-package">APT (policy only)</option>
           <option value="service-probe">Sonde locale (policy only)</option>
           <option value="his-manifest">Manifest HIS (policy only)</option>
@@ -94,7 +94,7 @@ onMounted(load)
       </label>
       <label>{{ t('Identifiant exact autorisé') }}<input v-model.trim="sourceId" required maxlength="200" /></label>
       <label>{{ t('Fraîcheur maximale (secondes)') }}<input v-model.number="maxAgeSeconds" type="number" min="300" max="2592000" step="1" required /></label>
-      <label class="version-source-enabled"><input v-model="enabled" type="checkbox" :disabled="sourceKind !== 'github-release'" /> {{ t('Activer la synchronisation') }}</label>
+      <label class="version-source-enabled"><input v-model="enabled" type="checkbox"  :disabled="sourceKind !== 'github-release' && sourceKind !== 'oci-registry'" /> {{ t('Activer la synchronisation') }}</label>
       <button class="primary-button" type="submit" :disabled="saving">{{ t(saving ? 'Enregistrement…' : 'Enregistrer la politique') }}</button>
     </form>
     <div v-if="policies.length" class="version-source-list">
@@ -108,7 +108,7 @@ onMounted(load)
           </small>
           <small v-else class="muted">{{ t('Aucune observation enregistrée.') }}</small>
         </div>
-        <button v-if="auth.user?.role === 'admin' && policy.enabled && policy.sourceKind === 'github-release'" class="text-button" type="button" :disabled="syncing[policy.serviceId + ':' + policy.sourceKind + ':' + policy.sourceId]" @click="synchronize(policy)">
+        <button v-if="auth.user?.role === 'admin' && policy.enabled && (policy.sourceKind === 'github-release' || policy.sourceKind === 'oci-registry')" class="text-button" type="button" :disabled="syncing[policy.serviceId + ':' + policy.sourceKind + ':' + policy.sourceId]" @click="synchronize(policy)">
           {{ t(syncing[policy.serviceId + ':' + policy.sourceKind + ':' + policy.sourceId] ? 'Synchronisation…' : 'Synchroniser') }}
         </button>
       </article>

@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   policyFindOne: vi.fn(),
   observationFindOneAndUpdate: vi.fn(),
   collect: vi.fn(),
+  collectOci: vi.fn(),
 }))
 
 vi.mock('../../models/HisVersionSourcePolicy.js', () => ({
@@ -14,7 +15,7 @@ vi.mock('../../models/HisVersionObservation.js', () => ({
 }))
 vi.mock('./version-collector.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./version-collector.js')>()
-  return { ...actual, collectGithubReleaseVersion: mocks.collect }
+  return { ...actual, collectGithubReleaseVersion: mocks.collect, collectOciRegistryVersion: mocks.collectOci }
 })
 
 import { HisVersionCollectorError } from './version-collector.js'
@@ -66,6 +67,24 @@ describe('HIS version source synchronization', () => {
     preparePolicy({ ...policy, sourceKind: 'apt-package', sourceId: 'nginx', enabled: true })
     await expect(syncHisVersionSource({ ownerId, serviceId: 'docker', sourceKind: 'apt-package', sourceId: 'nginx', allowlist }))
       .rejects.toMatchObject({ code: 'invalid' })
+    expect(mocks.collect).not.toHaveBeenCalled()
+  })
+
+  it('synchronizes OCI manifests only through the server allowlisted registry host', async () => {
+    preparePolicy({ ...policy, sourceKind: 'oci-registry', sourceId: 'ghcr.io/acme/docker:latest' })
+    prepareObservation()
+    mocks.collectOci.mockResolvedValue({
+      value: '3.2.1', source: 'container-image', observedAt: '2026-12-22T12:00:00.000Z', maxAgeSeconds: 3600,
+    })
+    const result = await syncHisVersionSource({
+      ownerId, serviceId: 'docker', sourceKind: 'oci-registry', sourceId: 'ghcr.io/acme/docker:latest',
+      allowlist: { ...allowlist, registryHosts: ['ghcr.io'] },
+      now: new Date('2026-12-22T12:00:00.000Z'),
+    })
+    expect(result.freshness).toBe('fresh')
+    expect(mocks.collectOci).toHaveBeenCalledWith(expect.objectContaining({
+      sourceId: 'ghcr.io/acme/docker:latest', allowedRegistryHosts: ['ghcr.io'],
+    }))
     expect(mocks.collect).not.toHaveBeenCalled()
   })
 
