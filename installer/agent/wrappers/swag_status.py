@@ -20,6 +20,8 @@ MAX_OUTPUT_BYTES = 1024
 MAX_NGINX_CONFIG_BYTES = 65536
 MAX_ROUTE_DOMAINS = 64
 MAX_CERTIFICATES = 8
+MAX_GENERIC_CERTIFICATES = 16
+MAX_CERTIFICATE_PATHS_OUTPUT_BYTES = 8192
 MAX_CERTIFICATE_NAMES = 4
 MAX_DNS_LOOKUPS = 12
 MAX_DNS_OUTPUT_BYTES = 2048
@@ -168,6 +170,36 @@ def certificate_covers(route_domain: str, san_domain: str) -> bool:
     return route_domain == san_domain
 
 
+
+def unreferenced_certificate_paths(referenced_paths: list[tuple[str, str]]) -> tuple[list[tuple[str, str]], bool]:
+    """List bounded Let's Encrypt live certificates not referenced by nginx -T."""
+    output = run_fixed([
+        "/usr/sbin/pct", "exec", CT_ID, "--",
+        "/usr/bin/docker", "exec", "swag", "find",
+        "/config/etc/letsencrypt/live", "-mindepth", "2", "-maxdepth", "2",
+        "-name", "fullchain.pem", "-print",
+    ], max_output_bytes=MAX_CERTIFICATE_PATHS_OUTPUT_BYTES, timeout_seconds=2)
+    referenced = {path for _name, path in referenced_paths}
+    discovered: set[tuple[str, str]] = set()
+    partial = False
+    for line in output.splitlines():
+        path = line.strip()
+        match = CERT_PATH_PATTERN.fullmatch(path)
+        if not match:
+            partial = True
+            continue
+        if path in referenced:
+            continue
+        name = (match.group(1) or "default").lower()
+        if name != "default" and not DOMAIN_PATTERN.fullmatch(name):
+            partial = True
+            continue
+        discovered.add((name, path))
+    ordered = sorted(discovered)
+    truncated = len(ordered) > MAX_GENERIC_CERTIFICATES
+    return ordered[:MAX_GENERIC_CERTIFICATES], partial or truncated
+
+
 def certificate_inventory(certificates: list[tuple[str, str]]) -> tuple[list[dict], bool]:
     results = []
     partial = False
@@ -285,6 +317,15 @@ def probe() -> dict:
             domains, cert_paths, routes = parse_nginx_inventory(config_dump)
             routes, dns_partial = observe_route_dns(routes)
             certificates, cert_partial = certificate_inventory(cert_paths)
+            generic_certificates: list[dict] = []
+            generic_status = "unavailable"
+            generic_truncated = False
+            try:
+                generic_paths, generic_truncated = unreferenced_certificate_paths(cert_paths)
+                generic_certificates, generic_cert_partial = certificate_inventory(generic_paths)
+                generic_status = "partial" if generic_truncated or generic_cert_partial else "complete"
+            except ProbeError:
+                generic_status = "unavailable"
             truncated = len(domains) == MAX_ROUTE_DOMAINS or len(cert_paths) == MAX_CERTIFICATES
             if len(cert_paths) == 1 and len(certificates) == 1 and not cert_partial and certificates[0]["domains"]:
                 san_domains = certificates[0]["domains"]
@@ -297,10 +338,12 @@ def probe() -> dict:
                     route["certificateCoverage"] = "unknown"
             route_partial = any(route["serviceId"] is None or route["certificateCoverage"] == "unknown" for route in routes)
             result["routeInventory"] = {
-                "status": "partial" if cert_partial or truncated or route_partial or dns_partial else "complete",
+                "status": "partial" if cert_partial or truncated or route_partial or dns_partial or generic_status != "complete" else "complete",
                 "domains": domains,
                 "routes": routes,
                 "certificates": certificates,
+                "unreferencedCertificatesStatus": generic_status,
+                "unreferencedCertificates": generic_certificates,
             }
         except ProbeError as exc:
             result["routeInventory"] = {
@@ -308,6 +351,8 @@ def probe() -> dict:
                 "domains": [],
                 "routes": [],
                 "certificates": [],
+                "unreferencedCertificatesStatus": "unavailable",
+                "unreferencedCertificates": [],
                 "error": str(exc),
             }
     return result
