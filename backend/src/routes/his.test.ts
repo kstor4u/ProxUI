@@ -5,6 +5,7 @@ import { hisRouter } from './his.js'
 import { cancelHisOperationPlan, getHisOperationPlan, HisOrchestrationError, rejectHisOperationPlan, requestHisPlanExecution } from '../services/his/orchestration.js'
 import { submitHisSwagPreflight } from '../services/his/client.js'
 import { listHisReconciliationRecords, recordHisReconciliationDecision } from '../services/his/reconciliation-records.js'
+import { acknowledgeHisOperatorFinding, listHisOperatorReviews } from '../services/his/operator-reviews.js'
 import { apiRouter } from './index.js'
 
 vi.mock('../config/env.js', () => ({
@@ -31,6 +32,12 @@ vi.mock('../services/his/orchestration.js', () => ({
   },
   rejectHisOperationPlan: vi.fn(),
   requestHisPlanExecution: vi.fn(),
+}))
+
+vi.mock('../services/his/operator-reviews.js', () => ({
+  listHisOperatorReviews: vi.fn(),
+  acknowledgeHisOperatorFinding: vi.fn(),
+  hisOperatorReviewInputSchema: { safeParse: (value: unknown) => ({ success: true, data: value }) },
 }))
 
 vi.mock('../services/his/reconciliation-records.js', () => ({
@@ -96,6 +103,15 @@ describe('HIS routes', () => {
     expect(poll?.route?.stack[0]?.handle).toBe(requireAdmin)
   })
 
+
+  it('exposes owner-scoped operator review history and administrator-only acknowledgements', () => {
+    const list = hisRouter.stack.find((layer) => layer.route?.path === '/operator-reviews')
+    const acknowledge = hisRouter.stack.find((layer) => layer.route?.path === '/operator-reviews')
+    expect(list?.route?.stack).toHaveLength(1)
+    expect(acknowledge?.route?.stack[0]?.handle).toBe(requireAdmin)
+    expect(listHisOperatorReviews).toBeDefined()
+    expect(acknowledgeHisOperatorFinding).toBeDefined()
+  })
 
   it('exposes owner-scoped planning and review routes with administrator approval gates', () => {
     const create = hisRouter.stack.find((layer) => layer.route?.path === '/plans')
