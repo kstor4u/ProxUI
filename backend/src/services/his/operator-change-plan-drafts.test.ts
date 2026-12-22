@@ -222,4 +222,21 @@ describe('HIS operator change plan drafts', () => {
       { new: true, runValidators: true },
     )
   })
+
+  it('invalidates a draft when a newer SWAG observation arrives with the same digest', async () => {
+    const draftId = '507f1f77bcf86cd799439013'
+    const reviewedAt = new Date(Date.now() - 1000)
+    const rows = [{ _id: draftId, previewId, status: 'draft' }]
+    findDrafts.mockReturnValueOnce({ select: vi.fn().mockReturnThis(), lean: vi.fn().mockResolvedValue(rows) })
+      .mockReturnValueOnce(queryResult(rows))
+    findReview.mockReturnValue({ lean: () => Promise.resolve({ decision: 'accepted_for_planning', reviewedAt, routeSnapshotDigest: 'a'.repeat(64) }) })
+    findLatestSwagObservation.mockReturnValue(latestSwagObservation({ observedAt: new Date(), routeSnapshotDigest: 'a'.repeat(64) }))
+    findOneAndUpdate.mockReturnValue(queryResult({ ...rows[0], status: 'stale', staleReason: 'observation-superseded' }))
+    await listHisOperatorChangePlanDrafts(ownerId)
+    expect(findOneAndUpdate).toHaveBeenCalledWith(
+      { _id: draftId, ownerId, status: 'draft' },
+      { $set: { status: 'stale', staleReason: 'observation-superseded', staleAt: expect.any(Date) } },
+      { new: true, runValidators: true },
+    )
+  })
 })
