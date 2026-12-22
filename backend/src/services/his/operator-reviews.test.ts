@@ -1,0 +1,61 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const find = vi.fn()
+const findOneAndUpdate = vi.fn()
+vi.mock('../../models/HisOperatorReview.js', () => ({
+  HisOperatorReview: { find, findOneAndUpdate },
+}))
+
+import { acknowledgeHisOperatorFinding, hisOperatorReviewInputSchema, listHisOperatorReviews } from './operator-reviews'
+
+const ownerId = '507f1f77bcf86cd799439011'
+const actorId = '507f1f77bcf86cd799439012'
+const finding = {
+  findingId: 'route-cert:app.example.com',
+  severity: 'critical' as const,
+  serviceId: 'docker',
+  message: 'Certificat non couvrant pour une route.',
+  detail: 'app.example.com',
+  recommendation: 'Vérifier le SAN du certificat.',
+}
+
+describe('HIS operator review records', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('accepts only bounded, strict finding snapshots', () => {
+    expect(hisOperatorReviewInputSchema.safeParse(finding).success).toBe(true)
+    expect(hisOperatorReviewInputSchema.safeParse({ ...finding, unexpected: true }).success).toBe(false)
+    expect(hisOperatorReviewInputSchema.safeParse({ ...finding, findingId: 'bad id with spaces' }).success).toBe(false)
+    expect(hisOperatorReviewInputSchema.safeParse({ ...finding, message: 'x'.repeat(201) }).success).toBe(false)
+  })
+
+  it('lists reviews only for the authenticated owner', async () => {
+    const rows = [{ findingId: finding.findingId }]
+    const lean = vi.fn().mockResolvedValue(rows)
+    const sort = vi.fn().mockReturnValue({ lean })
+    find.mockReturnValue({ sort })
+    await expect(listHisOperatorReviews(ownerId)).resolves.toBe(rows)
+    expect(find).toHaveBeenCalledWith({ ownerId })
+    expect(sort).toHaveBeenCalledWith({ reviewedAt: -1 })
+  })
+
+  it('upserts an acknowledgement scoped to owner and finding', async () => {
+    const row = { ...finding, ownerId, actorId }
+    const lean = vi.fn().mockResolvedValue(row)
+    findOneAndUpdate.mockReturnValue({ lean })
+    await expect(acknowledgeHisOperatorFinding({ ownerId, actorId, finding })).resolves.toBe(row)
+    expect(findOneAndUpdate).toHaveBeenCalledWith(
+      { ownerId, findingId: finding.findingId },
+      expect.objectContaining({ $set: expect.objectContaining({ ownerId, actorId, findingId: finding.findingId }) }),
+      { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true },
+    )
+  })
+
+  it('rejects invalid identities and malformed snapshots before database writes', async () => {
+    await expect(acknowledgeHisOperatorFinding({ ownerId: 'invalid', actorId, finding })).rejects.toThrow('Invalid operator review identity')
+    await expect(acknowledgeHisOperatorFinding({ ownerId, actorId, finding: { ...finding, extra: true } })).rejects.toThrow('Invalid operator finding')
+    expect(findOneAndUpdate).not.toHaveBeenCalled()
+  })
+})
