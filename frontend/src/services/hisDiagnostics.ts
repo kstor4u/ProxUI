@@ -24,7 +24,8 @@ type StatusJob = {
   }
 }
 
-type BackupTarget = { key: string; label: string; backups: unknown[]; error?: string }
+type BackupArchive = { volid: string; ctime?: number; size?: number }
+type BackupTarget = { key: string; label: string; backups: BackupArchive[]; error?: string }
 type StatusHistoryObservation = { serviceId: string; guestId: number; state: string; observedAt: string }
 
 const severityRank: Record<HisDiagnosticSeverity, number> = { critical: 0, warning: 1, info: 2 }
@@ -130,6 +131,23 @@ export function buildHisOperatorFindings(
         add({ id: `backup-error:${serviceId}:${target.key}`, severity: 'warning', serviceId, message: 'Consultation des archives indisponible.', detail: target.label, recommendation: 'Vérifier les droits Proxmox et le stockage de sauvegarde.' })
       } else if (target.backups.length === 0) {
         add({ id: `backup-empty:${serviceId}:${target.key}`, severity: 'warning', serviceId, message: 'Aucune archive Proxmox listée pour la cible.', detail: target.label, recommendation: 'Vérifier les jobs de sauvegarde, leur rétention et le stockage cible.' })
+      } else {
+        const timestamps = target.backups.map((archive) => archive.ctime).filter((value): value is number => Number.isFinite(value) && (value as number) > 0)
+        if (timestamps.length !== target.backups.length) {
+          add({ id: `backup-date-unknown:${serviceId}:${target.key}`, severity: 'info', serviceId, message: 'Date inconnue pour certaines archives.', detail: target.label, recommendation: 'Vérifier les métadonnées retournées par le stockage Proxmox avant d’évaluer la rétention.' })
+        }
+        if (timestamps.length) {
+          const latest = Math.max(...timestamps)
+          const ageDays = (now - latest * 1000) / 86_400_000
+          if (ageDays > 7) {
+            add({ id: `backup-stale:${serviceId}:${target.key}`, severity: 'warning', serviceId, message: 'Dernière archive plus ancienne que le repère indicatif de 7 jours.', detail: target.label, recommendation: 'Vérifier le calendrier réel des sauvegardes, les erreurs de jobs et la politique de rétention.' })
+          } else if (ageDays < 0) {
+            add({ id: `backup-date-future:${serviceId}:${target.key}`, severity: 'info', serviceId, message: 'Date d’archive située dans le futur.', detail: target.label, recommendation: 'Vérifier l’horloge du serveur Proxmox et les métadonnées de l’archive.' })
+          }
+        }
+        if (target.backups.length < 2) {
+          add({ id: `backup-retention-thin:${serviceId}:${target.key}`, severity: 'info', serviceId, message: 'Une seule archive est visible ; profondeur de rétention limitée.', detail: target.label, recommendation: 'Comparer le nombre d’archives à la politique de rétention souhaitée et vérifier les sauvegardes externes.' })
+        }
       }
     }
   }
