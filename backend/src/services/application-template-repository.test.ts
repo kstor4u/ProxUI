@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { find, countDocuments, create } = vi.hoisted(() => ({
-  find: vi.fn(), countDocuments: vi.fn(), create: vi.fn(),
+const { find, countDocuments, create, findOneAndUpdate } = vi.hoisted(() => ({
+  find: vi.fn(), countDocuments: vi.fn(), create: vi.fn(), findOneAndUpdate: vi.fn(),
 }))
 vi.mock('../models/ApplicationDeploymentTemplate.js', () => ({
-  ApplicationDeploymentTemplate: { find, countDocuments, create },
+  ApplicationDeploymentTemplate: { find, countDocuments, create, findOneAndUpdate },
 }))
 
-import { createApplicationDeploymentTemplate, listApplicationDeploymentTemplates } from './application-template-repository.js'
+import { createApplicationDeploymentTemplate, decideApplicationDeploymentTemplateTrust, listApplicationDeploymentTemplates } from './application-template-repository.js'
 
 const ownerId = '507f1f77bcf86cd799439011'
 const actorId = '507f1f77bcf86cd799439012'
@@ -44,6 +44,19 @@ describe('application template repository', () => {
     const result = await createApplicationDeploymentTemplate(ownerId, actorId, template)
     expect(create).toHaveBeenCalledWith(expect.objectContaining({ ownerId, createdBy: actorId, trustState: 'unverified', executionAvailable: false }))
     expect(result.executionAvailable).toBe(false)
+  })
+
+  it('changes trust only when the exact immutable template digest still matches', async () => {
+    const query = { select: vi.fn().mockReturnThis(), lean: vi.fn().mockResolvedValue({ templateId: 'paperless-default', trustState: 'trusted' }) }
+    findOneAndUpdate.mockReturnValue(query)
+    await expect(decideApplicationDeploymentTemplateTrust({
+      ownerId, templateId: 'paperless-default', appVersion: '2.14.7', specDigest: 'a'.repeat(64), decision: 'trust',
+    })).resolves.toMatchObject({ trustState: 'trusted' })
+    expect(findOneAndUpdate).toHaveBeenCalledWith(
+      { ownerId, templateId: 'paperless-default', appVersion: '2.14.7', specDigest: 'a'.repeat(64) },
+      { $set: { trustState: 'trusted' } },
+      { new: true, runValidators: true },
+    )
   })
 
   it('rejects invalid owner and actor IDs before persistence', async () => {
