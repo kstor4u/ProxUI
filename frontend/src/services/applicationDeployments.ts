@@ -47,3 +47,16 @@ export async function downloadApplicationDeploymentPlanExport(planId: string, fo
   anchor.remove()
   URL.revokeObjectURL(url)
 }
+
+export async function createApplicationDeploymentPreview(input: {
+  templateId: string
+  serverId: string
+  node: string
+  guestId: number
+}) {
+  const response = await api.post<{ plan: ApplicationDeploymentPlan; preview: ApplicationDeploymentPlan['preview']; reused: boolean }>(
+    '/catalog/deployments/preview',
+    { ...input, idempotencyKey: crypto.randomUUID() },
+  )
+  return response.data
+}
