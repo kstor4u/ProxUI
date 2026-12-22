@@ -108,7 +108,7 @@ export async function listHisOperatorChangePlanDrafts(ownerId: string) {
       const staleReason = !latestObservation ? 'observation-missing'
         : !snapshotFresh ? 'observation-stale'
           : !review?.routeSnapshotDigest || review.decision !== 'accepted_for_planning' || !Number.isFinite(reviewAt.getTime()) ? 'review-missing'
-            : observedAt.getTime() > reviewAt.getTime() ? 'observation-superseded'
+            : observedAt.getTime() > reviewAt.getTime() || review.sourceJobId !== latestObservation?.jobId ? 'observation-superseded'
               : review.routeSnapshotDigest !== latestObservation.routeSnapshotDigest ? 'snapshot-changed' : undefined
       if (staleReason) {
         await HisOperatorChangePlanDraft.findOneAndUpdate(
@@ -188,7 +188,7 @@ export async function createHisOperatorChangePlanDraft(input: {
     if (error instanceof HisOperatorChangePlanDraftError) throw error
     if ((error as { code?: number }).code !== 11000) throw error
     const existing = await HisOperatorChangePlanDraft.findOne(filter)
-      .select('previewId findingId serviceId kind idempotencyKey planDigest proposal preconditions impacts rollback status executionAvailable expiresAt createdAt').lean()
+      .select('previewId findingId serviceId kind idempotencyKey planDigest sourceJobId routeSnapshotDigest sourceObservedAt sourceReviewedAt proposal preconditions impacts rollback status executionAvailable expiresAt createdAt').lean()
     if (existing?.planDigest === planDigest) return existing
     throw new HisOperatorChangePlanDraftError('conflict', 'Concurrent plan draft conflict or idempotency mismatch')
   }
