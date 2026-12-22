@@ -28,6 +28,13 @@ describe('HIS operator change plan runbook', () => {
     expect(runbook).toContain('Exécution disponible : non')
     expect(runbook).not.toContain('curl ')
     expect(runbook).not.toContain('ssh ')
+    const staleRunbook = buildHisOperatorChangePlanRunbook({
+      previewId: 'stale-preview', findingId: 'f', serviceId: 'swag', kind: 'dns-record-review',
+      planDigest: 'e'.repeat(64), sourceJobId: '33333333-3333-4333-8333-333333333333', routeSnapshotDigest: 'f'.repeat(64),
+      proposal: {}, preconditions: [], impacts: [], rollback: 'Rollback', status: 'stale', executionAvailable: false,
+      expiresAt: '2026-12-29T00:00:00.000Z',
+    })
+    expect(staleRunbook).toContain('Motif d’invalidation : l’observation SWAG est absente, périmée ou son empreinte ne correspond plus')
   })
 
   it('escapes newlines and markdown table separators from proposal values', () => {
