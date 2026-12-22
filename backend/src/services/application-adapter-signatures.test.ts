@@ -75,6 +75,7 @@ describe('signed HIS adapter contracts', () => {
     expect((await verifyAdapterReceipt(receipt, options)).effectState).toBe('verified_complete')
     await expect(verifyAdapterReceipt(receipt, options)).rejects.toThrow(/consumed/)
     await expect(verifyAdapterReceipt(receipt, { ...options, expectedRequestId: randomUUID() })).rejects.toThrow()
+    await expect(verifyAdapterReceipt(receipt, { ...options, expectedNonce: 'c'.repeat(64) })).rejects.toThrow()
     await expect(verifyAdapterReceipt(receipt, { ...options, expectedTarget: { ...target, serverId: 'pve-b' } })).rejects.toThrow()
   })
 
