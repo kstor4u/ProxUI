@@ -82,6 +82,7 @@ export async function submitHisAgentPreprodAttestation(input: {
     ownerId: input.ownerId, instanceId: input.instanceId, fingerprint: input.keyFingerprint, status: 'pending',
     'target.serverId': input.target.serverId, 'target.guestType': input.target.guestType,
     'target.guestId': input.target.guestId, 'target.instanceId': input.target.instanceId,
+    $or: [{ expiresAt: null }, { expiresAt: { $gt: new Date() } }],
   }).select('_id').lean()
   if (!pendingKey) throw new HisAgentPreprodError('not_found', 'A pending key with this exact fingerprint and target is required before pre-production submission.')
   const attestationDigest = createHisAgentPreprodAttestationDigest(input)
