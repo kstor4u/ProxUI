@@ -90,4 +90,67 @@ describe('declarative application template DSL', () => {
     resources.resources.recommended.memoryMiB = 1024
     expect(applicationDeploymentTemplateInputSchema.safeParse(resources).success).toBe(false)
   })
+
+  it('enforces string length and explicit allowed-value constraints', () => {
+    const value = input()
+    ;(value.parameters as Array<Record<string, unknown>>)[0] = {
+      key: 'PAPERLESS_URL', type: 'string', required: true, description: 'Public URL',
+      minLength: 8, maxLength: 32, allowedValues: ['https://paperless.test'],
+    }
+    const spec = applicationDeploymentTemplateInputSchema.parse(value)
+    const valid = { PAPERLESS_URL: 'https://paperless.test', PAPERLESS_SECRET_KEY: { secretRef: 'vault.key' } }
+    expect(validateApplicationTemplateParameters(spec, valid).values.PAPERLESS_URL).toBe('https://paperless.test')
+    expect(() => validateApplicationTemplateParameters(spec, { ...valid, PAPERLESS_URL: 'short' })).toThrow()
+    expect(() => validateApplicationTemplateParameters(spec, { ...valid, PAPERLESS_URL: 'https://other.test' })).toThrow()
+  })
+
+  it('rejects unsafe integer values and malformed secret references', () => {
+    const value = input()
+    ;(value.parameters as Array<Record<string, unknown>>)[2] = {
+      key: 'PAPERLESS_PORT', type: 'integer', required: true, description: 'HTTP port',
+      minimum: 1, maximum: 65535,
+    }
+    const spec = applicationDeploymentTemplateInputSchema.parse(value)
+    expect(() => validateApplicationTemplateParameters(spec, {
+      PAPERLESS_URL: 'https://paperless.example.test',
+      PAPERLESS_SECRET_KEY: { secretRef: 'vault.key' },
+      PAPERLESS_PORT: Number.MAX_SAFE_INTEGER + 1,
+    })).toThrow()
+    for (const secretRef of ['../key', 'vault/key', '', 'x'.repeat(129)]) {
+      expect(() => validateApplicationTemplateParameters(spec, {
+        PAPERLESS_URL: 'https://paperless.example.test',
+        PAPERLESS_SECRET_KEY: { secretRef },
+        PAPERLESS_PORT: 8000,
+      })).toThrow()
+    }
+  })
+
+
+  it('rejects constraints that do not match parameter types and invalid defaults', () => {
+    const wrongLength = input()
+    ;(wrongLength.parameters as Array<Record<string, unknown>>)[2] = {
+      key: 'PORT', type: 'integer', required: false, description: 'Port', minLength: 2,
+    }
+    expect(applicationDeploymentTemplateInputSchema.safeParse(wrongLength).success).toBe(false)
+
+    const wrongNumeric = input()
+    ;(wrongNumeric.parameters as Array<Record<string, unknown>>)[0] = {
+      key: 'URL', type: 'string', required: false, description: 'URL', minimum: 1,
+    }
+    expect(applicationDeploymentTemplateInputSchema.safeParse(wrongNumeric).success).toBe(false)
+
+    const invalidDefault = input()
+    ;(invalidDefault.parameters as Array<Record<string, unknown>>)[0] = {
+      key: 'MODE', type: 'string', required: false, description: 'Mode',
+      defaultValue: 'unsafe', allowedValues: ['safe'],
+    }
+    expect(applicationDeploymentTemplateInputSchema.safeParse(invalidDefault).success).toBe(false)
+
+    const secretAllowed = input()
+    ;(secretAllowed.parameters as Array<Record<string, unknown>>)[1] = {
+      key: 'SECRET', type: 'secret', required: true, description: 'Secret', allowedValues: ['literal'],
+    }
+    expect(applicationDeploymentTemplateInputSchema.safeParse(secretAllowed).success).toBe(false)
+  })
+
 })

@@ -37,6 +37,38 @@ const parameter = z.object({
   if (value.minimum !== undefined && value.maximum !== undefined && value.minimum > value.maximum) {
     ctx.addIssue({ code: 'custom', path: ['maximum'], message: 'maximum must be greater than or equal to minimum' })
   }
+  if (value.type !== 'string' && (value.minLength !== undefined || value.maxLength !== undefined)) {
+    ctx.addIssue({ code: 'custom', path: ['minLength'], message: 'Length constraints are only valid for string parameters' })
+  }
+  if (value.type !== 'integer' && (value.minimum !== undefined || value.maximum !== undefined)) {
+    ctx.addIssue({ code: 'custom', path: ['minimum'], message: 'Numeric constraints are only valid for integer parameters' })
+  }
+  if (value.type === 'secret' && value.allowedValues !== undefined) {
+    ctx.addIssue({ code: 'custom', path: ['allowedValues'], message: 'Secret parameters cannot declare literal allowed values' })
+  }
+  if (value.allowedValues?.some((allowed) =>
+    (value.type === 'string' && typeof allowed !== 'string')
+    || (value.type === 'integer' && (typeof allowed !== 'number' || !Number.isSafeInteger(allowed)))
+    || (value.type === 'boolean' && typeof allowed !== 'boolean')
+  )) {
+    ctx.addIssue({ code: 'custom', path: ['allowedValues'], message: 'Allowed values must match the parameter type' })
+  }
+  if (value.defaultValue !== undefined) {
+    if (value.type === 'string' && typeof value.defaultValue === 'string'
+      && ((value.minLength !== undefined && value.defaultValue.length < value.minLength)
+        || (value.maxLength !== undefined && value.defaultValue.length > value.maxLength))) {
+      ctx.addIssue({ code: 'custom', path: ['defaultValue'], message: 'String default violates length constraints' })
+    }
+    if (value.type === 'integer' && typeof value.defaultValue === 'number'
+      && (!Number.isSafeInteger(value.defaultValue)
+        || (value.minimum !== undefined && value.defaultValue < value.minimum)
+        || (value.maximum !== undefined && value.defaultValue > value.maximum))) {
+      ctx.addIssue({ code: 'custom', path: ['defaultValue'], message: 'Integer default violates numeric constraints' })
+    }
+    if (value.allowedValues && !value.allowedValues.includes(value.defaultValue)) {
+      ctx.addIssue({ code: 'custom', path: ['defaultValue'], message: 'Default value is not in the allowed values' })
+    }
+  }
 })
 
 export const applicationDeploymentTemplateInputSchema = z.object({
