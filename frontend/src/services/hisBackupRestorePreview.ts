@@ -7,6 +7,7 @@ export type HisBackupRestorePreviewInput = {
   archive: { volid: string; ctime?: number; size?: number; vmid?: number; format?: string }
   retentionPolicy?: { enabled?: boolean; maxAgeDays: number; minimumArchives: number; updatedAt?: string }
   archiveCount?: number
+  sourceObservedAt?: string
 }
 
 export type HisBackupRestorePreview = {
@@ -49,10 +50,18 @@ export type HisBackupRestorePreview = {
     target: HisBackupRestorePreviewInput['target']
     archive: HisBackupRestorePreviewInput['archive']
     archiveCount: number | null
+    observedAt: string | null
     retentionPolicy: { enabled: boolean; maxAgeDays: number; minimumArchives: number; updatedAt?: string } | null
   }
   integrityVerified: false
   executionAvailable: false
+}
+
+export const HIS_BACKUP_REVIEW_MAX_AGE_MS = 5 * 60 * 1000
+
+export function isHisBackupRestorePreviewFresh(preview: HisBackupRestorePreview, now = Date.now()): boolean {
+  const observedAt = preview.sourceSnapshot.observedAt ? Date.parse(preview.sourceSnapshot.observedAt) : Number.NaN
+  return Number.isFinite(observedAt) && observedAt <= now && now - observedAt <= HIS_BACKUP_REVIEW_MAX_AGE_MS
 }
 
 export function isHisBackupRestorePreviewCurrent(preview: HisBackupRestorePreview, current: HisBackupRestorePreviewInput): boolean {
@@ -179,6 +188,7 @@ export function buildHisBackupRestorePreview(input: HisBackupRestorePreviewInput
       target: { ...input.target },
       archive: { ...input.archive },
       archiveCount: input.archiveCount ?? null,
+      observedAt: input.sourceObservedAt ?? null,
       retentionPolicy: input.retentionPolicy ? {
         enabled: input.retentionPolicy.enabled !== false,
         maxAgeDays: input.retentionPolicy.maxAgeDays,
