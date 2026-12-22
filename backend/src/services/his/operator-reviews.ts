@@ -13,7 +13,7 @@ export const hisOperatorReviewInputSchema = z.object({
 
 export async function listHisOperatorReviews(ownerId: string) {
   if (!Types.ObjectId.isValid(ownerId)) throw new Error('Invalid owner id')
-  return HisOperatorReview.find({ ownerId }).sort({ reviewedAt: -1 }).lean()
+  return HisOperatorReview.find({ ownerId }).select('findingId severity serviceId message detail recommendation reviewedAt').sort({ reviewedAt: -1 }).lean()
 }
 
 export async function acknowledgeHisOperatorFinding(input: {
@@ -32,13 +32,13 @@ export async function acknowledgeHisOperatorFinding(input: {
       filter,
       update,
       { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true },
-    ).lean()
+    ).select('findingId severity serviceId message detail recommendation reviewedAt').lean()
   } catch (error) {
     if ((error as { code?: number }).code !== 11000) throw error
     return HisOperatorReview.findOneAndUpdate(
       filter,
       update,
       { new: true, runValidators: true },
-    ).lean()
+    ).select('findingId severity serviceId message detail recommendation reviewedAt').lean()
   }
 }
