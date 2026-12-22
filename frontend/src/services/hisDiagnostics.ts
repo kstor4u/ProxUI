@@ -176,3 +176,21 @@ export function buildHisOperatorProposals(findings: HisOperatorFinding[]): HisOp
     }
   })
 }
+
+
+export type HisOperatorReviewSnapshot = Pick<HisOperatorFinding, 'id' | 'severity' | 'serviceId' | 'message' | 'detail' | 'recommendation'> & {
+  reviewedAt: string
+}
+
+export function isHisOperatorFindingReviewed(
+  finding: HisOperatorFinding,
+  review?: HisOperatorReviewSnapshot,
+): boolean {
+  return Boolean(review
+    && review.id === finding.id
+    && review.severity === finding.severity
+    && review.serviceId === finding.serviceId
+    && review.message === finding.message
+    && review.detail === finding.detail
+    && review.recommendation === finding.recommendation)
+}
