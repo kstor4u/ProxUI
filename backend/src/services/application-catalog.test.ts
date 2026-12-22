@@ -81,6 +81,14 @@ describe('ProxUI application catalog contract', () => {
     expect(applicationCatalogEntryInputSchema.safeParse({ ...input(), guestTypes: ['docker'] }).success).toBe(false)
   })
 
+  it('survives deterministic malformed-identifier fuzz cases without accepting unsafe values', () => {
+    const fragments = ['../', 'https://', 'file:', ' ', '\\n', '\\0', '?', '#', '@', ':', '\\\\', 'UPPER', 'é', '<script>']
+    const candidates = Array.from({ length: 256 }, (_, index) => fragments[index % fragments.length] + 'app-' + index)
+    for (const appId of candidates) {
+      expect(() => applicationCatalogEntryInputSchema.safeParse({ ...input(), appId })).not.toThrow()
+      expect(applicationCatalogEntryInputSchema.safeParse({ ...input(), appId }).success).toBe(false)
+    }
+  })
   it('enforces collection bounds and strict nested resource shapes', () => {
     expect(applicationCatalogEntryInputSchema.safeParse({
       ...input(), categories: Array.from({ length: 21 }, (_, index) => 'category-' + index),
