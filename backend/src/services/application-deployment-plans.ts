@@ -191,6 +191,7 @@ export async function revalidateApplicationDeploymentPlan(
   planId: string,
   current: ApplicationDeploymentPreviewCurrentState,
   now: Date = new Date(),
+  actorId?: string,
 ) {
   assertIdentity(ownerId)
   if (!Types.ObjectId.isValid(planId)) throw new Error('Invalid deployment plan ID')
@@ -205,7 +206,7 @@ export async function revalidateApplicationDeploymentPlan(
       { $set: { status, staleReasons: result.staleReasons } },
     )
     if (update.modifiedCount === 1) {
-      await appendApplicationDeploymentPlanEvent({ ownerId, planId, type: status === 'expired' ? 'preview.expired' : 'preview.invalidated', planDigest: plan.planDigest, staleReasons: result.staleReasons, occurredAt: now })
+      await appendApplicationDeploymentPlanEvent({ ownerId, planId, type: status === 'expired' ? 'preview.expired' : 'preview.invalidated', actorId, planDigest: plan.planDigest, staleReasons: result.staleReasons, occurredAt: now })
     }
   }
   return { ...result, status: result.canApprove ? 'preview' as const : result.staleReasons.includes('expired') ? 'expired' as const : 'invalidated' as const }
