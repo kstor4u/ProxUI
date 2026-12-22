@@ -51,6 +51,7 @@ export function buildHisAttentionUpsert(
     update: {
       $set: {
         severity: input.severity,
+        severityRank: ({ critical: 5, high: 4, medium: 3, low: 2, info: 1 } as const)[input.severity],
         lastObservedAt,
         freshness: input.freshness,
         coverage: input.coverage,
