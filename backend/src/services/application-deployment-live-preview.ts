@@ -137,7 +137,7 @@ export async function createLiveApplicationDeploymentPreview(input: {
         spec: template.spec as Parameters<typeof buildApplicationDeploymentPreview>[0]['template']['spec'],
       },
       catalog: {
-        definitionDigest: catalogEntry.definitionDigest,
+        definitionDigest: catalogDigest,
         trustState,
         architectures: catalogEntry.architectures,
         guestTypes: catalogEntry.guestTypes,
@@ -166,7 +166,7 @@ export async function createLiveApplicationDeploymentPreview(input: {
       generatedAt: preview.generatedAt,
       expiresAt: preview.expiresAt,
       templateDigest: template.specDigest,
-      catalogDigest: catalogEntry.definitionDigest,
+      catalogDigest,
       inventoryDigest: snapshotDigest,
       target: { serverId: String(connection._id), node: input.node, guestType: template.spec.guestType, guestId: input.guestId },
       policyDigest: preview.policyDigest,
