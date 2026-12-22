@@ -2,6 +2,14 @@ import type { HisRouteConsistencyFinding } from './hisRouteConsistency'
 
 export type HisRouteDiagnosticFreshness = 'fresh' | 'stale' | 'invalid'
 export type HisRouteDiagnosticConclusion = 'aligned' | 'review_required' | 'inconsistent' | 'insufficient_evidence'
+export type HisRouteDiagnosticEvidence = {
+  dns: 'resolved' | 'unresolved' | 'unknown'
+  guestMapping: 'matched' | 'ambiguous' | 'absent' | 'unknown' | 'unassigned'
+  certificateCoverage: 'covered' | 'not_covered' | 'unknown'
+  certificateMapping: 'matched' | 'ambiguous' | 'not-covered' | 'unknown'
+  proxmoxInventory: 'complete' | 'partial' | 'unavailable'
+  certificateInventory: 'complete' | 'partial' | 'unavailable'
+}
 
 export type HisRouteDiagnosticReportInput = {
   domain: string
@@ -12,6 +20,7 @@ export type HisRouteDiagnosticReportInput = {
   sourceJobId?: string
   inventorySnapshotDigest?: string
   findings: HisRouteConsistencyFinding[]
+  evidence: HisRouteDiagnosticEvidence
   evidenceLimits?: string[]
 }
 
@@ -26,6 +35,7 @@ export type HisRouteDiagnosticReport = {
   sourceJobId?: string
   inventorySnapshotDigest?: string
   findings: HisRouteConsistencyFinding[]
+  evidence: HisRouteDiagnosticEvidence
   evidenceLimits: string[]
 }
 
@@ -63,6 +73,7 @@ export function buildHisRouteDiagnosticReport(input: HisRouteDiagnosticReportInp
     ...(input.sourceJobId ? { sourceJobId: input.sourceJobId } : {}),
     ...(input.inventorySnapshotDigest ? { inventorySnapshotDigest: input.inventorySnapshotDigest } : {}),
     findings: input.findings.map((finding) => ({ ...finding })),
+    evidence: { ...input.evidence },
     evidenceLimits: [...(input.evidenceLimits ?? [])],
   }
 }
@@ -100,6 +111,17 @@ export function buildHisRouteDiagnosticMarkdown(report: HisRouteDiagnosticReport
     `- Seuil appliqué : ${report.maxAgeMs} ms`,
     ...(report.sourceJobId ? [`- Sonde source : ${markdownCell(report.sourceJobId)}`] : []),
     ...(report.inventorySnapshotDigest ? [`- Empreinte inventaire : ${markdownCell(report.inventorySnapshotDigest)}`] : []),
+    '',
+    '## État des preuves',
+    '',
+    '| Source | État observé |',
+    '| --- | --- |',
+    `| DNS | ${report.evidence.dns} |`,
+    `| Rapprochement invité | ${report.evidence.guestMapping} |`,
+    `| Couverture certificat | ${report.evidence.certificateCoverage} |`,
+    `| Association certificat | ${report.evidence.certificateMapping} |`,
+    `| Inventaire Proxmox | ${report.evidence.proxmoxInventory} |`,
+    `| Inventaire certificats | ${report.evidence.certificateInventory} |`,
     '',
     '## Constats',
     '',
