@@ -21,7 +21,7 @@ const checks = HIS_AGENT_PREPROD_REQUIRED_CHECKS.map((id) => ({ id, status: 'pas
 const validInput = () => ({
   ownerId, actorId, instanceId: target.instanceId, runId, target,
   agentVersion: '2.66.0', protocolVersion: 1 as const, proxmoxVersion: '8.3.2',
-  checks, bundleDigest: 'c'.repeat(64),
+  checks, keyFingerprint: 'd'.repeat(64), bundleDigest: 'c'.repeat(64),
 })
 
 describe('HIS disposable pre-production attestation gate', () => {
@@ -106,11 +106,11 @@ describe('HIS disposable pre-production attestation gate', () => {
 
   it('blocks key trust when no approved, unexpired attestation exists for the exact target', async () => {
     mocks.findOne.mockReturnValue({ select: vi.fn().mockReturnThis(), lean: vi.fn().mockResolvedValue(null) })
-    await expect(assertHisAgentPreprodGate({ ownerId, instanceId: target.instanceId, target, now }))
+    await expect(assertHisAgentPreprodGate({ ownerId, instanceId: target.instanceId, target, keyFingerprint: 'd'.repeat(64), now }))
       .rejects.toMatchObject({ code: 'blocked' })
     expect(mocks.findOne).toHaveBeenCalledWith(expect.objectContaining({
       ownerId, instanceId: target.instanceId, 'target.serverId': target.serverId, 'target.guestType': target.guestType,
-      'target.guestId': target.guestId, 'target.instanceId': target.instanceId, status: 'approved', expiresAt: { $gt: now },
+      'target.guestId': target.guestId, 'target.instanceId': target.instanceId, keyFingerprint: 'd'.repeat(64), status: 'approved', expiresAt: { $gt: now },
     }))
   })
 })
