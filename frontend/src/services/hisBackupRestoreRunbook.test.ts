@@ -20,6 +20,8 @@ describe('HIS backup restore runbook', () => {
     expect(runbook).toContain('Format : compatible')
     expect(runbook).toContain('Fraîcheur : within-policy')
     expect(runbook).toContain('Profondeur : meets-policy')
+    expect(runbook).toContain('âge : 0 jours ; seuil : 7 jours')
+    expect(runbook).toContain('archives visibles : 2 ; minimum : 2')
     expect(runbook).toContain('- [ ] Confirmer l’identité du serveur')
     expect(runbook).toContain('Aucune API de restauration n’a été appelée.')
   })
