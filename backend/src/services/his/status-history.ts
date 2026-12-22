@@ -12,13 +12,14 @@ function swagRouteSnapshotDigest(inventory: NonNullable<NonNullable<HisAgentJob[
       serviceId: route.serviceId,
       certificateCoverage: route.certificateCoverage,
       dnsStatus: route.dnsStatus,
-    })).sort((a, b) => a.domain.localeCompare(b.domain) || String(a.serviceId).localeCompare(String(b.serviceId))),
+    })).sort((a, b) => (a.domain < b.domain ? -1 : a.domain > b.domain ? 1 : 0)
+      || (String(a.serviceId) < String(b.serviceId) ? -1 : String(a.serviceId) > String(b.serviceId) ? 1 : 0)),
     certificates: inventory.certificates.map((certificate) => ({
       name: certificate.name.toLowerCase(),
       expiresAt: certificate.expiresAt,
       state: certificate.state,
       domains: [...(certificate.domains ?? [])].map((domain) => domain.toLowerCase()).sort(),
-    })).sort((a, b) => a.name.localeCompare(b.name)),
+    })).sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0),
   }
   return createHash('sha256').update(JSON.stringify(snapshot)).digest('hex')
 }
