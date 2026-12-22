@@ -218,7 +218,7 @@ describe('HIS operator change plan drafts', () => {
     await expect(listHisOperatorChangePlanDrafts(ownerId)).resolves.toBe(rows)
     expect(findOneAndUpdate).toHaveBeenCalledWith(
       { _id: draftId, ownerId, status: 'draft' },
-      { $set: { status: 'stale' } },
+      { $set: { status: 'stale', staleReason: 'snapshot-changed', staleAt: expect.any(Date) } },
       { new: true, runValidators: true },
     )
   })
