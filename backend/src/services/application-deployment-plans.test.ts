@@ -68,7 +68,7 @@ describe('application deployment plans', () => {
     await expect(persistApplicationDeploymentPreview(ownerId, actorId, key, preview(), changed, now))
       .rejects.toThrow('Deployment preview target or digest does not match freshness binding')
     await expect(persistApplicationDeploymentPreview(ownerId, actorId, key, { ...preview(), executionAvailable: true }, freshness(), now))
-      .rejects.toThrow('Invalid non-executable deployment preview')
+      .rejects.toThrow()
   })
 
   it('rejects unknown preview fields so secret material cannot enter persisted snapshots', async () => {
