@@ -10,6 +10,7 @@ import { GraphChart } from 'echarts/charts'
 import { LegendComponent, TooltipComponent } from 'echarts/components'
 import { api, apiError } from '../services/api'
 import { buildHisOperatorChangePreviews, buildHisOperatorFindings, buildHisOperatorProposals, isHisOperatorFindingReviewed } from '../services/hisDiagnostics'
+import { buildHisOperatorChangePlanRunbook } from '../services/hisChangePlanRunbook'
 import { buildHisStatusTransitions } from '../services/hisStatusHistory'
 import { buildHisBackupRestorePreview, type HisBackupRestorePreview } from '../services/hisBackupRestorePreview'
 import { useAuthStore } from '../stores/auth'
@@ -253,6 +254,8 @@ const operatorChangePlanSaving = ref<Record<string, boolean>>({})
 const operatorChangePlanErrors = ref<Record<string, string>>({})
 const operatorChangePlanDecisionSaving = ref<Record<string, boolean>>({})
 const operatorChangePlanDecisionErrors = ref<Record<string, string>>({})
+const operatorChangePlanRunbookCopied = ref<Record<string, boolean>>({})
+const operatorChangePlanRunbookErrors = ref<Record<string, string>>({})
 const operatorChangePlanDraftByPreview = computed(() => Object.fromEntries([...operatorChangePlanDrafts.value].reverse().map((draft) => [draft.previewId, draft])))
 const operatorFindings = computed(() => buildHisOperatorFindings(statusJobs.value, backupCoverageResults.value, backupCoverageErrors.value, Date.now(), statusHistory.value, backupPolicies.value))
 const operatorProposals = computed(() => buildHisOperatorProposals(operatorFindings.value))
@@ -870,6 +873,16 @@ async function createOperatorChangePlanDraft(preview: { id: string; kind: HisOpe
     operatorChangePlanSaving.value[preview.id] = false
   }
 }
+async function copyOperatorChangePlanRunbook(draft: HisOperatorChangePlanDraft) {
+  operatorChangePlanRunbookErrors.value[draft._id] = ''
+  operatorChangePlanRunbookCopied.value[draft._id] = false
+  try {
+    await navigator.clipboard.writeText(buildHisOperatorChangePlanRunbook(draft))
+    operatorChangePlanRunbookCopied.value[draft._id] = true
+  } catch {
+    operatorChangePlanRunbookErrors.value[draft._id] = t('Impossible de copier le dossier.')
+  }
+}
 async function decideOperatorChangePlanDraft(draft: HisOperatorChangePlanDraft, decision: 'approve-for-manual-review' | 'reject') {
   if (auth.user?.role !== 'admin' || operatorChangePlanDecisionSaving.value[draft._id]) return
   operatorChangePlanDecisionSaving.value[draft._id] = true
@@ -1160,6 +1173,8 @@ onUnmounted(() => {
               <p><strong>{{ t('Digest') }} :</strong> <code>{{ operatorChangePlanDraftByPreview[preview.id].planDigest.slice(0, 16) }}…</code></p>
               <p><strong>{{ t('Proposition') }}</strong></p>
               <ul><li v-for="(value, key) in operatorChangePlanDraftByPreview[preview.id].proposal" :key="key"><strong>{{ key }} :</strong> {{ Array.isArray(value) ? value.join(', ') : value }}</li></ul>
+              <button class="text-button" @click="copyOperatorChangePlanRunbook(operatorChangePlanDraftByPreview[preview.id])">{{ operatorChangePlanRunbookCopied[operatorChangePlanDraftByPreview[preview.id]._id] ? t('Dossier copié') : t('Copier le dossier de revue') }}</button>
+              <small v-if="operatorChangePlanRunbookErrors[operatorChangePlanDraftByPreview[preview.id]._id]" class="status-error">{{ operatorChangePlanRunbookErrors[operatorChangePlanDraftByPreview[preview.id]._id] }}</small>
               <p><strong>{{ t('Préconditions') }}</strong></p><ol><li v-for="item in operatorChangePlanDraftByPreview[preview.id].preconditions" :key="item">{{ t(item) }}</li></ol>
               <p><strong>{{ t('Impacts') }}</strong></p><ol><li v-for="item in operatorChangePlanDraftByPreview[preview.id].impacts" :key="item">{{ t(item) }}</li></ol>
               <p><strong>{{ t('Retour arrière') }} :</strong> {{ t(operatorChangePlanDraftByPreview[preview.id].rollback) }}</p>
