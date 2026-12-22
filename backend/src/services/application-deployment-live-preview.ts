@@ -120,7 +120,7 @@ export async function createLiveApplicationDeploymentPreview(input: {
     const existingGuestIds = guestInventoryComplete ? guestInventory.flatMap((item) => item.ids).sort((a, b) => a - b) : undefined
     const nodeGuests = guestInventory[safeNodes.findIndex((item) => item.node === input.node)]
     const allocated = nodeGuests?.complete && nodeGuests.allocatedVcpu.every((value) => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0)
-      ? nodeGuests.allocatedVcpu.reduce((sum, value) => sum + value!, 0)
+      ? nodeGuests.allocatedVcpu.reduce<number>((sum, value) => sum + (value as number), 0)
       : undefined
     const availableVcpu = allocated !== undefined && Number.isSafeInteger(targetNode.maxcpu) && targetNode.maxcpu! > 0
       ? Math.max(0, targetNode.maxcpu! - allocated)
