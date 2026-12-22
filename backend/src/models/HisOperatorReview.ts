@@ -2,7 +2,7 @@ import { Schema, model, models, type InferSchemaType } from 'mongoose'
 
 const hisOperatorReviewSchema = new Schema({
   ownerId: { type: Schema.Types.ObjectId, required: true },
-  findingId: { type: String, required: true, minlength: 1, maxlength: 256, match: /^[A-Za-z0-9:._*|/-]+$/ },
+  findingId: { type: String, required: true, minlength: 1, maxlength: 256, match: /^[A-Za-z0-9:._*|\/-]+$/ },
   severity: { type: String, enum: ['critical', 'warning', 'info'], required: true },
   serviceId: { type: String, required: true, maxlength: 64 },
   message: { type: String, required: true, maxlength: 200 },
