@@ -10,7 +10,7 @@ vi.mock('./application-deployment-live-preview.js', () => ({ createLiveApplicati
 vi.mock('./application-deployment-plans.js', () => ({ revalidateApplicationDeploymentPlan: revalidate }))
 vi.mock('./application-deployment-plan-events.js', () => ({ appendApplicationDeploymentPlanEvent: appendEvent }))
 
-import { approveApplicationDeploymentPlan, ApplicationDeploymentApprovalError } from './application-deployment-approvals.js'
+import { approveApplicationDeploymentPlan, revokeApplicationDeploymentPlanApproval, ApplicationDeploymentApprovalError } from './application-deployment-approvals.js'
 
 const ownerId = '507f1f77bcf86cd799439011'
 const actorId = '507f1f77bcf86cd799439012'
@@ -67,6 +67,22 @@ describe('application deployment approval', () => {
       { new: true, runValidators: true },
     )
     expect(appendEvent).toHaveBeenCalledWith(expect.objectContaining({ type: 'preview.approved', planDigest: digest }))
+  })
+
+  it('revokes an approved plan with an exact digest and compare-and-set', async () => {
+    findOne.mockReturnValue(query({ ...stored(), status: 'approved', approvedDigest: digest }))
+    const revoked = { _id: planId, status: 'revoked', planDigest: digest }
+    const updatedQuery = { select: vi.fn().mockReturnThis(), lean: vi.fn().mockResolvedValue(revoked) }
+    findOneAndUpdate.mockReturnValue(updatedQuery)
+    await expect(revokeApplicationDeploymentPlanApproval({
+      ownerId, actorId, planId, expectedPlanDigest: digest, confirmation: 'REVOKE ' + digest, now,
+    })).resolves.toEqual(revoked)
+    expect(findOneAndUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ _id: planId, ownerId, status: 'approved', planDigest: digest, approvedDigest: digest }),
+      { $set: { status: 'revoked', revokedBy: actorId, revokedAt: now, revokedDigest: digest } },
+      { new: true, runValidators: true },
+    )
+    expect(appendEvent).toHaveBeenCalledWith(expect.objectContaining({ type: 'preview.revoked', planDigest: digest }))
   })
 
   it('refuses approval when live evidence invalidates the plan', async () => {
