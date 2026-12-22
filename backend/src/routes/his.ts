@@ -17,6 +17,7 @@ import { reconcileHisInventory } from '../services/his/inventory.js'
 import { findDuplicateHisRuntimeInstances, resolveHisRuntimeState } from '../services/his/runtime.js'
 import { listHisReconciliationRecords, recordHisReconciliationDecision } from '../services/his/reconciliation-records.js'
 import { reconcilePersistedSignedAdapterReceipt } from '../services/his/signed-receipt-reconciliation.js'
+import { activateHisAdapterTrustKey, listHisAdapterTrustKeys, registerHisAdapterTrustKey, revokeHisAdapterTrustKey, HisAdapterTrustKeyError } from '../services/his/adapter-trust-keys.js'
 import { acknowledgeHisOperatorFinding, hisOperatorReviewInputSchema, listHisOperatorReviews } from '../services/his/operator-reviews.js'
 import { hisOperatorChangeReviewInputSchema, listHisOperatorChangeReviews, saveHisOperatorChangeReview } from '../services/his/operator-change-reviews.js'
 import { createHisOperatorChangePlanDraft, decideHisOperatorChangePlanDraft, HisOperatorChangePlanDraftError, listHisOperatorChangePlanDrafts } from '../services/his/operator-change-plan-drafts.js'
@@ -647,6 +648,71 @@ const versionSourcePolicySchema = z.object({
   maxAgeSeconds: z.number().int().min(300).max(2592000).optional(),
 }).strict()
 
+// Adapter public keys are enrolled pending, then activated/revoked with explicit fingerprint confirmation.
+hisRouter.get('/adapter-trust-keys', requireAdmin, asyncHandler(async (req, res) => {
+  if (!req.session.userId) { res.status(401).json({ error: 'Authentification requise.' }); return }
+  const keys = await listHisAdapterTrustKeys(req.session.userId)
+  res.setHeader('Cache-Control', 'no-store')
+  res.json({ keys })
+}))
+
+hisRouter.post('/adapter-trust-keys', requireAdmin, asyncHandler(async (req, res) => {
+  if (!req.session.userId) { res.status(401).json({ error: 'Authentification requise.' }); return }
+  const parsed = z.object({
+    keyId: z.string().regex(/^[a-z0-9][a-z0-9._-]{0,63}$/),
+    target: z.object({
+      serverId: z.string().regex(/^[a-f0-9]{24}$/),
+      guestType: z.enum(['qemu', 'lxc']),
+      guestId: z.number().int().min(100).max(999999999),
+      instanceId: z.string().regex(/^[A-Za-z0-9._:-]{1,128}$/),
+    }).strict(),
+    publicKeyPem: z.string().min(80).max(4096),
+    expiresAt: z.string().datetime({ offset: true }).optional(),
+  }).strict().safeParse(req.body)
+  if (!parsed.success) { res.status(400).json({ error: 'Métadonnées de clé adaptateur invalides.' }); return }
+  try {
+    const key = await registerHisAdapterTrustKey({
+      ownerId: req.session.userId, actorId: req.session.userId, ...parsed.data,
+      expiresAt: parsed.data.expiresAt ? new Date(parsed.data.expiresAt) : undefined,
+    })
+    await recordAuditEvent(req, { action: 'his.adapter.key.register', targetType: 'service', targetId: parsed.data.keyId, targetLabel: parsed.data.keyId, details: { fingerprint: key.fingerprint, status: key.status, instanceId: key.instanceId } })
+    res.setHeader('Cache-Control', 'no-store')
+    res.status(201).json({ key: { keyId: key.keyId, fingerprint: key.fingerprint, status: key.status, target: key.target, expiresAt: key.expiresAt } })
+  } catch (error) {
+    if (error instanceof HisAdapterTrustKeyError) { res.status(error.code === 'invalid' ? 400 : error.code === 'conflict' ? 409 : 422).json({ error: error.message }); return }
+    throw error
+  }
+}))
+
+hisRouter.post('/adapter-trust-keys/:keyId/activate', requireAdmin, asyncHandler(async (req, res) => {
+  if (!req.session.userId) { res.status(401).json({ error: 'Authentification requise.' }); return }
+  const parsed = z.object({ fingerprint: z.string().regex(/^[a-f0-9]{64}$/), confirmation: z.string().min(1).max(80) }).strict().safeParse(req.body)
+  if (!parsed.success) { res.status(400).json({ error: 'Confirmation d’activation invalide.' }); return }
+  try {
+    const key = await activateHisAdapterTrustKey({ ownerId: req.session.userId, actorId: req.session.userId, keyId: req.params.keyId, expectedFingerprint: parsed.data.fingerprint, confirmation: parsed.data.confirmation })
+    await recordAuditEvent(req, { action: 'his.adapter.key.activate', targetType: 'service', targetId: req.params.keyId, targetLabel: req.params.keyId, details: { fingerprint: key.fingerprint, status: key.status } })
+    res.setHeader('Cache-Control', 'no-store')
+    res.json({ key })
+  } catch (error) {
+    if (error instanceof HisAdapterTrustKeyError) { res.status(error.code === 'invalid' ? 400 : error.code === 'conflict' ? 409 : 422).json({ error: error.message }); return }
+    throw error
+  }
+}))
+
+hisRouter.post('/adapter-trust-keys/:keyId/revoke', requireAdmin, asyncHandler(async (req, res) => {
+  if (!req.session.userId) { res.status(401).json({ error: 'Authentification requise.' }); return }
+  const parsed = z.object({ fingerprint: z.string().regex(/^[a-f0-9]{64}$/), confirmation: z.string().min(1).max(80) }).strict().safeParse(req.body)
+  if (!parsed.success) { res.status(400).json({ error: 'Confirmation de révocation invalide.' }); return }
+  try {
+    const key = await revokeHisAdapterTrustKey({ ownerId: req.session.userId, actorId: req.session.userId, keyId: req.params.keyId, expectedFingerprint: parsed.data.fingerprint, confirmation: parsed.data.confirmation })
+    await recordAuditEvent(req, { action: 'his.adapter.key.revoke', targetType: 'service', targetId: req.params.keyId, targetLabel: req.params.keyId, details: { fingerprint: key.fingerprint, status: key.status } })
+    res.setHeader('Cache-Control', 'no-store')
+    res.json({ key })
+  } catch (error) {
+    if (error instanceof HisAdapterTrustKeyError) { res.status(error.code === 'invalid' ? 400 : error.code === 'conflict' ? 409 : 422).json({ error: error.message }); return }
+    throw error
+  }
+}))
 hisRouter.get('/version-sources', asyncHandler(async (req, res) => {
   if (!req.session.userId) { res.status(401).json({ error: 'Authentification requise.' }); return }
   const [policies, observations] = await Promise.all([
