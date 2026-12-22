@@ -24,7 +24,7 @@ describe('HIS version source policy', () => {
     expect(validateHisVersionSourceIdentity('apt-package', 'curl', allowlist)).toBe(false)
   })
 
-  it('creates disabled-by-default policies with bounded freshness', () => {
+  it('rejects traversal, control characters, URL fragments and encoded host tricks', () => {\n    const malicious = ['../docker', 'acme/docker\\nInjected: yes', 'acme/docker#latest', 'https://ghcr.io/acme/docker', 'ghcr.io\\\\evil/image', 'ghcr.io/@evil/image']\n    for (const sourceId of malicious) {\n      expect(validateHisVersionSourceIdentity('github-release', sourceId, allowlist)).toBe(false)\n      expect(validateHisVersionSourceIdentity('oci-registry', sourceId, allowlist)).toBe(false)\n    }\n  })\n\n  it('creates disabled-by-default policies with bounded freshness', () => {
     expect(buildHisVersionSourcePolicy({ serviceId: 'docker', sourceKind: 'oci-registry', sourceId: 'ghcr.io/acme/docker' }, allowlist))
       .toMatchObject({ enabled: false, maxAgeSeconds: 86400 })
     expect(() => buildHisVersionSourcePolicy({
