@@ -578,6 +578,8 @@ const english: Record<string, string> = {
   'not_found': 'Not installed',
   'unknown': 'Unknown',
   'failed': 'Failed',
+  'Transitions détectées': 'Detected transitions',
+  'Aucun changement d’état détecté dans les observations conservées.': 'No state change detected in the retained observations.',
   'PRÉFÉRENCES': 'PREFERENCES',
   'Couverture à vérifier': 'Coverage needs review',
   'Certificat non couvrant': 'Certificate does not cover route',
