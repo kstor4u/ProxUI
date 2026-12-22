@@ -60,7 +60,7 @@ async function evaluateLiveBackupPolicy(input: {
     size: backup.size,
     ctime: backup.ctime,
     vmid: backup.vmid ?? input.guestId,
-  }))).filter((archive) => typeof archive.volid === 'string' && archive.volid.length <= 512)
+  }))).filter((archive) => archive.vmid === input.guestId && typeof archive.volid === 'string' && archive.volid.length <= 512)
   const archiveDigests = [...new Set(archives.map((archive) => buildHisBackupSnapshotDigest(archive)))].sort()
   if (!inventoryComplete) {
     return { status: 'unknown' as const, digest: createHash('sha256').update(JSON.stringify({ policy: input.policy, archiveDigests, inventoryComplete })).digest('hex') }
