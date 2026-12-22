@@ -144,7 +144,7 @@ La V0.7 reprend les meilleures idées de ces projets sans dupliquer leurs périm
   - [x] C3d-g — Produit une synthèse déterministe des preuves de métadonnées (`metadata-aligned`, `review-required`, `inconsistent`) et les motifs à traiter, sans assimiler un statut favorable à une preuve d'intégrité ou de restaurabilité.
   - [x] C3d-h — Valide l’état d’activation et les seuils de rétention avant toute comparaison ; une politique désactivée ou invalide ne peut pas produire un résultat conforme.
   - [x] C3d-i — Lie le dossier de revue à un instantané exact de l’archive, du nombre d’archives visibles et de la politique ; refuse l’export si les données locales ont changé depuis la prévisualisation.
-  - [ ] C3d-j — Exige une observation de couverture des sauvegardes âgée de cinq minutes au plus ; refuse l’export si l’observation est absente, future ou périmée.
+  - [x] C3d-j — Exige une observation de couverture des sauvegardes âgée de cinq minutes au plus ; refuse l’export si l’observation est absente, future ou périmée.
 - [ ] E5 — Provenance immuable des brouillons : sonde source, empreinte snapshot et horodatages observation/revue liés au digest, revalidés à l'approbation et repris depuis la persistance dans l'export.
   - [x] C4 — Prévisualisation locale, non exécutable et liée à l'archive et à l'identité source exactes, avec périmètre, précautions et contrôles préalables.
   - [ ] C3 — Évaluation de fraîcheur/rétention, cohérence applicative et plan de restauration vérifiable par service.
@@ -153,7 +153,7 @@ La V0.7 reprend les meilleures idées de ces projets sans dupliquer leurs périm
   - [ ] D2 — Inventaire des certificats génériques, routes par service et correspondance service → invité.
   - [x] D2a — Correspondance prudente des fichiers SWAG HIS connus vers le catalogue ; les sources inconnues ou ambiguës restent non attribuées.
   - [ ] D2c — Rapproche chaque route attribuée à un service avec l’inventaire Proxmox exact ; une correspondance n’est déclarée certaine qu’avec une couverture complète et un invité unique.
-  - [ ] D2b — Inventorie en lecture seule les certificats Let’s Encrypt présents mais non référencés par les routes Nginx, avec expiration, SAN bornés et état de couverture explicite.
+  - [x] D2b — Inventorie en lecture seule les certificats Let’s Encrypt présents mais non référencés par les routes Nginx, avec expiration, SAN bornés et état de couverture explicite.
   - [ ] D3 — Détection des incohérences DNS/route/certificat sans modification automatique.
   - [x] D3c — Résolution DNS bornée des routes SWAG via le résolveur de l'hôte Proxmox ; seules les catégories resolved/unresolved/unknown sont exposées, jamais les adresses IP.
   - [x] D3a — Expose les noms DNS SAN des certificats SWAG et leur expiration, avec listes bornées ; aucune correspondance n'est déclarée certaine sans association explicite.
