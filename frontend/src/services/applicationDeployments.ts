@@ -54,6 +54,7 @@ export async function createApplicationDeploymentPreview(input: {
   serverId: string
   node: string
   guestId: number
+  parameters?: Record<string, unknown>
 }) {
   const response = await api.post<{ plan: ApplicationDeploymentPlan; preview: ApplicationDeploymentPlan['preview']; reused: boolean }>(
     '/catalog/deployments/preview',
