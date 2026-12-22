@@ -145,22 +145,22 @@ La V0.7 reprend les meilleures idées de ces projets sans dupliquer leurs périm
   - [x] C3d-h — Valide l’état d’activation et les seuils de rétention avant toute comparaison ; une politique désactivée ou invalide ne peut pas produire un résultat conforme.
   - [x] C3d-i — Lie le dossier de revue à un instantané exact de l’archive, du nombre d’archives visibles et de la politique ; refuse l’export si les données locales ont changé depuis la prévisualisation.
   - [x] C3d-j — Exige une observation de couverture des sauvegardes âgée de cinq minutes au plus ; refuse l’export si l’observation est absente, future ou périmée.
-- [ ] E5 — Provenance immuable des brouillons : sonde source, empreinte snapshot et horodatages observation/revue liés au digest, revalidés à l'approbation et repris depuis la persistance dans l'export.
+- [x] E5 — Provenance immuable des brouillons : sonde source, empreinte snapshot et horodatages observation/revue liés au digest, revalidés à l'approbation et repris depuis la persistance dans l'export.
   - [x] C4 — Prévisualisation locale, non exécutable et liée à l'archive et à l'identité source exactes, avec périmètre, précautions et contrôles préalables.
   - [ ] C3 — Évaluation de fraîcheur/rétention, cohérence applicative et plan de restauration vérifiable par service.
 - [ ] **V0.7-D — Accès réseau applicatif :** inventaire read-only des domaines, routes, certificats et points d'entrée ; mutations réseau dans une tranche indépendante.
   - [x] D1 — Sonde SWAG read-only : domaines Nginx et dates d'expiration des certificats Let's Encrypt, avec sorties filtrées et bornées.
-  - [ ] D2 — Inventaire des certificats génériques, routes par service et correspondance service → invité.
+  - [x] D2 — Inventaire des certificats génériques, routes par service et correspondance service → invité.
   - [x] D2a — Correspondance prudente des fichiers SWAG HIS connus vers le catalogue ; les sources inconnues ou ambiguës restent non attribuées.
-  - [ ] D2c — Rapproche chaque route attribuée à un service avec l’inventaire Proxmox exact ; une correspondance n’est déclarée certaine qu’avec une couverture complète et un invité unique.
-  - [ ] D2d — Associe chaque route à un certificat unique à partir des SAN DNS normalisés ; distingue association certaine, ambiguïté, incohérence et données insuffisantes.
+  - [x] D2c — Rapproche chaque route attribuée à un service avec l’inventaire Proxmox exact ; une correspondance n’est déclarée certaine qu’avec une couverture complète et un invité unique.
+  - [x] D2d — Associe chaque route à un certificat unique à partir des SAN DNS normalisés ; distingue association certaine, ambiguïté, incohérence et données insuffisantes.
   - [x] D2b — Inventorie en lecture seule les certificats Let’s Encrypt présents mais non référencés par les routes Nginx, avec expiration, SAN bornés et état de couverture explicite.
-  - [ ] D3 — Détection des incohérences DNS/route/certificat sans modification automatique.
+  - [x] D3 — Détection des incohérences DNS/route/certificat sans modification automatique.
   - [x] D3d — Produit des constats déterministes DNS/route/invité/TLS ; les échecs prouvés sont séparés des preuves inconnues et aucune correction n’est appliquée.
-  - [ ] D3e — Génère un dossier de diagnostic par route avec fraîcheur explicite, provenance, empreinte d’inventaire et export Markdown neutralisé ; aucune correction automatique.
-  - [ ] D3f — Détaille dans le dossier l’état de chaque source DNS, invité, certificat et inventaire afin que les preuves partielles ou inconnues restent visibles ; aucune conclusion n’est inférée d’une couverture incomplète.
-  - [ ] D3g — Dérive explicitement les preuves manquantes/ambiguës et interdit une conclusion « alignée » lorsque la couverture des sources est incomplète.
-  - [ ] D3h — Exporte le dossier de diagnostic dans un format JSON versionné, stable et exploitable par des outils externes, en plus du Markdown.
+  - [x] D3e — Génère un dossier de diagnostic par route avec fraîcheur explicite, provenance, empreinte d’inventaire et export Markdown neutralisé ; aucune correction automatique.
+  - [x] D3f — Détaille dans le dossier l’état de chaque source DNS, invité, certificat et inventaire afin que les preuves partielles ou inconnues restent visibles ; aucune conclusion n’est inférée d’une couverture incomplète.
+  - [x] D3g — Dérive explicitement les preuves manquantes/ambiguës et interdit une conclusion « alignée » lorsque la couverture des sources est incomplète.
+  - [x] D3h — Exporte le dossier de diagnostic dans un format JSON versionné, stable et exploitable par des outils externes, en plus du Markdown.
   - [x] D3c — Résolution DNS bornée des routes SWAG via le résolveur de l'hôte Proxmox ; seules les catégories resolved/unresolved/unknown sont exposées, jamais les adresses IP.
   - [x] D3a — Expose les noms DNS SAN des certificats SWAG et leur expiration, avec listes bornées ; aucune correspondance n'est déclarée certaine sans association explicite.
   - [x] D3b — Signale la couverture SAN d'une route uniquement si le fichier de site inclut la configuration TLS SWAG et qu'un seul certificat allowlisté est identifié ; sinon état inconnu.
@@ -189,3 +189,17 @@ La V0.7 reprend les meilleures idées de ces projets sans dupliquer leurs périm
 
 - [x] Invalidation d'une revue si une observation SWAG plus récente est arrivée ou si l'observation liée dépasse cinq minutes ; nouvelle observation et revue humaines exigées avant création du brouillon et avant son approbation pour revue manuelle.
 - [x] Empreinte SHA-256 canonique des domaines, routes, états DNS et métadonnées TLS ; toute différence entre l'empreinte revue et l'observation courante invalide le dossier avant création ou approbation. Les prévisualisations sont aussi liées à l'identifiant exact de la sonde source et sont refusées si elle a été remplacée avant la revue. Les brouillons et validations existants sont aussi marqués `stale` et rendus renouvelables dans l'interface.
+
+
+## V0.8 — Exploitation fiable, preuves de maintenance et préparation des opérations
+
+La V0.8 transforme les inventaires et diagnostics déjà disponibles en un socle d'exploitation quotidien plus fiable. Elle privilégie les preuves vérifiables, la traçabilité, la prévention des erreurs et les prévisualisations. Elle ne débloque aucune exécution distante mutante par défaut.
+
+Le plan détaillé et les critères de sortie sont décrits dans [`docs/ROADMAP_V08.md`](ROADMAP_V08.md).
+
+**Axes V0.8 :**
+- [ ] **V0.8-A — Centre d'attention opérateur :** regrouper les alertes actionnables, leur sévérité, leur fraîcheur, leur provenance et leur acquittement ; dédupliquer les événements et conserver un historique auditable.
+- [ ] **V0.8-B — Sauvegardes vérifiables :** distinguer visibilité, intégrité, cohérence applicative et restaurabilité ; produire des preuves explicites et une prévisualisation de restauration sans lancer de restauration.
+- [ ] **V0.8-C — Versions et maintenance :** collecter des versions disponibles depuis des sources explicitement autorisées, comparer avec les versions installées, exposer les écarts et préparer des plans d'update digestés sans exécution automatique.
+- [ ] **V0.8-D — Durcissement de l'agent et du cycle de vie :** compléter les gates de préproduction, la révocation, la concurrence et la réconciliation ; conserver l'exécution distante fermée tant que les validations ne sont pas signées.
+- [ ] **V0.8-E — Exploitabilité et reprise :** améliorer l'export des preuves, les diagnostics de dépendances, les contrôles de santé applicatifs et les procédures de reprise documentées.
