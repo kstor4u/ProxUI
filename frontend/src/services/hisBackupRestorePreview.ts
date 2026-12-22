@@ -4,7 +4,9 @@ export type HisBackupRestorePreviewInput = {
   backupScope: string[]
   restoreNotes: string[]
   target: { serverId: string; node: string; type: 'qemu' | 'lxc'; vmid: number }
-  archive: { volid: string; ctime?: number; size?: number }
+  archive: { volid: string; ctime?: number; size?: number; vmid?: number; format?: string }
+  retentionPolicy?: { maxAgeDays: number; minimumArchives: number }
+  archiveCount?: number
 }
 
 export type HisBackupRestorePreview = {
@@ -19,6 +21,27 @@ export type HisBackupRestorePreview = {
   metadataAssessment: {
     status: 'complete' | 'incomplete' | 'invalid'
     checks: Array<{ field: 'ctime' | 'size'; status: 'valid' | 'missing' | 'invalid'; detail: string }>
+  }
+  depthAssessment: {
+    status: 'meets-policy' | 'below-policy' | 'policy-unconfigured' | 'unknown'
+    archiveCount?: number
+    minimumArchives?: number
+    detail: string
+  }
+  freshnessAssessment: {
+    status: 'within-policy' | 'beyond-policy' | 'unknown' | 'policy-unconfigured'
+    ageDays?: number
+    maxAgeDays?: number
+    detail: string
+  }
+  formatAssessment: {
+    status: 'compatible' | 'incompatible' | 'unknown'
+    format?: string
+    detail: string
+  }
+  sourceIdentityAssessment: {
+    status: 'matched' | 'mismatch' | 'unknown'
+    checks: Array<{ field: 'archive-name' | 'metadata-vmid'; status: 'matched' | 'mismatch' | 'unknown'; detail: string }>
   }
   integrityVerified: false
   executionAvailable: false
@@ -37,6 +60,59 @@ export function buildHisBackupRestorePreview(input: HisBackupRestorePreviewInput
         ? { field: 'size', status: 'valid', detail: 'Taille présente et strictement positive.' }
         : { field: 'size', status: 'invalid', detail: 'Taille invalide ou non positive.' },
   ]
+  const depthStatus = input.archiveCount === undefined || !Number.isSafeInteger(input.archiveCount) || input.archiveCount < 0
+    ? 'unknown' : input.retentionPolicy === undefined ? 'policy-unconfigured'
+      : input.archiveCount >= input.retentionPolicy.minimumArchives ? 'meets-policy' : 'below-policy'
+  const depthDetail = depthStatus === 'meets-policy'
+    ? 'Le nombre d’archives visibles atteint le minimum configuré.'
+    : depthStatus === 'below-policy'
+      ? 'Le nombre d’archives visibles est inférieur au minimum configuré.'
+      : depthStatus === 'policy-unconfigured'
+        ? 'Aucun minimum d’archives configuré pour ce service.'
+        : 'Le nombre d’archives visibles ne peut pas être évalué.'
+  const ageDays = input.archive.ctime !== undefined && Number.isFinite(input.archive.ctime) && input.archive.ctime > 0
+    ? Math.floor((Date.now() / 1000 - input.archive.ctime) / 86400) : undefined
+  const freshnessStatus = ageDays === undefined || ageDays < 0 ? 'unknown'
+    : input.retentionPolicy === undefined ? 'policy-unconfigured'
+      : ageDays <= input.retentionPolicy.maxAgeDays ? 'within-policy' : 'beyond-policy'
+  const freshnessDetail = freshnessStatus === 'within-policy'
+    ? 'L’âge de l’archive respecte le seuil de rétention configuré.'
+    : freshnessStatus === 'beyond-policy'
+      ? 'L’archive dépasse l’âge maximal configuré pour les sauvegardes.'
+      : freshnessStatus === 'policy-unconfigured'
+        ? 'Aucun seuil de rétention configuré pour ce service.'
+        : 'L’âge de l’archive ne peut pas être évalué à partir des métadonnées.'
+  const archiveIdentity = input.archive.volid.match(/vzdump-(qemu|lxc)-(\d+)(?:-|\.|$)/i)
+  const archiveGuestType = archiveIdentity?.[1]?.toLowerCase()
+  const archiveVmid = archiveIdentity ? Number(archiveIdentity[2]) : undefined
+  const identityChecks: HisBackupRestorePreview['sourceIdentityAssessment']['checks'] = [
+    archiveGuestType && archiveVmid !== undefined
+      ? archiveGuestType === input.target.type && archiveVmid === input.target.vmid
+        ? { field: 'archive-name', status: 'matched', detail: 'Le nom de l’archive indique le type et le VMID attendus.' }
+        : { field: 'archive-name', status: 'mismatch', detail: 'Le nom de l’archive indique un type ou VMID différent de la source attendue.' }
+      : { field: 'archive-name', status: 'unknown', detail: 'Le nom de l’archive ne permet pas d’extraire un type et un VMID.' },
+    input.archive.vmid === undefined
+      ? { field: 'metadata-vmid', status: 'unknown', detail: 'Le VMID des métadonnées Proxmox est absent.' }
+      : Number.isSafeInteger(input.archive.vmid) && input.archive.vmid > 0 && input.archive.vmid === input.target.vmid
+        ? { field: 'metadata-vmid', status: 'matched', detail: 'Le VMID des métadonnées correspond à la source attendue.' }
+        : { field: 'metadata-vmid', status: 'mismatch', detail: 'Le VMID des métadonnées ne correspond pas à la source attendue ou est invalide.' },
+  ]
+  const inferredFormat = input.archive.format?.trim().toLowerCase().replace(/^\./, '')
+    ?? input.archive.volid.match(/\.(vma|tar)(?:\.(gz|lzo|zst))?$/i)?.slice(1).filter(Boolean).join('.').toLowerCase()
+  const normalizedFormat = inferredFormat?.replace(/^\./, '')
+  const compatibleFormats = input.target.type === 'qemu'
+    ? new Set(['vma', 'vma.gz', 'vma.lzo', 'vma.zst'])
+    : new Set(['tar', 'tar.gz', 'tar.lzo', 'tar.zst'])
+  const knownFormats = new Set(['vma', 'vma.gz', 'vma.lzo', 'vma.zst', 'tar', 'tar.gz', 'tar.lzo', 'tar.zst'])
+  const formatStatus = !normalizedFormat || !knownFormats.has(normalizedFormat) ? 'unknown'
+    : compatibleFormats.has(normalizedFormat) ? 'compatible' : 'incompatible'
+  const formatDetail = formatStatus === 'compatible'
+    ? 'Le format déclaré est compatible avec le type de l’invité source.'
+    : formatStatus === 'incompatible'
+      ? 'Le format déclaré appartient à une autre famille de sauvegarde que le type de l’invité source.'
+      : 'Le format de sauvegarde est absent ou non reconnu ; sa compatibilité reste à vérifier.'
+  const identityStatus = identityChecks.some((check) => check.status === 'mismatch') ? 'mismatch'
+    : identityChecks.every((check) => check.status === 'matched') ? 'matched' : 'unknown'
   const metadataStatus = metadataChecks.some((check) => check.status === 'invalid') ? 'invalid'
     : metadataChecks.some((check) => check.status === 'missing') ? 'incomplete' : 'complete'
   return {
@@ -48,6 +124,10 @@ export function buildHisBackupRestorePreview(input: HisBackupRestorePreviewInput
     scope: [...input.backupScope],
     restoreNotes: [...input.restoreNotes],
     metadataAssessment: { status: metadataStatus, checks: metadataChecks },
+    sourceIdentityAssessment: { status: identityStatus, checks: identityChecks },
+    depthAssessment: { status: depthStatus, ...(input.archiveCount !== undefined ? { archiveCount: input.archiveCount } : {}), ...(input.retentionPolicy ? { minimumArchives: input.retentionPolicy.minimumArchives } : {}), detail: depthDetail },
+    freshnessAssessment: { status: freshnessStatus, ...(ageDays !== undefined ? { ageDays } : {}), ...(input.retentionPolicy ? { maxAgeDays: input.retentionPolicy.maxAgeDays } : {}), detail: freshnessDetail },
+    formatAssessment: { status: formatStatus, ...(normalizedFormat ? { format: normalizedFormat } : {}), detail: formatDetail },
     integrityVerified: false,
     checks: [
       'Confirmer l’identité du serveur, du nœud, du type et du VMID source.',
