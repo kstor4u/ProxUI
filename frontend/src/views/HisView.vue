@@ -268,6 +268,7 @@ const operatorChangeStaleReasonLabels: Record<NonNullable<HisOperatorChangePlanD
   'review-missing': 'Empreinte de revue manquante',
   'snapshot-changed': 'Le contenu DNS/TLS/routes a changé',
 }
+const operatorChangeStaleReasonLabel = (reason?: HisOperatorChangePlanDraft['staleReason']) => reason ? operatorChangeStaleReasonLabels[reason] : 'Cause non enregistrée'
 const operatorFindings = computed(() => buildHisOperatorFindings(statusJobs.value, backupCoverageResults.value, backupCoverageErrors.value, Date.now(), statusHistory.value, backupPolicies.value))
 const operatorProposals = computed(() => buildHisOperatorProposals(operatorFindings.value))
 const operatorChangePreviews = computed(() => buildHisOperatorChangePreviews(operatorFindings.value, statusJobs.value.swag?.jobId ?? ''))
@@ -1187,7 +1188,7 @@ onUnmounted(() => {
               <small v-if="operatorChangePlanErrors[preview.id]" class="status-error">{{ operatorChangePlanErrors[preview.id] }}</small>
             </template>
             <div v-else class="operator-change-plan-summary">
-              <small v-if="operatorChangePlanDraftByPreview[preview.id].status === 'stale'" class="status-error">Motif : {{ operatorChangePlanStaleReasonLabels[operatorChangePlanDraftByPreview[preview.id].staleReason ?? ''] ?? 'Cause non enregistrée' }}<span v-if="operatorChangePlanDraftByPreview[preview.id].staleAt"> · {{ new Date(operatorChangePlanDraftByPreview[preview.id].staleAt).toLocaleString(locale === 'en' ? 'en-US' : 'fr-FR') }}</span></small>
+              <small v-if="operatorChangePlanDraftByPreview[preview.id].status === 'stale'" class="status-error">Motif : {{ operatorChangePlanStaleReasonLabels[operatorChangePlanDraftByPreview[preview.id].staleReason ?? ''] ?? 'Cause non enregistrée' }}<span v-if="operatorChangePlanDraftByPreview[preview.id].staleAt"> · {{ new Date(operatorChangePlanDraftByPreview[preview.id].staleAt ?? '').toLocaleString(locale === 'en' ? 'en-US' : 'fr-FR') }}</span></small>
               <span class="status-chip" :class="operatorChangePlanDraftByPreview[preview.id].status === 'approved-for-manual-review' ? 'status-succeeded' : operatorChangePlanDraftByPreview[preview.id].status === 'rejected' ? 'status-failed' : 'status-queued'">{{ t(operatorChangePlanDraftByPreview[preview.id].status === 'approved-for-manual-review' ? 'Validé pour revue manuelle' : operatorChangePlanDraftByPreview[preview.id].status === 'rejected' ? 'Brouillon rejeté' : operatorChangePlanDraftByPreview[preview.id].status === 'stale' ? 'Dossier invalidé — nouvelle revue requise' : 'Brouillon à examiner') }}</span>
               <p><strong>{{ t('Digest') }} :</strong> <code>{{ operatorChangePlanDraftByPreview[preview.id].planDigest.slice(0, 16) }}…</code></p>
               <p><strong>{{ t('Proposition') }}</strong></p>
