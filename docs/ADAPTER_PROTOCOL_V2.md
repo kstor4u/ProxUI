@@ -38,4 +38,4 @@ Verification rejects stale/future receipts, mismatched request/nonce/adapter/tar
 
 ## Operational gate
 
-The current protocol helpers verify and persist signed envelopes. They do not dispatch work. The HIS mutating worker remains disabled and absent from the normal deployment path. Any future mutation requires a separate protocol revision, threat model, disposable preproduction evidence, independent security review and explicit human GO.
+Protocol v1 envelopes are rejected by the v2 verifier; previously stored v1 receipts lack the v2 adapter/nonce provenance and cannot be reconciled as v2 evidence. The current protocol helpers verify and persist signed envelopes. They do not dispatch work. The HIS mutating worker remains disabled and absent from the normal deployment path. Any future mutation requires a separate protocol revision, threat model, disposable preproduction evidence, independent security review and explicit human GO.
