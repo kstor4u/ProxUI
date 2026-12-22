@@ -119,15 +119,42 @@ export async function persistApplicationDeploymentPreview(
   }
 }
 
+export async function expireApplicationDeploymentPlans(ownerId: string, now: Date = new Date(), limit = 500) {
+  assertIdentity(ownerId)
+  if (!Number.isInteger(limit) || limit < 1 || limit > 1000 || !Number.isFinite(now.getTime())) {
+    throw new Error('Invalid deployment plan expiry query')
+  }
+  const expired = await ApplicationDeploymentPlan.find({
+    ownerId, status: { $in: ['preview', 'blocked'] }, expiresAt: { $lte: now },
+  }).select('_id planDigest').sort({ expiresAt: 1, _id: 1 }).limit(limit).lean()
+  let changed = 0
+  for (const plan of expired) {
+    const update = await ApplicationDeploymentPlan.updateOne(
+      { _id: plan._id, ownerId, status: { $in: ['preview', 'blocked'] }, expiresAt: { $lte: now } },
+      { $set: { status: 'expired', staleReasons: ['expired'] } },
+    )
+    if (update.modifiedCount === 1) {
+      changed += 1
+      await appendApplicationDeploymentPlanEvent({
+        ownerId, planId: String(plan._id), type: 'preview.expired',
+        planDigest: plan.planDigest, staleReasons: ['expired'], occurredAt: now,
+      })
+    }
+  }
+  return changed
+}
+
 export async function getApplicationDeploymentPlan(ownerId: string, planId: string) {
   assertIdentity(ownerId)
   if (!Types.ObjectId.isValid(planId)) throw new Error('Invalid deployment plan ID')
+  await expireApplicationDeploymentPlans(ownerId)
   return ApplicationDeploymentPlan.findOne({ _id: planId, ownerId }).select('-ownerId -createdBy -freshness -approvedBy').lean()
 }
 
 export async function listApplicationDeploymentPlans(ownerId: string, limit = 20) {
   assertIdentity(ownerId)
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error('Invalid deployment plan limit')
+  await expireApplicationDeploymentPlans(ownerId)
   return ApplicationDeploymentPlan.find({ ownerId })
     .select('-freshness -ownerId -createdBy -approvedBy')
     .sort({ createdAt: -1, _id: -1 })
