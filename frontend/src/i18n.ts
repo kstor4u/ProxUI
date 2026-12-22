@@ -758,6 +758,8 @@ const english: Record<string, string> = {
   'Expiré': 'Expired',
   'Expire bientôt': 'Expiring soon',
   'Valide': 'Valid',
+  'Certificats Let’s Encrypt non référencés par les routes': 'Let’s Encrypt certificates not referenced by routes',
+  'Aucun certificat Let’s Encrypt non référencé détecté.': 'No unreferenced Let’s Encrypt certificate detected.',
   'Certificats TLS': 'TLS certificates',
   'Aucun domaine détecté dans la configuration Nginx.': 'No domain detected in Nginx configuration.',
   'Inventaire indisponible': 'Inventory unavailable',
