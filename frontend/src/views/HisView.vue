@@ -12,7 +12,7 @@ import { api, apiError } from '../services/api'
 import { buildHisOperatorChangePreviews, buildHisOperatorFindings, buildHisOperatorProposals, isHisOperatorFindingReviewed } from '../services/hisDiagnostics'
 import { buildHisOperatorChangePlanRunbook } from '../services/hisChangePlanRunbook'
 import { buildHisStatusTransitions } from '../services/hisStatusHistory'
-import { buildHisBackupRestorePreview, type HisBackupRestorePreview } from '../services/hisBackupRestorePreview'
+import { buildHisBackupRestorePreview, isHisBackupRestorePreviewCurrent, type HisBackupRestorePreview } from '../services/hisBackupRestorePreview'
 import { buildHisBackupRestoreRunbook } from '../services/hisBackupRestoreRunbook'
 import { useAuthStore } from '../stores/auth'
 
@@ -689,7 +689,7 @@ function previewServiceBackupRestore(service: HisService, target: HisBackupTarge
     restoreNotes: service.restoreNotes,
     target: { serverId: target.serverId, node: target.node, type: target.type, vmid: target.vmid },
     archive: { volid: archive.volid, ...(archive.ctime !== undefined ? { ctime: archive.ctime } : {}), ...(archive.size !== undefined ? { size: archive.size } : {}), ...(archive.vmid !== undefined ? { vmid: archive.vmid } : {}), ...(archive.format ? { format: archive.format } : {}) },
-    ...(backupPolicies.value[service.id] ? { retentionPolicy: { enabled: backupPolicies.value[service.id].enabled, maxAgeDays: backupPolicies.value[service.id].maxAgeDays, minimumArchives: backupPolicies.value[service.id].minimumArchives } } : {}),
+    ...(backupPolicies.value[service.id] ? { retentionPolicy: { enabled: backupPolicies.value[service.id].enabled, maxAgeDays: backupPolicies.value[service.id].maxAgeDays, minimumArchives: backupPolicies.value[service.id].minimumArchives, ...(backupPolicies.value[service.id].updatedAt ? { updatedAt: backupPolicies.value[service.id].updatedAt } : {}) } } : {}),
     archiveCount: target.backups.length,
   })
   backupRestorePreviews.value = { ...backupRestorePreviews.value, [preview.id]: preview }
@@ -697,6 +697,31 @@ function previewServiceBackupRestore(service: HisService, target: HisBackupTarge
 async function copyBackupRestoreRunbook(preview: HisBackupRestorePreview) {
   backupRestoreRunbookErrors.value[preview.id] = ''
   backupRestoreRunbookCopied.value[preview.id] = false
+  const service = services.value.find((item) => item.id === preview.serviceId)
+  const target = backupCoverageResults.value[preview.serviceId]?.find((item) =>
+    item.serverId === preview.target.serverId && item.node === preview.target.node
+    && item.type === preview.target.type && item.vmid === preview.target.vmid,
+  )
+  const archive = target?.backups.find((item) => item.volid === preview.archive.volid)
+  if (!service || !target || target.error || !archive) {
+    backupRestoreRunbookErrors.value[preview.id] = t('La source a changé ou n’est plus disponible. Rechargez les archives et recréez la prévisualisation.')
+    return
+  }
+  const policy = backupPolicies.value[service.id]
+  const currentInput = {
+    serviceId: service.id,
+    serviceName: service.name,
+    backupScope: service.backupScope,
+    restoreNotes: service.restoreNotes,
+    target: { serverId: target.serverId, node: target.node, type: target.type, vmid: target.vmid },
+    archive: { volid: archive.volid, ...(archive.ctime !== undefined ? { ctime: archive.ctime } : {}), ...(archive.size !== undefined ? { size: archive.size } : {}), ...(archive.vmid !== undefined ? { vmid: archive.vmid } : {}), ...(archive.format ? { format: archive.format } : {}) },
+    ...(policy ? { retentionPolicy: { enabled: policy.enabled, maxAgeDays: policy.maxAgeDays, minimumArchives: policy.minimumArchives, ...(policy.updatedAt ? { updatedAt: policy.updatedAt } : {}) } } : {}),
+    archiveCount: target.backups.length,
+  }
+  if (!isHisBackupRestorePreviewCurrent(preview, currentInput)) {
+    backupRestoreRunbookErrors.value[preview.id] = t('Les archives ou la politique ont changé depuis cette prévisualisation. Rechargez les archives et recréez le dossier.')
+    return
+  }
   try {
     await navigator.clipboard.writeText(buildHisBackupRestoreRunbook(preview))
     backupRestoreRunbookCopied.value[preview.id] = true
