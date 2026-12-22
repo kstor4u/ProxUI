@@ -186,7 +186,7 @@ onMounted(async () => { await Promise.all([load(), loadOptions()]) })
           <h3>{{ t('Paramètres déclarés') }}</h3>
           <label v-for="parameter in selectedTemplate.spec.parameters" :key="parameter.key" class="parameter-field">
             <span><strong>{{ parameter.key }}</strong><small>{{ parameter.description }} · {{ parameter.required ? t('Obligatoire') : t('Facultatif') }}</small></span>
-            <select v-if="parameter.allowedValues?.length" v-model="parameterValues[parameter.key]">
+            <select v-if="parameter.allowedValues?.length" v-model="parameterValues[parameter.key]" :required="parameter.required">
               <option v-for="allowed in parameter.allowedValues" :key="String(allowed)" :value="allowed">{{ String(allowed) }}</option>
             </select>
             <input v-else-if="parameter.type === 'integer'" v-model.number="parameterValues[parameter.key]" type="number" :min="parameter.minimum" :max="parameter.maximum" step="1" :required="parameter.required" />
