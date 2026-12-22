@@ -107,7 +107,7 @@ export async function listHisOperatorChangePlanDrafts(ownerId: string) {
       const reviewAt = review?.reviewedAt instanceof Date ? review.reviewedAt : new Date(review?.reviewedAt ?? Number.NaN)
       const staleReason = !latestObservation ? 'observation-missing'
         : !snapshotFresh ? 'observation-stale'
-          : !review?.routeSnapshotDigest || review.decision !== 'accepted_for_planning' || !Number.isFinite(reviewAt.getTime()) ? 'review-missing'
+          : !review?.routeSnapshotDigest || !review.sourceJobId || review.decision !== 'accepted_for_planning' || !Number.isFinite(reviewAt.getTime()) ? 'review-missing'
             : observedAt.getTime() > reviewAt.getTime() || review.sourceJobId !== latestObservation?.jobId ? 'observation-superseded'
               : review.routeSnapshotDigest !== latestObservation.routeSnapshotDigest ? 'snapshot-changed' : undefined
       if (staleReason) {
@@ -231,7 +231,7 @@ export async function decideHisOperatorChangePlanDraft(input: {
       const staleReason = !latestObservation ? 'observation-missing'
         : !Number.isFinite(observedAt.getTime()) || observedAt.getTime() > Date.now()
           || Date.now() - observedAt.getTime() > 5 * 60 * 1000 ? 'observation-stale'
-            : !review?.routeSnapshotDigest || !latestObservation?.routeSnapshotDigest || review.decision !== 'accepted_for_planning' || !Number.isFinite(reviewedAt.getTime()) ? 'review-missing'
+            : !review?.routeSnapshotDigest || !review.sourceJobId || !latestObservation?.routeSnapshotDigest || review.decision !== 'accepted_for_planning' || !Number.isFinite(reviewedAt.getTime()) ? 'review-missing'
               : observedAt.getTime() > reviewedAt.getTime() || (draft.sourceJobId && latestObservation?.jobId !== draft.sourceJobId) ? 'observation-superseded' : 'snapshot-changed'
       await HisOperatorChangePlanDraft.findOneAndUpdate(
         { _id: new Types.ObjectId(input.draftId), ownerId: input.ownerId, status: draft.status },
