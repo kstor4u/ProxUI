@@ -151,8 +151,9 @@ export async function getActiveHisAdapterPublicKey(input: {
   }
   const record = await HisAdapterTrustKey.findOne({
     ownerId: input.ownerId, keyId: input.keyId, instanceId: input.instanceId,
-    target: input.target, status: 'active',
-    $or: [{ expiresAt: null }, { expiresAt: { $gt: now } }],
+    'target.serverId': input.target.serverId, 'target.guestType': input.target.guestType,
+    'target.guestId': input.target.guestId, 'target.instanceId': input.target.instanceId,
+    status: 'active', $or: [{ expiresAt: null }, { expiresAt: { $gt: now } }],
   }).select('+publicKeyPem').lean()
   if (!record) throw new HisAdapterTrustKeyError('revoked', 'No active, unexpired key is trusted for this exact adapter target.')
   await assertHisAgentPreprodGate({ ownerId: input.ownerId, instanceId: input.instanceId, target: input.target, keyFingerprint: record.fingerprint, now })
