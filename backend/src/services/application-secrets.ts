@@ -10,24 +10,25 @@ function assertOwner(ownerId: string) {
   if (!Types.ObjectId.isValid(ownerId)) throw new Error('Invalid secret owner')
 }
 
-export function createApplicationSecret(ownerId: string, name: string, plaintext: string) {
+export async function createApplicationSecret(ownerId: string, name: string, plaintext: string) {
   assertOwner(ownerId)
   if (typeof name !== 'string' || !secretNamePattern.test(name.trim())) throw new Error('Invalid secret name')
   if (typeof plaintext !== 'string' || plaintext.length < 1 || Buffer.byteLength(plaintext, 'utf8') > 16384) {
     throw new Error('Invalid secret value')
   }
   const encrypted = encryptSecret(plaintext)
-  return ApplicationSecret.create({
+  const record = await ApplicationSecret.create({
     ownerId,
     secretRef: randomUUID(),
     name: name.trim(),
     ...encrypted,
     revokedAt: null,
-  }).then((record: { secretRef: string; name: string; createdAt?: Date }) => ({
+  })
+  return {
     secretRef: record.secretRef,
     name: record.name,
     createdAt: record.createdAt,
-  }))
+  }
 }
 
 /** Metadata only: encrypted fields are never selected or serialized. */
