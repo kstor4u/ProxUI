@@ -114,7 +114,9 @@ export async function createHisOperatorChangePlanDraft(input: {
   const swagObservedAt = latestSwagObservation?.observedAt instanceof Date
     ? latestSwagObservation.observedAt : new Date(latestSwagObservation?.observedAt ?? Number.NaN)
   if (!Number.isFinite(swagObservedAt.getTime()) || swagObservedAt.getTime() > reviewedAt.getTime()
-    || Date.now() - swagObservedAt.getTime() > 5 * 60 * 1000) {
+    || Date.now() - swagObservedAt.getTime() > 5 * 60 * 1000
+    || !latestSwagObservation?.routeSnapshotDigest
+    || latestSwagObservation.routeSnapshotDigest !== review.routeSnapshotDigest) {
     throw new HisOperatorChangePlanDraftError('expired', 'SWAG observations changed or became stale after review; refresh the observation and review the finding again')
   }
   const proposalSchema = review.kind === 'dns-record-review' ? dnsProposal : review.kind === 'tls-san-review' ? tlsProposal : routeProposal
@@ -181,7 +183,9 @@ export async function decideHisOperatorChangePlanDraft(input: {
     const observedAt = latestObservation?.observedAt instanceof Date ? latestObservation.observedAt : new Date(latestObservation?.observedAt ?? Number.NaN)
     if (review?.decision !== 'accepted_for_planning' || !Number.isFinite(reviewedAt.getTime())
       || !Number.isFinite(observedAt.getTime()) || observedAt.getTime() > reviewedAt.getTime()
-      || Date.now() - observedAt.getTime() > 5 * 60 * 1000) {
+      || Date.now() - observedAt.getTime() > 5 * 60 * 1000
+      || !latestObservation?.routeSnapshotDigest
+      || latestObservation.routeSnapshotDigest !== review?.routeSnapshotDigest) {
       throw new HisOperatorChangePlanDraftError('expired', 'SWAG observations changed or became stale; refresh the observation and review the finding again')
     }
   }
