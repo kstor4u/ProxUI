@@ -228,6 +228,87 @@ export function buildHisOperatorProposals(findings: HisOperatorFinding[]): HisOp
 }
 
 
+export type HisOperatorChangePreview = {
+  id: string
+  findingId: string
+  serviceId: string
+  kind: 'dns-record-review' | 'tls-san-review' | 'route-owner-review'
+  title: string
+  evidence: string
+  requiredInputs: string[]
+  safetyGates: string[]
+  executionAvailable: false
+}
+
+export function buildHisOperatorChangePreviews(findings: HisOperatorFinding[]): HisOperatorChangePreview[] {
+  return findings.flatMap((finding) => {
+    if (finding.id.startsWith('route-dns:') && finding.severity === 'warning') {
+      return [{
+        id: `change-preview:${finding.id}`,
+        findingId: finding.id,
+        serviceId: finding.serviceId,
+        kind: 'dns-record-review' as const,
+        title: 'Préparer une revue d’enregistrement DNS',
+        evidence: finding.detail ?? 'Le résolveur de l’hôte Proxmox ne retourne aucun résultat.',
+        requiredInputs: [
+          'Nom DNS attendu et zone faisant autorité.',
+          'Adresse ou cible attendue, fournie et confirmée par l’administrateur.',
+          'Résultat de comparaison depuis le LAN, le WAN et le conteneur SWAG.',
+        ],
+        safetyGates: [
+          'Confirmer le propriétaire de la zone DNS et le TTL actuel.',
+          'Vérifier qu’aucun enregistrement concurrent ou split-horizon n’explique l’écart.',
+          'Faire valider toute modification par un administrateur hors de ProxUI.',
+        ],
+        executionAvailable: false as const,
+      }]
+    }
+    if (finding.id.startsWith('route-cert:')) {
+      return [{
+        id: `change-preview:${finding.id}`,
+        findingId: finding.id,
+        serviceId: finding.serviceId,
+        kind: 'tls-san-review' as const,
+        title: 'Préparer une revue de couverture TLS',
+        evidence: finding.detail ?? finding.message,
+        requiredInputs: [
+          'Nom DNS exact présenté par les clients.',
+          'SAN du certificat actuellement servi, vérifié depuis un client.',
+          'État du renouvellement ACME et méthode de validation du domaine.',
+        ],
+        safetyGates: [
+          'Confirmer le certificat actif et sa chaîne de confiance.',
+          'Vérifier que le challenge ACME est joignable avant tout renouvellement.',
+          'Ne jamais remplacer, supprimer ou recharger un certificat automatiquement.',
+        ],
+        executionAvailable: false as const,
+      }]
+    }
+    if (finding.id.startsWith('route-owner:')) {
+      return [{
+        id: `change-preview:${finding.id}`,
+        findingId: finding.id,
+        serviceId: finding.serviceId,
+        kind: 'route-owner-review' as const,
+        title: 'Préparer une revue de destination applicative',
+        evidence: finding.detail ?? finding.message,
+        requiredInputs: [
+          'Fichier de configuration de route identifié par l’administrateur.',
+          'Service propriétaire confirmé dans le catalogue et l’inventaire runtime.',
+          'Cible upstream attendue et vérifiée depuis le réseau SWAG.',
+        ],
+        safetyGates: [
+          'Confirmer l’identité du service et l’upstream réel.',
+          'Vérifier les dépendances et les règles d’accès avant toute modification.',
+          'Exiger une approbation explicite et un plan de retour arrière documenté.',
+        ],
+        executionAvailable: false as const,
+      }]
+    }
+    return []
+  }).slice(0, 12)
+}
+
 export type HisOperatorReviewSnapshot = Pick<HisOperatorFinding, 'severity' | 'serviceId' | 'message' | 'detail' | 'recommendation'> & {
   findingId: string
   reviewedAt: string
