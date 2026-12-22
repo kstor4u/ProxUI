@@ -38,7 +38,7 @@ export const applicationCatalogEntryInputSchema = z.object({
   }, 'Documentation URL must use HTTPS without embedded credentials'),
   source: z.object({
     kind: z.enum(['his-manifest', 'github-release', 'oci-image', 'apt-package', 'local']),
-    locator: z.string().min(1).max(200).regex(/^[A-Za-z0-9][A-Za-z0-9._:/@+-]*$/),
+    locator: z.string().min(1).max(200).regex(/^[A-Za-z0-9][A-Za-z0-9._:/@+-]*$/).refine((value) => !value.includes('://') && !value.split('/').some((segment) => segment === '.' || segment === '..'), 'Source locator must be a bounded identifier, not a URL or traversing path'),
     digest: z.string().regex(/^[a-f0-9]{64}$/),
   }).strict(),
 }).strict().superRefine((entry, ctx) => {

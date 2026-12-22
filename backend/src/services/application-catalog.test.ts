@@ -68,4 +68,31 @@ describe('ProxUI application catalog contract', () => {
     expect(applicationCatalogEntryInputSchema.safeParse({ ...input(), source: { ...input().source, digest: 'bad' } }).success).toBe(false)
     expect(applicationCatalogEntryInputSchema.safeParse({ ...input(), appId: '../shell' }).success).toBe(false)
   })
+  it('rejects unsafe URL schemes, malformed source locators and unsupported enums', () => {
+    for (const documentationUrl of ['javascript:alert(1)', 'file:///etc/passwd', 'ftp://example.test/file']) {
+      expect(applicationCatalogEntryInputSchema.safeParse({ ...input(), documentationUrl }).success).toBe(false)
+    }
+    for (const locator of ['../etc/passwd', 'https://attacker.test/manifest', 'x'.repeat(201)]) {
+      expect(applicationCatalogEntryInputSchema.safeParse({
+        ...input(), source: { ...input().source, locator },
+      }).success).toBe(false)
+    }
+    expect(applicationCatalogEntryInputSchema.safeParse({ ...input(), architectures: ['riscv64'] }).success).toBe(false)
+    expect(applicationCatalogEntryInputSchema.safeParse({ ...input(), guestTypes: ['docker'] }).success).toBe(false)
+  })
+
+  it('enforces collection bounds and strict nested resource shapes', () => {
+    expect(applicationCatalogEntryInputSchema.safeParse({
+      ...input(), categories: Array.from({ length: 21 }, (_, index) => 'category-' + index),
+    }).success).toBe(false)
+    expect(applicationCatalogEntryInputSchema.safeParse({
+      ...input(), dependencies: Array.from({ length: 51 }, (_, index) => ({
+        appId: 'dependency-' + index, versionConstraint: '*',
+      })),
+    }).success).toBe(false)
+    const extraResourceField = input()
+    ;(extraResourceField.resources.minimum as Record<string, unknown>).command = 'id'
+    expect(applicationCatalogEntryInputSchema.safeParse(extraResourceField).success).toBe(false)
+  })
+
 })
