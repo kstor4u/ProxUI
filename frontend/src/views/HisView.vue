@@ -598,6 +598,18 @@ const riskLabels: Record<HisService['risk'], string> = {
 function serviceInventory(serviceId: string) {
   return inventory.value?.services.find((item) => item.serviceId === serviceId)
 }
+function backupTargetSummary(target: HisBackupTargetResult) {
+  if (target.error || !target.backups.length) return ''
+  const timestamps = target.backups.map((archive) => archive.ctime).filter((value): value is number => Number.isFinite(value) && (value as number) > 0)
+  const latest = timestamps.length ? Math.max(...timestamps) : undefined
+  const ageDays = latest === undefined ? undefined : Math.floor((Date.now() / 1000 - latest) / 86_400)
+  const totalBytes = target.backups.reduce((sum, archive) => sum + (Number.isFinite(archive.size) ? archive.size ?? 0 : 0), 0)
+  const parts = [target.backups.length + ' ' + t('archives visibles')]
+  parts.push(latest === undefined ? t('Date de dernière archive inconnue') : t('Dernière archive') + ' : ' + new Date(latest * 1000).toLocaleString(locale.value))
+  if (ageDays !== undefined && ageDays >= 0) parts.push(t('Âge') + ' : ' + ageDays + ' ' + t('jours'))
+  if (totalBytes > 0) parts.push(t('Volume total') + ' : ' + (totalBytes / 1_073_741_824).toFixed(2) + ' GiB')
+  return parts.join(' · ')
+}
 function serviceBackupTargets(service: HisService) {
   if (service.backupTarget === 'dynamic-guest') {
     return serviceRuntimeEntries(service.id).map((entry) => ({
@@ -1018,6 +1030,7 @@ onUnmounted(() => {
             <p v-if="backupCoverageErrors[service.id]" class="status-error" role="status">{{ backupCoverageErrors[service.id] }}</p>
             <div v-for="target in backupCoverageResults[service.id] ?? []" :key="target.key" class="his-backup-target">
               <strong>{{ target.label }}</strong>
+              <p v-if="!target.error && target.backups.length" class="muted">{{ backupTargetSummary(target) }}</p>
               <p v-if="target.error" class="status-error">{{ target.error }}</p>
               <p v-else-if="!target.backups.length" class="muted">{{ t('Aucune archive retournée pour cet invité.') }}</p>
               <ul v-else><li v-for="archive in target.backups" :key="archive.volid">{{ archive.volid }} · {{ archive.ctime ? new Date(archive.ctime * 1000).toLocaleString(locale === 'en' ? 'en-US' : 'fr-FR') : t('Date inconnue') }}<span v-if="archive.size"> · {{ (archive.size / 1073741824).toFixed(2) }} GiB</span></li></ul>
