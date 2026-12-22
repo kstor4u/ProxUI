@@ -74,6 +74,14 @@ describe('credential encryption', () => {
     expect(() => encryptSecret('secret')).toThrow(/invalid key entry/)
   })
 
+  it('handles valid key IDs that collide with Object prototype properties', () => {
+    delete process.env.PROXOS_ENCRYPTION_KEY
+    process.env.PROXOS_ENCRYPTION_KEYRING_JSON = JSON.stringify({ constructor: Buffer.alloc(32, 8).toString('base64') })
+    process.env.PROXOS_ENCRYPTION_ACTIVE_KEY_ID = 'constructor'
+    const encrypted = encryptSecret('prototype-safe')
+    expect(decryptSecret(encrypted)).toBe('prototype-safe')
+  })
+
   it('rejects an active key ID that is absent from the keyring', () => {
     delete process.env.PROXOS_ENCRYPTION_KEY
     process.env.PROXOS_ENCRYPTION_KEYRING_JSON = JSON.stringify({ v1: Buffer.alloc(32, 2).toString('base64') })
