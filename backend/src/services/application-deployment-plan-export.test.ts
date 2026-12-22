@@ -12,7 +12,7 @@ const plan = () => ({
     schemaVersion: 1 as const,
     template: { templateId: 'paperless-default', appId: 'paperless', version: '2.14.7', digest: 'a'.repeat(64) },
     target: { serverId: 'server-1', node: 'pve-1', guestType: 'lxc' as const, guestId: 204 },
-    inventoryDigest: 'c'.repeat(64),
+    inventoryDigest: 'c'.repeat(64), catalogDigest: 'b'.repeat(64), policyDigest: 'd'.repeat(64),
     planDigest: 'e'.repeat(64),
     generatedAt: '2026-12-22T12:00:00.000Z',
     expiresAt: '2026-12-22T12:05:00.000Z',
