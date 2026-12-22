@@ -125,4 +125,32 @@ describe('declarative application template DSL', () => {
     }
   })
 
+
+  it('rejects constraints that do not match parameter types and invalid defaults', () => {
+    const wrongLength = input()
+    ;(wrongLength.parameters as Array<Record<string, unknown>>)[2] = {
+      key: 'PORT', type: 'integer', required: false, description: 'Port', minLength: 2,
+    }
+    expect(applicationDeploymentTemplateInputSchema.safeParse(wrongLength).success).toBe(false)
+
+    const wrongNumeric = input()
+    ;(wrongNumeric.parameters as Array<Record<string, unknown>>)[0] = {
+      key: 'URL', type: 'string', required: false, description: 'URL', minimum: 1,
+    }
+    expect(applicationDeploymentTemplateInputSchema.safeParse(wrongNumeric).success).toBe(false)
+
+    const invalidDefault = input()
+    ;(invalidDefault.parameters as Array<Record<string, unknown>>)[0] = {
+      key: 'MODE', type: 'string', required: false, description: 'Mode',
+      defaultValue: 'unsafe', allowedValues: ['safe'],
+    }
+    expect(applicationDeploymentTemplateInputSchema.safeParse(invalidDefault).success).toBe(false)
+
+    const secretAllowed = input()
+    ;(secretAllowed.parameters as Array<Record<string, unknown>>)[1] = {
+      key: 'SECRET', type: 'secret', required: true, description: 'Secret', allowedValues: ['literal'],
+    }
+    expect(applicationDeploymentTemplateInputSchema.safeParse(secretAllowed).success).toBe(false)
+  })
+
 })
