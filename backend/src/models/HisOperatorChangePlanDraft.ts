@@ -14,7 +14,7 @@ const hisOperatorChangePlanDraftSchema = new Schema({
   impacts: { type: [String], required: true, maxlength: 8 },
   rollback: { type: String, required: true, maxlength: 500 },
   status: { type: String, enum: ['draft', 'approved-for-manual-review', 'rejected', 'withdrawn', 'stale'], required: true, default: 'draft' },
-  staleReason: { type: String, enum: ['observation-missing', 'observation-stale', 'review-missing', 'snapshot-changed'], default: undefined },
+  staleReason: { type: String, enum: ['observation-missing', 'observation-stale', 'observation-superseded', 'review-missing', 'snapshot-changed'], default: undefined },
   staleAt: { type: Date, default: undefined },
   reviewedBy: { type: Schema.Types.ObjectId, default: undefined },
   reviewedAt: { type: Date, default: undefined },
