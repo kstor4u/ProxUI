@@ -30,7 +30,7 @@ const request = {
 }
 const acceptedReview = {
   ownerId, previewId, findingId: 'route-dns:app.example.com', serviceId: 'swag',
-  kind: 'dns-record-review', decision: 'accepted_for_planning', reviewedAt: new Date(), routeSnapshotDigest: 'a'.repeat(64),
+  kind: 'dns-record-review', decision: 'accepted_for_planning', reviewedAt: new Date(), sourceJobId: '11111111-1111-4111-8111-111111111111', routeSnapshotDigest: 'a'.repeat(64),
 }
 
 function latestSwagObservation(value: unknown) {
@@ -44,9 +44,9 @@ function queryResult(value: unknown) {
 describe('HIS operator change plan drafts', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    findLatestSwagObservation.mockReturnValue(latestSwagObservation({ observedAt: acceptedReview.reviewedAt, routeSnapshotDigest: 'a'.repeat(64) }))
+    findLatestSwagObservation.mockReturnValue(latestSwagObservation({ jobId: acceptedReview.sourceJobId, observedAt: acceptedReview.reviewedAt, routeSnapshotDigest: 'a'.repeat(64) }))
     findReview.mockReturnValue({ lean: () => Promise.resolve(acceptedReview) })
-    findOne.mockReturnValue({ lean: () => Promise.resolve({ previewId, ownerId }) })
+    findOne.mockReturnValue({ lean: () => Promise.resolve({ _id: '507f1f77bcf86cd799439013', previewId, ownerId, status: 'draft', planDigest: 'a'.repeat(64), expiresAt: new Date(Date.now() + 60_000), sourceJobId: acceptedReview.sourceJobId, routeSnapshotDigest: acceptedReview.routeSnapshotDigest, sourceObservedAt: acceptedReview.reviewedAt, sourceReviewedAt: acceptedReview.reviewedAt }) })
   })
 
   it('validates idempotency keys and rejects unexpected request fields', () => {
@@ -64,6 +64,8 @@ describe('HIS operator change plan drafts', () => {
       { ownerId, previewId, idempotencyKey: request.idempotencyKey },
       expect.objectContaining({ $setOnInsert: expect.objectContaining({
         ownerId, actorId, executionAvailable: false, status: 'draft',
+        sourceJobId: acceptedReview.sourceJobId, routeSnapshotDigest: acceptedReview.routeSnapshotDigest,
+        sourceObservedAt: acceptedReview.reviewedAt, sourceReviewedAt: acceptedReview.reviewedAt,
         preconditions: expect.arrayContaining([expect.stringContaining('zone autoritaire')]),
         impacts: expect.any(Array), rollback: expect.stringContaining('Restaurer'),
       }) }),
@@ -207,10 +209,10 @@ describe('HIS operator change plan drafts', () => {
     ]
     findDrafts.mockReturnValueOnce(queryResult(rows)).mockReturnValueOnce(queryResult(rows))
     findReviews.mockReturnValue({ select: vi.fn().mockReturnThis(), lean: vi.fn().mockResolvedValue([
-      { previewId: 'preview-1', decision: 'accepted_for_planning', reviewedAt: new Date(Date.now() - 1000), routeSnapshotDigest: 'a'.repeat(64) },
-      { previewId: 'preview-2', decision: 'accepted_for_planning', reviewedAt: new Date(Date.now() - 1000), routeSnapshotDigest: 'a'.repeat(64) },
+      { previewId: 'preview-1', decision: 'accepted_for_planning', reviewedAt: new Date(Date.now() - 1000), sourceJobId: '11111111-1111-4111-8111-111111111111', routeSnapshotDigest: 'a'.repeat(64) },
+      { previewId: 'preview-2', decision: 'accepted_for_planning', reviewedAt: new Date(Date.now() - 1000), sourceJobId: '11111111-1111-4111-8111-111111111111', routeSnapshotDigest: 'a'.repeat(64) },
     ]) })
-    findLatestSwagObservation.mockReturnValue(latestSwagObservation({ observedAt: new Date(), routeSnapshotDigest: 'b'.repeat(64) }))
+    findLatestSwagObservation.mockReturnValue(latestSwagObservation({ jobId: '11111111-1111-4111-8111-111111111111', observedAt: new Date(), routeSnapshotDigest: 'b'.repeat(64) }))
     findOneAndUpdate.mockReturnValue(queryResult(null))
     await listHisOperatorChangePlanDrafts(ownerId)
     expect(findReviews).toHaveBeenCalledTimes(1)
@@ -238,8 +240,8 @@ describe('HIS operator change plan drafts', () => {
     const listQuery = queryResult(rows)
     findDrafts.mockReturnValueOnce(activeQuery).mockReturnValueOnce(listQuery)
     const reviewedAt = new Date()
-    findReviews.mockReturnValue({ select: vi.fn().mockReturnThis(), lean: () => Promise.resolve([{ previewId, decision: 'accepted_for_planning', reviewedAt, routeSnapshotDigest: 'a'.repeat(64) }]) })
-    findLatestSwagObservation.mockReturnValue(latestSwagObservation({ observedAt: new Date(reviewedAt.getTime() - 1000), routeSnapshotDigest: 'b'.repeat(64) }))
+    findReviews.mockReturnValue({ select: vi.fn().mockReturnThis(), lean: () => Promise.resolve([{ previewId, decision: 'accepted_for_planning', reviewedAt, sourceJobId: '11111111-1111-4111-8111-111111111111', routeSnapshotDigest: 'a'.repeat(64) }]) })
+    findLatestSwagObservation.mockReturnValue(latestSwagObservation({ jobId: '11111111-1111-4111-8111-111111111111', observedAt: new Date(reviewedAt.getTime() - 1000), routeSnapshotDigest: 'b'.repeat(64) }))
     findOneAndUpdate.mockReturnValue(queryResult({ ...rows[0], status: 'stale' }))
     await expect(listHisOperatorChangePlanDrafts(ownerId)).resolves.toBe(rows)
     expect(findOneAndUpdate).toHaveBeenCalledWith(
@@ -251,8 +253,8 @@ describe('HIS operator change plan drafts', () => {
 
   it.each([
     ['observation-missing', undefined, { decision: 'accepted_for_planning', reviewedAt: new Date(), routeSnapshotDigest: 'a'.repeat(64) }],
-    ['observation-stale', { observedAt: new Date(Date.now() - 6 * 60 * 1000), routeSnapshotDigest: 'a'.repeat(64) }, { decision: 'accepted_for_planning', reviewedAt: new Date(), routeSnapshotDigest: 'a'.repeat(64) }],
-    ['review-missing', { observedAt: new Date(), routeSnapshotDigest: 'a'.repeat(64) }, undefined],
+    ['observation-stale', { jobId: '11111111-1111-4111-8111-111111111111', observedAt: new Date(Date.now() - 6 * 60 * 1000), routeSnapshotDigest: 'a'.repeat(64) }, { decision: 'accepted_for_planning', reviewedAt: new Date(), sourceJobId: '11111111-1111-4111-8111-111111111111', routeSnapshotDigest: 'a'.repeat(64) }],
+    ['review-missing', { jobId: '11111111-1111-4111-8111-111111111111', observedAt: new Date(), routeSnapshotDigest: 'a'.repeat(64) }, undefined],
   ] as const)('persists %s as the stale cause', async (reason, observation, review) => {
     const draftId = '507f1f77bcf86cd799439013'
     const rows = [{ _id: draftId, previewId, status: 'draft' }]
@@ -275,8 +277,8 @@ describe('HIS operator change plan drafts', () => {
     const rows = [{ _id: draftId, previewId, status: 'draft' }]
     findDrafts.mockReturnValueOnce({ select: vi.fn().mockReturnThis(), lean: vi.fn().mockResolvedValue(rows) })
       .mockReturnValueOnce(queryResult(rows))
-    findReviews.mockReturnValue({ select: vi.fn().mockReturnThis(), lean: () => Promise.resolve([{ previewId, decision: 'accepted_for_planning', reviewedAt, routeSnapshotDigest: 'a'.repeat(64) }]) })
-    findLatestSwagObservation.mockReturnValue(latestSwagObservation({ observedAt: new Date(), routeSnapshotDigest: 'a'.repeat(64) }))
+    findReviews.mockReturnValue({ select: vi.fn().mockReturnThis(), lean: () => Promise.resolve([{ previewId, decision: 'accepted_for_planning', reviewedAt, sourceJobId: '11111111-1111-4111-8111-111111111111', routeSnapshotDigest: 'a'.repeat(64) }]) })
+    findLatestSwagObservation.mockReturnValue(latestSwagObservation({ jobId: '22222222-2222-4222-8222-222222222222', observedAt: new Date(), routeSnapshotDigest: 'a'.repeat(64) }))
     findOneAndUpdate.mockReturnValue(queryResult({ ...rows[0], status: 'stale', staleReason: 'observation-superseded' }))
     await listHisOperatorChangePlanDrafts(ownerId)
     expect(findOneAndUpdate).toHaveBeenCalledWith(
