@@ -118,3 +118,46 @@ export async function approveApplicationDeploymentPlan(input: {
   })
   return approved
 }
+
+
+/** Revoke a recorded approval before any future execution capability is considered. */
+export async function revokeApplicationDeploymentPlanApproval(input: {
+  ownerId: string
+  actorId: string
+  planId: string
+  expectedPlanDigest: string
+  confirmation: string
+  now?: Date
+}) {
+  const now = input.now ?? new Date()
+  if (![input.ownerId, input.actorId, input.planId].every(Types.ObjectId.isValid)
+    || !/^[a-f0-9]{64}$/.test(input.expectedPlanDigest)
+    || input.confirmation !== 'REVOKE ' + input.expectedPlanDigest
+    || !Number.isFinite(now.getTime())) {
+    throw new ApplicationDeploymentApprovalError('invalid', 'Invalid deployment approval revocation confirmation.')
+  }
+  const plan = await ApplicationDeploymentPlan.findOne({
+    _id: input.planId, ownerId: input.ownerId,
+  }).lean()
+  if (!plan) throw new ApplicationDeploymentApprovalError('not_found', 'Deployment plan not found.')
+  if (plan.status !== 'approved' || plan.approvedDigest !== input.expectedPlanDigest) {
+    throw new ApplicationDeploymentApprovalError('conflict', 'Deployment plan has no matching active approval.')
+  }
+  const revoked = await ApplicationDeploymentPlan.findOneAndUpdate({
+    _id: input.planId, ownerId: input.ownerId, status: 'approved',
+    planDigest: input.expectedPlanDigest, approvedDigest: input.expectedPlanDigest,
+  }, {
+    $set: {
+      status: 'revoked',
+      revokedBy: input.actorId,
+      revokedAt: now,
+      revokedDigest: input.expectedPlanDigest,
+    },
+  }, { new: true, runValidators: true }).select('-ownerId -createdBy -freshness -approvedBy -revokedBy').lean()
+  if (!revoked) throw new ApplicationDeploymentApprovalError('conflict', 'Deployment approval changed during revocation.')
+  await appendApplicationDeploymentPlanEvent({
+    ownerId: input.ownerId, planId: input.planId, actorId: input.actorId,
+    type: 'preview.revoked', planDigest: input.expectedPlanDigest, occurredAt: now,
+  })
+  return revoked
+}
