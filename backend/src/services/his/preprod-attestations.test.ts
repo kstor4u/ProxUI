@@ -67,8 +67,11 @@ describe('HIS disposable pre-production attestation gate', () => {
   })
 
   it('approves only a fully passing attestation with exact digest confirmation', async () => {
-    const attestationDigest = 'a'.repeat(64)
-    mocks.findOne.mockReturnValue({ lean: vi.fn().mockResolvedValue({ checks, status: 'submitted' }) })
+    const input = validInput()
+    const attestationDigest = createHisAgentPreprodAttestationDigest(input)
+    mocks.findOne.mockReturnValue({ lean: vi.fn().mockResolvedValue({
+      ...input, ownerId, attestationDigest, status: 'submitted',
+    }) })
     mocks.findOneAndUpdate.mockReturnValue({ select: vi.fn().mockReturnThis(), lean: vi.fn().mockResolvedValue({ status: 'approved', attestationDigest }) })
     await expect(approveHisAgentPreprodAttestation({
       ownerId, actorId, instanceId: target.instanceId, runId, attestationDigest,
@@ -86,9 +89,13 @@ describe('HIS disposable pre-production attestation gate', () => {
   })
 
   it('refuses approval if one required check failed', async () => {
-    const attestationDigest = 'a'.repeat(64)
+    const input = validInput()
+    const failedChecks = checks.map((check, index) => index === 0 ? { ...check, status: 'failed' as const } : check)
+    const failedInput = { ...input, checks: failedChecks }
+    const attestationDigest = createHisAgentPreprodAttestationDigest(failedInput)
+    const failedSignature = sign(null, Buffer.from(attestationDigest, 'hex'), runnerPair.privateKey).toString('base64url')
     mocks.findOne.mockReturnValue({ lean: vi.fn().mockResolvedValue({
-      checks: checks.map((check, index) => index === 0 ? { ...check, status: 'failed' } : check),
+      ...failedInput, runnerSignature: failedSignature, ownerId, attestationDigest, status: 'submitted',
     }) })
     await expect(approveHisAgentPreprodAttestation({
       ownerId, actorId, instanceId: target.instanceId, runId, attestationDigest,
