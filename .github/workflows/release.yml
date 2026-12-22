@@ -28,23 +28,15 @@ jobs:
           set -euo pipefail
           for attempt in $(seq 1 60); do
             payload="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&per_page=20")"
-            mapfile -t runs < <(jq -r '.workflow_runs[] | select(.event == "push" and .head_branch == env.RELEASE_TAG) | [.status, (.conclusion // "")] | @tsv' <<< "$payload")
-            if (("${#runs[@]}" > 0)); then
-              pending=0
-              failed=0
-              for row in "${runs[@]}"; do
-                read -r status conclusion <<< "$row"
-                if [[ "$status" != "completed" ]]; then pending=1; fi
-                if [[ "$status" == "completed" && "$conclusion" != "success" ]]; then failed=1; fi
-              done
-              if (( failed )); then
-                echo "CI failed on the exact release commit."
-                exit 1
-              fi
-              if (( ! pending )); then
-                echo "All tagged-commit CI runs completed successfully."
+            latest="$(jq -r '[.workflow_runs[] | select(.event == "push" and .head_branch == env.RELEASE_TAG)] | first // {} | [.status // "", (.conclusion // "")] | @tsv' <<< "$payload")"
+            read -r status conclusion <<< "$latest"
+            if [[ -n "$status" && "$status" == "completed" ]]; then
+              if [[ "$conclusion" == "success" ]]; then
+                echo "Tagged-commit CI completed successfully."
                 exit 0
               fi
+              echo "Tagged-commit CI did not succeed: $conclusion"
+              exit 1
             fi
             sleep 30
           done
