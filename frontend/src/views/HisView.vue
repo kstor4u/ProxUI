@@ -9,7 +9,7 @@ import { CanvasRenderer } from 'echarts/renderers'
 import { GraphChart } from 'echarts/charts'
 import { LegendComponent, TooltipComponent } from 'echarts/components'
 import { api, apiError } from '../services/api'
-import { buildHisOperatorFindings, buildHisOperatorProposals } from '../services/hisDiagnostics'
+import { buildHisOperatorFindings, buildHisOperatorProposals, isHisOperatorFindingReviewed } from '../services/hisDiagnostics'
 import { useAuthStore } from '../stores/auth'
 
 const { t, locale } = useI18n()
@@ -822,7 +822,7 @@ onUnmounted(() => {
         <div><strong>{{ t(finding.message) }}</strong><small v-if="finding.detail" class="muted">{{ finding.detail }}</small><small class="muted">{{ t(finding.recommendation) }}</small></div>
         <div class="operator-finding-actions">
           <span class="role-label">{{ t(finding.serviceId) }}</span>
-          <span v-if="operatorReviews[finding.id]" class="status-chip status-succeeded">{{ t('Examiné') }}</span>
+          <span v-if="isHisOperatorFindingReviewed(finding, operatorReviews[finding.id])" class="status-chip status-succeeded">{{ t('Examiné') }}</span>
           <button v-else-if="auth.user?.role === 'admin'" class="text-button" :disabled="operatorReviewSaving[finding.id]" @click="acknowledgeOperatorFinding(finding)">{{ t(operatorReviewSaving[finding.id] ? 'Enregistrement…' : 'Marquer comme examiné') }}</button>
           <small v-if="operatorReviewErrors[finding.id]" class="status-error">{{ operatorReviewErrors[finding.id] }}</small>
         </div>
