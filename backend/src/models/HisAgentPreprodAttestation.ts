@@ -1,0 +1,40 @@
+import { Schema, model, models, type InferSchemaType } from 'mongoose'
+
+const hisAgentPreprodCheckSchema = new Schema({
+  id: { type: String, required: true, immutable: true, maxlength: 64, match: /^[a-z0-9][a-z0-9.-]*$/ },
+  status: { type: String, enum: ['passed', 'failed'], required: true, immutable: true },
+  evidenceDigest: { type: String, required: true, immutable: true, match: /^[a-f0-9]{64}$/ },
+}, { _id: false, strict: 'throw' })
+
+const hisAgentPreprodAttestationSchema = new Schema({
+  ownerId: { type: Schema.Types.ObjectId, required: true, immutable: true },
+  instanceId: { type: String, required: true, immutable: true, maxlength: 128 },
+  runId: { type: String, required: true, immutable: true, match: /^[0-9a-f-]{36}$/ },
+  environmentType: { type: String, enum: ['disposable'], required: true, immutable: true },
+  target: {
+    serverId: { type: String, required: true, immutable: true, maxlength: 128 },
+    guestType: { type: String, enum: ['qemu', 'lxc'], required: true, immutable: true },
+    guestId: { type: Number, required: true, min: 100, max: 999999999, immutable: true },
+    instanceId: { type: String, required: true, immutable: true, maxlength: 128 },
+  },
+  agentVersion: { type: String, required: true, immutable: true, maxlength: 64 },
+  protocolVersion: { type: Number, enum: [1], required: true, immutable: true },
+  proxmoxVersion: { type: String, required: true, immutable: true, maxlength: 32 },
+  checks: { type: [hisAgentPreprodCheckSchema], required: true, immutable: true, validate: (value: unknown[]) => value.length === 16 },
+  bundleDigest: { type: String, required: true, immutable: true, match: /^[a-f0-9]{64}$/ },
+  attestationDigest: { type: String, required: true, immutable: true, match: /^[a-f0-9]{64}$/ },
+  submittedBy: { type: Schema.Types.ObjectId, required: true, immutable: true },
+  status: { type: String, enum: ['submitted', 'approved', 'rejected', 'revoked'], required: true, default: 'submitted' },
+  reviewedBy: { type: Schema.Types.ObjectId, default: null },
+  reviewedAt: { type: Date, default: null },
+  expiresAt: { type: Date, default: null },
+  revokedBy: { type: Schema.Types.ObjectId, default: null },
+  revokedAt: { type: Date, default: null },
+}, { timestamps: true, versionKey: false, minimize: false, strict: 'throw' })
+
+hisAgentPreprodAttestationSchema.index({ ownerId: 1, instanceId: 1, runId: 1 }, { unique: true })
+hisAgentPreprodAttestationSchema.index({ ownerId: 1, instanceId: 1, status: 1, expiresAt: 1 })
+
+export type HisAgentPreprodAttestationDocument = InferSchemaType<typeof hisAgentPreprodAttestationSchema>
+export const HisAgentPreprodAttestation = models.HisAgentPreprodAttestation
+  || model('HisAgentPreprodAttestation', hisAgentPreprodAttestationSchema)
