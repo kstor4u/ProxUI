@@ -134,6 +134,7 @@ La V0.7 reprend les meilleures idées de ces projets sans dupliquer leurs périm
   - [x] C3a — Synthèse des archives visibles : nombre, date de la plus récente, âge et volume total.
   - [x] C3b — Alertes de fraîcheur (> 7 jours) et de profondeur de rétention (< 2 archives), explicitement indicatives et non assimilées à une politique configurée.
   - [ ] C3c — Définition d'une politique par service configurable et vérification de cohérence applicative des données.
+  - [x] C4 — Prévisualisation locale, non exécutable et liée à l'archive et à l'identité source exactes, avec périmètre, précautions et contrôles préalables.
   - [ ] C3 — Évaluation de fraîcheur/rétention, cohérence applicative et plan de restauration vérifiable par service.
 - [ ] **V0.7-D — Accès réseau applicatif :** inventaire read-only des domaines, routes, certificats et points d'entrée ; mutations réseau dans une tranche indépendante.
   - [x] D1 — Sonde SWAG read-only : domaines Nginx et dates d'expiration des certificats Let's Encrypt, avec sorties filtrées et bornées.
