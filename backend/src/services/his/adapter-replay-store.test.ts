@@ -17,7 +17,7 @@ const adapterId = 'his-local'
 const adapterVersion = '1.2.3'
 const nonce = 'b'.repeat(64)
 const consumedRequest = (requestId: string) => ({
-  ownerId, requestId, adapterId, adapterVersion, nonce, planDigest, target,
+  ownerId, protocolVersion: 2, requestId, adapterId, adapterVersion, nonce, planDigest, target,
   issuedAt: new Date(now.getTime() - 1000), expiresAt: new Date(now.getTime() + 60000),
 })
 const query = (value: unknown) => ({ lean: vi.fn().mockResolvedValue(value) })
@@ -35,7 +35,7 @@ describe('persistent HIS adapter replay store', () => {
     const result = await verifyAndConsumeAdapterPlanRequest({ ownerId, envelope, publicKey, expectedTarget: target, expectedAdapterId: adapterId, expectedAdapterVersion: adapterVersion, now })
     expect(result.requestDigest).toMatch(/^[a-f0-9]{64}$/)
     expect(mocks.requestCreate).toHaveBeenCalledWith(expect.objectContaining({
-      ownerId, requestId: envelope.requestId, adapterId, adapterVersion, nonce: envelope.nonce, planDigest, target,
+      ownerId, protocolVersion: 2, requestId: envelope.requestId, adapterId, adapterVersion, nonce: envelope.nonce, planDigest, target,
     }))
     mocks.requestCreate.mockRejectedValueOnce({ code: 11000 })
     await expect(verifyAndConsumeAdapterPlanRequest({ ownerId, envelope, publicKey, expectedTarget: target, expectedAdapterId: adapterId, expectedAdapterVersion: adapterVersion, now }))
@@ -56,7 +56,7 @@ describe('persistent HIS adapter replay store', () => {
     })
     expect(result.receipt.effectState).toBe('verified_complete')
     expect(mocks.receiptCreate).toHaveBeenCalledWith(expect.objectContaining({
-      ownerId, receiptId: receipt.receiptId, requestId, nonce, adapterId, adapterVersion, planDigest, target, effectState: 'verified_complete',
+      ownerId, protocolVersion: 2, receiptId: receipt.receiptId, requestId, nonce, adapterId, adapterVersion, planDigest, target, effectState: 'verified_complete',
     }))
   })
 
