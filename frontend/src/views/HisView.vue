@@ -149,7 +149,7 @@ type HisStatusJob = {
   status: 'queued' | 'running' | 'succeeded' | 'failed'
   createdAt: string
   updatedAt: string
-  result?: { schemaVersion: 1; requestId: string; result: { schemaVersion: 1; serviceId: string; operation: 'status'; guestId: number; state: HisStatusState; components: Array<{ name: string; state: HisStatusState }>; observedAt: string; routeInventory?: { status: 'complete' | 'partial' | 'unavailable'; domains: string[]; routes?: Array<{ domain: string; serviceId: 'docker' | 'monitor' | 'ai' | 'proxui' | 'portal' | 'webapps' | null; certificateCoverage: 'covered' | 'not_covered' | 'unknown'; dnsStatus: 'resolved' | 'unresolved' | 'unknown' }>; certificates: Array<{ name: string; expiresAt: string | null; state: 'valid' | 'expiring_soon' | 'expired' | 'unknown'; domains?: string[] }>; error?: string } } }
+  result?: { schemaVersion: 1; requestId: string; result: { schemaVersion: 1; serviceId: string; operation: 'status'; guestId: number; state: HisStatusState; components: Array<{ name: string; state: HisStatusState }>; observedAt: string; routeInventory?: { status: 'complete' | 'partial' | 'unavailable'; domains: string[]; routes?: Array<{ domain: string; serviceId: 'docker' | 'monitor' | 'ai' | 'proxui' | 'portal' | 'webapps' | null; certificateCoverage: 'covered' | 'not_covered' | 'unknown'; dnsStatus: 'resolved' | 'unresolved' | 'unknown' }>; certificates: Array<{ name: string; expiresAt: string | null; state: 'valid' | 'expiring_soon' | 'expired' | 'unknown'; domains?: string[] }>; unreferencedCertificatesStatus?: 'complete' | 'partial' | 'unavailable'; unreferencedCertificates?: Array<{ name: string; expiresAt: string | null; state: 'valid' | 'expiring_soon' | 'expired' | 'unknown'; domains?: string[] }>; error?: string } } }
   error?: string
 }
 type HisInventoryMatch = {
@@ -1496,6 +1496,21 @@ onUnmounted(() => {
                 </li>
               </ul>
               <p v-else class="muted">{{ t('Aucun certificat Let’s Encrypt correspondant détecté.') }}</p>
+              <div v-if="statusJobs[service.id].result!.result.routeInventory!.unreferencedCertificatesStatus">
+                <div class="his-route-heading">
+                  <strong>{{ t('Certificats Let’s Encrypt non référencés par les routes') }}</strong>
+                  <span class="status-chip" :class="'status-' + statusJobs[service.id].result!.result.routeInventory!.unreferencedCertificatesStatus">{{ t(statusJobs[service.id].result!.result.routeInventory!.unreferencedCertificatesStatus === 'complete' ? 'Inventaire complet' : statusJobs[service.id].result!.result.routeInventory!.unreferencedCertificatesStatus === 'partial' ? 'Inventaire partiel' : 'Inventaire indisponible') }}</span>
+                </div>
+                <ul v-if="statusJobs[service.id].result!.result.routeInventory!.unreferencedCertificates?.length" class="his-route-cert-list">
+                  <li v-for="certificate in statusJobs[service.id].result!.result.routeInventory!.unreferencedCertificates" :key="certificate.name">
+                    <span>{{ certificate.name }}</span>
+                    <span class="status-chip" :class="'status-' + (certificate.state === 'valid' ? 'succeeded' : certificate.state === 'unknown' ? 'queued' : 'failed')">{{ t(certificate.state === 'valid' ? 'Valide' : certificate.state === 'expiring_soon' ? 'Expire bientôt' : certificate.state === 'expired' ? 'Expiré' : 'Inconnu') }}</span>
+                    <small v-if="certificate.expiresAt">{{ t('Expiration') }} : {{ new Date(certificate.expiresAt).toLocaleDateString(locale === 'en' ? 'en-US' : 'fr-FR') }}</small>
+                    <small v-if="certificate.domains?.length">{{ t('Noms DNS du certificat') }} : {{ certificate.domains.join(', ') }}</small>
+                  </li>
+                </ul>
+                <p v-else class="muted">{{ t('Aucun certificat Let’s Encrypt non référencé détecté.') }}</p>
+              </div>
               <p class="muted">{{ t('Inventaire lu depuis nginx -T ; aucune configuration ni aucun certificat ne sont modifiés.') }}</p>
             </section>
           </template>
