@@ -21,6 +21,7 @@ const hisAgentPreprodAttestationSchema = new Schema({
   protocolVersion: { type: Number, enum: [1], required: true, immutable: true },
   proxmoxVersion: { type: String, required: true, immutable: true, maxlength: 32 },
   checks: { type: [hisAgentPreprodCheckSchema], required: true, immutable: true, validate: (value: unknown[]) => value.length === 16 },
+  keyFingerprint: { type: String, required: true, immutable: true, match: /^[a-f0-9]{64}$/ },
   bundleDigest: { type: String, required: true, immutable: true, match: /^[a-f0-9]{64}$/ },
   attestationDigest: { type: String, required: true, immutable: true, match: /^[a-f0-9]{64}$/ },
   submittedBy: { type: Schema.Types.ObjectId, required: true, immutable: true },
