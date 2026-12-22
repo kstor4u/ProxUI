@@ -7,6 +7,7 @@ import {
   getApplicationDeploymentPlan,
   listApplicationDeploymentPlans,
 } from '../services/application-deployment-plans.js'
+import { listApplicationDeploymentPlanEvents } from '../services/application-deployment-plan-events.js'
 
 export const applicationDeploymentsRouter = Router()
 applicationDeploymentsRouter.use(requireAuth)
@@ -32,6 +33,19 @@ applicationDeploymentsRouter.get('/:planId', asyncHandler(async (req, res) => {
   if (!plan) { res.status(404).json({ error: 'Plan introuvable.' }); return }
   res.setHeader('Cache-Control', 'no-store')
   res.json({ plan })
+}))
+
+applicationDeploymentsRouter.get('/:planId/events', asyncHandler(async (req, res) => {
+  if (!req.session.userId) { res.status(401).json({ error: 'Authentification requise.' }); return }
+  const planId = z.string().regex(/^[a-f0-9]{24}$/).safeParse(req.params.planId)
+  if (!planId.success) { res.status(400).json({ error: 'Identifiant de plan invalide.' }); return }
+  const parsed = z.object({ limit: z.coerce.number().int().min(1).max(100).default(50) }).strict().safeParse(req.query)
+  if (!parsed.success) { res.status(400).json({ error: 'Limite de timeline invalide.' }); return }
+  const plan = await getApplicationDeploymentPlan(req.session.userId, planId.data)
+  if (!plan) { res.status(404).json({ error: 'Plan introuvable.' }); return }
+  const events = await listApplicationDeploymentPlanEvents(req.session.userId, planId.data, parsed.data.limit)
+  res.setHeader('Cache-Control', 'no-store')
+  res.json({ events })
 }))
 
 const exportSchema = z.object({ format: z.enum(['json', 'markdown']).default('json') }).strict()
