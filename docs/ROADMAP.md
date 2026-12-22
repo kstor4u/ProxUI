@@ -136,7 +136,10 @@ La V0.7 reprend les meilleures idées de ces projets sans dupliquer leurs périm
   - [x] C3c — Politique de fraîcheur et de profondeur configurable par service, persistée par propriétaire et modifiable par administrateur.
   - [ ] C3d — Vérification de cohérence applicative des données et preuves de restauration.
   - [x] C3d-a — Évalue la complétude et la plausibilité des métadonnées date/taille d'une archive ; distingue complete/incomplete/invalid sans prétendre vérifier l'intégrité de l'archive.
-- [ ] E5 — Provenance immuable des brouillons : sonde source, empreinte snapshot et horodatages observation/revue liés au digest, revalidés à l'approbation et repris depuis la persistance dans l'export.
+  - [ ] C3d-b — Compare le type et le VMID extraits du nom d'archive ainsi que le VMID des métadonnées à l'identité exacte de l'invité source ; expose matched/mismatch/unknown sans exécuter de restauration.
+  - [ ] C3d-c — Vérifie que le format déclaré ou déduit (`vma*` pour QEMU, `tar*` pour LXC) est cohérent avec le type d'invité, sans lire l'archive.
+  - [ ] C3d-d — Compare l'âge d'une archive au seuil de rétention configuré pour le service ; distingue seuil respecté, dépassé, absent ou métadonnée inexploitable.
+  - [ ] C3d-e — Compare le nombre d'archives visibles au minimum configuré pour la cible ; distingue seuil atteint, insuffisant, politique absente et mesure inconnue.
   - [x] C4 — Prévisualisation locale, non exécutable et liée à l'archive et à l'identité source exactes, avec périmètre, précautions et contrôles préalables.
   - [ ] C3 — Évaluation de fraîcheur/rétention, cohérence applicative et plan de restauration vérifiable par service.
 - [ ] **V0.7-D — Accès réseau applicatif :** inventaire read-only des domaines, routes, certificats et points d'entrée ; mutations réseau dans une tranche indépendante.
