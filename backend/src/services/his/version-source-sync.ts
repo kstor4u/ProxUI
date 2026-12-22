@@ -22,8 +22,7 @@ export async function saveHisVersionSourcePolicy(input: {
   maxAgeSeconds?: number
 }, allowlist: HisVersionSourceAllowlist) {
   if (![input.ownerId, input.actorId].every(Types.ObjectId.isValid)) throw new HisVersionSourceSyncError('invalid', 'Invalid version source owner.')
-  const policy = buildHisVersionSourcePolicy(input, allowlist)
-  if (policy.enabled && policy.sourceKind !== 'github-release') throw new HisVersionSourceSyncError('not_supported', 'Only allowlisted GitHub release sources can currently be enabled for synchronization.')
+  let policy: ReturnType<typeof buildHisVersionSourcePolicy>\n  try { policy = buildHisVersionSourcePolicy(input, allowlist) }\n  catch { throw new HisVersionSourceSyncError('invalid', 'Version source is not present in the server allowlist or has an invalid policy.') }\n  if (policy.enabled && policy.sourceKind !== 'github-release') throw new HisVersionSourceSyncError('not_supported', 'Only allowlisted GitHub release sources can currently be enabled for synchronization.')
   return HisVersionSourcePolicy.findOneAndUpdate({
     ownerId: input.ownerId,
     serviceId: policy.serviceId,
@@ -73,7 +72,7 @@ export async function syncHisVersionSource(input: {
   }).lean()
   if (!policy) throw new HisVersionSourceSyncError('not_found', 'Version source policy not found.')
   if (!policy.enabled) throw new HisVersionSourceSyncError('disabled', 'Version source synchronization is disabled.')
-  if (!buildHisVersionSourcePolicy(policy, input.allowlist)) throw new HisVersionSourceSyncError('invalid', 'Version source policy is invalid.')
+  try { buildHisVersionSourcePolicy(policy, input.allowlist) }\n  catch { throw new HisVersionSourceSyncError('invalid', 'Version source policy is no longer present in the server allowlist.') }
   if (policy.sourceKind !== 'github-release') throw new HisVersionSourceSyncError('not_supported', 'This source provider has no synchronizer yet.')
 
   try {
