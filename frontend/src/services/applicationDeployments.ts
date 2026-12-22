@@ -3,17 +3,47 @@ import { api } from './api'
 export type ApplicationDeploymentPlan = {
   _id: string
   planDigest: string
-  status: 'preview' | 'blocked' | 'invalidated' | 'expired'
+  status: 'preview' | 'blocked' | 'invalidated' | 'expired' | 'approved' | 'revoked'
   staleReasons: string[]
   expiresAt: string
   createdAt: string
+  approvedAt?: string | null
+  approvedDigest?: string | null
+  revokedAt?: string | null
+  revokedDigest?: string | null
   preview: {
     template: { templateId: string; appId: string; version: string; digest: string }
     target: { serverId: string; node: string; guestType: 'qemu' | 'lxc'; guestId: number }
+    desired: {
+      guestType: 'qemu' | 'lxc'
+      architecture: string
+      resources: { minimum: { vcpu: number; memoryMiB: number; diskGiB: number }; recommended: { vcpu: number; memoryMiB: number; diskGiB: number } }
+      disk: { storageClass: string; sizeGiB: number }
+      network: { bridge: string; vlanTag?: number; firewall: boolean }
+      ports: Array<{ name: string; protocol: 'tcp' | 'udp'; guestPort: number; hostPort?: number }>
+      volumes: Array<{ name: string; storageClass: string; sizeGiB: number; mountPath: string }>
+      backupPolicy: { required: boolean; maxAgeDays?: number; minimumArchives?: number } | null
+    }
+    observed: {
+      proxmoxVersion: string | null
+      architecture: string | null
+      availableVcpu: number | null
+      availableMemoryMiB: number | null
+      storageClasses: Array<{ id: string; type?: string; availableGiB: number }> | null
+      bridges: Array<{ name: string; vlanAware?: boolean }> | null
+      guestIdAvailable: boolean | null
+      backupPolicyStatus: 'compliant' | 'non_compliant' | 'not_required' | 'unknown'
+    }
+    inventoryDigest: string
+    catalogDigest: string
+    policyDigest: string
+    parameterDigest: string
+    planDigest: string
     generatedAt: string
     expiresAt: string
     readyForReview: boolean
     checks: Array<{ code: string; state: 'passed' | 'blocked' | 'unknown'; summary: string }>
+    dependencyOrder: string[]
     blockers: string[]
     unknowns: string[]
     effects: string[]
@@ -48,9 +78,42 @@ export async function downloadApplicationDeploymentPlanExport(planId: string, fo
   URL.revokeObjectURL(url)
 }
 
+export async function createApplicationDeploymentPreview(input: {
+  templateId: string
+  appVersion: string
+  serverId: string
+  node: string
+  guestId: number
+  parameters?: Record<string, unknown>
+}) {
+  const response = await api.post<{ plan: ApplicationDeploymentPlan; preview: ApplicationDeploymentPlan['preview']; reused: boolean }>(
+    '/catalog/deployments/preview',
+    { ...input, idempotencyKey: crypto.randomUUID() },
+  )
+  return response.data
+}
+
+export async function approveApplicationDeploymentPlan(input: {
+  planId: string
+  expectedPlanDigest: string
+  confirmation: string
+  parameters?: Record<string, unknown>
+}) {
+  const response = await api.post<{ plan: ApplicationDeploymentPlan; executionAvailable: false }>(
+    '/catalog/deployments/' + encodeURIComponent(input.planId) + '/approve',
+    {
+      expectedPlanDigest: input.expectedPlanDigest,
+      confirmation: input.confirmation,
+      parameters: input.parameters ?? {},
+    },
+  )
+  return response.data
+}
+
+
 export type ApplicationDeploymentPlanEvent = {
   _id: string
-  type: 'preview.created' | 'preview.reused' | 'preview.invalidated' | 'preview.expired'
+  type: 'preview.created' | 'preview.reused' | 'preview.invalidated' | 'preview.expired' | 'preview.approved' | 'preview.revoked'
   planDigest: string
   staleReasons: string[]
   occurredAt: string
@@ -62,4 +125,54 @@ export async function listApplicationDeploymentPlanEvents(planId: string, limit 
     { params: { limit } },
   )
   return response.data.events
+}
+
+export type ApplicationDeploymentBatchPreviewResult = {
+  index: number
+  guestId?: number
+  node?: string
+  status: 'created' | 'reused' | 'failed'
+  planId?: string
+  planStatus?: ApplicationDeploymentPlan['status']
+  planDigest?: string
+  reused?: boolean
+  blockers?: string[]
+  unknowns?: string[]
+  error?: string
+}
+
+export async function createApplicationDeploymentPreviewBatch(input: {
+  templateId: string
+  appVersion: string
+  serverId: string
+  targets: Array<{ node: string; guestId: number }>
+  parameters?: Record<string, unknown>
+}) {
+  const response = await api.post<{ results: ApplicationDeploymentBatchPreviewResult[]; total: number; created: number; reused: number }>(
+    '/catalog/deployments/batch-preview',
+    {
+      items: input.targets.map((target) => ({
+        templateId: input.templateId,
+        appVersion: input.appVersion,
+        serverId: input.serverId,
+        node: target.node,
+        guestId: target.guestId,
+        parameters: input.parameters ?? {},
+        idempotencyKey: crypto.randomUUID(),
+      })),
+    },
+  )
+  return response.data
+}
+
+export async function revokeApplicationDeploymentPlanApproval(input: {
+  planId: string
+  expectedPlanDigest: string
+  confirmation: string
+}) {
+  const response = await api.post<{ plan: ApplicationDeploymentPlan; executionAvailable: false }>(
+    '/catalog/deployments/' + encodeURIComponent(input.planId) + '/revoke-approval',
+    { expectedPlanDigest: input.expectedPlanDigest, confirmation: input.confirmation },
+  )
+  return response.data
 }
