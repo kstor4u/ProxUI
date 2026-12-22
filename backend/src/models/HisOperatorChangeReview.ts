@@ -8,6 +8,8 @@ const hisOperatorChangeReviewSchema = new Schema({
   kind: { type: String, enum: ['dns-record-review', 'tls-san-review', 'route-owner-review'], required: true },
   decision: { type: String, enum: ['needs_evidence', 'accepted_for_planning', 'rejected'], required: true },
   evidence: { type: String, required: true, maxlength: 256 },
+  sourceJobId: { type: String, required: true, match: /^[0-9a-f-]{36}$/ },
+  routeSnapshotDigest: { type: String, required: true, match: /^[a-f0-9]{64}$/ },
   actorId: { type: Schema.Types.ObjectId, required: true },
   reviewedAt: { type: Date, required: true },
 }, { timestamps: true, versionKey: false, minimize: false })

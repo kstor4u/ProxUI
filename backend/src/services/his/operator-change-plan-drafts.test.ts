@@ -30,7 +30,7 @@ const request = {
 }
 const acceptedReview = {
   ownerId, previewId, findingId: 'route-dns:app.example.com', serviceId: 'swag',
-  kind: 'dns-record-review', decision: 'accepted_for_planning', reviewedAt: new Date(),
+  kind: 'dns-record-review', decision: 'accepted_for_planning', reviewedAt: new Date(), routeSnapshotDigest: 'a'.repeat(64),
 }
 
 function latestSwagObservation(value: unknown) {
@@ -44,7 +44,7 @@ function queryResult(value: unknown) {
 describe('HIS operator change plan drafts', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    findLatestSwagObservation.mockReturnValue(latestSwagObservation({ observedAt: acceptedReview.reviewedAt }))
+    findLatestSwagObservation.mockReturnValue(latestSwagObservation({ observedAt: acceptedReview.reviewedAt, routeSnapshotDigest: 'a'.repeat(64) }))
     findReview.mockReturnValue({ lean: () => Promise.resolve(acceptedReview) })
     findOne.mockReturnValue({ lean: () => Promise.resolve({ previewId, ownerId }) })
   })
@@ -92,10 +92,10 @@ describe('HIS operator change plan drafts', () => {
 
   it('rejects drafts when SWAG observations are newer than the review or older than five minutes', async () => {
     findReview.mockReturnValue({ lean: () => Promise.resolve(acceptedReview) })
-    findLatestSwagObservation.mockReturnValue(latestSwagObservation({ observedAt: new Date(acceptedReview.reviewedAt.getTime() + 1) }))
+    findLatestSwagObservation.mockReturnValue(latestSwagObservation({ observedAt: new Date(acceptedReview.reviewedAt.getTime() + 1), routeSnapshotDigest: 'b'.repeat(64) }))
     await expect(createHisOperatorChangePlanDraft({ ownerId, actorId, previewId, request }))
       .rejects.toMatchObject({ code: 'expired' })
-    findLatestSwagObservation.mockReturnValue(latestSwagObservation({ observedAt: new Date(Date.now() - 5 * 60 * 1000 - 1) }))
+    findLatestSwagObservation.mockReturnValue(latestSwagObservation({ observedAt: new Date(Date.now() - 5 * 60 * 1000 - 1), routeSnapshotDigest: 'a'.repeat(64) }))
     await expect(createHisOperatorChangePlanDraft({ ownerId, actorId, previewId, request }))
       .rejects.toMatchObject({ code: 'expired' })
   })
@@ -196,11 +196,30 @@ describe('HIS operator change plan drafts', () => {
 
   it('lists only the current owner drafts and rejects invalid identities', async () => {
     const rows = [{ previewId }]
+    const activeQuery = { select: vi.fn().mockReturnThis(), lean: vi.fn().mockResolvedValue([]) }
     const query = queryResult(rows)
-    findDrafts.mockReturnValue(query)
+    findDrafts.mockReturnValueOnce(activeQuery).mockReturnValueOnce(query)
     await expect(listHisOperatorChangePlanDrafts(ownerId)).resolves.toBe(rows)
-    expect(findDrafts).toHaveBeenCalledWith({ ownerId })
+    expect(findDrafts).toHaveBeenNthCalledWith(1, { ownerId, status: { $in: ['draft', 'approved-for-manual-review'] } })
+    expect(findDrafts).toHaveBeenNthCalledWith(2, { ownerId })
     expect(query.limit).toHaveBeenCalledWith(100)
     await expect(listHisOperatorChangePlanDrafts('invalid')).rejects.toThrow('Invalid change plan draft owner')
+  })
+
+  it('persists stale status when the reviewed SWAG snapshot changes', async () => {
+    const draftId = '507f1f77bcf86cd799439013'
+    const rows = [{ _id: draftId, previewId, status: 'draft' }]
+    const activeQuery = { select: vi.fn().mockReturnThis(), lean: vi.fn().mockResolvedValue(rows) }
+    const listQuery = queryResult(rows)
+    findDrafts.mockReturnValueOnce(activeQuery).mockReturnValueOnce(listQuery)
+    findReview.mockReturnValue({ lean: () => Promise.resolve({ routeSnapshotDigest: 'a'.repeat(64) }) })
+    findLatestSwagObservation.mockReturnValue(latestSwagObservation({ observedAt: new Date(), routeSnapshotDigest: 'b'.repeat(64) }))
+    findOneAndUpdate.mockReturnValue(queryResult({ ...rows[0], status: 'stale' }))
+    await expect(listHisOperatorChangePlanDrafts(ownerId)).resolves.toBe(rows)
+    expect(findOneAndUpdate).toHaveBeenCalledWith(
+      { _id: draftId, ownerId, status: 'draft' },
+      { $set: { status: 'stale' } },
+      { new: true, runValidators: true },
+    )
   })
 })

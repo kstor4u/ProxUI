@@ -31,7 +31,7 @@ Les routes de revue ne communiquent ni avec Proxmox ni avec l'agent HIS. Elles n
 
 ## Historique des sondes
 
-Chaque polling réussi d'une sonde enregistre une observation owner-scoped et dédupliquée par identifiant de tâche. L'historique conserve l'état du service, les composants et un résumé numérique des routes/certificats SWAG. Il ne conserve pas les domaines ni les noms de certificats. La lecture est bornée à 100 éléments par requête ; l'interface affiche les 20 plus récents. L'écriture de l'historique est non bloquante pour le résultat de la sonde.
+Chaque polling réussi d'une sonde enregistre une observation owner-scoped et dédupliquée par identifiant de tâche. L'historique conserve l'état du service, les composants, un résumé numérique et une empreinte SHA-256 canonique des domaines, routes, états DNS, couvertures TLS et métadonnées de certificats SWAG. L'empreinte permet de détecter un changement sans conserver les domaines ni les noms de certificats. La lecture est bornée à 100 éléments par requête ; l'interface affiche les 20 plus récents. L'écriture de l'historique est non bloquante pour le résultat de la sonde.
 
 ## Fraîcheur et profondeur des archives
 
@@ -52,6 +52,8 @@ La sonde vérifie au plus douze domaines exacts par observation avec `getent aho
 ## Prévisualisations de correction DNS, TLS et routes
 
 Les constats DNS non résolus, couverture TLS incohérente et propriétaire de route inconnu peuvent produire un dossier de prévisualisation. Celui-ci structure les preuves à recueillir, les informations manquantes et les garde-fous avant une éventuelle évolution. Il ne propose aucune adresse IP déduite, ne modifie aucun enregistrement DNS, certificat ou fichier Nginx et ne déclenche aucun renouvellement, rechargement ou redémarrage.
+
+Chaque prévisualisation est liée à l'identifiant de la sonde SWAG qui a produit ses constats. L'API refuse une revue si une observation plus récente a remplacé cette sonde entre l'affichage et la décision. Chaque revue administrateur capture l'empreinte de la dernière observation SWAG fraîche (5 minutes maximum). La création d'un brouillon et son approbation pour revue manuelle comparent cette empreinte à l'observation courante : toute différence DNS, TLS ou route invalide la revue et impose une nouvelle observation puis une nouvelle décision humaine. Une empreinte absente ou une observation périmée bloque le flux. Les brouillons et validations manuelles déjà enregistrés passent durablement à l'état `stale` lors de la consultation de l'historique si l'empreinte diffère ou si l'observation n'est plus fraîche. L'interface les marque comme invalidés et permet de repartir d'une nouvelle revue.
 
 Les données manquantes doivent être fournies et confirmées par un administrateur. Les vérifications depuis le résolveur de l'hôte Proxmox ne remplacent pas les vérifications depuis les clients LAN/WAN ou depuis le conteneur SWAG. Une future action devra passer par un plan déterministe lié à une cible exacte, une revue des préconditions, une approbation humaine explicite et un retour arrière documenté. L'exécution distante reste indisponible.
 
