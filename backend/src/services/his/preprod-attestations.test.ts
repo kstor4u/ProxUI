@@ -109,7 +109,8 @@ describe('HIS disposable pre-production attestation gate', () => {
     await expect(assertHisAgentPreprodGate({ ownerId, instanceId: target.instanceId, target, now }))
       .rejects.toMatchObject({ code: 'blocked' })
     expect(mocks.findOne).toHaveBeenCalledWith(expect.objectContaining({
-      ownerId, instanceId: target.instanceId, target, status: 'approved', expiresAt: { $gt: now },
+      ownerId, instanceId: target.instanceId, 'target.serverId': target.serverId, 'target.guestType': target.guestType,
+      'target.guestId': target.guestId, 'target.instanceId': target.instanceId, status: 'approved', expiresAt: { $gt: now },
     }))
   })
 })
