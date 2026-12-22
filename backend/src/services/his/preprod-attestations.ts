@@ -28,8 +28,10 @@ export function createHisAgentPreprodAttestationDigest(input: {
 }) {
   const canonical = {
     ownerId: input.ownerId, instanceId: input.instanceId, runId: input.runId,
-    target: input.target, agentVersion: input.agentVersion, protocolVersion: input.protocolVersion,
-    proxmoxVersion: input.proxmoxVersion, checks: [...input.checks].sort((a, b) => a.id.localeCompare(b.id)),
+    target: { serverId: input.target.serverId, guestType: input.target.guestType, guestId: input.target.guestId, instanceId: input.target.instanceId },
+    agentVersion: input.agentVersion, protocolVersion: input.protocolVersion,
+    proxmoxVersion: input.proxmoxVersion,
+    checks: [...input.checks].map((check) => ({ id: check.id, status: check.status, evidenceDigest: check.evidenceDigest })).sort((a, b) => a.id.localeCompare(b.id)),
     keyFingerprint: input.keyFingerprint, bundleDigest: input.bundleDigest, runnerKeyId: input.runnerKeyId,
   }
   return createHash('sha256').update(JSON.stringify(canonical), 'utf8').digest('hex')
@@ -70,7 +72,7 @@ export async function submitHisAgentPreprodAttestation(input: {
   try {
     runnerSignature = Buffer.from(input.runnerSignature, 'base64url')
     const publicKey = createPublicKey(runnerPublicKeyPem)
-    if (runnerSignature.length !== 64 || publicKey.asymmetricKeyType !== 'ed25519') throw new Error('Invalid runner key or signature.')
+    if (runnerSignature.length !== 64 || runnerSignature.toString('base64url') !== input.runnerSignature || publicKey.asymmetricKeyType !== 'ed25519') throw new Error('Invalid runner key or signature.')
     const digest = createHisAgentPreprodAttestationDigest(input)
     if (!verifySignature(null, Buffer.from(digest, 'hex'), publicKey, runnerSignature)) throw new Error('Invalid runner signature.')
   } catch {
