@@ -29,6 +29,7 @@ export type AuditAction =
   | 'his.adapter.key.emergency_stop'
   | 'his.adapter.preprod.submit'
   | 'his.adapter.preprod.approve'
+  | 'his.adapter.preprod.reject'
   | 'his.adapter.preprod.revoke'
   | 'his.adapter.key.revoke'
   | 'his.adapter.key.activate'
