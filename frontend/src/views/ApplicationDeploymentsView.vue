@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { api, apiError } from '../services/api'
@@ -26,14 +26,16 @@ const loading = ref(false)
 const detailLoading = ref(false)
 const error = ref('')
 const creating = ref(false)
-const templates = ref<Array<{ templateId: string; appId: string; appVersion: string; trustState: string }>>([])
+type TemplateOption = { templateId: string; appId: string; appVersion: string; trustState: string; spec: { parameters: Array<{ key: string; type: 'string' | 'integer' | 'boolean' | 'secret'; required: boolean; description: string; defaultValue?: string | number | boolean; minLength?: number; maxLength?: number; minimum?: number; maximum?: number; allowedValues?: Array<string | number | boolean> }> } }
+const templates = ref<TemplateOption[]>([])
+const selectedTemplate = computed(() => templates.value.find((item) => item.templateId + '@' + item.appVersion === templateSelection.value))
+const parameterValues = ref<Record<string, string | number | boolean>>({})
 const templateSelection = ref('')
 const servers = ref<Array<{ id: string; name: string }>>([])
 const serverId = ref('')
 const nodeName = ref('')
 const nodeOptions = ref<string[]>([])
 const guestId = ref(100)
-const parametersJson = ref('{}')
 const approvalConfirmation = ref('')
 
 async function loadNodes(serverIdValue: string) {
@@ -58,6 +60,27 @@ async function loadOptions() {
     if (!templateSelection.value && templates.value.length) templateSelection.value = templates.value[0]!.templateId + '@' + templates.value[0]!.appVersion
     if (!serverId.value && servers.value.length) serverId.value = servers.value[0]!.id
   } catch (cause) { error.value = apiError(cause, t('Impossible de charger les cibles et templates.')) }
+}
+
+function resetParameterValues() {
+  const values: Record<string, string | number | boolean> = {}
+  for (const definition of selectedTemplate.value?.spec.parameters ?? []) {
+    if (definition.defaultValue !== undefined) values[definition.key] = definition.defaultValue
+    else if (definition.type === 'boolean') values[definition.key] = false
+    else values[definition.key] = ''
+  }
+  parameterValues.value = values
+}
+
+function collectParameters() {
+  const values: Record<string, unknown> = {}
+  for (const definition of selectedTemplate.value?.spec.parameters ?? []) {
+    const value = parameterValues.value[definition.key]
+    if (value === undefined || value === '') continue
+    values[definition.key] = definition.type === 'secret' ? { secretRef: String(value) }
+      : definition.type === 'integer' ? Number(value) : value
+  }
+  return values
 }
 
 async function load() {
@@ -93,12 +116,8 @@ async function createPreview() {
   creating.value = true
   error.value = ''
   try {
-    let parameters: Record<string, unknown>
-    try {
-      const parsed = JSON.parse(parametersJson.value || '{}') as unknown
-      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('invalid')
-      parameters = parsed as Record<string, unknown>
-    } catch { error.value = t('Les paramètres doivent être un objet JSON valide.'); return }
+    if (!selectedTemplate.value) throw new Error('template-selection')
+    const parameters = collectParameters()
     const separator = templateSelection.value.lastIndexOf('@')
     if (separator <= 0) throw new Error('template-selection')
     const result = await createApplicationDeploymentPreview({ templateId: templateSelection.value.slice(0, separator), appVersion: templateSelection.value.slice(separator + 1), serverId: serverId.value, node: nodeName.value.trim(), guestId: guestId.value, parameters })
@@ -111,12 +130,8 @@ async function createPreview() {
 async function approveSelected() {
   if (!selected.value) return
   error.value = ''
-  let parameters: Record<string, unknown>
-  try {
-    const parsed = JSON.parse(parametersJson.value || '{}') as unknown
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('invalid')
-    parameters = parsed as Record<string, unknown>
-  } catch { error.value = t('Les paramètres doivent être un objet JSON valide.'); return }
+  if (!selectedTemplate.value) { error.value = t('Sélectionnez un template.'); return }
+  const parameters = collectParameters()
   try {
     const result = await approveApplicationDeploymentPlan({ planId: selected.value._id, expectedPlanDigest: selected.value.planDigest, confirmation: approvalConfirmation.value, parameters })
     selected.value = result.plan
@@ -137,6 +152,7 @@ async function logout() {
   try { await auth.logout() } finally { await router.replace('/login') }
 }
 watch(serverId, (value) => { void loadNodes(value) })
+watch(templateSelection, resetParameterValues, { immediate: true })
 onMounted(async () => { await Promise.all([load(), loadOptions()]) })
 </script>
 
