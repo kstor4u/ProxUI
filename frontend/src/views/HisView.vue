@@ -11,6 +11,7 @@ import { LegendComponent, TooltipComponent } from 'echarts/components'
 import { api, apiError } from '../services/api'
 import { buildHisOperatorFindings, buildHisOperatorProposals, isHisOperatorFindingReviewed } from '../services/hisDiagnostics'
 import { buildHisStatusTransitions } from '../services/hisStatusHistory'
+import { buildHisBackupRestorePreview, type HisBackupRestorePreview } from '../services/hisBackupRestorePreview'
 import { useAuthStore } from '../stores/auth'
 
 const { t, locale } = useI18n()
@@ -116,7 +117,7 @@ type HisInventoryService = {
   explanation: string
 }
 type HisBackupArchive = { volid: string; storage: string; format?: string; size?: number; ctime?: number; vmid?: number; notes?: string }
-type HisBackupTargetResult = { key: string; label: string; backups: HisBackupArchive[]; error?: string }
+type HisBackupTargetResult = { key: string; label: string; serverId: string; node: string; type: 'qemu' | 'lxc'; vmid: number; backups: HisBackupArchive[]; error?: string }
 type HisInventory = {
   coverage: 'complete' | 'partial' | 'unavailable'
   servers: Array<{ id: string; name: string; status: 'online' | 'partial' | 'offline'; guestCount: number; error?: string }>
@@ -169,6 +170,7 @@ const inventory = ref<HisInventory | null>(null)
 const backupCoverageLoading = ref<Record<string, boolean>>({})
 const backupCoverageResults = ref<Record<string, HisBackupTargetResult[]>>({})
 const backupCoverageErrors = ref<Record<string, string>>({})
+const backupRestorePreviews = ref<Record<string, HisBackupRestorePreview>>({})
 const inventoryLoading = ref(false)
 const inventoryError = ref('')
 const inventoryStateLabels: Record<HisInventoryService['state'], string> = {
@@ -598,6 +600,17 @@ const riskLabels: Record<HisService['risk'], string> = {
 function serviceInventory(serviceId: string) {
   return inventory.value?.services.find((item) => item.serviceId === serviceId)
 }
+function previewServiceBackupRestore(service: HisService, target: HisBackupTargetResult, archive: HisBackupArchive) {
+  const preview = buildHisBackupRestorePreview({
+    serviceId: service.id,
+    serviceName: service.name,
+    backupScope: service.backupScope,
+    restoreNotes: service.restoreNotes,
+    target: { serverId: target.serverId, node: target.node, type: target.type, vmid: target.vmid },
+    archive: { volid: archive.volid, ...(archive.ctime ? { ctime: archive.ctime } : {}), ...(archive.size ? { size: archive.size } : {}) },
+  })
+  backupRestorePreviews.value = { ...backupRestorePreviews.value, [preview.id]: preview }
+}
 function backupTargetSummary(target: HisBackupTargetResult) {
   if (target.error || !target.backups.length) return ''
   const timestamps = target.backups.map((archive) => archive.ctime).filter((value): value is number => Number.isFinite(value) && (value as number) > 0)
@@ -646,7 +659,7 @@ async function loadServiceBackupCoverage(service: HisService) {
       try {
         const path = '/proxmox/servers/' + encodeURIComponent(target.serverId) + '/guests/' + encodeURIComponent(target.node) + '/' + target.type + '/' + target.vmid + '/backups'
         const response = await api.get<{ backups: HisBackupArchive[] }>(path)
-        return { key, label, backups: response.data.backups ?? [] }
+        return { key, label, serverId: target.serverId, node: target.node, type: target.type, vmid: target.vmid, backups: response.data.backups ?? [] }
       } catch (error) {
         return { key, label, backups: [], error: apiError(error, 'Archives indisponibles.') }
       }
@@ -1033,7 +1046,24 @@ onUnmounted(() => {
               <p v-if="!target.error && target.backups.length" class="muted">{{ backupTargetSummary(target) }}</p>
               <p v-if="target.error" class="status-error">{{ target.error }}</p>
               <p v-else-if="!target.backups.length" class="muted">{{ t('Aucune archive retournée pour cet invité.') }}</p>
-              <ul v-else><li v-for="archive in target.backups" :key="archive.volid">{{ archive.volid }} · {{ archive.ctime ? new Date(archive.ctime * 1000).toLocaleString(locale === 'en' ? 'en-US' : 'fr-FR') : t('Date inconnue') }}<span v-if="archive.size"> · {{ (archive.size / 1073741824).toFixed(2) }} GiB</span></li></ul>
+              <ul v-else><li v-for="archive in target.backups" :key="archive.volid">
+                <div class="his-backup-archive-row">
+                  <span>{{ archive.volid }} · {{ archive.ctime ? new Date(archive.ctime * 1000).toLocaleString(locale === 'en' ? 'en-US' : 'fr-FR') : t('Date inconnue') }}<span v-if="archive.size"> · {{ (archive.size / 1073741824).toFixed(2) }} GiB</span></span>
+                  <button class="text-button" @click="previewServiceBackupRestore(service, target, archive)">{{ t('Prévisualiser la restauration') }}</button>
+                </div>
+                <div v-if="backupRestorePreviews[[service.id, target.serverId, target.node, target.type, target.vmid, archive.volid].join(':')]" class="his-restore-preview">
+                  <strong>{{ t('Prévisualisation non exécutable') }}</strong>
+                  <p>{{ t('Source exacte') }} : {{ target.serverId }} · {{ target.node }} · {{ target.type.toUpperCase() }} {{ target.vmid }}</p>
+                  <p>{{ t('Archive') }} : {{ archive.volid }}</p>
+                  <p>{{ t('Périmètre applicatif déclaré') }}</p>
+                  <ul><li v-for="item in service.backupScope" :key="item">{{ t(item) }}</li></ul>
+                  <p>{{ t('Précautions') }}</p>
+                  <ul><li v-for="item in service.restoreNotes" :key="item">{{ t(item) }}</li></ul>
+                  <p>{{ t('Contrôles préalables') }}</p>
+                  <ul><li v-for="item in backupRestorePreviews[[service.id, target.serverId, target.node, target.type, target.vmid, archive.volid].join(':')].checks" :key="item">{{ t(item) }}</li></ul>
+                  <p class="muted">{{ t('Cette prévisualisation ne vérifie pas l’intégrité de l’archive et ne déclenche aucune restauration.') }}</p>
+                </div>
+              </li></ul>
             </div>
           </div>
           <div><strong>{{ t('À vérifier avant intervention') }}</strong><ul><li v-for="item in service.reviewNotes" :key="item">{{ t(item) }}</li></ul></div>
