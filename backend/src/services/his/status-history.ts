@@ -3,7 +3,7 @@ import { Types } from 'mongoose'
 import { HisStatusObservation } from '../../models/HisStatusObservation.js'
 import type { HisAgentJob, HisStatusServiceId } from './client.js'
 
-function swagRouteSnapshotDigest(inventory: NonNullable<HisAgentJob['result']>['result']['routeInventory']): string {
+function swagRouteSnapshotDigest(inventory: NonNullable<NonNullable<HisAgentJob['result']>['result']['routeInventory']>): string {
   const snapshot = {
     status: inventory.status,
     domains: [...inventory.domains].map((domain) => domain.toLowerCase()).sort(),
