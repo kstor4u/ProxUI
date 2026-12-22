@@ -20,6 +20,7 @@ export type ApplicationDeploymentPreviewInput = {
       ports: Array<{ protocol: 'tcp' | 'udp'; hostPort?: number; guestPort: number }>
       volumes: Array<{ storageClass: string; sizeGiB: number; mountPath: string }>
       dependencies: Array<{ appId: string; versionConstraint: string }>
+      backupPolicy?: { required: boolean; maxAgeDays?: number; minimumArchives?: number }
     }
   }
   catalog: {
@@ -42,7 +43,7 @@ export type ApplicationDeploymentPreviewInput = {
     architecture?: string
     availableVcpu?: number
     availableMemoryMiB?: number
-    storageClasses?: Array<{ id: string; availableGiB: number }>
+    storageClasses?: Array<{ id: string; type?: string; availableGiB: number }>
     bridges?: Array<{ name: string; vlanAware?: boolean }>
     existingGuestIds?: number[]
     usedHostPorts?: string[]
@@ -51,6 +52,7 @@ export type ApplicationDeploymentPreviewInput = {
   dependencyCatalog?: ApplicationDependencyNode[]
   backupPolicyStatus?: 'compliant' | 'not_required' | 'non_compliant' | 'unknown'
   backupPolicyDigest?: string
+  parameterDigest?: string
   now?: Date
 }
 
@@ -93,7 +95,7 @@ export function buildApplicationDeploymentPreview(input: ApplicationDeploymentPr
       proxmoxVersion: inventory.proxmoxVersion,
       architecture: inventory.architecture,
       guestType: spec.guestType,
-      availableStorageTypes: inventory.storageClasses?.map((item) => item.id),
+      availableStorageTypes: inventory.storageClasses?.map((item) => item.type ?? item.id),
       availableBridges: inventory.bridges?.map((item) => item.name),
     },
   })
@@ -194,11 +196,13 @@ export function buildApplicationDeploymentPreview(input: ApplicationDeploymentPr
         : 'Application dependencies are missing, conflicting, cyclic or unsupported.',
   })
 
-  const backupPolicy = input.backupPolicyStatus ?? 'unknown'
+  const backupPolicy = input.backupPolicyStatus ?? (spec.backupPolicy?.required === false ? 'not_required' : 'unknown')
   if (input.backupPolicyDigest !== undefined && !/^[a-f0-9]{64}$/.test(input.backupPolicyDigest)) {
     throw new Error('Invalid deployment preview policy digest')
   }
   const policyDigest = input.backupPolicyDigest ?? createHash('sha256').update(JSON.stringify({ backupPolicy }), 'utf8').digest('hex')
+  const parameterDigest = input.parameterDigest ?? createHash('sha256').update('{}', 'utf8').digest('hex')
+  if (!/^[a-f0-9]{64}$/.test(parameterDigest)) throw new Error('Invalid deployment preview parameter digest')
   checks.push({
     code: 'backup-policy',
     state: backupPolicy === 'compliant' || backupPolicy === 'not_required' ? 'passed'
@@ -216,6 +220,7 @@ export function buildApplicationDeploymentPreview(input: ApplicationDeploymentPr
     catalogDigest: catalog.definitionDigest,
     inventoryDigest: inventory.snapshotDigest,
     policyDigest,
+    parameterDigest,
     target: { serverId: inventory.serverId, node: inventory.node, guestId: target.guestId },
     backupPolicy,
     dependencyResolution: dependencies ?? null,
@@ -228,9 +233,30 @@ export function buildApplicationDeploymentPreview(input: ApplicationDeploymentPr
     schemaVersion: 1 as const,
     template: { templateId: template.templateId, appId: template.appId, version: template.appVersion, digest: template.specDigest },
     target: { serverId: inventory.serverId, node: inventory.node, guestType: spec.guestType, guestId: target.guestId },
+    desired: {
+      guestType: spec.guestType,
+      architecture: spec.architecture,
+      resources: spec.resources,
+      disk: spec.disk,
+      network: spec.network,
+      ports: spec.ports,
+      volumes: spec.volumes,
+      backupPolicy: spec.backupPolicy ?? null,
+    },
+    observed: {
+      proxmoxVersion: inventory.proxmoxVersion ?? null,
+      architecture: inventory.architecture ?? null,
+      availableVcpu: inventory.availableVcpu ?? null,
+      availableMemoryMiB: inventory.availableMemoryMiB ?? null,
+      storageClasses: inventory.storageClasses?.slice(0, 20) ?? null,
+      bridges: inventory.bridges?.slice(0, 50) ?? null,
+      guestIdAvailable: inventory.existingGuestIds === undefined ? null : !inventory.existingGuestIds.includes(target.guestId),
+      backupPolicyStatus: backupPolicy,
+    },
     inventoryDigest: inventory.snapshotDigest,
     catalogDigest: catalog.definitionDigest,
     policyDigest,
+    parameterDigest,
     planDigest,
     generatedAt: now.toISOString(),
     expiresAt: expiresAt.toISOString(),
@@ -240,28 +266,20 @@ export function buildApplicationDeploymentPreview(input: ApplicationDeploymentPr
     readyForReview: blockers.length === 0 && unknowns.length === 0,
     dependencyOrder: dependencies?.status === 'resolved' ? dependencies.order : [],
     effects: [
-      'Create exactly one ' + spec.guestType + ' guest with ID ' + target.guestId + ' on ' + inventory.serverId + '/' + inventory.node + '.',
-      'Assign ' + spec.resources.minimum.vcpu + ' vCPU and ' + spec.resources.minimum.memoryMiB + ' MiB memory; recommended capacity is advisory only.',
-      'Allocate ' + spec.disk.sizeGiB + ' GiB on storage class ' + spec.disk.storageClass + '.',
-      ...spec.volumes.map((volume) => 'Allocate ' + volume.sizeGiB + ' GiB on ' + volume.storageClass + ' and mount it at ' + volume.mountPath + '.'),
-      'Attach bridge ' + spec.network.bridge + (spec.network.vlanTag === undefined ? '' : ' with VLAN ' + spec.network.vlanTag) + (spec.network.firewall ? ' and enable the guest firewall.' : ' without enabling the guest firewall.'),
-      ...spec.ports.map((port) => 'Declare ' + port.protocol.toUpperCase() + ' guest port ' + port.guestPort + (port.hostPort === undefined ? ' without a host mapping.' : ' mapped to host port ' + port.hostPort + '; no port is reserved.')),
-      ...(dependencies?.status === 'resolved' ? dependencies.order.map((item) => 'Resolve application dependency ' + item + ' before the root application.') : ['Dependency installation order is not executable in this preview.']),
+      'Create one Proxmox guest with the declared minimum resources.',
+      'Allocate the declared disk and named data volumes.',
+      'Attach the declared bridge, optional VLAN and firewall setting.',
+      'Declared host port mappings are shown for review; this preview reserves no port.',
     ],
     risks: [
-      'This preview reserves no guest ID, CPU, memory, storage, bridge, VLAN or host port; every observation can change before approval.',
-      'The preview checks raw observed capacity only; no external resource quota or tenant quota is enforced.',
-      'DNS records, public routing, TLS certificates and firewall changes outside the declared guest setting are not provisioned or validated here.',
-      'Persistent data volumes may outlive the guest and must not be deleted as an implicit rollback side effect.',
-      'Catalog metadata, signatures, dependency versions, backup evidence and inventory snapshots must remain trusted and fresh until approval.',
+      'This preview does not reserve guest IDs, storage capacity, bridges or host ports.',
+      'Capacity observations can change after the preview is generated.',
+      'Catalog metadata and dependency versions must remain trusted and fresh until approval.',
     ],
     rollback: [
-      'No change has been applied by this preview; there is nothing to roll back now.',
-      'Before any future apply, create and verify a backup for the exact target and every persistent data volume covered by the change.',
-      'If guest creation or a postcondition is ambiguous, stop, retain the target lock and require signed evidence plus an explicit human reconciliation decision.',
-      'A future rollback may remove only the exact guest created by the approved plan, after verifying its server, node, guest type, guest ID and plan digest.',
-      'Never delete persistent data volumes, DNS records, routes, certificates or host mappings unless the same plan created them and ownership is independently proven.',
-      'Never retry or roll back automatically after an ambiguous effect; a rollback is a separate reviewed plan with its own backup evidence and approval.',
+      'No change has been applied by this preview.',
+      'A future implementation must create and verify a backup before any destructive reconfiguration.',
+      'Any future rollback must be tied to the exact created guest and verified backup receipt.',
     ],
     executionAvailable: false as const,
   }
