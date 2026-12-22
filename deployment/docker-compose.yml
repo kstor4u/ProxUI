@@ -3,6 +3,11 @@ services:
     image: mongo:7
     restart: unless-stopped
     init: true
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 512
+    tmpfs:
+      - /tmp
     volumes:
       - mongodb_data:/data/db
     healthcheck:
@@ -22,6 +27,7 @@ services:
     depends_on:
       mongodb:
         condition: service_healthy
+    read_only: true
     expose:
       - "3000"
     healthcheck:
