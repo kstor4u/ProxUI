@@ -14,12 +14,12 @@ This is an operational control specification for the non-mutating adapter protoc
 1. Create a new Ed25519 key pair on the adapter host using an approved offline procedure. Do not overwrite the current key.
 2. Register the new public key under a new key ID, scoped to the same adapter instance and target, with status pending.
 3. Verify the fingerprint through an independent trusted channel and require an administrator approval recorded in the audit log.
-4. During a bounded overlap, accept both old and new key IDs for verification; require the adapter to sign fresh challenges with the new key.
+4. Schedule a short cutover window. The trust registry allows exactly one active key per adapter instance: revoke the old key ID first, then activate the new key ID with its exact fingerprint confirmation.
 5. Confirm new-key request and receipt verification, freshness checks and replay-store behavior in disposable pre-production.
-6. Revoke the old key ID atomically. Recheck that requests and receipts signed by it are rejected immediately.
-7. Retain the old public key and audit metadata as revoked historical evidence; securely destroy the old private key after the rollback window.
+6. Recheck that requests and receipts signed by the revoked key are rejected immediately; no in-process key cache may keep it trusted.
+7. Retain the old public key and audit metadata as revoked historical evidence; securely destroy the old private key after the rollback window. Expect a brief verification outage during cutover.
 
-Never rotate by replacing key material under an existing key ID. Never accept a key ID supplied by an untrusted request as a trust anchor.
+Never rotate by replacing key material under an existing key ID. Never permit two active keys for one adapter instance. Never accept a key ID supplied by an untrusted request as a trust anchor.
 
 ## Revocation
 
