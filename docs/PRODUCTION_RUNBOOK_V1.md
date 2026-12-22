@@ -2,6 +2,31 @@
 
 This runbook complements the deployment and security documentation. The Compose stack is a hardened single-host baseline, not a complete production platform. Do not expose it directly to the Internet; terminate HTTPS at a maintained reverse proxy and restrict backend egress to the required management networks.
 
+## 0. Verify release artifacts
+
+After downloading the release archive, SBOM, checksums and cosign signature/certificate pairs, verify the checksums file before extracting anything:
+
+~~~bash
+cosign verify-blob \
+  --signature SHA256SUMS.sig \
+  --certificate SHA256SUMS.pem \
+  --certificate-identity-regexp '^https://github.com/kstor4u/ProxUI/.github/workflows/release.yml@refs/tags/v' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  SHA256SUMS
+sha256sum -c SHA256SUMS
+~~~
+
+Verify the source archive and SBOM signatures with the matching .sig and .pem files using the same identity and issuer constraints. Verify each container image signature against its immutable digest, not a mutable tag:
+
+~~~
+cosign verify \
+  --certificate-identity-regexp '^https://github.com/kstor4u/ProxUI/.github/workflows/release.yml@refs/tags/v' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  ghcr.io/kstor4u/proxui-backend@sha256:REPLACE_WITH_RELEASE_DIGEST
+~~~
+
+Repeat for the frontend image. Obtain the exact digests from the published release metadata; never substitute a guessed digest.
+
 ## 1. Before installation
 
 - Use a dedicated VM or host and a dedicated management VLAN.
