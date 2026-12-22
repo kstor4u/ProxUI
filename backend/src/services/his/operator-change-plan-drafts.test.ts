@@ -237,7 +237,7 @@ describe('HIS operator change plan drafts', () => {
     const listQuery = queryResult(rows)
     findDrafts.mockReturnValueOnce(activeQuery).mockReturnValueOnce(listQuery)
     const reviewedAt = new Date()
-    findReview.mockReturnValue({ lean: () => Promise.resolve({ decision: 'accepted_for_planning', reviewedAt, routeSnapshotDigest: 'a'.repeat(64) }) })
+    findReviews.mockReturnValue({ select: vi.fn().mockReturnThis(), lean: () => Promise.resolve([{ previewId, decision: 'accepted_for_planning', reviewedAt, routeSnapshotDigest: 'a'.repeat(64) }]) })
     findLatestSwagObservation.mockReturnValue(latestSwagObservation({ observedAt: new Date(reviewedAt.getTime() - 1000), routeSnapshotDigest: 'b'.repeat(64) }))
     findOneAndUpdate.mockReturnValue(queryResult({ ...rows[0], status: 'stale' }))
     await expect(listHisOperatorChangePlanDrafts(ownerId)).resolves.toBe(rows)
@@ -257,7 +257,7 @@ describe('HIS operator change plan drafts', () => {
     const rows = [{ _id: draftId, previewId, status: 'draft' }]
     findDrafts.mockReturnValueOnce({ select: vi.fn().mockReturnThis(), lean: vi.fn().mockResolvedValue(rows) })
       .mockReturnValueOnce(queryResult(rows))
-    findReview.mockReturnValue({ lean: () => Promise.resolve(review) })
+    findReviews.mockReturnValue({ select: vi.fn().mockReturnThis(), lean: () => Promise.resolve(review ? [{ previewId, ...review }] : []) })
     findLatestSwagObservation.mockReturnValue(latestSwagObservation(observation))
     findOneAndUpdate.mockReturnValue(queryResult({ ...rows[0], status: 'stale', staleReason: reason }))
     await listHisOperatorChangePlanDrafts(ownerId)
@@ -274,7 +274,7 @@ describe('HIS operator change plan drafts', () => {
     const rows = [{ _id: draftId, previewId, status: 'draft' }]
     findDrafts.mockReturnValueOnce({ select: vi.fn().mockReturnThis(), lean: vi.fn().mockResolvedValue(rows) })
       .mockReturnValueOnce(queryResult(rows))
-    findReview.mockReturnValue({ lean: () => Promise.resolve({ decision: 'accepted_for_planning', reviewedAt, routeSnapshotDigest: 'a'.repeat(64) }) })
+    findReviews.mockReturnValue({ select: vi.fn().mockReturnThis(), lean: () => Promise.resolve([{ previewId, decision: 'accepted_for_planning', reviewedAt, routeSnapshotDigest: 'a'.repeat(64) }]) })
     findLatestSwagObservation.mockReturnValue(latestSwagObservation({ observedAt: new Date(), routeSnapshotDigest: 'a'.repeat(64) }))
     findOneAndUpdate.mockReturnValue(queryResult({ ...rows[0], status: 'stale', staleReason: 'observation-superseded' }))
     await listHisOperatorChangePlanDrafts(ownerId)
