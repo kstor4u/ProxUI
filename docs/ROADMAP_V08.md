@@ -32,10 +32,10 @@ Faire évoluer ProxUI d'un tableau de bord d'inventaire et de diagnostics vers u
 
 **But :** ne plus confondre présence d'une archive, intégrité de son contenu et preuve de restaurabilité.
 
-- [x] B1 — Définir un modèle de preuve de sauvegarde : archive exacte, stockage, taille, date, format, identité source, méthode de vérification, résultat, source et fraîcheur.
-- [x] B2 — Distinguer les états `present`, `metadata-valid`, `integrity-verified`, `application-consistent`, `restore-tested`, `unknown` et `failed` sans promotion implicite entre niveaux.
+- [ ] B1 — Définir un modèle de preuve de sauvegarde : archive exacte, stockage, taille, date, format, identité source, méthode de vérification, résultat, source et fraîcheur.
+- [ ] B2 — Distinguer les états `present`, `metadata-valid`, `integrity-verified`, `application-consistent`, `restore-tested`, `unknown` et `failed` sans promotion implicite entre niveaux.
 - [ ] B3 — Ajouter une sonde de vérification en lecture seule fondée uniquement sur une primitive Proxmox documentée et disponible ; si l'environnement ne fournit pas de preuve fiable, rester `unknown`.
-- [x] B4 — Lier les preuves à l'empreinte exacte de l'archive et refuser leur réutilisation si taille, date, stockage ou identité changent.
+- [ ] B4 — Lier les preuves à l'empreinte exacte de l'archive et refuser leur réutilisation si taille, date, stockage ou identité changent.
 - [ ] B5 — Étendre la prévisualisation de restauration avec les conflits d'ID, capacité, stockage cible, réseau, dépendances et précautions ; ne pas lancer la restauration.
 - [ ] B6 — Produire un dossier de preuve Markdown/JSON versionné, neutralisé et exportable.
 - [ ] B7 — Tester les archives absentes, altérées, partielles, dupliquées, périmées et les erreurs API.
@@ -46,7 +46,7 @@ Faire évoluer ProxUI d'un tableau de bord d'inventaire et de diagnostics vers u
 
 **But :** rendre les écarts de versions visibles et préparer les maintenances sans exécuter de mise à jour.
 
-- [ ] C1 — Définir les sources de versions autorisées (métadonnées HIS, dépôts de paquets allowlistés, registres d'images configurés) et leur politique de confiance.
+- [x] C1 — Définir les sources de versions autorisées (métadonnées HIS, dépôts de paquets allowlistés, registres d'images configurés) et leur politique de confiance.
 - [ ] C2 — Ajouter des collecteurs read-only avec délais, tailles, formats et domaines strictement bornés ; aucune URL fournie par un utilisateur ne devient une cible de collecte.
 - [ ] C3 — Normaliser les versions et distinguer `current`, `update_available`, `ahead`, `unsupported`, `stale`, `unknown` et `source_error`.
 - [ ] C4 — Afficher la provenance, l'âge, la source et la politique de comparaison pour chaque version.
