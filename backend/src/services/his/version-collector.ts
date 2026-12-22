@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import type { HisVersionEvidence } from './version-policy.js'
 
 export class HisVersionCollectorError extends Error {
@@ -153,7 +154,7 @@ export async function collectOciRegistryVersion(input: {
     const digestHeader = response.headers.get('docker-content-digest') ?? ''
     const digest = /^sha256:[a-f0-9]{64}$/.test(digestHeader)
       ? digestHeader
-      : 'sha256:' + (await import('node:crypto')).createHash('sha256').update(body, 'utf8').digest('hex')
+      : 'sha256:' + createHash.update(body, 'utf8').digest('hex')
     const tagIsSemver = semverPattern.test(reference.replace(/^v/, ''))
     const value = typeof annotatedVersion === 'string' && annotatedVersion.length <= 128 && semverPattern.test(annotatedVersion.replace(/^v/, ''))
       ? annotatedVersion.replace(/^v/, '')
