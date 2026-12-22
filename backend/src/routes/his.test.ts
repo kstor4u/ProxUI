@@ -195,6 +195,7 @@ describe('HIS routes', () => {
       kind: 'dns-record-review',
       decision: 'accepted_for_planning',
       evidence: 'missing.example.com',
+      sourceJobId: '11111111-1111-4111-8111-111111111111',
     }
     const review = { ...reviewInput, ownerId, actorId: ownerId }
     vi.mocked(saveHisOperatorChangeReview).mockResolvedValue(review as never)
