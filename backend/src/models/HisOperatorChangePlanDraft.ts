@@ -13,7 +13,9 @@ const hisOperatorChangePlanDraftSchema = new Schema({
   preconditions: { type: [String], required: true, maxlength: 12 },
   impacts: { type: [String], required: true, maxlength: 8 },
   rollback: { type: String, required: true, maxlength: 500 },
-  status: { type: String, enum: ['draft', 'withdrawn'], required: true, default: 'draft' },
+  status: { type: String, enum: ['draft', 'approved-for-manual-review', 'rejected', 'withdrawn'], required: true, default: 'draft' },
+  reviewedBy: { type: Schema.Types.ObjectId, default: undefined },
+  reviewedAt: { type: Date, default: undefined },
   executionAvailable: { type: Boolean, required: true, default: false, immutable: true },
   expiresAt: { type: Date, required: true },
 }, { timestamps: true, versionKey: false, minimize: false })
