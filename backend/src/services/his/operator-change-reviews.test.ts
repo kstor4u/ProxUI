@@ -60,6 +60,15 @@ describe('HIS operator change review records', () => {
     )
   })
 
+  it('refuses to record a review without a fresh SWAG snapshot', async () => {
+    findLatestObservation.mockReturnValue({ sort: vi.fn().mockReturnThis(), lean: vi.fn().mockResolvedValue({
+      observedAt: new Date(Date.now() - 5 * 60 * 1000 - 1), routeSnapshotDigest: 'a'.repeat(64),
+    }) })
+    await expect(saveHisOperatorChangeReview({ ownerId, actorId, review }))
+      .rejects.toThrow('Fresh SWAG route, DNS and TLS observations are required before review')
+    expect(findOneAndUpdate).not.toHaveBeenCalled()
+  })
+
   it('retries a concurrent unique-index upsert and rejects malformed identities', async () => {
     const row = { ...review, ownerId, actorId }
     findOneAndUpdate
