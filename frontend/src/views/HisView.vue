@@ -99,6 +99,38 @@ type HisOperatorChangeReview = {
   evidence: string
   reviewedAt: string
 }
+type HisOperatorChangePlanDraft = {
+  _id: string
+  previewId: string
+  findingId: string
+  serviceId: string
+  kind: 'dns-record-review' | 'tls-san-review' | 'route-owner-review'
+  idempotencyKey: string
+  planDigest: string
+  proposal: Record<string, string | number | string[]>
+  preconditions: string[]
+  impacts: string[]
+  rollback: string
+  status: 'draft' | 'approved-for-manual-review' | 'rejected' | 'withdrawn'
+  executionAvailable: false
+  expiresAt: string
+  createdAt: string
+  reviewedAt?: string
+}
+type HisOperatorChangePlanForm = {
+  recordName: string
+  recordType: 'A' | 'AAAA' | 'CNAME'
+  targetValue: string
+  ttlSeconds: string
+  hostname: string
+  expectedSans: string
+  certificateSource: 'existing-acme' | 'new-acme'
+  challengeMethod: 'http-01' | 'dns-01'
+  routeFile: string
+  serviceId: string
+  upstreamHost: string
+  upstreamPort: string
+}
 type HisStatusJob = {
   jobId: string
   requestId: string
@@ -215,6 +247,13 @@ const operatorReviewErrors = ref<Record<string, string>>({})
 const operatorChangeReviews = ref<Record<string, HisOperatorChangeReview>>({})
 const operatorChangeReviewSaving = ref<Record<string, boolean>>({})
 const operatorChangeReviewErrors = ref<Record<string, string>>({})
+const operatorChangePlanDrafts = ref<HisOperatorChangePlanDraft[]>([])
+const operatorChangePlanForms = ref<Record<string, HisOperatorChangePlanForm>>({})
+const operatorChangePlanSaving = ref<Record<string, boolean>>({})
+const operatorChangePlanErrors = ref<Record<string, string>>({})
+const operatorChangePlanDecisionSaving = ref<Record<string, boolean>>({})
+const operatorChangePlanDecisionErrors = ref<Record<string, string>>({})
+const operatorChangePlanDraftByPreview = computed(() => Object.fromEntries(operatorChangePlanDrafts.value.map((draft) => [draft.previewId, draft])))
 const operatorFindings = computed(() => buildHisOperatorFindings(statusJobs.value, backupCoverageResults.value, backupCoverageErrors.value, Date.now(), statusHistory.value, backupPolicies.value))
 const operatorProposals = computed(() => buildHisOperatorProposals(operatorFindings.value))
 const operatorChangePreviews = computed(() => buildHisOperatorChangePreviews(operatorFindings.value))
@@ -725,7 +764,7 @@ async function loadInventory() {
   }
 }
 async function loadPageData() {
-  await Promise.all([loadServices(), loadInventory(), loadRuntime(), loadOperatorReviews(), loadOperatorChangeReviews(), loadStatusHistory()])
+  await Promise.all([loadServices(), loadInventory(), loadRuntime(), loadOperatorReviews(), loadOperatorChangeReviews(), loadOperatorChangePlanDrafts(), loadStatusHistory()])
   await loadBackupPolicies()
 }
 async function loadBackupPolicies() {
@@ -788,6 +827,62 @@ async function loadOperatorChangeReviews() {
     operatorChangeReviews.value = Object.fromEntries(response.data.reviews.map((review) => [review.previewId, review]))
   } catch {
     operatorChangeReviews.value = {}
+  }
+}
+async function loadOperatorChangePlanDrafts() {
+  try {
+    const response = await api.get<{ drafts: HisOperatorChangePlanDraft[] }>('/his/operator-change-plan-drafts')
+    operatorChangePlanDrafts.value = response.data.drafts
+  } catch {
+    operatorChangePlanDrafts.value = []
+  }
+}
+function getOperatorChangePlanForm(previewId: string): HisOperatorChangePlanForm {
+  if (!operatorChangePlanForms.value[previewId]) {
+    operatorChangePlanForms.value[previewId] = {
+      recordName: '', recordType: 'A', targetValue: '', ttlSeconds: '300',
+      hostname: '', expectedSans: '', certificateSource: 'existing-acme', challengeMethod: 'http-01',
+      routeFile: '', serviceId: 'docker', upstreamHost: '', upstreamPort: '443',
+    }
+  }
+  return operatorChangePlanForms.value[previewId]
+}
+async function createOperatorChangePlanDraft(preview: { id: string; kind: HisOperatorChangePlanDraft['kind'] }) {
+  if (auth.user?.role !== 'admin' || operatorChangePlanSaving.value[preview.id] || operatorChangeReviews.value[preview.id]?.decision !== 'accepted_for_planning') return
+  const form = getOperatorChangePlanForm(preview.id)
+  const proposal = preview.kind === 'dns-record-review'
+    ? { recordName: form.recordName.trim(), recordType: form.recordType, targetValue: form.targetValue.trim(), ttlSeconds: Number(form.ttlSeconds) }
+    : preview.kind === 'tls-san-review'
+      ? { hostname: form.hostname.trim(), expectedSans: form.expectedSans.split(',').map((item) => item.trim()).filter(Boolean), certificateSource: form.certificateSource, challengeMethod: form.challengeMethod }
+      : { routeFile: form.routeFile.trim(), serviceId: form.serviceId.trim(), upstreamHost: form.upstreamHost.trim(), upstreamPort: Number(form.upstreamPort) }
+  operatorChangePlanSaving.value[preview.id] = true
+  operatorChangePlanErrors.value[preview.id] = ''
+  try {
+    await api.post('/his/operator-change-plan-drafts', {
+      previewId: preview.id,
+      idempotencyKey: `change-plan-${preview.id.replace(/[^A-Za-z0-9._-]/g, '-').slice(0, 80)}-${Date.now()}`,
+      proposal,
+    })
+    await loadOperatorChangePlanDrafts()
+  } catch (e) {
+    operatorChangePlanErrors.value[preview.id] = apiError(e, t('Impossible de créer le brouillon de plan.'))
+  } finally {
+    operatorChangePlanSaving.value[preview.id] = false
+  }
+}
+async function decideOperatorChangePlanDraft(draft: HisOperatorChangePlanDraft, decision: 'approve-for-manual-review' | 'reject') {
+  if (auth.user?.role !== 'admin' || operatorChangePlanDecisionSaving.value[draft._id]) return
+  operatorChangePlanDecisionSaving.value[draft._id] = true
+  operatorChangePlanDecisionErrors.value[draft._id] = ''
+  try {
+    await api.post(`/his/operator-change-plan-drafts/${encodeURIComponent(draft._id)}/decision`, {
+      planDigest: draft.planDigest, decision, acknowledgeImpacts: true,
+    })
+    await loadOperatorChangePlanDrafts()
+  } catch (e) {
+    operatorChangePlanDecisionErrors.value[draft._id] = apiError(e, t('Impossible d’enregistrer la décision sur le brouillon.'))
+  } finally {
+    operatorChangePlanDecisionSaving.value[draft._id] = false
   }
 }
 async function reviewOperatorChangePreview(preview: { id: string; findingId: string; serviceId: string; kind: HisOperatorChangeReview['kind']; evidence: string }, decision: HisOperatorChangeReview['decision']) {
