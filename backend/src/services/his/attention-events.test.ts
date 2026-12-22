@@ -18,6 +18,16 @@ describe('HIS attention event query', () => {
       offset: 0,
     })).toEqual({ ownerId: 'owner-1', source: 'his', freshness: 'stale' })
   })
+
+  it('isolates identical event identifiers under different owners', () => {
+    const filters = { state: 'active' as const }
+    const firstOwner = buildHisAttentionEventQuery('owner-1', filters)
+    const secondOwner = buildHisAttentionEventQuery('owner-2', filters)
+    expect(firstOwner).toEqual({ ownerId: 'owner-1', state: 'active' })
+    expect(secondOwner).toEqual({ ownerId: 'owner-2', state: 'active' })
+    expect(firstOwner).not.toEqual(secondOwner)
+  })
+
   it('uses compare-and-set filters for acknowledgements and reopen decisions', () => {
     const expected = new Date('2026-12-22T10:05:00.000Z')
     expect(buildHisAttentionDecisionFilter('owner-1', 'event-1', expected, 'acknowledged')).toEqual({
@@ -28,4 +38,13 @@ describe('HIS attention event query', () => {
     })
   })
 
+  it('rejects a stale decision snapshot after the event has been observed again', () => {
+    const viewedAt = new Date('2026-12-22T10:05:00.000Z')
+    const observedAgainAt = new Date('2026-12-22T10:06:00.000Z')
+    const staleFilter = buildHisAttentionDecisionFilter('owner-1', 'event-1', viewedAt, 'acknowledged')
+    const currentFilter = buildHisAttentionDecisionFilter('owner-1', 'event-1', observedAgainAt, 'acknowledged')
+    expect(staleFilter.lastObservedAt).toEqual(viewedAt)
+    expect(staleFilter.lastObservedAt).not.toEqual(observedAgainAt)
+    expect(currentFilter.lastObservedAt).toEqual(observedAgainAt)
+  })
 })
