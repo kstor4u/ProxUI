@@ -1,4 +1,4 @@
-import { Router } from 'express'
+import { Router, type Request, type Response } from 'express'
 import { z } from 'zod'
 import { requireAuth } from '../middleware/require-auth.js'
 import { requireAdmin } from '../middleware/require-admin.js'
@@ -39,7 +39,7 @@ hisAttentionRouter.get('/', asyncHandler(async (req, res) => {
   res.json(result)
 }))
 
-async function decide(req: Parameters<typeof asyncHandler>[0] extends (req: infer R, ...args: never[]) => unknown ? R : never, res: Parameters<typeof asyncHandler>[0] extends (req: never, res: infer S, ...args: never[]) => unknown ? S : never, decision: 'acknowledge' | 'reopen') {
+async function decide(req: Request, res: Response, decision: 'acknowledge' | 'reopen') {
   if (!req.session.userId) { res.status(401).json({ error: 'Authentification requise.' }); return }
   const parsed = decisionSchema.safeParse(req.body)
   if (!parsed.success) { res.status(400).json({ error: 'Décision d’attention invalide.' }); return }
