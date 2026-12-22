@@ -91,6 +91,15 @@ describe('signed HIS adapter contracts', () => {
     await expect(verifyAdapterReceipt(receipt, { ...options, expectedAdapterId: adapterId, expectedAdapterVersion: '2.0.0' })).rejects.toThrow()
   })
 
+  it('bounds receipt postconditions before signing', () => {
+    expect(() => signAdapterReceipt({
+      protocolVersion: 1, kind: 'plan-receipt', receiptId: randomUUID(), requestId: randomUUID(), nonce,
+      observedAt: now.toISOString(), adapterId, adapterVersion, target, planDigest,
+      effectState: 'ambiguous',
+      postconditions: Array.from({ length: 33 }, (_, index) => ({ id: 'check-' + index, status: 'unknown' })),
+    }, privateKey)).toThrow()
+  })
+
   it('rejects stale receipts and unknown postcondition outcomes', async () => {
     const receipt = signAdapterReceipt({
       protocolVersion: 1, kind: 'plan-receipt', receiptId: randomUUID(), requestId: randomUUID(), nonce,
