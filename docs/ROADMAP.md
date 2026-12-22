@@ -150,6 +150,7 @@ La V0.7 reprend les meilleures idées de ces projets sans dupliquer leurs périm
 - [ ] **V0.7-D — Accès réseau applicatif :** inventaire read-only des domaines, routes, certificats et points d'entrée ; mutations réseau dans une tranche indépendante.
   - [x] D1 — Sonde SWAG read-only : domaines Nginx et dates d'expiration des certificats Let's Encrypt, avec sorties filtrées et bornées.
   - [ ] D2 — Inventaire des certificats génériques, routes par service et correspondance service → invité.
+  - [ ] D2b — Inventorie en lecture seule les certificats Let’s Encrypt présents mais non référencés par les routes Nginx, avec expiration, SAN bornés et état de couverture explicite.
   - [x] D2a — Correspondance prudente des fichiers SWAG HIS connus vers le catalogue ; les sources inconnues ou ambiguës restent non attribuées.
   - [ ] D3 — Détection des incohérences DNS/route/certificat sans modification automatique.
   - [x] D3c — Résolution DNS bornée des routes SWAG via le résolveur de l'hôte Proxmox ; seules les catégories resolved/unresolved/unknown sont exposées, jamais les adresses IP.
