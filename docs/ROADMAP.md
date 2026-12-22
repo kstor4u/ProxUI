@@ -134,5 +134,6 @@ La V0.7 reprend les meilleures idées de ces projets sans dupliquer leurs périm
 - [ ] **V0.7-E — Assistant opérateur :** diagnostic read-only et propositions de plans, approbation humaine obligatoire via le workflow existant.
   - [x] E1 — Agrégation locale des dernières sondes, certificats, routes et archives avec recommandations non mutatrices ; supervision continue et plans d'action restent à construire.
   - [x] E2 — Génération locale de propositions de vérification bornées, classées par priorité et rattachées aux constats ; elles restent sans exécution et exigent une validation humaine.
+  - [x] E3 — Détecte les observations périmées avec un seuil renforcé pour SWAG ; une donnée ancienne déclenche une nouvelle vérification et ne vaut jamais état actuel.
 
 **Priorité :** catalogue, puis supervision, puis sauvegarde/restauration, puis accès réseau, enfin assistant opérateur. La V0.7 ne réactive pas par elle-même l'exécution distante mutante. PDM/PegaProx restent les références d'administration avancée des hyperviseurs ; ProxUI se concentre sur la coordination entre infrastructure, services HIS et exploitation.
