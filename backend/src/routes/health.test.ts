@@ -1,4 +1,13 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+
+vi.mock('../config/env.js', () => ({
+  env: {
+    HIS_AGENT_URL: '',
+    HIS_AGENT_V2_PREFLIGHT_ENABLED: false,
+    HOST_NETWORK_SOCKET_PATH: '',
+  },
+}))
+
 import { buildReadinessSnapshot, isDatabaseReady } from './health.js'
 
 describe('ProxUI readiness checks', () => {
