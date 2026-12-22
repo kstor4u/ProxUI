@@ -6,6 +6,7 @@ export type ApplicationDeploymentPreviewFreshnessInput = {
   inventoryDigest: string
   target: { serverId: string; node: string; guestType: 'qemu' | 'lxc'; guestId: number }
   policyDigest: string
+  parameterDigest: string
 }
 
 export type ApplicationDeploymentPreviewCurrentState = {
@@ -22,6 +23,7 @@ export type PreviewStaleReason =
   | 'inventory_changed'
   | 'target_changed'
   | 'policy_changed'
+  | 'parameters_changed'
   | 'expired'
 
 /**
@@ -49,6 +51,7 @@ export function evaluateApplicationDeploymentPreviewFreshness(
     || preview.target.guestType !== current.target.guestType
     || preview.target.guestId !== current.target.guestId) staleReasons.push('target_changed')
   if (preview.policyDigest !== current.policyDigest) staleReasons.push('policy_changed')
+  if (preview.parameterDigest !== current.parameterDigest) staleReasons.push('parameters_changed')
   if (now.getTime() >= expiresAt) staleReasons.push('expired')
 
   return {
