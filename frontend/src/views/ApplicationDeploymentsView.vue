@@ -373,6 +373,8 @@ onMounted(async () => { await Promise.all([load(), loadOptions()]) })
 .preview-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:.8rem;align-items:end}
 .preview-form label{display:grid;gap:.35rem}
 .preview-form .batch-targets{grid-column:1/-1}
+.preview-form .batch-stop{display:flex;align-items:center;gap:.5rem;grid-column:1/-1}
+.preview-form .batch-stop input{width:auto}
 .batch-results{margin-top:1rem}
 .batch-results ul{display:grid;gap:.4rem;padding-left:1.2rem}
 .parameter-fields{grid-column:1/-1;display:grid;gap:.65rem}
