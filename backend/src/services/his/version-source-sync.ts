@@ -23,6 +23,7 @@ export async function saveHisVersionSourcePolicy(input: {
 }, allowlist: HisVersionSourceAllowlist) {
   if (![input.ownerId, input.actorId].every(Types.ObjectId.isValid)) throw new HisVersionSourceSyncError('invalid', 'Invalid version source owner.')
   const policy = buildHisVersionSourcePolicy(input, allowlist)
+  if (policy.enabled && policy.sourceKind !== 'github-release') throw new HisVersionSourceSyncError('not_supported', 'Only allowlisted GitHub release sources can currently be enabled for synchronization.')
   return HisVersionSourcePolicy.findOneAndUpdate({
     ownerId: input.ownerId,
     serviceId: policy.serviceId,
