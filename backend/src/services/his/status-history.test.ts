@@ -65,6 +65,7 @@ describe('HIS status observation history', () => {
       guestId: 101,
       state: 'running',
       routeInventoryStatus: 'partial',
+      routeSnapshotDigest: expect.stringMatching(/^[a-f0-9]{64}$/),
       routeCount: 2,
       uncoveredRouteCount: 1,
       unknownRouteCount: 1,
