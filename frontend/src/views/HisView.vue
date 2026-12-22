@@ -253,7 +253,7 @@ const operatorChangePlanSaving = ref<Record<string, boolean>>({})
 const operatorChangePlanErrors = ref<Record<string, string>>({})
 const operatorChangePlanDecisionSaving = ref<Record<string, boolean>>({})
 const operatorChangePlanDecisionErrors = ref<Record<string, string>>({})
-const operatorChangePlanDraftByPreview = computed(() => Object.fromEntries(operatorChangePlanDrafts.value.map((draft) => [draft.previewId, draft])))
+const operatorChangePlanDraftByPreview = computed(() => Object.fromEntries([...operatorChangePlanDrafts.value].reverse().map((draft) => [draft.previewId, draft])))
 const operatorFindings = computed(() => buildHisOperatorFindings(statusJobs.value, backupCoverageResults.value, backupCoverageErrors.value, Date.now(), statusHistory.value, backupPolicies.value))
 const operatorProposals = computed(() => buildHisOperatorProposals(operatorFindings.value))
 const operatorChangePreviews = computed(() => buildHisOperatorChangePreviews(operatorFindings.value))
@@ -1133,7 +1133,7 @@ onUnmounted(() => {
           <small v-if="operatorChangeReviewErrors[preview.id]" class="status-error">{{ operatorChangeReviewErrors[preview.id] }}</small>
           <div v-if="operatorChangeReviews[preview.id]?.decision === 'accepted_for_planning'" class="operator-change-plan-draft">
             <h4>{{ t('Brouillon de plan de correction') }}</h4>
-            <template v-if="!operatorChangePlanDraftByPreview[preview.id]">
+            <template v-if="!operatorChangePlanDraftByPreview[preview.id] || operatorChangePlanDraftByPreview[preview.id].status === 'rejected' || Date.parse(operatorChangePlanDraftByPreview[preview.id].expiresAt) <= Date.now()">
               <template v-if="preview.kind === 'dns-record-review'">
                 <label>{{ t('Nom DNS') }}<input v-model="getOperatorChangePlanForm(preview.id).recordName" :placeholder="t('app.example.com')" /></label>
                 <label>{{ t('Type DNS') }}<select v-model="getOperatorChangePlanForm(preview.id).recordType"><option value="A">A</option><option value="AAAA">AAAA</option><option value="CNAME">CNAME</option></select></label>
@@ -1158,6 +1158,8 @@ onUnmounted(() => {
             <div v-else class="operator-change-plan-summary">
               <span class="status-chip" :class="operatorChangePlanDraftByPreview[preview.id].status === 'approved-for-manual-review' ? 'status-succeeded' : operatorChangePlanDraftByPreview[preview.id].status === 'rejected' ? 'status-failed' : 'status-queued'">{{ t(operatorChangePlanDraftByPreview[preview.id].status === 'approved-for-manual-review' ? 'Validé pour revue manuelle' : operatorChangePlanDraftByPreview[preview.id].status === 'rejected' ? 'Brouillon rejeté' : 'Brouillon à examiner') }}</span>
               <p><strong>{{ t('Digest') }} :</strong> <code>{{ operatorChangePlanDraftByPreview[preview.id].planDigest.slice(0, 16) }}…</code></p>
+              <p><strong>{{ t('Proposition') }}</strong></p>
+              <ul><li v-for="(value, key) in operatorChangePlanDraftByPreview[preview.id].proposal" :key="key"><strong>{{ key }} :</strong> {{ Array.isArray(value) ? value.join(', ') : value }}</li></ul>
               <p><strong>{{ t('Préconditions') }}</strong></p><ol><li v-for="item in operatorChangePlanDraftByPreview[preview.id].preconditions" :key="item">{{ t(item) }}</li></ol>
               <p><strong>{{ t('Impacts') }}</strong></p><ol><li v-for="item in operatorChangePlanDraftByPreview[preview.id].impacts" :key="item">{{ t(item) }}</li></ol>
               <p><strong>{{ t('Retour arrière') }} :</strong> {{ t(operatorChangePlanDraftByPreview[preview.id].rollback) }}</p>
