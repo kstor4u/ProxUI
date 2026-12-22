@@ -182,7 +182,18 @@ onMounted(async () => { await Promise.all([load(), loadOptions()]) })
         <label>{{ t('Serveur Proxmox') }}<select v-model="serverId" required><option v-for="server in servers" :key="server.id" :value="server.id">{{ server.name }}</option></select></label>
         <label>{{ t('Nœud Proxmox') }}<select v-model="nodeName" required><option v-for="node in nodeOptions" :key="node" :value="node">{{ node }}</option></select></label>
         <label>{{ t('ID VM/CT cible') }}<input v-model.number="guestId" type="number" min="100" max="999999999" step="1" required /></label>
-        <label class="parameter-json">{{ t('Paramètres du template (JSON)') }}<textarea v-model="parametersJson" rows="4" spellcheck="false" placeholder="{}" /></label>
+        <div v-if="selectedTemplate?.spec.parameters.length" class="parameter-fields">
+          <h3>{{ t('Paramètres déclarés') }}</h3>
+          <label v-for="parameter in selectedTemplate.spec.parameters" :key="parameter.key" class="parameter-field">
+            <span><strong>{{ parameter.key }}</strong><small>{{ parameter.description }} · {{ parameter.required ? t('Obligatoire') : t('Facultatif') }}</small></span>
+            <select v-if="parameter.allowedValues?.length" v-model="parameterValues[parameter.key]">
+              <option v-for="allowed in parameter.allowedValues" :key="String(allowed)" :value="allowed">{{ String(allowed) }}</option>
+            </select>
+            <input v-else-if="parameter.type === 'integer'" v-model.number="parameterValues[parameter.key]" type="number" :min="parameter.minimum" :max="parameter.maximum" step="1" :required="parameter.required" />
+            <input v-else-if="parameter.type === 'boolean'" v-model="parameterValues[parameter.key]" type="checkbox" />
+            <input v-else v-model="parameterValues[parameter.key]" type="text" :minlength="parameter.minLength" :maxlength="parameter.maxLength" :required="parameter.required" :placeholder="parameter.type === 'secret' ? t('Référence opaque du secret, jamais sa valeur') : ''" />
+          </label>
+        </div>
         <button class="primary-button" type="submit" :disabled="creating">{{ t(creating ? 'Collecte en cours…' : 'Créer la prévisualisation') }}</button>
       </form>
     </section>
@@ -258,8 +269,10 @@ onMounted(async () => { await Promise.all([load(), loadOptions()]) })
 <style scoped>
 .preview-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:.8rem;align-items:end}
 .preview-form label{display:grid;gap:.35rem}
-.preview-form .parameter-json{grid-column:1/-1}
-.preview-form textarea{width:100%;padding:.65rem;border:1px solid var(--surface-border);border-radius:.5rem;background:var(--surface-ground);color:var(--text-color);font-family:monospace}
+.parameter-fields{grid-column:1/-1;display:grid;gap:.65rem}
+.parameter-field{display:grid;gap:.35rem}
+.parameter-field span{display:grid;gap:.2rem}
+.parameter-field small{color:var(--text-color-secondary)}
 .preview-form input,.preview-form select{width:100%;min-width:0;padding:.65rem;border:1px solid var(--surface-border);border-radius:.5rem;background:var(--surface-ground);color:var(--text-color)}
 .plan-list{display:grid}
 .plan-row{display:flex;justify-content:space-between;align-items:center;gap:1rem;width:100%;padding:.9rem 0;text-align:left;border:0;border-bottom:1px solid var(--surface-border);background:transparent;color:var(--text-color);cursor:pointer}
