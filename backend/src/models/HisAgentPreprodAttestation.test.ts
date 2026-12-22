@@ -11,7 +11,7 @@ const valid = {
   environmentType: 'disposable',
   target: { serverId: '507f1f77bcf86cd799439012', guestType: 'lxc', guestId: 114, instanceId: 'proxui-1' },
   agentVersion: '2.66.0', protocolVersion: 1, proxmoxVersion: '8.3.2',
-  checks, keyFingerprint: 'd'.repeat(64), bundleDigest: 'b'.repeat(64), attestationDigest: 'c'.repeat(64),
+  checks, keyFingerprint: 'd'.repeat(64), bundleDigest: 'b'.repeat(64), runnerKeyId: 'ci-runner-1', runnerSignature: Buffer.alloc(64).toString('base64url'), attestationDigest: 'c'.repeat(64),
   submittedBy: '507f1f77bcf86cd799439013', status: 'submitted',
 }
 
