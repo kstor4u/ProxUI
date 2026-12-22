@@ -21,6 +21,8 @@ MAX_NGINX_CONFIG_BYTES = 65536
 MAX_ROUTE_DOMAINS = 64
 MAX_CERTIFICATES = 8
 MAX_CERTIFICATE_NAMES = 4
+MAX_DNS_LOOKUPS = 12
+MAX_DNS_OUTPUT_BYTES = 2048
 CERT_EXPIRING_DAYS = 30
 DOMAIN_PATTERN = re.compile(r"(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(?:[.](?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?))+$")
 CERT_PATH_PATTERN = re.compile(r"^/config/etc/letsencrypt/live/([A-Za-z0-9.-]{1,253})/fullchain[.]pem$|^/config/keys/letsencrypt/fullchain[.]pem$")
@@ -30,7 +32,7 @@ class ProbeError(Exception):
     pass
 
 
-def run_fixed(argv: list[str], max_output_bytes: int | None = None, timeout_seconds: float | None = None) -> str:
+def run_fixed(argv: list[str], max_output_bytes: int | None = None, timeout_seconds: float | None = None, return_exit_code: bool = False) -> str | tuple[str, int]:
     if max_output_bytes is None:
         max_output_bytes = MAX_OUTPUT_BYTES
     if timeout_seconds is None:
@@ -70,9 +72,10 @@ def run_fixed(argv: list[str], max_output_bytes: int | None = None, timeout_seco
             code = process.wait(timeout=remaining)
         except subprocess.TimeoutExpired as exc:
             raise ProbeError("probe_timeout") from exc
-        if code != 0:
+        if code != 0 and not return_exit_code:
             raise ProbeError("probe_command_failed")
-        return output.decode("utf-8", errors="strict").strip()
+        decoded = output.decode("utf-8", errors="strict").strip()
+        return (decoded, code) if return_exit_code else decoded
     except ProbeError:
         raise
     except (OSError, UnicodeDecodeError) as exc:
@@ -201,6 +204,51 @@ def certificate_inventory(certificates: list[tuple[str, str]]) -> tuple[list[dic
     return results, partial
 
 
+def resolve_route_domain(domain: str) -> str:
+    """Check a validated route name through the Proxmox host resolver.
+
+    Only the resolution state is returned; resolved addresses are deliberately
+    discarded. A wildcard or resolver/tool failure remains unknown.
+    """
+    if domain.startswith("*.") or not DOMAIN_PATTERN.fullmatch(domain):
+        return "unknown"
+    try:
+        result = run_fixed(
+            ["/usr/bin/getent", "ahosts", domain],
+            max_output_bytes=MAX_DNS_OUTPUT_BYTES,
+            timeout_seconds=1.5,
+            return_exit_code=True,
+        )
+        if not isinstance(result, tuple):
+            return "unknown"
+        output, code = result
+        if code == 0 and output:
+            return "resolved"
+        if code == 2:
+            return "unresolved"
+        return "unknown"
+    except ProbeError:
+        return "unknown"
+
+
+def observe_route_dns(routes: list[dict]) -> tuple[list[dict], bool]:
+    observed = []
+    incomplete = False
+    lookups = 0
+    for route in routes:
+        item = dict(route)
+        if lookups >= MAX_DNS_LOOKUPS or item["domain"].startswith("*."):
+            item["dnsStatus"] = "unknown"
+            incomplete = True
+        else:
+            item["dnsStatus"] = resolve_route_domain(item["domain"])
+            lookups += 1
+            if item["dnsStatus"] != "resolved":
+                incomplete = True
+        observed.append(item)
+    return observed, incomplete
+
+
 def probe() -> dict:
     status = run_fixed(["/usr/sbin/pct", "status", CT_ID])
     if status == "status: stopped":
@@ -235,6 +283,7 @@ def probe() -> dict:
                 "/usr/bin/docker", "exec", "swag", "nginx", "-T",
             ], max_output_bytes=MAX_NGINX_CONFIG_BYTES)
             domains, cert_paths, routes = parse_nginx_inventory(config_dump)
+            routes, dns_partial = observe_route_dns(routes)
             certificates, cert_partial = certificate_inventory(cert_paths)
             truncated = len(domains) == MAX_ROUTE_DOMAINS or len(cert_paths) == MAX_CERTIFICATES
             if len(cert_paths) == 1 and len(certificates) == 1 and not cert_partial and certificates[0]["domains"]:
@@ -248,7 +297,7 @@ def probe() -> dict:
                     route["certificateCoverage"] = "unknown"
             route_partial = any(route["serviceId"] is None or route["certificateCoverage"] == "unknown" for route in routes)
             result["routeInventory"] = {
-                "status": "partial" if cert_partial or truncated or route_partial else "complete",
+                "status": "partial" if cert_partial or truncated or route_partial or dns_partial else "complete",
                 "domains": domains,
                 "routes": routes,
                 "certificates": certificates,
