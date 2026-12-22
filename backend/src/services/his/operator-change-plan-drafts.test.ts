@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { findOne: findReview, findOneAndUpdate, findOne } = vi.hoisted(() => ({
-  findReview: vi.fn(), findOneAndUpdate: vi.fn(), findOne: vi.fn(),
+const { findReview, findOneAndUpdate, findOne, findDrafts } = vi.hoisted(() => ({
+  findReview: vi.fn(), findOneAndUpdate: vi.fn(), findOne: vi.fn(), findDrafts: vi.fn(),
 }))
 vi.mock('../../models/HisOperatorChangeReview.js', () => ({
   HisOperatorChangeReview: { findOne: findReview },
