@@ -5,7 +5,7 @@ import { HisAdapterReceipt } from '../../models/HisAdapterReceipt.js'
 import {
   verifyAdapterPlanRequest, verifyAdapterReceipt,
   type SignedAdapterTarget, type SignedAdapterReceipt,
-} from './application-adapter-signatures.js'
+} from '../application-adapter-signatures.js'
 
 export class HisAdapterReplayError extends Error {
   constructor(public readonly code: 'invalid' | 'replay', message: string) {
@@ -78,7 +78,7 @@ export async function verifyAndPersistAdapterReceipt(input: {
       expectedRequestId: input.expectedRequestId,
       expectedPlanDigest: input.expectedPlanDigest,
       now: input.now,
-      consumeReceiptId: async (receiptId) => {
+      consumeReceiptId: async (receiptId: string) => {
         try {
           const observedAt = new Date(verifiedObservedAt(input.receipt))
           inserted = await HisAdapterReceipt.create({
