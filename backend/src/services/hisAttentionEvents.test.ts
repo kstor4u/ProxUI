@@ -42,6 +42,7 @@ describe('HIS attention event persistence', () => {
       target: observation.target,
     })
     expect(operation.update.$set).toMatchObject({
+      severityRank: 4,
       lastObservedAt: new Date('2026-12-22T10:05:00.000Z'),
       expiresAt: new Date('2027-01-05T10:05:00.000Z'),
     })
