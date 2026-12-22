@@ -281,7 +281,6 @@ export function buildApplicationDeploymentPreview(input: ApplicationDeploymentPr
       'The preview checks raw observed capacity only; no external resource quota or tenant quota is enforced.',
       'DNS declarations are preview-only: no authoritative zone, record propagation or target resolution is checked.',
       'TLS declarations are preview-only: certificate chain, hostname match, expiry and minimum protocol are not checked or provisioned.',
-      'No external resource quota or tenant quota is enforced; only observed raw Proxmox capacity is considered.',
       'Persistent data volumes may outlive the guest and must not be deleted as an implicit rollback side effect.',
       'Catalog metadata, signatures, dependency versions, backup evidence and inventory snapshots must remain trusted and fresh until approval.',
     ],
