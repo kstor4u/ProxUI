@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "wrappers"))
 
-from swag_status import ProbeError, certificate_covers, parse_nginx_inventory, probe, run_fixed
+from swag_status import ProbeError, certificate_covers, observe_route_dns, parse_nginx_inventory, probe, resolve_route_domain, run_fixed
 
 
 class SwagStatusTests(unittest.TestCase):
@@ -23,6 +23,8 @@ class SwagStatusTests(unittest.TestCase):
             "status: running",
             "running",
             "# configuration file /config/nginx/site-confs/cloud.conf:\nserver {\n server_name app.example.com www.example.com;\n include /config/nginx/ssl.conf;\n ssl_certificate /config/etc/letsencrypt/live/example.com/fullchain.pem;\n}",
+            ("192.0.2.10 STREAM app.example.com\n", 0),
+            ("192.0.2.11 STREAM www.example.com\n", 0),
             "notAfter=Jun 21 00:00:00 2027 GMT\nX509v3 Subject Alternative Name:\n    DNS:app.example.com, DNS:www.example.com",
         ]
         result = probe()
@@ -32,11 +34,35 @@ class SwagStatusTests(unittest.TestCase):
         self.assertEqual(result["routeInventory"]["certificates"][0]["name"], "example.com")
         self.assertEqual(result["routeInventory"]["certificates"][0]["domains"], ["app.example.com", "www.example.com"])
         self.assertEqual(result["routeInventory"]["routes"][0]["certificateCoverage"], "covered")
+        self.assertEqual(result["routeInventory"]["routes"][0]["dnsStatus"], "resolved")
         self.assertEqual(run_mock.call_args_list[1].args[0], [
             "/usr/sbin/pct", "exec", "101", "--",
             "/usr/bin/docker", "inspect", "--format", "{{.State.Status}}", "swag",
         ])
         self.assertEqual(run_mock.call_args_list[2].args[0][-2:], ["nginx", "-T"])
+        self.assertEqual(run_mock.call_args_list[3].args[0], ["/usr/bin/getent", "ahosts", "app.example.com"])
+        self.assertEqual(run_mock.call_args_list[4].args[0], ["/usr/bin/getent", "ahosts", "www.example.com"])
+
+    @patch("swag_status.run_fixed")
+    def test_route_dns_resolution_discards_addresses_and_distinguishes_not_found(self, run_mock):
+        run_mock.side_effect = [("192.0.2.20 STREAM app.example.com", 0), ("", 2), ProbeError("probe_timeout")]
+        self.assertEqual(resolve_route_domain("app.example.com"), "resolved")
+        self.assertEqual(resolve_route_domain("missing.example.com"), "unresolved")
+        self.assertEqual(resolve_route_domain("timeout.example.com"), "unknown")
+        self.assertEqual(run_mock.call_args_list[0].args[0], ["/usr/bin/getent", "ahosts", "app.example.com"])
+        self.assertTrue(all(call.kwargs.get("return_exit_code") is True for call in run_mock.call_args_list))
+
+    @patch("swag_status.resolve_route_domain")
+    def test_dns_observation_is_bounded_and_wildcards_remain_unknown(self, resolve_mock):
+        resolve_mock.return_value = "resolved"
+        routes = [{"domain": f"app{index}.example.com"} for index in range(14)]
+        routes.append({"domain": "*.example.com"})
+        observed, incomplete = observe_route_dns(routes)
+        self.assertEqual(resolve_mock.call_count, 12)
+        self.assertEqual(observed[0]["dnsStatus"], "resolved")
+        self.assertEqual(observed[12]["dnsStatus"], "unknown")
+        self.assertEqual(observed[-1]["dnsStatus"], "unknown")
+        self.assertTrue(incomplete)
 
     def test_certificate_coverage_matches_exact_and_single_label_wildcards(self):
         self.assertTrue(certificate_covers("app.example.com", "*.example.com"))
