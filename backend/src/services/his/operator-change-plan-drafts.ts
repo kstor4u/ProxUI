@@ -4,6 +4,7 @@ import { Types } from 'mongoose'
 import { z } from 'zod'
 import { HisOperatorChangePlanDraft } from '../../models/HisOperatorChangePlanDraft.js'
 import { HisOperatorChangeReview } from '../../models/HisOperatorChangeReview.js'
+import { HisStatusObservation } from '../../models/HisStatusObservation.js'
 import { hisServices } from './catalog.js'
 
 const hostname = z.string().min(1).max(253).regex(/^(?=.{1,253}$)(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)(?:\.(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?))*$/)
@@ -107,6 +108,14 @@ export async function createHisOperatorChangePlanDraft(input: {
   const reviewAgeMs = Date.now() - reviewedAt.getTime()
   if (!Number.isFinite(reviewAgeMs) || reviewAgeMs < 0 || reviewAgeMs > 24 * 60 * 60 * 1000) {
     throw new HisOperatorChangePlanDraftError('expired', 'Operator change review is stale; refresh observations and review the finding again')
+  }
+  const latestSwagObservation = await HisStatusObservation.findOne({ ownerId: input.ownerId, serviceId: 'swag' })
+    .sort({ observedAt: -1 }).lean()
+  const swagObservedAt = latestSwagObservation?.observedAt instanceof Date
+    ? latestSwagObservation.observedAt : new Date(latestSwagObservation?.observedAt ?? Number.NaN)
+  if (!Number.isFinite(swagObservedAt.getTime()) || swagObservedAt.getTime() > reviewedAt.getTime()
+    || Date.now() - swagObservedAt.getTime() > 5 * 60 * 1000) {
+    throw new HisOperatorChangePlanDraftError('expired', 'SWAG observations changed or became stale after review; refresh the observation and review the finding again')
   }
   const proposalSchema = review.kind === 'dns-record-review' ? dnsProposal : review.kind === 'tls-san-review' ? tlsProposal : routeProposal
   const proposal = proposalSchema.safeParse(parsed.data.proposal)
