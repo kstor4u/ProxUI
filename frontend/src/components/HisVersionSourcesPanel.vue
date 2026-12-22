@@ -59,8 +59,9 @@ async function synchronize(policy: Policy) {
     notice.value = t(response.data.freshness === 'fresh' ? 'Observation mise à jour.' : 'La source a répondu avec une erreur.')
     await load()
   } catch (cause) {
-    error.value = apiError(cause, t('Synchronisation impossible. La dernière observation est conservée.'))
+    const message = apiError(cause, t('Synchronisation impossible. La dernière observation est conservée.'))
     await load()
+    error.value = message
   } finally { syncing.value[key] = false }
 }
 
@@ -93,7 +94,7 @@ onMounted(load)
       </label>
       <label>{{ t('Identifiant exact autorisé') }}<input v-model.trim="sourceId" required maxlength="200" /></label>
       <label>{{ t('Fraîcheur maximale (secondes)') }}<input v-model.number="maxAgeSeconds" type="number" min="300" max="2592000" step="1" required /></label>
-      <label class="version-source-enabled"><input v-model="enabled" type="checkbox" /> {{ t('Activer la synchronisation') }}</label>
+      <label class="version-source-enabled"><input v-model="enabled" type="checkbox" :disabled="sourceKind !== 'github-release'" /> {{ t('Activer la synchronisation') }}</label>
       <button class="primary-button" type="submit" :disabled="saving">{{ t(saving ? 'Enregistrement…' : 'Enregistrer la politique') }}</button>
     </form>
     <div v-if="policies.length" class="version-source-list">
