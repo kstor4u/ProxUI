@@ -15,6 +15,7 @@ import { buildHisStatusTransitions } from '../services/hisStatusHistory'
 import { buildHisBackupRestorePreview, isHisBackupRestorePreviewCurrent, isHisBackupRestorePreviewFresh, type HisBackupRestorePreview } from '../services/hisBackupRestorePreview'
 import { buildHisBackupRestoreRunbook } from '../services/hisBackupRestoreRunbook'
 import { buildHisRouteGuestMapping } from '../services/hisRouteGuestMapping'
+import { buildHisRouteCertificateMapping } from '../services/hisRouteCertificateMapping'
 import { useAuthStore } from '../stores/auth'
 
 const { t, locale } = useI18n()
@@ -698,6 +699,19 @@ function routeGuestMappingSummary(serviceId: string | null) {
   if (mapping.status === 'absent') return t('Invité absent de l’inventaire')
   if (mapping.status === 'unassigned') return t('Service de route non attribué')
   return t('Correspondance invité inconnue')
+}
+function routeCertificateMappingSummary(route: { domain: string; certificateCoverage: 'covered' | 'not_covered' | 'unknown' }, routeInventory: { status: 'complete' | 'partial' | 'unavailable'; certificates: Array<{ name: string; domains?: string[] }> }) {
+  const mapping = buildHisRouteCertificateMapping({
+    domain: route.domain,
+    coverage: route.certificateCoverage,
+    inventoryStatus: routeInventory.status,
+    certificates: routeInventory.certificates,
+  })
+  if (mapping.status === 'matched') return `${t('Certificat associé')} : ${mapping.certificates[0]?.name ?? ''}`
+  if (mapping.status === 'ambiguous') return t('Plusieurs certificats possibles')
+  if (mapping.status === 'inconsistent') return t('SAN incohérent avec la couverture TLS')
+  if (mapping.status === 'not-covered') return t('Route sans certificat couvrant')
+  return t('Association certificat inconnue')
 }
 function previewServiceBackupRestore(service: HisService, target: HisBackupTargetResult, archive: HisBackupArchive) {
   const preview = buildHisBackupRestorePreview({
@@ -1504,7 +1518,7 @@ onUnmounted(() => {
               <p v-if="statusJobs[service.id].result!.result.routeInventory!.error" class="muted">{{ t('Détail') }} : {{ statusJobs[service.id].result!.result.routeInventory!.error }}</p>
               <ul v-if="statusJobs[service.id].result!.result.routeInventory!.routes?.length" class="his-route-domain-list">
                 <li v-for="route in statusJobs[service.id].result!.result.routeInventory!.routes" :key="route.domain">
-                  <code>{{ route.domain }}</code><span class="muted">{{ t(route.serviceId ?? 'Non attribué') }}</span><span class="muted">{{ routeGuestMappingSummary(route.serviceId) }}</span><span class="status-chip" :class="'status-' + (route.certificateCoverage === 'covered' ? 'succeeded' : route.certificateCoverage === 'unknown' ? 'queued' : 'failed')">{{ t(route.certificateCoverage === 'covered' ? 'Certificat couvrant' : route.certificateCoverage === 'not_covered' ? 'Certificat non couvrant' : 'Couverture à vérifier') }}</span><span class="status-chip" :class="'status-' + (route.dnsStatus === 'resolved' ? 'succeeded' : route.dnsStatus === 'unresolved' ? 'failed' : 'queued')">{{ t(route.dnsStatus === 'resolved' ? 'DNS résolu' : route.dnsStatus === 'unresolved' ? 'DNS non résolu' : 'DNS inconnu') }}</span>
+                  <code>{{ route.domain }}</code><span class="muted">{{ t(route.serviceId ?? 'Non attribué') }}</span><span class="muted">{{ routeGuestMappingSummary(route.serviceId) }}</span><span class="status-chip" :class="'status-' + (route.certificateCoverage === 'covered' ? 'succeeded' : route.certificateCoverage === 'unknown' ? 'queued' : 'failed')">{{ t(route.certificateCoverage === 'covered' ? 'Certificat couvrant' : route.certificateCoverage === 'not_covered' ? 'Certificat non couvrant' : 'Couverture à vérifier') }}</span><small class="muted">{{ routeCertificateMappingSummary(route, statusJobs[service.id].result!.result.routeInventory!) }}</small><span class="status-chip" :class="'status-' + (route.dnsStatus === 'resolved' ? 'succeeded' : route.dnsStatus === 'unresolved' ? 'failed' : 'queued')">{{ t(route.dnsStatus === 'resolved' ? 'DNS résolu' : route.dnsStatus === 'unresolved' ? 'DNS non résolu' : 'DNS inconnu') }}</span>
                 </li>
               </ul>
               <ul v-else-if="statusJobs[service.id].result!.result.routeInventory!.domains.length" class="his-route-domain-list">
