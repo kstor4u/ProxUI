@@ -8,6 +8,8 @@ import {
   listApplicationDeploymentPlans,
   createApplicationDeploymentPreview,
   approveApplicationDeploymentPlan,
+  listApplicationDeploymentPlanEvents,
+  type ApplicationDeploymentPlanEvent,
   downloadApplicationDeploymentPlanExport,
   type ApplicationDeploymentPlan,
 } from '../services/applicationDeployments'
@@ -19,6 +21,7 @@ const router = useRouter()
 const auth = useAuthStore()
 const plans = ref<ApplicationDeploymentPlan[]>([])
 const selected = ref<ApplicationDeploymentPlan | null>(null)
+const timeline = ref<ApplicationDeploymentPlanEvent[]>([])
 const loading = ref(false)
 const detailLoading = ref(false)
 const error = ref('')
@@ -78,6 +81,10 @@ async function openPlan(plan: ApplicationDeploymentPlan) {
   finally { detailLoading.value = false }
 }
 
+function eventLabel(type: ApplicationDeploymentPlanEvent['type']) {
+  return t(({ 'preview.created': 'Prévisualisation créée', 'preview.reused': 'Prévisualisation réutilisée', 'preview.invalidated': 'Prévisualisation invalidée', 'preview.expired': 'Prévisualisation expirée', 'preview.approved': 'Prévisualisation approuvée' })[type])
+}
+
 function statusLabel(status: ApplicationDeploymentPlan['status']) {
   return t(({ preview: 'Prévisualisation fraîche', blocked: 'Bloquée', invalidated: 'Invalidée', expired: 'Expirée', approved: 'Approuvée' })[status])
 }
@@ -113,6 +120,7 @@ async function approveSelected() {
   try {
     const result = await approveApplicationDeploymentPlan({ planId: selected.value._id, expectedPlanDigest: selected.value.planDigest, confirmation: approvalConfirmation.value, parameters })
     selected.value = result.plan
+    timeline.value = await listApplicationDeploymentPlanEvents(result.plan._id)
     approvalConfirmation.value = ''
     await load()
   } catch (cause) { error.value = apiError(cause, t('L’approbation a été refusée ou la prévisualisation a changé.')) }
@@ -202,6 +210,17 @@ onMounted(async () => { await Promise.all([load(), loadOptions()]) })
           <button class="text-button" type="button" @click="download('json')">{{ t('Exporter JSON') }}</button>
           <button class="text-button" type="button" @click="download('markdown')">{{ t('Exporter Markdown') }}</button>
         </div>
+        <section class="timeline-section">
+          <h3>{{ t('Historique des événements') }}</h3>
+          <ol v-if="timeline.length" class="timeline-list">
+            <li v-for="event in timeline" :key="event._id">
+              <strong>{{ eventLabel(event.type) }}</strong>
+              <time :datetime="event.occurredAt">{{ new Date(event.occurredAt).toLocaleString() }}</time>
+              <small v-if="event.staleReasons.length">{{ t('Motifs') }}: {{ event.staleReasons.join(', ') }}</small>
+            </li>
+          </ol>
+          <p v-else class="muted">{{ t('Aucun événement enregistré.') }}</p>
+        </section>
         <div class="check-list">
           <div v-for="check in selected.preview.checks" :key="check.code" class="check-row">
             <strong>{{ check.code }}</strong>
@@ -238,6 +257,10 @@ onMounted(async () => { await Promise.all([load(), loadOptions()]) })
 .approval-panel label{display:grid;gap:.35rem}
 .approval-panel input{padding:.65rem;border:1px solid var(--surface-border);border-radius:.5rem;background:var(--surface-ground);color:var(--text-color);font-family:monospace}
 .export-actions{display:flex;flex-wrap:wrap;gap:.6rem;margin:.75rem 0}
+.timeline-section{margin:1rem 0}
+.timeline-list{display:grid;gap:.6rem;padding-left:1.3rem}
+.timeline-list li{display:grid;gap:.2rem}
+.timeline-list time,.timeline-list small{color:var(--text-color-secondary)}
 .check-list{display:grid;gap:.5rem}
 .check-row{display:grid;grid-template-columns:minmax(100px,160px) minmax(80px,120px) 1fr;gap:.5rem;align-items:start;padding:.6rem 0;border-bottom:1px solid var(--surface-border)}
 .check-row p{margin:0;color:var(--text-color-secondary)}
