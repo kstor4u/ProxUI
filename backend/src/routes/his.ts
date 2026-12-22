@@ -18,7 +18,7 @@ import { findDuplicateHisRuntimeInstances, resolveHisRuntimeState } from '../ser
 import { listHisReconciliationRecords, recordHisReconciliationDecision } from '../services/his/reconciliation-records.js'
 import { reconcilePersistedSignedAdapterReceipt } from '../services/his/signed-receipt-reconciliation.js'
 import { activateHisAdapterTrustKey, emergencyRevokeHisAdapterInstance, listHisAdapterTrustKeys, registerHisAdapterTrustKey, revokeHisAdapterTrustKey, HisAdapterTrustKeyError } from '../services/his/adapter-trust-keys.js'
-import { HIS_AGENT_PREPROD_REQUIRED_CHECKS, HisAgentPreprodError, approveHisAgentPreprodAttestation, listHisAgentPreprodAttestations, revokeHisAgentPreprodAttestation, submitHisAgentPreprodAttestation } from '../services/his/preprod-attestations.js'
+import { HIS_AGENT_PREPROD_REQUIRED_CHECKS, HisAgentPreprodError, approveHisAgentPreprodAttestation, listHisAgentPreprodAttestations, rejectHisAgentPreprodAttestation, revokeHisAgentPreprodAttestation, submitHisAgentPreprodAttestation } from '../services/his/preprod-attestations.js'
 import { acknowledgeHisOperatorFinding, hisOperatorReviewInputSchema, listHisOperatorReviews } from '../services/his/operator-reviews.js'
 import { hisOperatorChangeReviewInputSchema, listHisOperatorChangeReviews, saveHisOperatorChangeReview } from '../services/his/operator-change-reviews.js'
 import { createHisOperatorChangePlanDraft, decideHisOperatorChangePlanDraft, HisOperatorChangePlanDraftError, listHisOperatorChangePlanDrafts } from '../services/his/operator-change-plan-drafts.js'
@@ -778,6 +778,20 @@ hisRouter.post('/preprod-attestations/:runId/approve', requireAdmin, asyncHandle
   }
 }))
 
+hisRouter.post('/preprod-attestations/:runId/reject', requireAdmin, asyncHandler(async (req, res) => {
+  if (!req.session.userId) { res.status(401).json({ error: 'Authentification requise.' }); return }
+  const parsed = z.object({ instanceId: z.string().regex(/^[A-Za-z0-9._:-]{1,128}$/), attestationDigest: z.string().regex(/^[a-f0-9]{64}$/), confirmation: z.string().min(1).max(80) }).strict().safeParse(req.body)
+  if (!parsed.success) { res.status(400).json({ error: 'Confirmation de rejet invalide.' }); return }
+  try {
+    const attestation = await rejectHisAgentPreprodAttestation({ ownerId: req.session.userId, actorId: req.session.userId, runId: req.params.runId, ...parsed.data })
+    await recordAuditEvent(req, { action: 'his.adapter.preprod.reject', targetType: 'service', targetId: parsed.data.instanceId, targetLabel: parsed.data.instanceId, details: { runId: req.params.runId, attestationDigest: parsed.data.attestationDigest, status: attestation.status } })
+    res.setHeader('Cache-Control', 'no-store')
+    res.json({ attestation })
+  } catch (error) {
+    if (error instanceof HisAgentPreprodError) { res.status(error.code === 'invalid' ? 400 : error.code === 'not_found' ? 404 : error.code === 'blocked' ? 422 : 409).json({ error: error.message }); return }
+    throw error
+  }
+}))
 hisRouter.post('/preprod-attestations/:runId/revoke', requireAdmin, asyncHandler(async (req, res) => {
   if (!req.session.userId) { res.status(401).json({ error: 'Authentification requise.' }); return }
   const parsed = z.object({ instanceId: z.string().regex(/^[A-Za-z0-9._:-]{1,128}$/), attestationDigest: z.string().regex(/^[a-f0-9]{64}$/), confirmation: z.string().min(1).max(80) }).strict().safeParse(req.body)
