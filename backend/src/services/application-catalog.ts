@@ -20,6 +20,12 @@ export const applicationCatalogEntryInputSchema = z.object({
   architectures: z.array(z.enum(['amd64', 'arm64'])).min(1).max(2),
   guestTypes: z.array(z.enum(['qemu', 'lxc'])).min(1).max(2),
   resources: z.object({ minimum: resourceProfile, recommended: resourceProfile }).strict(),
+  compatibility: z.object({
+    minProxmoxVersion: version.optional(),
+    maxProxmoxVersionExclusive: version.optional(),
+    requiredStorageTypes: z.array(z.string().min(1).max(64)).max(20),
+    requiredBridges: z.array(z.string().min(1).max(64).regex(/^[A-Za-z0-9._-]+$/)).max(20),
+  }).strict(),
   dependencies: z.array(z.object({
     appId: identifier,
     versionConstraint: z.string().min(1).max(128).regex(/^[0-9A-Za-z.*^~<>=| -]+$/),
@@ -40,6 +46,11 @@ export const applicationCatalogEntryInputSchema = z.object({
     if (entry.resources.recommended[key] < entry.resources.minimum[key]) {
       ctx.addIssue({ code: 'custom', path: ['resources', 'recommended', key], message: 'Recommended resources must be at least the minimum' })
     }
+  }
+  const minimum = entry.compatibility.minProxmoxVersion ? entry.compatibility.minProxmoxVersion.split('.').map(Number) : undefined
+  const maximum = entry.compatibility.maxProxmoxVersionExclusive ? entry.compatibility.maxProxmoxVersionExclusive.split('.').map(Number) : undefined
+  if (minimum && maximum && (minimum[0]! > maximum[0]! || (minimum[0] === maximum[0] && minimum[1]! > maximum[1]!) || (minimum[0] === maximum[0] && minimum[1] === maximum[1] && minimum[2]! >= maximum[2]!))) {
+    ctx.addIssue({ code: 'custom', path: ['compatibility'], message: 'Maximum Proxmox version must be greater than minimum' })
   }
   if (entry.dependencies.some((dependency) => dependency.appId === entry.appId)) {
     ctx.addIssue({ code: 'custom', path: ['dependencies'], message: 'An application cannot depend on itself' })

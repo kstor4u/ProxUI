@@ -15,6 +15,7 @@ const input = () => ({
     minimum: { vcpu: 2, memoryMiB: 2048, diskGiB: 20 },
     recommended: { vcpu: 4, memoryMiB: 4096, diskGiB: 80 },
   },
+  compatibility: { minProxmoxVersion: '8.2.0', maxProxmoxVersionExclusive: '9.0.0', requiredStorageTypes: ['zfspool'], requiredBridges: ['vmbr0'] },
   dependencies: [{ appId: 'postgresql', versionConstraint: '^16.0' }],
   documentationUrl: 'https://docs.paperless-ngx.com/',
   source: { kind: 'github-release', locator: 'paperless-ngx/paperless-ngx', digest: 'a'.repeat(64) },
@@ -46,6 +47,13 @@ describe('ProxUI application catalog contract', () => {
     const duplicate = input()
     duplicate.dependencies.push({ appId: 'postgresql', versionConstraint: '^16.0' })
     expect(applicationCatalogEntryInputSchema.safeParse(duplicate).success).toBe(false)
+  })
+
+  it('rejects reversed Proxmox compatibility ranges', () => {
+    const value = input()
+    value.compatibility.minProxmoxVersion = '9.0.0'
+    value.compatibility.maxProxmoxVersionExclusive = '8.0.0'
+    expect(applicationCatalogEntryInputSchema.safeParse(value).success).toBe(false)
   })
 
   it('requires an immutable source digest and bounded identifiers', () => {
