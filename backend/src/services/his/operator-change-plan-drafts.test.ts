@@ -193,6 +193,27 @@ describe('HIS operator change plan drafts', () => {
     expect(options).toEqual({ new: true, runValidators: true })
   })
 
+  it('invalidates approval when the source job is replaced without changing snapshot or timestamp', async () => {
+    const draftId = '507f1f77bcf86cd799439013'
+    findOne.mockReturnValue({ lean: () => Promise.resolve({
+      _id: draftId, previewId, ownerId, status: 'draft', planDigest: 'a'.repeat(64),
+      sourceJobId: acceptedReview.sourceJobId, routeSnapshotDigest: acceptedReview.routeSnapshotDigest,
+      sourceObservedAt: acceptedReview.reviewedAt, sourceReviewedAt: acceptedReview.reviewedAt,
+    }) })
+    findLatestSwagObservation.mockReturnValue(latestSwagObservation({
+      jobId: '22222222-2222-4222-8222-222222222222',
+      observedAt: acceptedReview.reviewedAt,
+      routeSnapshotDigest: acceptedReview.routeSnapshotDigest,
+    }))
+    await expect(decideHisOperatorChangePlanDraft({
+      ownerId, actorId, draftId,
+      decision: { planDigest: 'a'.repeat(64), decision: 'approve-for-manual-review', acknowledgeImpacts: true },
+    })).rejects.toMatchObject({ code: 'expired' })
+    expect(findOneAndUpdate.mock.calls[0][1].$set).toMatchObject({
+      status: 'stale', staleReason: 'observation-superseded',
+    })
+  })
+
   it('rejects stale digests, repeated decisions and expired drafts', async () => {
     const draftId = '507f1f77bcf86cd799439013'
     findOneAndUpdate.mockReturnValue(queryResult(null))
