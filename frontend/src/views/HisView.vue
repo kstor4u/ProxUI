@@ -311,6 +311,28 @@ const jobStateLabels: Record<HisStatusJob['status'], string> = {
 }
 const pollTimers = new Map<string, ReturnType<typeof setTimeout>>()
 let viewActive = true
+type HisPreprodAttestation = {
+  runId: string
+  instanceId: string
+  target: { serverId: string; guestType: 'qemu' | 'lxc'; guestId: number; instanceId: string }
+  agentVersion: string
+  protocolVersion: 1
+  proxmoxVersion: string
+  checks: Array<{ id: string; status: 'passed' | 'failed'; evidenceDigest: string }>
+  keyFingerprint: string
+  bundleDigest: string
+  runnerKeyId: string
+  attestationDigest: string
+  status: 'submitted' | 'approved' | 'rejected' | 'revoked'
+  expiresAt?: string | null
+  createdAt: string
+}
+const preprodAttestations = ref<HisPreprodAttestation[]>([])
+const preprodLoading = ref(false)
+const preprodError = ref('')
+const preprodSaving = ref<Record<string, boolean>>({})
+const preprodDecisionErrors = ref<Record<string, string>>({})
+const preprodConfirmations = ref<Record<string, string>>({})
 const loading = ref(true)
 const error = ref('')
 const kindLabels: Record<HisService['kind'], string> = {
@@ -968,8 +990,46 @@ async function loadInventory() {
     inventoryLoading.value = false
   }
 }
+async function loadPreprodAttestations() {
+  if (auth.user?.role !== 'admin') return
+  preprodLoading.value = true
+  preprodError.value = ''
+  try {
+    const response = await api.get<{ attestations: HisPreprodAttestation[] }>('/his/preprod-attestations')
+    preprodAttestations.value = response.data.attestations
+  } catch (e) {
+    preprodError.value = apiError(e, t('Impossible de charger les attestations de préproduction HIS.'))
+  } finally {
+    preprodLoading.value = false
+  }
+}
+async function decidePreprodAttestation(attestation: HisPreprodAttestation, action: 'approve' | 'reject' | 'revoke') {
+  if (auth.user?.role !== 'admin' || preprodSaving.value[attestation.runId]) return
+  const prefix = action.toUpperCase()
+  const confirmation = (preprodConfirmations.value[attestation.runId] ?? '').trim()
+  const expected = prefix + ' ' + attestation.attestationDigest
+  if (confirmation !== expected) {
+    preprodDecisionErrors.value[attestation.runId] = t('Saisis exactement') + ' ' + expected
+    return
+  }
+  preprodSaving.value[attestation.runId] = true
+  preprodDecisionErrors.value[attestation.runId] = ''
+  try {
+    await api.post(`/his/preprod-attestations/${encodeURIComponent(attestation.runId)}/${action}`, {
+      instanceId: attestation.instanceId,
+      attestationDigest: attestation.attestationDigest,
+      confirmation,
+    })
+    preprodConfirmations.value[attestation.runId] = ''
+    await loadPreprodAttestations()
+  } catch (e) {
+    preprodDecisionErrors.value[attestation.runId] = apiError(e, t('Impossible de mettre à jour cette attestation.'))
+  } finally {
+    preprodSaving.value[attestation.runId] = false
+  }
+}
 async function loadPageData() {
-  await Promise.all([loadServices(), loadInventory(), loadRuntime(), loadOperatorReviews(), loadOperatorChangeReviews(), loadOperatorChangePlanDrafts(), loadStatusHistory()])
+  await Promise.all([loadServices(), loadInventory(), loadRuntime(), loadOperatorReviews(), loadOperatorChangeReviews(), loadOperatorChangePlanDrafts(), loadStatusHistory(), loadPreprodAttestations()])
   await loadBackupPolicies()
 }
 async function loadBackupPolicies() {
@@ -1267,6 +1327,56 @@ onUnmounted(() => {
   <HisVersionSourcesPanel />
   <HisCatalogComparisonPanel />
   <p v-if="error" class="notice error-notice" role="alert">{{ error }}</p>
+  <section v-if="auth.user?.role === 'admin'" class="panel his-preprod-panel">
+    <div class="section-heading">
+      <div><p class="eyebrow">{{ t('SÉCURITÉ DES AGENTS HIS') }}</p><h2>{{ t('Attestations de préproduction') }}</h2></div>
+      <div class="operator-diagnostic-counts">
+        <span class="role-label">{{ preprodAttestations.length }} {{ t('dossiers') }}</span>
+        <button class="text-button" :disabled="preprodLoading" @click="loadPreprodAttestations">{{ t(preprodLoading ? 'Chargement…' : 'Actualiser') }}</button>
+      </div>
+    </div>
+    <p class="muted">{{ t('Seuls les dossiers signés par un runner Ed25519 approuvé peuvent être soumis. Vérifie les preuves indépendamment avant de confirmer une décision. L’approbation ne donne aucun droit d’exécution mutatrice.') }}</p>
+    <p v-if="preprodError" class="status-error" role="alert">{{ preprodError }}</p>
+    <p v-else-if="!preprodLoading && !preprodAttestations.length" class="muted">{{ t('Aucune attestation reçue. Configure un runner de préproduction approuvé et soumets son manifeste signé.') }}</p>
+    <article v-for="attestation in preprodAttestations" :key="attestation.runId" class="his-preprod-card">
+      <div class="his-preprod-heading">
+        <div>
+          <strong>{{ attestation.instanceId }} · {{ attestation.target.guestType.toUpperCase() }} {{ attestation.target.guestId }}</strong>
+          <small class="muted">{{ t('Run') }} {{ attestation.runId }} · {{ formatOperatorReviewDate(attestation.createdAt) }}</small>
+        </div>
+        <span class="status-chip" :class="'status-' + (attestation.status === 'approved' ? 'succeeded' : attestation.status === 'rejected' || attestation.status === 'revoked' ? 'failed' : 'queued')">{{ t(attestation.status) }}</span>
+      </div>
+      <div class="his-preprod-meta">
+        <span>HIS {{ attestation.agentVersion }} · Proxmox {{ attestation.proxmoxVersion }} · {{ t('Protocole') }} {{ attestation.protocolVersion }}</span>
+        <span>{{ t('Runner approuvé') }} : {{ attestation.runnerKeyId }}</span>
+        <span>{{ t('Empreinte clé agent') }} : <code>{{ attestation.keyFingerprint }}</code></span>
+        <span>{{ t('Digest du dossier') }} : <code>{{ attestation.attestationDigest }}</code></span>
+        <span v-if="attestation.expiresAt">{{ t('Expire le') }} {{ formatOperatorReviewDate(attestation.expiresAt) }}</span>
+      </div>
+      <details>
+        <summary>{{ t('Résultats des 16 contrôles') }}</summary>
+        <ul class="his-preprod-checks">
+          <li v-for="check in attestation.checks" :key="check.id">
+            <span>{{ check.id }}</span>
+            <span class="status-chip" :class="check.status === 'passed' ? 'status-succeeded' : 'status-failed'">{{ t(check.status) }}</span>
+            <code>{{ check.evidenceDigest }}</code>
+          </li>
+        </ul>
+      </details>
+      <div v-if="attestation.status === 'submitted' || attestation.status === 'approved'" class="his-preprod-decision">
+        <label :for="'preprod-confirm-' + attestation.runId">{{ t('Confirmation exacte') }}</label>
+        <input :id="'preprod-confirm-' + attestation.runId" v-model="preprodConfirmations[attestation.runId]" :placeholder="(attestation.status === 'submitted' ? 'APPROVE ' : 'REVOKE ') + attestation.attestationDigest" autocomplete="off" spellcheck="false" />
+        <div class="operator-change-review-actions">
+          <template v-if="attestation.status === 'submitted'">
+            <button class="text-button" :disabled="preprodSaving[attestation.runId]" @click="decidePreprodAttestation(attestation, 'approve')">{{ t('Approuver') }}</button>
+            <button class="text-button" :disabled="preprodSaving[attestation.runId]" @click="decidePreprodAttestation(attestation, 'reject')">{{ t('Rejeter') }}</button>
+          </template>
+          <button v-else class="text-button" :disabled="preprodSaving[attestation.runId]" @click="decidePreprodAttestation(attestation, 'revoke')">{{ t('Révoquer la confiance') }}</button>
+        </div>
+        <small v-if="preprodDecisionErrors[attestation.runId]" class="status-error" role="alert">{{ preprodDecisionErrors[attestation.runId] }}</small>
+      </div>
+    </article>
+  </section>
   <section class="panel his-status-history">
     <div class="section-heading">
       <div><p class="eyebrow">{{ t('SUPERVISION HIS') }}</p><h2>{{ t('Historique des sondes') }}</h2></div>
@@ -1952,5 +2062,16 @@ onUnmounted(() => {
 .his-component-list strong { font-weight:600; }
 .status-error { color:#dc2626; font-size:.85rem; margin:0; }
 .his-service-footer strong { color:var(--text-color-secondary); font-size:.8rem; }
+.his-preprod-panel,.his-preprod-card { display:grid; gap:.7rem; }
+.his-preprod-card { padding:.8rem; border:1px solid var(--surface-border); border-radius:.6rem; }
+.his-preprod-heading { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-start; gap:.6rem; }
+.his-preprod-heading>div,.his-preprod-meta { display:grid; gap:.25rem; min-width:0; }
+.his-preprod-meta { color:var(--text-color-secondary); font-size:.8rem; overflow-wrap:anywhere; }
+.his-preprod-meta code,.his-preprod-checks code { overflow-wrap:anywhere; word-break:break-all; }
+.his-preprod-checks { display:grid; gap:.35rem; padding:0; margin:.6rem 0 0; list-style:none; }
+.his-preprod-checks li { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.25rem .6rem; padding:.45rem 0; border-top:1px solid var(--surface-border); }
+.his-preprod-checks code { grid-column:1 / -1; font-size:.7rem; color:var(--text-color-secondary); }
+.his-preprod-decision { display:grid; gap:.45rem; border-top:1px solid var(--surface-border); padding-top:.7rem; }
+.his-preprod-decision input { width:100%; min-width:0; }
 @media(max-width:600px) { .his-service-heading,.his-service-footer { align-items:flex-start; flex-direction:column; } }
 </style>
