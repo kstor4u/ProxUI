@@ -39,3 +39,26 @@ export async function createApplicationDeploymentTemplate(ownerId: string, actor
   const template = buildApplicationDeploymentTemplate(input)
   return ApplicationDeploymentTemplate.create({ ...template, ownerId, createdBy: actorId })
 }
+
+
+export async function decideApplicationDeploymentTemplateTrust(input: {
+  ownerId: string
+  templateId: string
+  appVersion: string
+  specDigest: string
+  decision: 'trust' | 'reject'
+}) {
+  if (!Types.ObjectId.isValid(input.ownerId)
+    || !/^[a-z0-9][a-z0-9.-]{0,95}$/.test(input.templateId)
+    || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(input.appVersion)
+    || !/^[a-f0-9]{64}$/.test(input.specDigest)
+    || !['trust', 'reject'].includes(input.decision)) throw new Error('Invalid template trust decision')
+  return ApplicationDeploymentTemplate.findOneAndUpdate({
+    ownerId: input.ownerId,
+    templateId: input.templateId,
+    appVersion: input.appVersion,
+    specDigest: input.specDigest,
+  }, {
+    $set: { trustState: input.decision === 'trust' ? 'trusted' : 'rejected' },
+  }, { new: true, runValidators: true }).select('-ownerId -createdBy').lean()
+}
