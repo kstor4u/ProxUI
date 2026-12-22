@@ -127,17 +127,28 @@ export function buildApplicationDeploymentPreview(input: ApplicationDeploymentPr
         : 'Available memory is below the minimum requirement.',
   })
 
-  const requiredGiB = spec.disk.sizeGiB + spec.volumes.reduce((total, volume) => total + volume.sizeGiB, 0)
-  const storage = inventory.storageClasses?.find((item) => item.id === spec.disk.storageClass)
+  const requiredStorage = new Map<string, number>([[spec.disk.storageClass, spec.disk.sizeGiB]])
+  for (const volume of spec.volumes) {
+    requiredStorage.set(volume.storageClass, (requiredStorage.get(volume.storageClass) ?? 0) + volume.sizeGiB)
+  }
+  const storageChecks = [...requiredStorage.entries()].map(([storageClass, requiredGiB]) => {
+    const storage = inventory.storageClasses?.find((item) => item.id === storageClass)
+    return {
+      storageClass,
+      requiredGiB,
+      state: inventory.storageClasses === undefined ? 'unknown' as const
+        : !storage || storage.availableGiB < requiredGiB ? 'blocked' as const : 'passed' as const,
+    }
+  })
+  const failedStorage = storageChecks.filter((item) => item.state === 'blocked')
+  const unknownStorage = storageChecks.filter((item) => item.state === 'unknown')
   checks.push({
     code: 'storage',
-    state: inventory.storageClasses === undefined ? 'unknown'
-      : !storage ? 'blocked'
-        : storage.availableGiB >= requiredGiB ? 'passed' : 'blocked',
-    summary: inventory.storageClasses === undefined ? 'Target storage inventory is unknown.'
-      : !storage ? 'Required storage class is unavailable.'
-        : storage.availableGiB >= requiredGiB ? 'Known free storage capacity satisfies disk and volume allocations.'
-          : 'Known free storage capacity is insufficient for disk and volume allocations.',
+    state: failedStorage.length ? 'blocked' : unknownStorage.length ? 'unknown' : 'passed',
+    summary: failedStorage.length
+      ? 'One or more required storage classes are unavailable or lack sufficient free capacity.'
+      : unknownStorage.length ? 'Capacity for one or more required storage classes is unknown.'
+        : 'Known free storage capacity satisfies each disk and volume allocation.',
   })
 
   const bridge = inventory.bridges?.find((item) => item.name === spec.network.bridge)
