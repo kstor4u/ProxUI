@@ -10,7 +10,7 @@
 | A2 Provenance, signatures et confiance | Livré | #173, #179 |
 | A3 Découverte et interface catalogue | Livré | #158, #174 |
 | A4 Compatibilité Proxmox/guest/architecture/stockage/réseau | Livré | #157 |
-| A5 Synchronisation de sources allowlistées, cache et fraîcheur | En cours | #204/#205 livrent GitHub Releases ; PR #221 ajoute le collecteur OCI public allowlisté, son cache et l'UI. APT et sondes restent à implémenter. |
+| A5 Synchronisation de sources allowlistées, cache et fraîcheur | Livré (GitHub + OCI) | #204/#205 livrent GitHub Releases ; #221 ajoute les manifestes OCI publics, le cache owner-scoped et l'UI. APT et sondes restent policy-only et désactivés. |
 | A6 Extensions locales privées | Livré (contrat) | #210 formalise les extensions owner-scoped, les identifiants locaux, la promotion Ed25519 et les règles d'import/export data-only. |
 
 ## Modèles déclaratifs (B)
