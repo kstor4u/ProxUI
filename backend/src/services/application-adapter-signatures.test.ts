@@ -25,10 +25,10 @@ describe('signed HIS adapter contracts', () => {
     const envelope = request()
     expect(verifyAdapterPlanRequest(envelope, { publicKey, expectedTarget: target, expectedAdapterId: adapterId, expectedAdapterVersion: adapterVersion, now }).planDigest).toBe(planDigest)
     expect(() => verifyAdapterPlanRequest(envelope, {
-      publicKey, expectedTarget: { ...target, guestId: 115 }, now,
+      publicKey, expectedTarget: { ...target, guestId: 115 }, expectedAdapterId: adapterId, expectedAdapterVersion: adapterVersion, now,
     })).toThrow(/target/)
     expect(() => verifyAdapterPlanRequest({ ...envelope, planDigest: 'c'.repeat(64) }, {
-      publicKey, expectedTarget: target, now,
+      publicKey, expectedTarget: target, expectedAdapterId: adapterId, expectedAdapterVersion: adapterVersion, now,
     })).toThrow()
   })
 
@@ -48,13 +48,13 @@ describe('signed HIS adapter contracts', () => {
       issuedAt: new Date(now.getTime() - 120000).toISOString(),
       expiresAt: new Date(now.getTime() - 1000).toISOString(), adapterId, adapterVersion, target, planDigest,
     }, privateKey)
-    expect(() => verifyAdapterPlanRequest(expired, { publicKey, expectedTarget: target, now })).toThrow()
+    expect(() => verifyAdapterPlanRequest(expired, { publicKey, expectedTarget: target, expectedAdapterId: adapterId, expectedAdapterVersion: adapterVersion, now })).toThrow()
     const tooLong = signAdapterPlanRequest({
       protocolVersion: 1, kind: 'plan-request', requestId: randomUUID(), nonce: 'e'.repeat(64),
       issuedAt: new Date(now.getTime() - 600000).toISOString(),
       expiresAt: new Date(now.getTime() + 60000).toISOString(), adapterId, adapterVersion, target, planDigest,
     }, privateKey)
-    expect(() => verifyAdapterPlanRequest(tooLong, { publicKey, expectedTarget: target, now })).toThrow()
+    expect(() => verifyAdapterPlanRequest(tooLong, { publicKey, expectedTarget: target, expectedAdapterId: adapterId, expectedAdapterVersion: adapterVersion, now })).toThrow()
   })
 
   it('verifies signed receipts against request, target, digest and atomic replay consumption', async () => {
