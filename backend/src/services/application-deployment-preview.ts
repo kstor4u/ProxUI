@@ -21,6 +21,10 @@ export type ApplicationDeploymentPreviewInput = {
       volumes: Array<{ storageClass: string; sizeGiB: number; mountPath: string }>
       dependencies: Array<{ appId: string; versionConstraint: string }>
       backupPolicy?: { required: boolean; maxAgeDays?: number; minimumArchives?: number }
+      integrations?: {
+        dns: Array<{ hostname: string; recordType: 'A' | 'AAAA' | 'CNAME'; target: string }>
+        tls: Array<{ hostname: string; mode: 'existing' | 'externally-managed'; minimumVersion?: 'TLSv1.2' | 'TLSv1.3' }>
+      }
     }
   }
   catalog: {
