@@ -561,6 +561,7 @@ const english: Record<string, string> = {
   'Examiné': 'Reviewed',
   'Marquer comme examiné': 'Mark as reviewed',
   'Impossible d’enregistrer la revue opérateur.': 'Unable to save operator review.',
+  'Examiné le': 'Reviewed on',
   'PRÉFÉRENCES': 'PREFERENCES',
   'Couverture à vérifier': 'Coverage needs review',
   'Certificat non couvrant': 'Certificate does not cover route',
