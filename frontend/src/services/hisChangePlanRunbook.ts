@@ -4,6 +4,8 @@ export interface HisOperatorChangePlanRunbookDraft {
   serviceId: string
   kind: string
   planDigest: string
+  sourceJobId: string
+  routeSnapshotDigest: string
   proposal: Record<string, string | number | string[]>
   preconditions: string[]
   impacts: string[]
@@ -29,7 +31,9 @@ export function buildHisOperatorChangePlanRunbook(draft: HisOperatorChangePlanRu
     `- Service : ${safe(draft.serviceId)}`,
     `- Type : ${safe(draft.kind)}`,
     `- Prévisualisation : ${safe(draft.previewId)}`,
-    `- Digest SHA-256 : ${safe(draft.planDigest)}`,
+    `- Digest du plan SHA-256 : ${safe(draft.planDigest)}`,
+    `- Sonde SWAG source : ${safe(draft.sourceJobId)}`,
+    `- Empreinte SWAG SHA-256 : ${safe(draft.routeSnapshotDigest)}`,
     `- État : ${safe(draft.status)}`,
     `- Expiration : ${safe(draft.expiresAt)}`,
     '- Exécution disponible : non',
