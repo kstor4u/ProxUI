@@ -249,7 +249,7 @@ describe('HIS routes', () => {
     expect(recordAuditEvent).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
       action: 'his.operator.change.plan.draft', targetId: 'swag',
     }))
-    expect(response.status).toHaveBeenCalledWith(201)
+    await vi.waitFor(() => expect(response.status).toHaveBeenCalledWith(201))
     expect(response.json).toHaveBeenCalledWith({ draft })
   })
 
@@ -269,7 +269,7 @@ describe('HIS routes', () => {
     expect(recordAuditEvent).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
       action: 'his.operator.change.plan.decision', targetId: 'swag',
     }))
-    expect(response.json).toHaveBeenCalledWith({ draft, executionAvailable: false })
+    await vi.waitFor(() => expect(response.json).toHaveBeenCalledWith({ draft, executionAvailable: false }))
   })
 
   it('returns operator review history scoped to the current owner', async () => {
