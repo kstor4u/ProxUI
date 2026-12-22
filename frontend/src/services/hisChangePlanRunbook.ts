@@ -35,6 +35,7 @@ export function buildHisOperatorChangePlanRunbook(draft: HisOperatorChangePlanRu
     `- Sonde SWAG source : ${safe(draft.sourceJobId)}`,
     `- Empreinte SWAG SHA-256 : ${safe(draft.routeSnapshotDigest)}`,
     `- État : ${safe(draft.status)}`,
+    ...(draft.status === 'stale' ? ['- Motif d’invalidation : l’observation SWAG est absente, périmée ou son empreinte ne correspond plus à celle de la revue. Une nouvelle observation et une nouvelle revue administrateur sont nécessaires.'] : []),
     `- Expiration : ${safe(draft.expiresAt)}`,
     '- Exécution disponible : non',
     '',
