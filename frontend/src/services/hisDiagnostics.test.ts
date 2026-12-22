@@ -11,7 +11,7 @@ describe('HIS operator diagnostics', () => {
           routeInventory: {
             status: 'complete',
             certificates: [{ name: 'example.com', expiresAt: '2026-01-01T00:00:00+00:00', state: 'expired' }],
-            routes: [{ domain: 'app.example.com', serviceId: 'docker', certificateCoverage: 'not_covered' }],
+            routes: [{ domain: 'app.example.com', serviceId: 'docker', certificateCoverage: 'not_covered', dnsStatus: 'resolved' }],
           },
         } },
       },
@@ -19,6 +19,24 @@ describe('HIS operator diagnostics', () => {
     expect(findings.map((finding) => finding.severity)).toEqual(['critical', 'critical'])
     expect(findings.some((finding) => finding.id === 'certificate:example.com')).toBe(true)
     expect(findings.some((finding) => finding.id === 'route-cert:app.example.com')).toBe(true)
+  })
+
+  it('flags unresolved DNS through the host resolver without claiming client-side DNS failure', () => {
+    const findings = buildHisOperatorFindings({
+      swag: { status: 'succeeded', result: { result: {
+        state: 'running',
+        routeInventory: {
+          status: 'partial',
+          certificates: [],
+          routes: [
+            { domain: 'missing.example.com', serviceId: 'docker', certificateCoverage: 'covered', dnsStatus: 'unresolved' },
+            { domain: 'uncertain.example.com', serviceId: null, certificateCoverage: 'unknown', dnsStatus: 'unknown' },
+          ],
+        },
+      } } },
+    }, {})
+    expect(findings.find((finding) => finding.id === 'route-dns:missing.example.com')?.severity).toBe('warning')
+    expect(findings.find((finding) => finding.id === 'route-dns:uncertain.example.com')?.severity).toBe('info')
   })
 
   it('keeps unknown certificate coverage as a warning rather than a false positive', () => {
@@ -30,7 +48,7 @@ describe('HIS operator diagnostics', () => {
           routeInventory: {
             status: 'partial',
             certificates: [{ name: 'default', expiresAt: null, state: 'unknown' }],
-            routes: [{ domain: '*.example.com', serviceId: null, certificateCoverage: 'unknown' }],
+            routes: [{ domain: '*.example.com', serviceId: null, certificateCoverage: 'unknown', dnsStatus: 'unknown' }],
           },
         } },
       },
@@ -165,7 +183,7 @@ describe('HIS operator diagnostics', () => {
         routeInventory: {
           status: 'complete',
           certificates: [{ name: 'example.com', expiresAt: null, state: 'expired' }],
-          routes: [{ domain: 'app.example.com', serviceId: 'docker', certificateCoverage: 'not_covered' }],
+          routes: [{ domain: 'app.example.com', serviceId: 'docker', certificateCoverage: 'not_covered', dnsStatus: 'resolved' }],
         },
       } } },
     }, {

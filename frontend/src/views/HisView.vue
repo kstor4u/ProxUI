@@ -76,6 +76,8 @@ type HisStatusObservation = {
   routeCount?: number
   uncoveredRouteCount?: number
   unknownRouteCount?: number
+  unresolvedDnsRouteCount?: number
+  unknownDnsRouteCount?: number
   certificateCount?: number
   expiredCertificateCount?: number
 }
@@ -96,7 +98,7 @@ type HisStatusJob = {
   status: 'queued' | 'running' | 'succeeded' | 'failed'
   createdAt: string
   updatedAt: string
-  result?: { schemaVersion: 1; requestId: string; result: { schemaVersion: 1; serviceId: string; operation: 'status'; guestId: number; state: HisStatusState; components: Array<{ name: string; state: HisStatusState }>; observedAt: string; routeInventory?: { status: 'complete' | 'partial' | 'unavailable'; domains: string[]; routes?: Array<{ domain: string; serviceId: 'docker' | 'monitor' | 'ai' | 'proxui' | 'portal' | 'webapps' | null; certificateCoverage: 'covered' | 'not_covered' | 'unknown' }>; certificates: Array<{ name: string; expiresAt: string | null; state: 'valid' | 'expiring_soon' | 'expired' | 'unknown'; domains?: string[] }>; error?: string } } }
+  result?: { schemaVersion: 1; requestId: string; result: { schemaVersion: 1; serviceId: string; operation: 'status'; guestId: number; state: HisStatusState; components: Array<{ name: string; state: HisStatusState }>; observedAt: string; routeInventory?: { status: 'complete' | 'partial' | 'unavailable'; domains: string[]; routes?: Array<{ domain: string; serviceId: 'docker' | 'monitor' | 'ai' | 'proxui' | 'portal' | 'webapps' | null; certificateCoverage: 'covered' | 'not_covered' | 'unknown'; dnsStatus: 'resolved' | 'unresolved' | 'unknown' }>; certificates: Array<{ name: string; expiresAt: string | null; state: 'valid' | 'expiring_soon' | 'expired' | 'unknown'; domains?: string[] }>; error?: string } } }
   error?: string
 }
 type HisInventoryMatch = {
@@ -932,6 +934,8 @@ onUnmounted(() => {
           <span>{{ observation.routeCount ?? 0 }} {{ t('routes') }}</span>
           <span v-if="observation.uncoveredRouteCount">{{ observation.uncoveredRouteCount }} {{ t('non couvertes') }}</span>
           <span v-if="observation.unknownRouteCount">{{ observation.unknownRouteCount }} {{ t('inconnues') }}</span>
+          <span v-if="observation.unresolvedDnsRouteCount">{{ observation.unresolvedDnsRouteCount }} {{ t('DNS non résolus') }}</span>
+          <span v-if="observation.unknownDnsRouteCount">{{ observation.unknownDnsRouteCount }} {{ t('DNS inconnus') }}</span>
           <span v-if="observation.expiredCertificateCount">{{ observation.expiredCertificateCount }} {{ t('certificats expirés') }}</span>
         </div>
       </li>
@@ -1165,13 +1169,14 @@ onUnmounted(() => {
               <p v-if="statusJobs[service.id].result!.result.routeInventory!.error" class="muted">{{ t('Détail') }} : {{ statusJobs[service.id].result!.result.routeInventory!.error }}</p>
               <ul v-if="statusJobs[service.id].result!.result.routeInventory!.routes?.length" class="his-route-domain-list">
                 <li v-for="route in statusJobs[service.id].result!.result.routeInventory!.routes" :key="route.domain">
-                  <code>{{ route.domain }}</code><span class="muted">{{ t(route.serviceId ?? 'Non attribué') }}</span><span class="status-chip" :class="'status-' + (route.certificateCoverage === 'covered' ? 'succeeded' : route.certificateCoverage === 'unknown' ? 'queued' : 'failed')">{{ t(route.certificateCoverage === 'covered' ? 'Certificat couvrant' : route.certificateCoverage === 'not_covered' ? 'Certificat non couvrant' : 'Couverture à vérifier') }}</span>
+                  <code>{{ route.domain }}</code><span class="muted">{{ t(route.serviceId ?? 'Non attribué') }}</span><span class="status-chip" :class="'status-' + (route.certificateCoverage === 'covered' ? 'succeeded' : route.certificateCoverage === 'unknown' ? 'queued' : 'failed')">{{ t(route.certificateCoverage === 'covered' ? 'Certificat couvrant' : route.certificateCoverage === 'not_covered' ? 'Certificat non couvrant' : 'Couverture à vérifier') }}</span><span class="status-chip" :class="'status-' + (route.dnsStatus === 'resolved' ? 'succeeded' : route.dnsStatus === 'unresolved' ? 'failed' : 'queued')">{{ t(route.dnsStatus === 'resolved' ? 'DNS résolu' : route.dnsStatus === 'unresolved' ? 'DNS non résolu' : 'DNS inconnu') }}</span>
                 </li>
               </ul>
               <ul v-else-if="statusJobs[service.id].result!.result.routeInventory!.domains.length" class="his-route-domain-list">
                 <li v-for="domain in statusJobs[service.id].result!.result.routeInventory!.domains" :key="domain"><code>{{ domain }}</code></li>
               </ul>
               <p v-else class="muted">{{ t('Aucun domaine détecté dans la configuration Nginx.') }}</p>
+              <p class="muted">{{ t('La résolution DNS est vérifiée depuis le résolveur de l’hôte Proxmox, pas depuis les clients.') }}</p>
               <strong>{{ t('Certificats TLS') }}</strong>
               <ul v-if="statusJobs[service.id].result!.result.routeInventory!.certificates.length" class="his-route-cert-list">
                 <li v-for="certificate in statusJobs[service.id].result!.result.routeInventory!.certificates" :key="certificate.name">

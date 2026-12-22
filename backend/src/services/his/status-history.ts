@@ -20,6 +20,8 @@ export async function recordHisStatusObservation(ownerId: string, job: HisAgentJ
       routeCount: inventory.routes?.length ?? inventory.domains.length,
       uncoveredRouteCount: inventory.routes?.filter((route) => route.certificateCoverage === 'not_covered').length ?? 0,
       unknownRouteCount: inventory.routes?.filter((route) => route.certificateCoverage === 'unknown').length ?? 0,
+      unresolvedDnsRouteCount: inventory.routes?.filter((route) => route.dnsStatus === 'unresolved').length ?? 0,
+      unknownDnsRouteCount: inventory.routes?.filter((route) => route.dnsStatus === 'unknown').length ?? 0,
       certificateCount: inventory.certificates.length,
       expiredCertificateCount: inventory.certificates.filter((certificate) => certificate.state === 'expired').length,
     } : {}),

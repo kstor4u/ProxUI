@@ -247,13 +247,33 @@ describe('HIS agent client', () => {
           routeInventory: {
             status: 'complete',
             domains: ['app.example.com'],
-            routes: [{ domain: 'app.example.com', serviceId: 'docker', certificateCoverage: 'covered' }],
+            routes: [{ domain: 'app.example.com', serviceId: 'docker', certificateCoverage: 'covered', dnsStatus: 'resolved' }],
             certificates: [{ name: 'example.com', expiresAt: '2027-06-21T00:00:00+00:00', state: 'valid', domains: ['app.example.com', '*.example.com'] }],
           },
         },
       },
     }
     expect(assertJobMatches(matching, { jobId: JOB_A, serviceId: 'swag' })).toEqual(matching)
+  })
+
+  it('rejects an unrecognized route DNS status from the agent', () => {
+    const malformed = {
+      ...job({ jobId: JOB_A, requestId: JOB_A, status: 'succeeded' }),
+      result: {
+        schemaVersion: 1,
+        requestId: JOB_A,
+        result: {
+          schemaVersion: 1, serviceId: 'swag', operation: 'status', guestId: 101,
+          state: 'running', components: [], observedAt: NOW,
+          routeInventory: {
+            status: 'partial', domains: ['app.example.com'],
+            routes: [{ domain: 'app.example.com', serviceId: 'docker', certificateCoverage: 'covered', dnsStatus: 'arbitrary' }],
+            certificates: [],
+          },
+        },
+      },
+    } as unknown as HisAgentJob
+    expect(() => assertJobMatches(malformed, { jobId: JOB_A, serviceId: 'swag' })).toThrow()
   })
 
   it('rejects a result whose identity differs from its job', () => {

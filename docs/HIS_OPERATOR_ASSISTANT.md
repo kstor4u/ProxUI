@@ -44,3 +44,7 @@ Depuis une archive listée pour une cible exacte, l'interface peut afficher une 
 ## Politique de sauvegarde par service
 
 Chaque propriétaire peut consulter ses politiques ; leur modification est réservée aux administrateurs et auditée. Une politique définit l'activation des alertes, l'âge maximal attendu (1 à 365 jours) et le nombre minimal d'archives visibles (1 à 100). En l'absence de réglage explicite, l'interface utilise des repères indicatifs de sept jours et deux archives. Les contrôles comparent uniquement les métadonnées de sauvegarde retournées par Proxmox ; ils ne prouvent ni couverture des données applicatives, ni cohérence de base, ni possibilité de restauration. Désactiver les alertes ne masque pas les erreurs d'accès, dates inconnues ou absences de cible.
+
+## Résolution DNS des routes SWAG
+
+La sonde vérifie au plus douze domaines exacts par observation avec `getent ahosts` sur le résolveur configuré sur l'hôte Proxmox. Les wildcards et les entrées hors quota restent `unknown`. Seul l'état `resolved`, `unresolved` ou `unknown` est retourné ; aucune adresse IP ni sortie brute de getent n'est conservée. Cette preuve décrit uniquement la résolution depuis l'hôte Proxmox : elle ne garantit pas la résolution depuis les clients, les DNS publics ou l'environnement réseau du conteneur SWAG. Une erreur de l'outil ou un délai dépassé reste inconnu, jamais déclaré non résolu.
