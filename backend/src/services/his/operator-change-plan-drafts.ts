@@ -4,6 +4,7 @@ import { Types } from 'mongoose'
 import { z } from 'zod'
 import { HisOperatorChangePlanDraft } from '../../models/HisOperatorChangePlanDraft.js'
 import { HisOperatorChangeReview } from '../../models/HisOperatorChangeReview.js'
+import { hisServices } from './catalog.js'
 
 const hostname = z.string().min(1).max(253).regex(/^(?=.{1,253}$)(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)(?:\.(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?))*$/)
 const dnsValue = z.string().min(1).max(253).refine((value) => isIP(value) !== 0 || hostname.safeParse(value).success, 'Invalid DNS target')
@@ -26,9 +27,13 @@ const tlsProposal = z.object({
   if (!value.expectedSans.includes(value.hostname)) ctx.addIssue({ code: 'custom', path: ['expectedSans'], message: 'Expected SANs must include the target hostname' })
 })
 const routeProposal = z.object({
-  routeFile: z.string().min(1).max(128).regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]*\.subdomain\.conf$/),
-  serviceId: z.string().min(1).max(64).regex(/^[a-z0-9][a-z0-9-]*$/),
-  upstreamHost: z.string().min(1).max(253).regex(/^(?:(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)(?:\.(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?))*|(?:\d{1,3}\.){3}\d{1,3})$/),
+  routeFile: z.string().min(1).max(128).regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]*\\.subdomain\\.conf$/),
+  serviceId: z.string().min(1).max(64).regex(/^[a-z0-9][a-z0-9-]*$/)
+    .refine((serviceId) => hisServices.some((service) => service.id === serviceId), 'Unknown HIS service'),
+  upstreamHost: z.string().min(1).max(253).refine((value) => {
+    if (/^(?:\\d{1,3}\\.){3}\\d{1,3}$/.test(value)) return isIP(value) === 4
+    return hostname.safeParse(value).success
+  }, 'Invalid upstream host'),
   upstreamPort: z.number().int().min(1).max(65535),
 }).strict()
 
