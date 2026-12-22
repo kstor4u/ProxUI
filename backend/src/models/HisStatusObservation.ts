@@ -12,6 +12,8 @@ const hisStatusObservationSchema = new Schema({
   }],
   observedAt: { type: Date, required: true },
   routeInventoryStatus: { type: String, enum: ['complete', 'partial', 'unavailable'] },
+  routeSnapshotDigest: { type: String, match: /^[a-f0-9]{64}$/ },
+  routeSnapshotDigest: { type: String, match: /^[a-f0-9]{64}$/ },
   routeCount: { type: Number, min: 0, max: 64 },
   uncoveredRouteCount: { type: Number, min: 0, max: 64 },
   unknownRouteCount: { type: Number, min: 0, max: 64 },
