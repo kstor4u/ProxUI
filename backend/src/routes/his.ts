@@ -752,6 +752,8 @@ hisRouter.post('/preprod-attestations', requireAdmin, asyncHandler(async (req, r
     checks: z.array(z.object({ id: z.enum(HIS_AGENT_PREPROD_REQUIRED_CHECKS), status: z.enum(['passed', 'failed']), evidenceDigest: z.string().regex(/^[a-f0-9]{64}$/) }).strict()).length(HIS_AGENT_PREPROD_REQUIRED_CHECKS.length),
     keyFingerprint: z.string().regex(/^[a-f0-9]{64}$/),
     bundleDigest: z.string().regex(/^[a-f0-9]{64}$/),
+    runnerKeyId: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/),
+    runnerSignature: z.string().regex(/^[A-Za-z0-9_-]{86}$/),
   }).strict().safeParse(req.body)
   if (!parsed.success) { res.status(400).json({ error: 'Dossier de préproduction invalide ou incomplet.' }); return }
   try {
