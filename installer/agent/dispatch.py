@@ -18,9 +18,9 @@ from pathlib import Path
 from typing import Any
 
 MAX_REQUEST_BYTES = 4096
-MAX_RESPONSE_BYTES = 16384
+MAX_RESPONSE_BYTES = 20 * 1024
 PROCESS_TIMEOUT_SECONDS = 12
-SERVICE_TIMEOUT_SECONDS = {"docker-apps": 70, "swag": 40}
+SERVICE_TIMEOUT_SECONDS = {"docker-apps": 70, "swag": 60}
 
 WRAPPERS = {
     "proxui": "proxui_status.py",
@@ -227,13 +227,15 @@ def _validate_result(result: Any, service_id: str) -> None:
                 raise DispatchError("wrapper_route_inventory_invalid")
             allowed_route_services = {"docker", "monitor", "ai", "proxui", "portal", "webapps"}
             for route in routes:
-                if not isinstance(route, dict) or set(route) != {"domain", "serviceId", "certificateCoverage"}:
+                if not isinstance(route, dict) or set(route) != {"domain", "serviceId", "certificateCoverage", "dnsStatus"}:
                     raise DispatchError("wrapper_route_inventory_invalid")
                 if route["domain"] not in domains:
                     raise DispatchError("wrapper_route_inventory_invalid")
                 if route["serviceId"] is not None and route["serviceId"] not in allowed_route_services:
                     raise DispatchError("wrapper_route_inventory_invalid")
                 if route["certificateCoverage"] not in {"covered", "not_covered", "unknown"}:
+                    raise DispatchError("wrapper_route_inventory_invalid")
+                if route["dnsStatus"] not in {"resolved", "unresolved", "unknown"}:
                     raise DispatchError("wrapper_route_inventory_invalid")
         certificates = inventory["certificates"]
         if not isinstance(certificates, list) or len(certificates) > 32:

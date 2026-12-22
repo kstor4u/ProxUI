@@ -32,8 +32,8 @@ const job: HisAgentJob = {
         status: 'partial' as const,
         domains: ['app.example.com'],
         routes: [
-          { domain: 'app.example.com', serviceId: 'docker' as const, certificateCoverage: 'not_covered' as const },
-          { domain: 'other.example.com', serviceId: null, certificateCoverage: 'unknown' as const },
+          { domain: 'app.example.com', serviceId: 'docker' as const, certificateCoverage: 'not_covered' as const, dnsStatus: 'unresolved' as const },
+          { domain: 'other.example.com', serviceId: null, certificateCoverage: 'unknown' as const, dnsStatus: 'unknown' as const },
         ],
         certificates: [
           { name: 'example.com', expiresAt: null, state: 'expired' as const },
@@ -68,6 +68,8 @@ describe('HIS status observation history', () => {
       routeCount: 2,
       uncoveredRouteCount: 1,
       unknownRouteCount: 1,
+      unresolvedDnsRouteCount: 1,
+      unknownDnsRouteCount: 1,
       certificateCount: 1,
       expiredCertificateCount: 1,
     })

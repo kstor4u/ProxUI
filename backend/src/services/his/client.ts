@@ -58,6 +58,7 @@ const statusResultSchema = z.object({
       domain: z.string().regex(/^(?:[*][.])?(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(?:[.](?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?))+$/),
       serviceId: z.enum(['docker', 'monitor', 'ai', 'proxui', 'portal', 'webapps']).nullable(),
       certificateCoverage: z.enum(['covered', 'not_covered', 'unknown']),
+      dnsStatus: z.enum(['resolved', 'unresolved', 'unknown']),
     }).strict()).max(64).optional(),
     certificates: z.array(z.object({
       name: z.string().regex(/^(?:default|(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(?:[.](?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?))+)$/),
@@ -395,6 +396,11 @@ export function assertJobMatches(
   job: HisAgentJob,
   expected: { jobId?: string; requestId?: string; serviceId?: HisStatusServiceId },
 ): HisAgentJob {
+  const parsed = jobSchema.safeParse(job)
+  if (!parsed.success) {
+    throw new HisAgentClientError('response_invalid', 'La réponse de l’agent HIS ne respecte pas le contrat attendu.')
+  }
+  job = parsed.data
   const mismatch =
     (expected.jobId !== undefined && job.jobId !== expected.jobId) ||
     (expected.requestId !== undefined && job.requestId !== expected.requestId) ||

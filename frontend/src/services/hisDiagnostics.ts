@@ -17,7 +17,7 @@ type StatusJob = {
       observedAt?: string
       routeInventory?: {
         status: 'complete' | 'partial' | 'unavailable'
-        routes?: Array<{ domain: string; serviceId: string | null; certificateCoverage: 'covered' | 'not_covered' | 'unknown' }>
+        routes?: Array<{ domain: string; serviceId: string | null; certificateCoverage: 'covered' | 'not_covered' | 'unknown'; dnsStatus: 'resolved' | 'unresolved' | 'unknown' }>
         certificates: Array<{ name: string; expiresAt: string | null; state: 'valid' | 'expiring_soon' | 'expired' | 'unknown' }>
       }
     }
@@ -90,6 +90,11 @@ export function buildHisOperatorFindings(
         add({ id: `route-cert:${route.domain}`, severity: 'critical', serviceId: route.serviceId ?? 'swag', message: 'Certificat non couvrant pour une route.', detail: route.domain, recommendation: 'Vérifier le SAN du certificat et la configuration TLS de cette route.' })
       } else if (route.certificateCoverage === 'unknown') {
         add({ id: `route-cert:${route.domain}`, severity: 'warning', serviceId: route.serviceId ?? 'swag', message: 'Couverture TLS de la route inconnue.', detail: route.domain, recommendation: 'Confirmer manuellement le certificat réellement associé au bloc serveur.' })
+      }
+      if (route.dnsStatus === 'unresolved') {
+        add({ id: `route-dns:${route.domain}`, severity: 'warning', serviceId: route.serviceId ?? 'swag', message: 'Le domaine de la route ne se résout pas via le résolveur de l’hôte Proxmox.', detail: route.domain, recommendation: 'Vérifier les enregistrements DNS et comparer le résolveur de l’hôte avec celui utilisé par les clients.' })
+      } else if (route.dnsStatus === 'unknown') {
+        add({ id: `route-dns:${route.domain}`, severity: 'info', serviceId: route.serviceId ?? 'swag', message: 'Résolution DNS de la route non vérifiée.', detail: route.domain, recommendation: 'Vérifier manuellement la résolution DNS depuis les réseaux clients et l’environnement SWAG.' })
       }
       if (!route.serviceId) {
         add({ id: `route-owner:${route.domain}`, severity: 'info', serviceId: 'swag', message: 'Route non attribuée à un service HIS.', detail: route.domain, recommendation: 'Identifier le fichier de site correspondant avant de modifier cette route.' })

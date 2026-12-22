@@ -77,3 +77,7 @@ These tests do not validate Proxmox CLI behavior under the systemd sandbox, fire
 Before enabling the agent on any real host, follow [HIS_AGENT_PREPROD_VALIDATION.md](../docs/HIS_AGENT_PREPROD_VALIDATION.md) on a disposable Proxmox installation. Record platform versions, verify the sandbox and every probe, test positive and negative mTLS cases, restrict TCP/9443 to the ProxUI CT address, and document rollback.
 
 Do not enable the agent on production until the complete procedure has passed and a human has explicitly approved activation.
+
+### SWAG route DNS observations
+
+The SWAG status wrapper performs at most 12 exact-hostname lookups with the Proxmox host's `getent ahosts` resolver. Wildcards and names beyond the quota remain `unknown`; resolver errors and timeouts also remain unknown. A definitive resolver no-record result is `unresolved`. The response contains only the status, never the resolved addresses or raw resolver output. This evidence describes the host resolver only and does not prove DNS behavior from LAN/WAN clients or from inside the SWAG container.

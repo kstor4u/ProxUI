@@ -192,7 +192,7 @@ class DispatcherTests(unittest.TestCase):
             "routeInventory": {
                 "status": "complete",
                 "domains": ["*.example.com", "app.example.com"],
-                "routes": [{"domain": "app.example.com", "serviceId": "docker", "certificateCoverage": "covered"}],
+                "routes": [{"domain": "app.example.com", "serviceId": "docker", "certificateCoverage": "covered", "dnsStatus": "resolved"}],
                 "certificates": [{"name": "default", "expiresAt": "2027-06-21T00:00:00+00:00", "state": "valid", "domains": ["app.example.com", "*.example.com"]}],
             },
         }
@@ -206,6 +206,20 @@ class DispatcherTests(unittest.TestCase):
             "routeInventory": {
                 "status": "partial", "domains": ["app.example.com"],
                 "routes": [{"domain": "app.example.com", "serviceId": "shell"}],
+                "certificates": [],
+            },
+        }
+        with self.assertRaisesRegex(dispatch.DispatchError, "wrapper_route_inventory_invalid"):
+            dispatch._validate_result(result, "swag")
+
+    def test_rejects_invalid_swag_dns_status(self):
+        result = {
+            "schemaVersion": 1, "serviceId": "swag", "operation": "status",
+            "guestId": 101, "state": "running", "components": [],
+            "observedAt": "2026-12-21T00:00:00+00:00",
+            "routeInventory": {
+                "status": "partial", "domains": ["app.example.com"],
+                "routes": [{"domain": "app.example.com", "serviceId": "docker", "certificateCoverage": "covered", "dnsStatus": "shell"}],
                 "certificates": [],
             },
         }
