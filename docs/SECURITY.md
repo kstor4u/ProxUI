@@ -11,12 +11,16 @@ This project manages virtualization infrastructure. The MVP includes the control
 - [x] CSRF protection for cookie-based sessions: exact `Origin`, required `X-ProxOS-Request: 1` custom header, and rejection of `Sec-Fetch-Site: cross-site`
 - [x] Strict CORS allowlist for the configured `FRONTEND_ORIGIN`
 - [x] Proxmox target allowlist: IPv4 literals, explicit CIDRs, port 8006, reserved-range rejection, and no DNS resolution
-- [x] Proxmox API tokens stored encrypted at rest
-- [x] Encryption key supplied through environment configuration, outside MongoDB and source control
+- [x] Proxmox API tokens and application secrets stored encrypted at rest with AES-256-GCM
+- [x] Versioned encryption key IDs, environment keyring validation and offline compare-and-set re-encryption command; key material remains outside MongoDB and source control
 - [x] TLS certificate validation enabled for Proxmox connections
 - [x] Authentication rate limits and JSON request size limit
 - [x] Audit events for successful logins/logouts, user administration, and Proxmox server operations
 - [x] Explicit confirmation for destructive or disruptive guest actions in the frontend
+- [x] Deployment preview creation is built from owner-scoped live Proxmox reads; client-supplied inventory/capacity is rejected
+- [x] Deployment approval is admin-only, digest-confirmed, live-revalidated and compare-and-set; it does not execute or dispatch mutations
+- [x] Template trust decisions are admin-only, audited and bound to the exact template spec digest
+- [x] Runtime secret references are owner-scoped and checked for revocation; secret plaintext never enters plans or exports
 - [x] VM/CT provisioning is administrator-only, validates node/storage/template selections, creates guests stopped, and records task/audit events
 - [x] VM/CT network edits are administrator-only, limited to an existing interface on a stopped guest, strictly validated, and audited
 - [x] Host network diagnostics are administrator-only and read-only; the optional agent has no capabilities and uses a read-only socket mount. The code applies a D-Bus read allowlist, but the service account's host D-Bus/Polkit rights are not yet independently sandboxed and must be validated before enabling the agent.
@@ -38,6 +42,9 @@ The route review covers all registered routers:
 | `/api/audit/*` | Administrator for every endpoint |
 | `/api/proxmox/*` | Authenticated session for reads; every server/guest mutation and connection-test endpoint additionally requires administrator |
 | Proxmox server, task, guest configuration, metrics and overview reads | Scoped to the authenticated user's owned server/task records; the aggregate overview returns only summary metrics and limits per-request upstream concurrency |
+| `/api/catalog/templates/*` | Authenticated reads; template creation and digest-bound trust decisions require administrator authorization |
+| `/api/catalog/secrets/*` | Administrator-only; secret values are encrypted at rest and never returned |
+| `/api/catalog/deployments/*` | Owner-scoped reads and preview creation; approval requires administrator role, exact digest confirmation and live revalidation; no execution endpoint is registered |
 
 The Proxmox router applies authentication at router level. Server creation/deletion, guest start/shutdown/reboot, VM/CT provisioning, snapshot/backup mutations, and both connection-test routes add the administrator middleware. User and audit routers apply administrator authorization to the whole router. Ownership filters are applied to server and task lookups, including task status and log retrieval.
 
