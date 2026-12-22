@@ -2,6 +2,7 @@ import { Router } from 'express'
 import { z } from 'zod'
 import { requireAuth } from '../middleware/require-auth.js'
 import { asyncHandler } from '../middleware/async-handler.js'
+import { renderApplicationDeploymentPlanExport } from '../services/application-deployment-plan-export.js'
 import {
   getApplicationDeploymentPlan,
   listApplicationDeploymentPlans,
@@ -31,4 +32,20 @@ applicationDeploymentsRouter.get('/:planId', asyncHandler(async (req, res) => {
   if (!plan) { res.status(404).json({ error: 'Plan introuvable.' }); return }
   res.setHeader('Cache-Control', 'no-store')
   res.json({ plan })
+}))
+
+const exportSchema = z.object({ format: z.enum(['json', 'markdown']).default('json') }).strict()
+
+applicationDeploymentsRouter.get('/:planId/export', asyncHandler(async (req, res) => {
+  if (!req.session.userId) { res.status(401).json({ error: 'Authentification requise.' }); return }
+  const planId = z.string().regex(/^[a-f0-9]{24}$/).safeParse(req.params.planId)
+  if (!planId.success) { res.status(400).json({ error: 'Identifiant de plan invalide.' }); return }
+  const parsed = exportSchema.safeParse(req.query)
+  if (!parsed.success) { res.status(400).json({ error: 'Format d’export invalide.' }); return }
+  const plan = await getApplicationDeploymentPlan(req.session.userId, planId.data)
+  if (!plan) { res.status(404).json({ error: 'Plan introuvable.' }); return }
+  const content = renderApplicationDeploymentPlanExport({ ...plan, _id: String(plan._id) }, parsed.data.format)
+  res.setHeader('Cache-Control', 'no-store')
+  res.setHeader('Content-Disposition', `attachment; filename="proxui-plan-${planId.data}.${parsed.data.format === 'json' ? 'json' : 'md'}"`)
+  res.type(parsed.data.format === 'json' ? 'application/json' : 'text/markdown').send(content)
 }))
