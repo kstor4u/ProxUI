@@ -166,7 +166,9 @@ onMounted(load)
 
 <style scoped>
 .preview-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:.8rem;align-items:end}
-.preview-form label{display:grid;gap:.35rem}\n.preview-form .parameter-json{grid-column:1/-1}\n.preview-form textarea{width:100%;padding:.65rem;border:1px solid var(--surface-border);border-radius:.5rem;background:var(--surface-ground);color:var(--text-color);font-family:monospace}
+.preview-form label{display:grid;gap:.35rem}
+.preview-form .parameter-json{grid-column:1/-1}
+.preview-form textarea{width:100%;padding:.65rem;border:1px solid var(--surface-border);border-radius:.5rem;background:var(--surface-ground);color:var(--text-color);font-family:monospace}
 .preview-form input{width:100%;min-width:0;padding:.65rem;border:1px solid var(--surface-border);border-radius:.5rem;background:var(--surface-ground);color:var(--text-color)}
 .plan-list{display:grid}
 .plan-row{display:flex;justify-content:space-between;align-items:center;gap:1rem;width:100%;padding:.9rem 0;text-align:left;border:0;border-bottom:1px solid var(--surface-border);background:transparent;color:var(--text-color);cursor:pointer}
@@ -175,7 +177,8 @@ onMounted(load)
 .plan-status,.check-passed{color:var(--success-color,#15803d)}
 .status-blocked,.check-blocked{color:var(--danger-color,#dc2626)}
 .status-invalidated,.status-expired,.check-unknown{color:var(--warning-color,#d97706)}
-.plan-detail{margin-top:1rem}\n.export-actions{display:flex;flex-wrap:wrap;gap:.6rem;margin:.75rem 0}
+.plan-detail{margin-top:1rem}
+.export-actions{display:flex;flex-wrap:wrap;gap:.6rem;margin:.75rem 0}
 .check-list{display:grid;gap:.5rem}
 .check-row{display:grid;grid-template-columns:minmax(100px,160px) minmax(80px,120px) 1fr;gap:.5rem;align-items:start;padding:.6rem 0;border-bottom:1px solid var(--surface-border)}
 .check-row p{margin:0;color:var(--text-color-secondary)}
