@@ -8,7 +8,7 @@ export interface HisVersionEvidence {
 export type HisVersionComparison = 'update_available' | 'current' | 'ahead' | 'unsupported' | 'stale' | 'unknown' | 'source_error'
 export type HisVersionSourceStatus = 'ok' | 'source_error' | 'unsupported'
 
-const semverPattern = /^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-([0-9A-Za-z.-]+))?(?:\\+[0-9A-Za-z.-]+)?$/
+const semverPattern = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/
 
 function parseSemver(value: string) {
   const match = semverPattern.exec(value)
@@ -31,8 +31,8 @@ function comparePrerelease(a: string[], b: string[]): number {
     if (left === undefined) return -1
     if (right === undefined) return 1
     if (left === right) continue
-    const leftNumeric = /^\\d+$/.test(left)
-    const rightNumeric = /^\\d+$/.test(right)
+    const leftNumeric = /^\d+$/.test(left)
+    const rightNumeric = /^\d+$/.test(right)
     if (leftNumeric && rightNumeric) return Number(left) < Number(right) ? -1 : 1
     if (leftNumeric !== rightNumeric) return leftNumeric ? -1 : 1
     return left < right ? -1 : 1
