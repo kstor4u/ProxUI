@@ -1,0 +1,71 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { generateKeyPairSync, randomUUID } from 'node:crypto'
+
+const mocks = vi.hoisted(() => ({ requestCreate: vi.fn(), receiptCreate: vi.fn() }))
+vi.mock('../../models/HisAdapterRequestNonce.js', () => ({ HisAdapterRequestNonce: { create: mocks.requestCreate } }))
+vi.mock('../../models/HisAdapterReceipt.js', () => ({ HisAdapterReceipt: { create: mocks.receiptCreate } }))
+
+import { signAdapterPlanRequest, signAdapterReceipt } from './application-adapter-signatures.js'
+import { HisAdapterReplayError, verifyAndConsumeAdapterPlanRequest, verifyAndPersistAdapterReceipt } from './adapter-replay-store.js'
+
+const { privateKey, publicKey } = generateKeyPairSync('ed25519')
+const ownerId = '507f1f77bcf86cd799439011'
+const target = { serverId: 'pve-a', guestType: 'lxc' as const, guestId: 114, instanceId: 'proxui-1' }
+const now = new Date('2026-12-22T12:00:00.000Z')
+const planDigest = 'a'.repeat(64)
+
+describe('persistent HIS adapter replay store', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('consumes a signed target-bound request ID and nonce exactly once', async () => {
+    mocks.requestCreate.mockResolvedValue({ requestId: 'stored' })
+    const envelope = signAdapterPlanRequest({
+      protocolVersion: 1, kind: 'plan-request', requestId: randomUUID(), nonce: 'b'.repeat(64),
+      issuedAt: new Date(now.getTime() - 1000).toISOString(),
+      expiresAt: new Date(now.getTime() + 60000).toISOString(), target, planDigest,
+    }, privateKey)
+    const result = await verifyAndConsumeAdapterPlanRequest({ ownerId, envelope, publicKey, expectedTarget: target, now })
+    expect(result.requestDigest).toMatch(/^[a-f0-9]{64}$/)
+    expect(mocks.requestCreate).toHaveBeenCalledWith(expect.objectContaining({
+      ownerId, requestId: envelope.requestId, nonce: envelope.nonce, planDigest, target,
+    }))
+    mocks.requestCreate.mockRejectedValueOnce({ code: 11000 })
+    await expect(verifyAndConsumeAdapterPlanRequest({ ownerId, envelope, publicKey, expectedTarget: target, now }))
+      .rejects.toMatchObject({ code: 'replay' })
+  })
+
+  it('persists a signed receipt only after exact request, target and digest verification', async () => {
+    mocks.receiptCreate.mockResolvedValue({ receiptId: 'stored' })
+    const requestId = randomUUID()
+    const receipt = signAdapterReceipt({
+      protocolVersion: 1, kind: 'plan-receipt', receiptId: randomUUID(), requestId,
+      observedAt: now.toISOString(), target, planDigest, effectState: 'verified_complete',
+      postconditions: [{ id: 'guest-ready', status: 'passed', evidenceDigest: 'c'.repeat(64) }],
+    }, privateKey)
+    const result = await verifyAndPersistAdapterReceipt({
+      ownerId, receipt, publicKey, expectedTarget: target, expectedRequestId: requestId, expectedPlanDigest: planDigest, now,
+    })
+    expect(result.receipt.effectState).toBe('verified_complete')
+    expect(mocks.receiptCreate).toHaveBeenCalledWith(expect.objectContaining({
+      ownerId, receiptId: receipt.receiptId, requestId, planDigest, target, effectState: 'verified_complete',
+    }))
+  })
+
+  it('rejects duplicate receipts and does not persist target-mismatched receipts', async () => {
+    const requestId = randomUUID()
+    const receipt = signAdapterReceipt({
+      protocolVersion: 1, kind: 'plan-receipt', receiptId: randomUUID(), requestId,
+      observedAt: now.toISOString(), target, planDigest, effectState: 'ambiguous', postconditions: [],
+    }, privateKey)
+    mocks.receiptCreate.mockRejectedValue({ code: 11000 })
+    await expect(verifyAndPersistAdapterReceipt({
+      ownerId, receipt, publicKey, expectedTarget: target, expectedRequestId: requestId, expectedPlanDigest: planDigest, now,
+    })).rejects.toMatchObject({ code: 'replay' })
+    expect(mocks.receiptCreate).toHaveBeenCalledTimes(1)
+    mocks.receiptCreate.mockClear()
+    await expect(verifyAndPersistAdapterReceipt({
+      ownerId, receipt, publicKey, expectedTarget: { ...target, guestId: 115 }, expectedRequestId: requestId, expectedPlanDigest: planDigest, now,
+    })).rejects.toBeInstanceOf(HisAdapterReplayError)
+    expect(mocks.receiptCreate).not.toHaveBeenCalled()
+  })
+})
