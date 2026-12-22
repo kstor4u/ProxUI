@@ -145,11 +145,11 @@ export async function getActiveHisAdapterPublicKey(input: {
   now?: Date
 }): Promise<KeyLike> {
   const now = input.now ?? new Date()
-  await assertHisAgentPreprodGate({ ownerId: input.ownerId, instanceId: input.instanceId, target: input.target, now })
   if (!Types.ObjectId.isValid(input.ownerId) || !validTarget(input.target)
     || input.target.instanceId !== input.instanceId || !/^[a-z0-9][a-z0-9._-]{0,63}$/.test(input.keyId)) {
     throw new HisAdapterTrustKeyError('invalid', 'Invalid adapter trust lookup.')
   }
+  await assertHisAgentPreprodGate({ ownerId: input.ownerId, instanceId: input.instanceId, target: input.target, now })
   const record = await HisAdapterTrustKey.findOne({
     ownerId: input.ownerId, keyId: input.keyId, instanceId: input.instanceId,
     target: input.target, status: 'active',
