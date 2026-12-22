@@ -9,7 +9,7 @@ const hisAgentPreprodCheckSchema = new Schema({
 const hisAgentPreprodAttestationSchema = new Schema({
   ownerId: { type: Schema.Types.ObjectId, required: true, immutable: true },
   instanceId: { type: String, required: true, immutable: true, maxlength: 128 },
-  runId: { type: String, required: true, immutable: true, match: /^[0-9a-f-]{36}$/ },
+  runId: { type: String, required: true, immutable: true, match: /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i },
   environmentType: { type: String, enum: ['disposable'], required: true, immutable: true },
   target: {
     serverId: { type: String, required: true, immutable: true, maxlength: 128 },
