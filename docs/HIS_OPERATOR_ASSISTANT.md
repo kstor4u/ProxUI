@@ -27,3 +27,7 @@ Les propositions sont des checklists de revue, bornées et triées par priorité
 ## Frontière de sécurité
 
 Les routes de revue ne communiquent ni avec Proxmox ni avec l'agent HIS. Elles ne modifient aucun service, certificat, fichier Nginx, DNS, invité ou sauvegarde. Toute évolution opérationnelle reste soumise aux mécanismes de planification et d'approbation existants, qui conservent l'exécution distante verrouillée.
+
+## Historique des sondes
+
+Chaque polling réussi d'une sonde enregistre une observation owner-scoped et dédupliquée par identifiant de tâche. L'historique conserve l'état du service, les composants et un résumé numérique des routes/certificats SWAG. Il ne conserve pas les domaines ni les noms de certificats. La lecture est bornée à 100 éléments par requête ; l'interface affiche les 20 plus récents. L'écriture de l'historique est non bloquante pour le résultat de la sonde.
