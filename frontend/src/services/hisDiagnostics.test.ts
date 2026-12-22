@@ -8,9 +8,11 @@ describe('HIS operator diagnostics', () => {
       { id: 'route-cert:app.example.com', severity: 'critical', serviceId: 'swag', message: 'TLS SAN mismatch', detail: 'app.example.com', recommendation: 'Review certificate.' },
       { id: 'route-owner:orphan.example.com', severity: 'warning', serviceId: 'swag', message: 'Unknown owner', detail: 'orphan.example.com', recommendation: 'Review owner.' },
       { id: 'route-dns:unknown.example.com', severity: 'info', serviceId: 'swag', message: 'DNS unknown', recommendation: 'No DNS conclusion.' },
-    ])
+    ], '11111111-1111-4111-8111-111111111111')
     expect(previews.map((preview) => preview.kind)).toEqual(['dns-record-review', 'tls-san-review', 'route-owner-review'])
     expect(previews.every((preview) => preview.executionAvailable === false)).toBe(true)
+    expect(previews.every((preview) => preview.sourceJobId === '11111111-1111-4111-8111-111111111111')).toBe(true)
+    expect(buildHisOperatorChangePreviews([{ id: 'route-dns:x.example.com', severity: 'warning', serviceId: 'swag', message: 'DNS', recommendation: 'Review.' }], '')).toEqual([])
     expect(previews[0].requiredInputs).toContain('Adresse ou cible attendue, fournie et confirmée par l’administrateur.')
     expect(previews[0].safetyGates).toContain('Faire valider toute modification par un administrateur hors de ProxUI.')
     expect(previews[1].safetyGates).toContain('Ne jamais remplacer, supprimer ou recharger un certificat automatiquement.')
