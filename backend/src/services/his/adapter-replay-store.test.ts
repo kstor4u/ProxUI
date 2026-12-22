@@ -23,7 +23,7 @@ describe('persistent HIS adapter replay store', () => {
   it('consumes a signed target-bound request ID and nonce exactly once', async () => {
     mocks.requestCreate.mockResolvedValue({ requestId: 'stored' })
     const envelope = signAdapterPlanRequest({
-      protocolVersion: 1, kind: 'plan-request', requestId: randomUUID(), nonce,
+      protocolVersion: 2, kind: 'plan-request', requestId: randomUUID(), nonce,
       issuedAt: new Date(now.getTime() - 1000).toISOString(),
       expiresAt: new Date(now.getTime() + 60000).toISOString(), adapterId, adapterVersion, target, planDigest,
     }, privateKey)
@@ -41,7 +41,7 @@ describe('persistent HIS adapter replay store', () => {
     mocks.receiptCreate.mockResolvedValue({ receiptId: 'stored' })
     const requestId = randomUUID()
     const receipt = signAdapterReceipt({
-      protocolVersion: 1, kind: 'plan-receipt', receiptId: randomUUID(), requestId, nonce,
+      protocolVersion: 2, kind: 'plan-receipt', receiptId: randomUUID(), requestId, nonce,
       observedAt: now.toISOString(), adapterId, adapterVersion, target, planDigest, effectState: 'verified_complete',
       postconditions: [{ id: 'guest-ready', status: 'passed', evidenceDigest: 'c'.repeat(64) }],
     }, privateKey)
@@ -57,7 +57,7 @@ describe('persistent HIS adapter replay store', () => {
   it('rejects duplicate receipts and does not persist target-mismatched receipts', async () => {
     const requestId = randomUUID()
     const receipt = signAdapterReceipt({
-      protocolVersion: 1, kind: 'plan-receipt', receiptId: randomUUID(), requestId, nonce,
+      protocolVersion: 2, kind: 'plan-receipt', receiptId: randomUUID(), requestId, nonce,
       observedAt: now.toISOString(), adapterId, adapterVersion, target, planDigest, effectState: 'ambiguous', postconditions: [],
     }, privateKey)
     mocks.receiptCreate.mockRejectedValue({ code: 11000 })
