@@ -6,7 +6,7 @@ const hisAdapterReceiptSchema = new Schema({
   requestId: { type: String, required: true, immutable: true, match: /^[0-9a-f-]{36}$/ },
   nonce: { type: String, required: true, immutable: true, match: /^[a-f0-9]{64}$/ },
   adapterId: { type: String, required: true, immutable: true, maxlength: 96, match: /^[a-z0-9][a-z0-9.-]{0,95}$/ },
-  adapterVersion: { type: String, required: true, immutable: true, maxlength: 128 },
+  adapterVersion: { type: String, required: true, immutable: true, maxlength: 128, match: /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/ },
   planDigest: { type: String, required: true, immutable: true, match: /^[a-f0-9]{64}$/ },
   target: {
     serverId: { type: String, required: true, maxlength: 128 },
