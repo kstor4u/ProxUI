@@ -37,7 +37,7 @@ describe('HIS backup verification evidence', () => {
       status: 'verified',
       observedAt: '2026-12-22T10:05:00.000Z',
       sourceTaskId: 'UPID:pve-1:verify:1',
-      checks: ['Verification completed\\nwithout errors'],
+      checks: ['Verification completed\nwithout errors'],
       retentionDays: 14,
     }, new Date('2026-12-22T10:06:00.000Z'))
     expect(receipt).toMatchObject({
