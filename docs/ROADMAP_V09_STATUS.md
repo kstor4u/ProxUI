@@ -32,7 +32,7 @@
 | C2 Vérifications de capacité et volumes | Partiel | Capacité/volumes couverts (#175, #182) ; ports, DNS/TLS et quotas restent à consolider. |
 | C3 État désiré, effets, risques et revue | Livré (preview only) | #175, #192, #196 et #206 détaillent effets, limites DNS/TLS/quota, preuves, sauvegardes et frontières de rollback ; aucune mutation n'est activée. |
 | C4 Invalidation sur changement des preuves/politiques | Livré | #183, #194 |
-| C5 Approbation admin revalidée compare-and-set | En cours | PR #211 porte la revalidation live, la confirmation digestée, le CAS, la révocation et l'audit ; CI en cours. |
+| C5 Approbation admin revalidée compare-and-set | Livré (review only) | #215 livre la revalidation live, la confirmation digestée, le CAS, la révocation et l'audit. L'approbation n'autorise aucune exécution. |
 | C6 Export JSON/Markdown expurgé | Livré | #193 |
 
 ## Adaptateurs bornés (D)
@@ -42,7 +42,7 @@
 | D1 Contrat de capacités déclaratives HIS plan-only | Livré | #185 |
 | D2 Adaptateur HIS status/plan-only | Partiel | Contrat plan-only livré (#185) ; comparaison complète catalogue local/ProxUI à terminer. |
 | D3 Protocole d'agent signé et cible-lié | Livré (contrat + anti-rejeu) | #201 définit les enveloppes Ed25519 target-bound ; #209 persiste les request IDs et nonces uniques avec expiration. Aucun dispatch distant n'est branché. |
-| D4 Reçus signés, postconditions, anti-rejeu et reprise explicite | Partiel renforcé | #201 définit les reçus signés et postconditions ; #209 persiste atomiquement les IDs de reçus et leurs preuves. Le raccord à la réconciliation V0.6 reste à terminer. |
+| D4 Reçus signés, postconditions, anti-rejeu et reprise explicite | Livré (réconciliation humaine) | #201 définit les reçus signés ; #209 les persiste avec anti-rejeu ; #212 les relie à la réconciliation V0.6, cible/digest liés et décision humaine explicite. |
 | D5 Simulation et préproduction jetable | Partiel | Simulation disponible ; parcours de préproduction complet à valider. |
 | D6 Révocation, rotation, rollback et arrêt d'urgence | Partiel | #203 documente la rotation Ed25519, révocation deny-first, arrêt d'urgence et récupération ; l'automatisation de ces contrôles reste à intégrer et tester. |
 
@@ -50,20 +50,20 @@
 
 | Élément | État | Livraison |
 |---|---|---|
-| E1 Assistant de déploiement complet | En cours | PR #211 porte le formulaire et le flux de prévisualisation live ; CI en cours. |
-| E2 Comparaison état actuel / désiré | Partiel | Vue de comparaison et revalidation live dans PR #211 ; CI en cours. |
-| E3 Vue et ordre des dépendances | Livré | Ordre de résolution exposé par #175 ; affichage et revue dans PR #211, CI en cours. |
+| E1 Assistant de déploiement complet | Livré (preview only) | Assistant HIS existant et workflow de prévisualisation live, paramètres, sauvegardes et approbation dans #215. |
+| E2 Comparaison état actuel / désiré | Livré | Vue desired/observed et revalidation des preuves live dans #215. |
+| E3 Vue et ordre des dépendances | Livré | Ordre déterministe #175 et affichage/revue dans #215. |
 | E4 Timeline de cycle de vie | Livré | #191, #196 |
-| E5 Déploiement multi-cibles avec limites de concurrence | Partiel | Prévisualisation par lots jusqu'à 10 cibles dans PR #211 ; CI en cours, orchestration/arrêt sur erreur à compléter. |
+| E5 Déploiement multi-cibles avec limites de concurrence | Livré (preview only) | Prévisualisation par lots jusqu'à 10 cibles, concurrence bornée et résultats isolés par cible dans #215 ; aucune exécution n'est lancée. |
 | E6 Historique et dossier de diagnostic | Livré | #191, #193 |
 
 ## Conclusion
 
 La V0.9 n'est pas encore déclarable terminée. Les principaux bloqueurs de sortie sont :
-- valider et fusionner le workflow de prévisualisation/approbation #211 après CI ;
-- ajouter les collecteurs de versions non-GitHub et finaliser les contrôles DNS/TLS/quota ;
-- raccorder les reçus persistés #209 à la réconciliation V0.6 et à la révocation effective des clés ;
-- terminer la validation de préproduction jetable et la preuve d'arrêt d'urgence.
+- compléter les collecteurs de versions non-GitHub et les contrôles DNS/TLS/quota ;
+- intégrer l'API de cycle de vie des clés (PR #216) et vérifier la révocation effective de bout en bout ;
+- terminer la comparaison opérationnelle HIS/ProxUI plan-only (D2) ;
+- achever la validation de préproduction jetable et la preuve d'arrêt d'urgence.
 
 L'exécution mutatrice distante reste explicitement désactivée.
 
