@@ -149,7 +149,7 @@ export async function createLiveApplicationDeploymentPreview(input: {
       .lean()
     const dependencyCatalog = dependencies.map((entry) => ({
       appId: entry.appId, version: entry.version,
-      dependencies: [...entry.dependencies].sort((a, b) => a.appId.localeCompare(b.appId)),
+      dependencies: [...entry.dependencies].sort((a, b) => a.appId.localeCompare(b.appId) || a.versionConstraint.localeCompare(b.versionConstraint)),
     })).sort((a, b) => a.appId.localeCompare(b.appId) || a.version.localeCompare(b.version))
     const catalogDigest = createHash('sha256').update(JSON.stringify({
       root: catalogEntry.definitionDigest,
