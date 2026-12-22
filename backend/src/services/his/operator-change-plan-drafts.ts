@@ -103,6 +103,11 @@ export async function createHisOperatorChangePlanDraft(input: {
   const review = await HisOperatorChangeReview.findOne({ ownerId: input.ownerId, previewId: input.previewId }).lean()
   if (!review) throw new HisOperatorChangePlanDraftError('not_found', 'Operator change review not found')
   if (review.decision !== 'accepted_for_planning') throw new HisOperatorChangePlanDraftError('not_accepted', 'Preview must be accepted for planning')
+  const reviewedAt = review.reviewedAt instanceof Date ? review.reviewedAt : new Date(review.reviewedAt)
+  const reviewAgeMs = Date.now() - reviewedAt.getTime()
+  if (!Number.isFinite(reviewAgeMs) || reviewAgeMs < 0 || reviewAgeMs > 24 * 60 * 60 * 1000) {
+    throw new HisOperatorChangePlanDraftError('expired', 'Operator change review is stale; refresh observations and review the finding again')
+  }
   const proposalSchema = review.kind === 'dns-record-review' ? dnsProposal : review.kind === 'tls-san-review' ? tlsProposal : routeProposal
   const proposal = proposalSchema.safeParse(parsed.data.proposal)
   if (!proposal.success) throw new HisOperatorChangePlanDraftError('invalid', 'Proposal does not match the reviewed change type')
