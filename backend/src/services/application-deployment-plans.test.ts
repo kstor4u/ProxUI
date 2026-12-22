@@ -105,6 +105,21 @@ describe('application deployment plans', () => {
     expect(result.plan.status).toBe('blocked')
   })
 
+  it('expires stale previews with owner-scoped compare-and-set and an event', async () => {
+    const now = new Date('2026-12-22T12:00:00.000Z')
+    find.mockReturnValue(query([{ _id: planId, planDigest: 'e'.repeat(64) }]))
+    updateOne.mockResolvedValue({ modifiedCount: 1 })
+    await expect((await import('./application-deployment-plans.js')).expireApplicationDeploymentPlans(ownerId, now))
+      .resolves.toBe(1)
+    expect(updateOne).toHaveBeenCalledWith(
+      { _id: planId, ownerId, status: { $in: ['preview', 'blocked', 'approved'] }, expiresAt: { $lte: now } },
+      { $set: { status: 'expired', staleReasons: ['expired'] } },
+    )
+    expect(appendEvent).toHaveBeenCalledWith(expect.objectContaining({
+      ownerId, planId, type: 'preview.expired', planDigest: 'e'.repeat(64), occurredAt: now,
+    }))
+  })
+
   it('lists plans only for the owner and omits internal freshness bindings', async () => {
     const rows = [{ planDigest: 'e'.repeat(64), status: 'preview' }]
     find.mockReturnValueOnce(query([])).mockReturnValueOnce(query(rows))
