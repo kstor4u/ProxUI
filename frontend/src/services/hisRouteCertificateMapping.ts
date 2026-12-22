@@ -6,7 +6,7 @@ export type HisRouteCertificateMappingInput = {
 }
 
 export type HisRouteCertificateMapping = {
-  status: 'matched' | 'ambiguous' | 'inconsistent' | 'not-covered' | 'unknown'
+  status: 'matched' | 'ambiguous' | 'not-covered' | 'unknown'
   certificates: Array<{ name: string; domains?: string[] }>
 }
 
@@ -40,5 +40,6 @@ export function buildHisRouteCertificateMapping(input: HisRouteCertificateMappin
   )
   if (matches.length > 1) return { status: 'ambiguous', certificates: matches.map((item) => ({ ...item })) }
   if (matches.length === 1) return { status: 'matched', certificates: matches.map((item) => ({ ...item })) }
-  return { status: 'inconsistent', certificates: [] }
+  // SAN lists are intentionally bounded by the probe; no match is therefore insufficient evidence, not proof of mismatch.
+  return { status: 'unknown', certificates: [] }
 }
