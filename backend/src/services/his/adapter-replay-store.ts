@@ -64,6 +64,7 @@ export async function verifyAndPersistAdapterReceipt(input: {
 }) {
   if (!Types.ObjectId.isValid(input.ownerId)) throw new HisAdapterReplayError('invalid', 'Invalid adapter receipt owner.')
   let inserted: unknown = null
+  let persistenceError: unknown = null
   let signatureDigest = ''
   const raw = input.receipt as Partial<SignedAdapterReceipt>
   if (typeof raw?.signature === 'string') {
@@ -95,11 +96,13 @@ export async function verifyAndPersistAdapterReceipt(input: {
           return true
         } catch (error) {
           if (duplicateKey(error)) return false
-          throw error
+          persistenceError = error
+          return false
         }
       },
     })
   } catch (error) {
+    if (persistenceError) throw persistenceError
     if (error instanceof Error && error.message.includes('already been consumed')) {
       throw new HisAdapterReplayError('replay', 'Signed adapter receipt has already been consumed.')
     }
