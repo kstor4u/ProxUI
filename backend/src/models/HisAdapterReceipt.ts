@@ -2,6 +2,7 @@ import { Schema, model, models, type InferSchemaType } from 'mongoose'
 
 const hisAdapterReceiptSchema = new Schema({
   ownerId: { type: Schema.Types.ObjectId, required: true, immutable: true },
+  protocolVersion: { type: Number, enum: [2], required: true, immutable: true },
   receiptId: { type: String, required: true, immutable: true, match: /^[0-9a-f-]{36}$/ },
   requestId: { type: String, required: true, immutable: true, match: /^[0-9a-f-]{36}$/ },
   nonce: { type: String, required: true, immutable: true, match: /^[a-f0-9]{64}$/ },
@@ -27,7 +28,7 @@ const hisAdapterReceiptSchema = new Schema({
 }, { timestamps: true, versionKey: false, minimize: false, strict: 'throw' })
 
 hisAdapterReceiptSchema.index({ ownerId: 1, receiptId: 1 }, { unique: true })
-hisAdapterReceiptSchema.index({ ownerId: 1, requestId: 1 }, { unique: true })
+hisAdapterReceiptSchema.index({ ownerId: 1, requestId: 1 }, { unique: true, partialFilterExpression: { protocolVersion: 2 } })
 hisAdapterReceiptSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 })
 
 export type HisAdapterReceiptDocument = InferSchemaType<typeof hisAdapterReceiptSchema>
