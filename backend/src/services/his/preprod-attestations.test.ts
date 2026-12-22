@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { generateKeyPairSync, sign } from 'node:crypto'
 
-const mocks = vi.hoisted(() => ({ create: vi.fn(), findOne: vi.fn(), findOneAndUpdate: vi.fn(), keyFindOne: vi.fn(), keyUpdateMany: vi.fn() }))
+const mocks = vi.hoisted(() => ({ runnerKeys: {} as Record<string, string>, create: vi.fn(), findOne: vi.fn(), findOneAndUpdate: vi.fn(), keyFindOne: vi.fn(), keyUpdateMany: vi.fn() }))
+vi.mock('../../config/env.js', () => ({ env: { HIS_PREPROD_RUNNER_TRUST_KEYS_JSON: mocks.runnerKeys } }))
 vi.mock('../../models/HisAgentPreprodAttestation.js', () => ({
   HisAgentPreprodAttestation: { create: mocks.create, findOne: mocks.findOne, findOneAndUpdate: mocks.findOneAndUpdate },
 }))
@@ -9,7 +11,7 @@ vi.mock('../../models/HisAdapterTrustKey.js', () => ({ HisAdapterTrustKey: { fin
 import {
   HIS_AGENT_PREPROD_REQUIRED_CHECKS, approveHisAgentPreprodAttestation,
   assertHisAgentPreprodGate, rejectHisAgentPreprodAttestation, revokeHisAgentPreprodAttestation,
-  submitHisAgentPreprodAttestation,
+  submitHisAgentPreprodAttestation, createHisAgentPreprodAttestationDigest,
 } from './preprod-attestations.js'
 
 const ownerId = '507f1f77bcf86cd799439011'
@@ -17,15 +19,21 @@ const actorId = '507f1f77bcf86cd799439012'
 const target = { serverId: '507f1f77bcf86cd799439013', guestType: 'lxc' as const, guestId: 114, instanceId: 'proxui-1' }
 const runId = 'f7e6a10a-4f4e-4d7b-ae19-3b7c8fdb8a2c'
 const now = new Date('2026-12-22T12:00:00.000Z')
+const runnerPair = generateKeyPairSync('ed25519')
+const runnerPublicKeyPem = runnerPair.publicKey.export({ type: 'spki', format: 'pem' }).toString()
 const checks = HIS_AGENT_PREPROD_REQUIRED_CHECKS.map((id) => ({ id, status: 'passed' as const, evidenceDigest: 'b'.repeat(64) }))
-const validInput = () => ({
-  ownerId, actorId, instanceId: target.instanceId, runId, target,
-  agentVersion: '2.66.0', protocolVersion: 1 as const, proxmoxVersion: '8.3.2',
-  checks, keyFingerprint: 'd'.repeat(64), bundleDigest: 'c'.repeat(64),
-})
+const validInput = () => {
+  const input = {
+    ownerId, actorId, instanceId: target.instanceId, runId, target,
+    agentVersion: '2.66.0', protocolVersion: 1 as const, proxmoxVersion: '8.3.2',
+    checks, keyFingerprint: 'd'.repeat(64), bundleDigest: 'c'.repeat(64), runnerKeyId: 'ci-runner-1',
+  }
+  const digest = createHisAgentPreprodAttestationDigest(input)
+  return { ...input, runnerSignature: sign(null, Buffer.from(digest, 'hex'), runnerPair.privateKey).toString('base64url') }
+}
 
 describe('HIS disposable pre-production attestation gate', () => {
-  beforeEach(() => { vi.clearAllMocks(); mocks.keyFindOne.mockReturnValue({ select: vi.fn().mockReturnThis(), lean: vi.fn().mockResolvedValue({ _id: 'pending-key' }) }) })
+  beforeEach(() => { vi.clearAllMocks(); mocks.runnerKeys['ci-runner-1'] = runnerPublicKeyPem; mocks.keyFindOne.mockReturnValue({ select: vi.fn().mockReturnThis(), lean: vi.fn().mockResolvedValue({ _id: 'pending-key' }) }) })
 
   it('requires every fixed check exactly once and persists an owner/target-bound digest', async () => {
     mocks.create.mockResolvedValue({ status: 'submitted' })
@@ -44,6 +52,16 @@ describe('HIS disposable pre-production attestation gate', () => {
     await expect(submitHisAgentPreprodAttestation({
       ...validInput(), checks: checks.map((check, index) => index === 0 ? { ...check, status: 'passed' as const } : check).concat(checks[0]!),
     })).rejects.toMatchObject({ code: 'invalid' })
+  })
+
+  it('rejects unsigned, tampered and untrusted runner evidence before looking up the adapter key', async () => {
+    const input = validInput()
+    await expect(submitHisAgentPreprodAttestation({ ...input, runnerSignature: 'A'.repeat(86) }))
+      .rejects.toMatchObject({ code: 'invalid' })
+    await expect(submitHisAgentPreprodAttestation({ ...input, runnerKeyId: 'unknown-runner' }))
+      .rejects.toMatchObject({ code: 'not_found' })
+    expect(mocks.keyFindOne).not.toHaveBeenCalled()
+    expect(mocks.create).not.toHaveBeenCalled()
   })
 
   it('approves only a fully passing attestation with exact digest confirmation', async () => {
