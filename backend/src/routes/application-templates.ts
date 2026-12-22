@@ -4,7 +4,7 @@ import { requireAuth } from '../middleware/require-auth.js'
 import { requireAdmin } from '../middleware/require-admin.js'
 import { asyncHandler } from '../middleware/async-handler.js'
 import { recordAuditEvent } from '../services/audit/record.js'
-import { createApplicationDeploymentTemplate, listApplicationDeploymentTemplates } from '../services/application-template-repository.js'
+import { createApplicationDeploymentTemplate, decideApplicationDeploymentTemplateTrust, listApplicationDeploymentTemplates } from '../services/application-template-repository.js'
 
 export const applicationTemplateRouter = Router()
 applicationTemplateRouter.use(requireAuth)
@@ -52,4 +52,32 @@ applicationTemplateRouter.post('/', requireAdmin, asyncHandler(async (req, res) 
     }
     throw error
   }
+}))
+
+const templateTrustSchema = z.object({
+  decision: z.enum(['trust', 'reject']),
+  specDigest: z.string().regex(/^[a-f0-9]{64}$/),
+}).strict()
+
+applicationTemplateRouter.post('/:templateId/:appVersion/trust', requireAdmin, asyncHandler(async (req, res) => {
+  if (!req.session.userId) { res.status(401).json({ error: 'Authentification requise.' }); return }
+  const parsed = templateTrustSchema.safeParse(req.body)
+  if (!parsed.success) { res.status(400).json({ error: 'Décision de confiance invalide.' }); return }
+  const template = await decideApplicationDeploymentTemplateTrust({
+    ownerId: req.session.userId,
+    templateId: req.params.templateId,
+    appVersion: req.params.appVersion,
+    specDigest: parsed.data.specDigest,
+    decision: parsed.data.decision,
+  })
+  if (!template) { res.status(409).json({ error: 'Le template a changé ou n’existe plus. Rechargez sa définition avant de décider.' }); return }
+  await recordAuditEvent(req, {
+    action: 'catalog.template.trust',
+    targetType: 'service',
+    targetId: template.templateId + '@' + template.appVersion,
+    targetLabel: 'Décision de confiance du template',
+    details: { templateId: template.templateId, appId: template.appId, appVersion: template.appVersion, specDigest: template.specDigest, decision: parsed.data.decision },
+  })
+  res.setHeader('Cache-Control', 'no-store')
+  res.json({ template })
 }))
