@@ -7,6 +7,7 @@ export interface HisOperatorChangePlanRunbookDraft {
   sourceJobId: string
   routeSnapshotDigest: string
   staleReason?: 'observation-missing' | 'observation-stale' | 'observation-superseded' | 'review-missing' | 'snapshot-changed'
+  staleAt?: string
   proposal: Record<string, string | number | string[]>
   preconditions: string[]
   impacts: string[]
@@ -47,7 +48,7 @@ export function buildHisOperatorChangePlanRunbook(draft: HisOperatorChangePlanRu
     `- Sonde SWAG source : ${safe(draft.sourceJobId)}`,
     `- Empreinte SWAG SHA-256 : ${safe(draft.routeSnapshotDigest)}`,
     `- État : ${safe(draft.status)}`,
-    ...(draft.status === 'stale' ? [`- Motif d’invalidation : ${safe(staleReasonLabel(draft.staleReason))}. Une nouvelle observation et une nouvelle revue administrateur sont nécessaires.`] : []),
+    ...(draft.status === 'stale' ? [`- Motif d’invalidation : ${safe(staleReasonLabel(draft.staleReason))}.`, `- Date d’invalidation : ${safe(draft.staleAt ?? 'Non disponible')}`, '- Une nouvelle observation et une nouvelle revue administrateur sont nécessaires.'] : []),
     `- Expiration : ${safe(draft.expiresAt)}`,
     '- Exécution disponible : non',
     '',
