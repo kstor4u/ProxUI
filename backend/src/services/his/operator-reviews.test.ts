@@ -53,6 +53,20 @@ describe('HIS operator review records', () => {
     )
   })
 
+  it('retries an acknowledgement update after a concurrent unique-index insert', async () => {
+    const row = { ...finding, ownerId, actorId }
+    findOneAndUpdate
+      .mockReturnValueOnce({ lean: () => Promise.reject({ code: 11000 }) })
+      .mockReturnValueOnce({ lean: () => Promise.resolve(row) })
+    await expect(acknowledgeHisOperatorFinding({ ownerId, actorId, finding })).resolves.toBe(row)
+    expect(findOneAndUpdate).toHaveBeenCalledTimes(2)
+    expect(findOneAndUpdate).toHaveBeenLastCalledWith(
+      { ownerId, findingId: finding.findingId },
+      expect.objectContaining({ $set: expect.objectContaining({ actorId }) }),
+      { new: true, runValidators: true },
+    )
+  })
+
   it('rejects invalid identities and malformed snapshots before database writes', async () => {
     await expect(acknowledgeHisOperatorFinding({ ownerId: 'invalid', actorId, finding })).rejects.toThrow('Invalid operator review identity')
     await expect(acknowledgeHisOperatorFinding({ ownerId, actorId, finding: { ...finding, extra: true } })).rejects.toThrow('Invalid operator finding')
