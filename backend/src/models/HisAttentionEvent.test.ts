@@ -9,6 +9,7 @@ const valid = {
   category: 'storage',
   code: 'storage-capacity-high',
   severity: 'high',
+  severityRank: 4,
   target: { serverId: 'server-1', targetType: 'server', targetId: 'server-1' },
   firstObservedAt: new Date('2026-12-22T10:00:00.000Z'),
   lastObservedAt: new Date('2026-12-22T10:05:00.000Z'),

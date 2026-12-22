@@ -31,7 +31,7 @@ export function buildHisAttentionEventQuery(ownerId: string, filters: Partial<Hi
 export async function listHisAttentionEvents(ownerId: string, filters: HisAttentionListFilters) {
   const query = buildHisAttentionEventQuery(ownerId, filters)
   const [events, total] = await Promise.all([
-    HisAttentionEvent.find(query).sort({ severity: -1, lastObservedAt: -1, _id: 1 })
+    HisAttentionEvent.find(query).sort({ severityRank: -1, lastObservedAt: -1, _id: 1 })
       .skip(filters.offset).limit(filters.limit).lean().exec(),
     HisAttentionEvent.countDocuments(query).exec(),
   ])
