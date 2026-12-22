@@ -121,11 +121,17 @@ L'audit comparatif des projets ArgoBox, PegaProx, Proxmox Datacenter Manager, Ru
 
 La V0.7 reprend les meilleures idées de ces projets sans dupliquer leurs périmètres :
 - [ ] **V0.7-A — Catalogue HIS :** recherche, catégories, fiches détaillées, compatibilité, dépendances, paramètres typés et permissions/impacts visibles avant approbation.
+  - [x] A1 — Recherche, filtres par catégorie/runtime et fiches enrichies (prérequis, ressources, exposition, accès et sauvegarde).
+  - [x] A2 — Graphe de dépendances, simulation déterministe et aperçu des risques/impacts avant approbation.
+  - [x] A3 — Profil déclaratif des clés de configuration d'accès, sans prétendre exposer les valeurs ou routes réellement actives.
 - [ ] **V0.7-B — Supervision applicative :** vue nœud → invité → service, santé/version/fraîcheur distinctes, historique des transitions et sondes fixes supplémentaires après revue.
   - [x] B1 — État runtime, santé/version/fraîcheur par instance et rapprochement avec les invités Proxmox.
   - [x] B2 — Historique persistant des sondes réussies, filtrable par service et borné ; les observations sont dédupliquées par tâche.
   - [x] B3 — Détection des changements d’état service/composants entre observations successives, avec historique borné et sans inférence entre invités.
 - [ ] **V0.7-C — Sauvegarde/restauration par service :** données couvertes, cohérence, rétention, prévisualisation des effets et plan de restauration vérifiable.
+  - [x] C1 — Cibles, périmètres et précautions de restauration déclarés par service HIS.
+  - [x] C2 — Consultation des archives par service avec résolution exacte de l'invité et du nœud Proxmox.
+  - [ ] C3 — Évaluation de fraîcheur/rétention, cohérence applicative et plan de restauration vérifiable par service.
 - [ ] **V0.7-D — Accès réseau applicatif :** inventaire read-only des domaines, routes, certificats et points d'entrée ; mutations réseau dans une tranche indépendante.
   - [x] D1 — Sonde SWAG read-only : domaines Nginx et dates d'expiration des certificats Let's Encrypt, avec sorties filtrées et bornées.
   - [ ] D2 — Inventaire des certificats génériques, routes par service et correspondance service → invité.
