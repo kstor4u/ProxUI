@@ -29,6 +29,8 @@ Repeat for the frontend image. Obtain the exact digests from the published relea
 
 ## 1. Before installation
 
+Review [the V1 configuration reference](CONFIGURATION_REFERENCE_V1.md) and this runbook before creating secrets or choosing network boundaries.
+
 - Use a dedicated VM or host and a dedicated management VLAN.
 - Install a supported Docker Engine and Compose plugin.
 - Configure host firewall rules so only the reverse proxy can reach the published frontend listener and only the backend can reach the MongoDB service and explicitly allowed Proxmox hosts.
