@@ -9,6 +9,7 @@ L'assistant opérateur agrège les dernières observations HIS, les métadonnée
 - Une observation SWAG est signalée comme ancienne après 5 minutes.
 - Les autres sondes de service sont signalées comme anciennes après 15 minutes.
 - Une observation ancienne déclenche une recommandation de nouvelle sonde en lecture seule.
+- Après rechargement de la page, la dernière observation persistée par invité reste prise en compte pour détecter un état périmé.
 - Une observation absente ou inconnue ne doit jamais être interprétée comme un état sain.
 
 ## Propositions
