@@ -1,7 +1,7 @@
 import { Types } from 'mongoose'
 import { ApplicationDeploymentPlanEvent } from '../models/ApplicationDeploymentPlanEvent.js'
 
-export type DeploymentPlanEventType = 'preview.created' | 'preview.reused' | 'preview.invalidated' | 'preview.expired' | 'preview.approved'
+export type DeploymentPlanEventType = 'preview.created' | 'preview.reused' | 'preview.invalidated' | 'preview.expired' | 'preview.approved' | 'preview.revoked'
 
 export async function appendApplicationDeploymentPlanEvent(input: {
   ownerId: string
