@@ -98,6 +98,8 @@ type HisOperatorChangeReview = {
   kind: 'dns-record-review' | 'tls-san-review' | 'route-owner-review'
   decision: 'needs_evidence' | 'accepted_for_planning' | 'rejected'
   evidence: string
+  sourceJobId: string
+  routeSnapshotDigest: string
   reviewedAt: string
 }
 type HisOperatorChangePlanDraft = {
@@ -259,7 +261,7 @@ const operatorChangePlanRunbookErrors = ref<Record<string, string>>({})
 const operatorChangePlanDraftByPreview = computed(() => Object.fromEntries([...operatorChangePlanDrafts.value].reverse().map((draft) => [draft.previewId, draft])))
 const operatorFindings = computed(() => buildHisOperatorFindings(statusJobs.value, backupCoverageResults.value, backupCoverageErrors.value, Date.now(), statusHistory.value, backupPolicies.value))
 const operatorProposals = computed(() => buildHisOperatorProposals(operatorFindings.value))
-const operatorChangePreviews = computed(() => buildHisOperatorChangePreviews(operatorFindings.value))
+const operatorChangePreviews = computed(() => buildHisOperatorChangePreviews(operatorFindings.value, statusJobs.value.swag?.jobId ?? ''))
 const hasOperatorObservations = computed(() => Object.values(statusJobs.value).some((job) => job.status === 'succeeded' || job.status === 'failed') || Object.values(backupCoverageResults.value).some((targets) => targets.length > 0) || Object.values(backupCoverageErrors.value).some(Boolean))
 const operatorSeverityCounts = computed(() => ({
   critical: operatorFindings.value.filter((finding) => finding.severity === 'critical').length,
@@ -898,7 +900,7 @@ async function decideOperatorChangePlanDraft(draft: HisOperatorChangePlanDraft, 
     operatorChangePlanDecisionSaving.value[draft._id] = false
   }
 }
-async function reviewOperatorChangePreview(preview: { id: string; findingId: string; serviceId: string; kind: HisOperatorChangeReview['kind']; evidence: string }, decision: HisOperatorChangeReview['decision']) {
+async function reviewOperatorChangePreview(preview: { id: string; findingId: string; serviceId: string; kind: HisOperatorChangeReview['kind']; evidence: string; sourceJobId: string }, decision: HisOperatorChangeReview['decision']) {
   if (auth.user?.role !== 'admin' || operatorChangeReviewSaving.value[preview.id]) return
   operatorChangeReviewSaving.value[preview.id] = true
   operatorChangeReviewErrors.value[preview.id] = ''
@@ -910,6 +912,7 @@ async function reviewOperatorChangePreview(preview: { id: string; findingId: str
       kind: preview.kind,
       decision,
       evidence: preview.evidence.slice(0, 256),
+      sourceJobId: preview.sourceJobId,
     })
     operatorChangeReviews.value = { ...operatorChangeReviews.value, [preview.id]: response.data.review }
   } catch (e) {
