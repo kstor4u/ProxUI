@@ -37,6 +37,24 @@ export function createHisAgentPreprodAttestationDigest(input: {
   return createHash('sha256').update(JSON.stringify(canonical), 'utf8').digest('hex')
 }
 
+function verifyTrustedRunnerSignature(input: {
+  runnerKeyId: string; runnerSignature: string; attestationDigest: string
+}) {
+  const publicKeyPem = env.HIS_PREPROD_RUNNER_TRUST_KEYS_JSON[input.runnerKeyId]
+  if (!publicKeyPem) throw new HisAgentPreprodError('blocked', 'The pre-production runner signing key is no longer trusted.')
+  try {
+    const signature = Buffer.from(input.runnerSignature, 'base64url')
+    const publicKey = createPublicKey(publicKeyPem)
+    if (signature.length !== 64 || signature.toString('base64url') !== input.runnerSignature
+      || publicKey.asymmetricKeyType !== 'ed25519'
+      || !verifySignature(null, Buffer.from(input.attestationDigest, 'hex'), publicKey, signature)) {
+      throw new Error('Invalid runner signature.')
+    }
+  } catch {
+    throw new HisAgentPreprodError('blocked', 'The signed pre-production evidence is no longer verifiable.')
+  }
+}
+
 function validateChecks(checks: PreprodCheck[]) {
   if (!Array.isArray(checks) || checks.length !== HIS_AGENT_PREPROD_REQUIRED_CHECKS.length) return false
   const ids = checks.map((check) => check.id)
@@ -66,16 +84,14 @@ export async function submitHisAgentPreprodAttestation(input: {
     || !validateChecks(input.checks)) {
     throw new HisAgentPreprodError('invalid', 'Disposable pre-production attestation is invalid or incomplete.')
   }
-  const runnerPublicKeyPem = env.HIS_PREPROD_RUNNER_TRUST_KEYS_JSON[input.runnerKeyId]
-  if (!runnerPublicKeyPem) throw new HisAgentPreprodError('not_found', 'Trusted disposable pre-production runner key is not configured.')
-  let runnerSignature: Buffer
+  const digest = createHisAgentPreprodAttestationDigest(input)
   try {
-    runnerSignature = Buffer.from(input.runnerSignature, 'base64url')
-    const publicKey = createPublicKey(runnerPublicKeyPem)
-    if (runnerSignature.length !== 64 || runnerSignature.toString('base64url') !== input.runnerSignature || publicKey.asymmetricKeyType !== 'ed25519') throw new Error('Invalid runner key or signature.')
-    const digest = createHisAgentPreprodAttestationDigest(input)
-    if (!verifySignature(null, Buffer.from(digest, 'hex'), publicKey, runnerSignature)) throw new Error('Invalid runner signature.')
-  } catch {
+    verifyTrustedRunnerSignature({ runnerKeyId: input.runnerKeyId, runnerSignature: input.runnerSignature, attestationDigest: digest })
+  } catch (error) {
+    if (error instanceof HisAgentPreprodError) {
+      if (error.code === 'blocked') throw new HisAgentPreprodError('not_found', 'Trusted disposable pre-production runner key is not configured.')
+      throw error
+    }
     throw new HisAgentPreprodError('invalid', 'Disposable pre-production evidence signature is invalid.')
   }
   const pendingKey = await HisAdapterTrustKey.findOne({
@@ -117,6 +133,14 @@ export async function approveHisAgentPreprodAttestation(input: {
     attestationDigest: input.attestationDigest, status: 'submitted',
   }).lean()
   if (!submitted) throw new HisAgentPreprodError('not_found', 'Submitted pre-production attestation not found.')
+  const recomputedDigest = createHisAgentPreprodAttestationDigest({
+    ownerId: String(submitted.ownerId), instanceId: submitted.instanceId, runId: submitted.runId,
+    target: submitted.target as SignedAdapterTarget, agentVersion: submitted.agentVersion,
+    protocolVersion: 1, proxmoxVersion: submitted.proxmoxVersion, checks: submitted.checks as PreprodCheck[],
+    keyFingerprint: submitted.keyFingerprint, bundleDigest: submitted.bundleDigest, runnerKeyId: submitted.runnerKeyId,
+  })
+  if (recomputedDigest !== submitted.attestationDigest) throw new HisAgentPreprodError('blocked', 'Stored pre-production evidence digest does not match its immutable fields.')
+  verifyTrustedRunnerSignature({ runnerKeyId: submitted.runnerKeyId, runnerSignature: submitted.runnerSignature, attestationDigest: recomputedDigest })
   if (!validateChecks(submitted.checks as PreprodCheck[]) || submitted.checks.some((check: PreprodCheck) => check.status !== 'passed')) {
     throw new HisAgentPreprodError('blocked', 'Every required disposable pre-production check must pass before approval.')
   }
@@ -194,8 +218,16 @@ export async function assertHisAgentPreprodGate(input: {
     'target.serverId': input.target.serverId, 'target.guestType': input.target.guestType,
     'target.guestId': input.target.guestId, 'target.instanceId': input.target.instanceId,
     keyFingerprint: input.keyFingerprint, status: 'approved', expiresAt: { $gt: now },
-  }).select('_id attestationDigest expiresAt').lean()
+  }).select('_id attestationDigest expiresAt ownerId instanceId runId target agentVersion protocolVersion proxmoxVersion checks keyFingerprint bundleDigest runnerKeyId runnerSignature').lean()
   if (!attestation) throw new HisAgentPreprodError('blocked', 'An approved, unexpired disposable pre-production attestation is required for this exact adapter target.')
+  const recomputedDigest = createHisAgentPreprodAttestationDigest({
+    ownerId: String(attestation.ownerId), instanceId: attestation.instanceId, runId: attestation.runId,
+    target: attestation.target as SignedAdapterTarget, agentVersion: attestation.agentVersion,
+    protocolVersion: 1, proxmoxVersion: attestation.proxmoxVersion, checks: attestation.checks as PreprodCheck[],
+    keyFingerprint: attestation.keyFingerprint, bundleDigest: attestation.bundleDigest, runnerKeyId: attestation.runnerKeyId,
+  })
+  if (recomputedDigest !== attestation.attestationDigest) throw new HisAgentPreprodError('blocked', 'Stored pre-production evidence digest does not match its immutable fields.')
+  verifyTrustedRunnerSignature({ runnerKeyId: attestation.runnerKeyId, runnerSignature: attestation.runnerSignature, attestationDigest: recomputedDigest })
   return attestation
 }
 
