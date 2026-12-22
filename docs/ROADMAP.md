@@ -159,3 +159,5 @@ La V0.7 reprend les meilleures idées de ces projets sans dupliquer leurs périm
 - [x] Prévisualisations non exécutables DNS/TLS/route, preuves manquantes et garde-fous explicites.
 - [x] Décisions administrateur owner-scoped sur les prévisualisations (besoin de preuves / accepté pour planification / rejeté), avec audit et sans exécution.
 - [ ] Plans de correction déterministes soumis à approbation humaine.
+
+- [x] Brouillons de plans de correction DNS/TLS/routes, typés, digestés, idempotents, expirables et strictement non exécutables.
