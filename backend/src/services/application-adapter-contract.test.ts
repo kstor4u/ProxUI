@@ -1,0 +1,62 @@
+import { describe, expect, it } from 'vitest'
+import { buildHisPlanOnlyAdapterDescriptor } from './application-adapter-contract.js'
+
+const manifest = () => ({
+  schemaVersion: 1,
+  adapterId: 'his-local',
+  version: '1.0.0',
+  provider: 'his',
+  mode: 'plan-only',
+  capabilities: ['plan', 'status', 'inspect'],
+  target: { serverId: 'server-1', guestType: 'lxc', guestId: 114 },
+})
+
+describe('HIS plan-only adapter contract', () => {
+  it('normalizes a target-bound, non-mutating capability declaration', () => {
+    const result = buildHisPlanOnlyAdapterDescriptor(manifest())
+    expect(result.capabilities).toEqual(['inspect', 'plan', 'status'])
+    expect(result.executionAvailable).toBe(false)
+    expect(result.mutatingCapabilities).toEqual([])
+    expect(result.safety).toEqual({
+      shellAccess: false,
+      remoteCommandExecution: false,
+      secretMaterialAccess: false,
+      requiresHumanApprovalForFutureMutation: true,
+    })
+  })
+
+  it('supports a status-only adapter without implying plan or mutation', () => {
+    const result = buildHisPlanOnlyAdapterDescriptor({
+      ...manifest(), mode: 'status-only', capabilities: ['status'],
+    })
+    expect(result.capabilities).toEqual(['status'])
+    expect(result.executionAvailable).toBe(false)
+  })
+
+  it('rejects mutating or arbitrary capabilities and unknown command fields', () => {
+    expect(() => buildHisPlanOnlyAdapterDescriptor({
+      ...manifest(), capabilities: ['status', 'apply'],
+    })).toThrow()
+    expect(() => buildHisPlanOnlyAdapterDescriptor({
+      ...manifest(), command: 'anything',
+    })).toThrow()
+  })
+
+  it('rejects duplicate capabilities, missing status and unbound targets', () => {
+    expect(() => buildHisPlanOnlyAdapterDescriptor({
+      ...manifest(), capabilities: ['status', 'status'],
+    })).toThrow()
+    expect(() => buildHisPlanOnlyAdapterDescriptor({
+      ...manifest(), capabilities: ['plan'],
+    })).toThrow()
+    expect(() => buildHisPlanOnlyAdapterDescriptor({
+      ...manifest(), target: { serverId: 'server-1', guestType: 'lxc', guestId: 99 },
+    })).toThrow()
+  })
+
+  it('rejects status-only manifests that claim planning capability', () => {
+    expect(() => buildHisPlanOnlyAdapterDescriptor({
+      ...manifest(), mode: 'status-only',
+    })).toThrow()
+  })
+})
