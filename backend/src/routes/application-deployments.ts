@@ -6,7 +6,7 @@ import { asyncHandler } from '../middleware/async-handler.js'
 import { renderApplicationDeploymentPlanExport } from '../services/application-deployment-plan-export.js'
 import { env } from '../config/env.js'
 import { createLiveApplicationDeploymentPreview, LiveDeploymentPreviewError } from '../services/application-deployment-live-preview.js'
-import { approveApplicationDeploymentPlan, ApplicationDeploymentApprovalError } from '../services/application-deployment-approvals.js'
+import { approveApplicationDeploymentPlan, revokeApplicationDeploymentPlanApproval, ApplicationDeploymentApprovalError } from '../services/application-deployment-approvals.js'
 import { listApplicationDeploymentPlanEvents } from '../services/application-deployment-plan-events.js'
 import { recordAuditEvent } from '../services/audit/record.js'
 import { mapWithConcurrency } from '../services/proxmox/overview.js'
@@ -121,6 +121,38 @@ applicationDeploymentsRouter.post('/:planId/approve', requireAdmin, asyncHandler
       targetType: 'service',
       targetId: String(plan._id),
       targetLabel: 'Approbation de prévisualisation',
+      details: { planDigest: plan.planDigest, status: plan.status },
+    })
+    res.setHeader('Cache-Control', 'no-store')
+    res.json({ plan, executionAvailable: false })
+  } catch (error) {
+    if (error instanceof ApplicationDeploymentApprovalError) {
+      res.status(error.code === 'invalid' ? 400 : error.code === 'not_found' ? 404 : error.code === 'conflict' ? 409 : error.code === 'stale' ? 412 : 502)
+        .json({ error: error.message })
+      return
+    }
+    throw error
+  }
+}))
+
+const revokeApprovalSchema = z.object({
+  expectedPlanDigest: z.string().regex(/^[a-f0-9]{64}$/),
+  confirmation: z.string().min(1).max(80),
+}).strict()
+
+applicationDeploymentsRouter.post('/:planId/revoke-approval', requireAdmin, asyncHandler(async (req, res) => {
+  if (!req.session.userId) { res.status(401).json({ error: 'Authentification requise.' }); return }
+  const planId = z.string().regex(/^[a-f0-9]{24}$/).safeParse(req.params.planId)
+  const parsed = revokeApprovalSchema.safeParse(req.body)
+  if (!planId.success || !parsed.success) { res.status(400).json({ error: 'Confirmation de révocation invalide.' }); return }
+  try {
+    const plan = await revokeApplicationDeploymentPlanApproval({
+      ownerId: req.session.userId, actorId: req.session.userId, planId: planId.data,
+      expectedPlanDigest: parsed.data.expectedPlanDigest, confirmation: parsed.data.confirmation,
+    })
+    await recordAuditEvent(req, {
+      action: 'catalog.deployment.plan.revoke', targetType: 'service',
+      targetId: String(plan._id), targetLabel: 'Révocation d’approbation de prévisualisation',
       details: { planDigest: plan.planDigest, status: plan.status },
     })
     res.setHeader('Cache-Control', 'no-store')
