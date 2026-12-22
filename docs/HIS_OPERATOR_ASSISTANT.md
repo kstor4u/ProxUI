@@ -74,3 +74,9 @@ Une prévisualisation dont la décision administrateur est `accepted_for_plannin
 Le serveur valide strictement la proposition, vérifie la décision acceptée du même propriétaire, calcule un SHA-256 stable, enregistre les préconditions, impacts et une procédure de retour arrière. Une clé d'idempotence ne peut pas être réutilisée avec une proposition différente. Les brouillons expirent après sept jours.
 
 Ces brouillons ne sont pas des plans d'opération HIS exécutables : ils ne modifient aucun DNS, certificat ou fichier, ne contactent aucun agent, ne lancent aucune commande et ne déclenchent aucun rechargement. Ils n'autorisent pas non plus une approbation ou un GO d'exécution. Toute action future devra faire l'objet d'une étape distincte de revue, de validation de cible et de sécurité.
+
+### Décision sur un brouillon
+
+Un administrateur peut ensuite enregistrer une décision liée au digest exact du brouillon, en confirmant explicitement la prise en compte des impacts. Les décisions possibles sont l'acceptation pour revue manuelle ou le rejet. La transition est atomique, owner-scoped et refusée si le brouillon a expiré, si son digest ne correspond plus ou s'il a déjà été examiné. Chaque décision est auditée.
+
+`approved-for-manual-review` signifie uniquement que le dossier a été examiné pour une éventuelle intervention manuelle hors ProxUI. Ce statut ne vaut pas approbation d'une opération Proxmox, ne débloque aucune fonction d'exécution et ne donne aucun ordre à SWAG, DNS, ACME ou à un agent. `executionAvailable` reste toujours `false`.
