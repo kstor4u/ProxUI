@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { findReview, findOneAndUpdate, findOne, findDrafts, findLatestSwagObservation } = vi.hoisted(() => ({
-  findReview: vi.fn(), findOneAndUpdate: vi.fn(), findOne: vi.fn(), findDrafts: vi.fn(), findLatestSwagObservation: vi.fn(),
+const { findReview, findReviews, findOneAndUpdate, findOne, findDrafts, findLatestSwagObservation } = vi.hoisted(() => ({
+  findReview: vi.fn(), findReviews: vi.fn(), findOneAndUpdate: vi.fn(), findOne: vi.fn(), findDrafts: vi.fn(), findLatestSwagObservation: vi.fn(),
 }))
 vi.mock('../../models/HisOperatorChangeReview.js', () => ({
-  HisOperatorChangeReview: { findOne: findReview },
+  HisOperatorChangeReview: { findOne: findReview, find: findReviews },
 }))
 vi.mock('../../models/HisOperatorChangePlanDraft.js', () => ({
   HisOperatorChangePlanDraft: { find: findDrafts, findOneAndUpdate, findOne },
@@ -197,6 +197,25 @@ describe('HIS operator change plan drafts', () => {
       ownerId, actorId, draftId,
       decision: { planDigest: 'a'.repeat(64), decision: 'reject', acknowledgeImpacts: true },
     })).rejects.toMatchObject({ code: 'expired' })
+  })
+
+  it('loads all reviews in one owner-scoped query when reconciling multiple drafts', async () => {
+    const rows = [
+      { _id: '507f1f77bcf86cd799439013', previewId: 'preview-1', status: 'draft' },
+      { _id: '507f1f77bcf86cd799439014', previewId: 'preview-2', status: 'approved-for-manual-review' },
+    ]
+    findDrafts.mockReturnValueOnce(queryResult(rows)).mockReturnValueOnce(queryResult(rows))
+    findReviews.mockReturnValue({ select: vi.fn().mockReturnThis(), lean: vi.fn().mockResolvedValue([
+      { previewId: 'preview-1', decision: 'accepted_for_planning', reviewedAt: new Date(Date.now() - 1000), routeSnapshotDigest: 'a'.repeat(64) },
+      { previewId: 'preview-2', decision: 'accepted_for_planning', reviewedAt: new Date(Date.now() - 1000), routeSnapshotDigest: 'a'.repeat(64) },
+    ]) })
+    findLatestSwagObservation.mockReturnValue(latestSwagObservation({ observedAt: new Date(), routeSnapshotDigest: 'b'.repeat(64) }))
+    findOneAndUpdate.mockReturnValue(queryResult(null))
+    await listHisOperatorChangePlanDrafts(ownerId)
+    expect(findReviews).toHaveBeenCalledTimes(1)
+    expect(findReviews).toHaveBeenCalledWith({ ownerId, previewId: { $in: ['preview-1', 'preview-2'] } })
+    expect(findReview).not.toHaveBeenCalled()
+    expect(findOneAndUpdate).toHaveBeenCalledTimes(2)
   })
 
   it('lists only the current owner drafts and rejects invalid identities', async () => {
