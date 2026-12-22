@@ -893,7 +893,6 @@ async function copyOperatorChangePlanRunbook(draft: HisOperatorChangePlanDraft) 
   operatorChangePlanRunbookErrors.value[draft._id] = ''
   operatorChangePlanRunbookCopied.value[draft._id] = false
   try {
-    const review = operatorChangeReviews.value[draft.previewId]
     await navigator.clipboard.writeText(buildHisOperatorChangePlanRunbook({
       ...draft,
       sourceJobId: draft.sourceJobId ?? 'Non disponible',
