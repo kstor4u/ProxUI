@@ -34,7 +34,11 @@ export type AuditAction =
   | 'catalog.application.create'
   | 'catalog.application.signature.verify'
   | 'catalog.secret.create'
-  | 'catalog.secret.revoke'\n  | 'catalog.deployment.plan.create'\n  | 'catalog.deployment.plan.batch'\n  | 'catalog.deployment.plan.approve'\n  | 'catalog.deployment.plan.revoke'
+  | 'catalog.secret.revoke'
+  | 'catalog.deployment.plan.create'
+  | 'catalog.deployment.plan.batch'
+  | 'catalog.deployment.plan.approve'
+  | 'catalog.deployment.plan.revoke'
 
 interface AuditLogRecord {
   actorId?: string
