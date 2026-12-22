@@ -20,7 +20,7 @@ from typing import Any
 MAX_REQUEST_BYTES = 4096
 MAX_RESPONSE_BYTES = 16384
 PROCESS_TIMEOUT_SECONDS = 12
-SERVICE_TIMEOUT_SECONDS = {"docker-apps": 70, "swag": 40}
+SERVICE_TIMEOUT_SECONDS = {"docker-apps": 70, "swag": 60}
 
 WRAPPERS = {
     "proxui": "proxui_status.py",
