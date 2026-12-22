@@ -171,7 +171,7 @@ export async function getApplicationDeploymentPlan(ownerId: string, planId: stri
   assertIdentity(ownerId)
   if (!Types.ObjectId.isValid(planId)) throw new Error('Invalid deployment plan ID')
   await expireApplicationDeploymentPlans(ownerId)
-  return ApplicationDeploymentPlan.findOne({ _id: planId, ownerId }).select('-ownerId -createdBy -freshness -approvedBy').lean()
+  return ApplicationDeploymentPlan.findOne({ _id: planId, ownerId }).select('-ownerId -createdBy -freshness -approvedBy -revokedBy').lean()
 }
 
 export async function listApplicationDeploymentPlans(ownerId: string, limit = 20) {
@@ -179,7 +179,7 @@ export async function listApplicationDeploymentPlans(ownerId: string, limit = 20
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error('Invalid deployment plan limit')
   await expireApplicationDeploymentPlans(ownerId)
   return ApplicationDeploymentPlan.find({ ownerId })
-    .select('-freshness -ownerId -createdBy -approvedBy')
+    .select('-freshness -ownerId -createdBy -approvedBy -revokedBy')
     .sort({ createdAt: -1, _id: -1 })
     .limit(limit)
     .lean()
