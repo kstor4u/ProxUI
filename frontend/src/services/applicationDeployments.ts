@@ -126,6 +126,8 @@ export async function listApplicationDeploymentPlanEvents(planId: string, limit 
 
 export type ApplicationDeploymentBatchPreviewResult = {
   index: number
+  guestId?: number
+  node?: string
   status: 'created' | 'reused' | 'failed'
   planId?: string
   planStatus?: ApplicationDeploymentPlan['status']
