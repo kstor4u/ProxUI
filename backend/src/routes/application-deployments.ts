@@ -68,13 +68,16 @@ const approveSchema = z.object({
 
 const batchPreviewSchema = z.object({
   items: z.array(createPreviewSchema).min(1).max(10),
+  stopOnError: z.boolean().default(false),
 }).strict()
 
 applicationDeploymentsRouter.post('/batch-preview', asyncHandler(async (req, res) => {
   if (!req.session.userId) { res.status(401).json({ error: 'Authentification requise.' }); return }
   const parsed = batchPreviewSchema.safeParse(req.body)
   if (!parsed.success) { res.status(400).json({ error: 'Lot de prévisualisations invalide.' }); return }
+  let stopScheduling = false
   const results = await mapWithConcurrency(parsed.data.items, 2, async (item, index) => {
+    if (stopScheduling) return { index, guestId: item.guestId, node: item.node, status: 'skipped' as const, error: 'Non lancé après un échec précédent.' }
     try {
       const result = await createLiveApplicationDeploymentPreview({
         ...item, ownerId: req.session.userId!, actorId: req.session.userId!,
@@ -87,6 +90,7 @@ applicationDeploymentsRouter.post('/batch-preview', asyncHandler(async (req, res
         reused: result.reused, blockers: result.preview.blockers, unknowns: result.preview.unknowns,
       }
     } catch (error) {
+      if (parsed.data.stopOnError) stopScheduling = true
       return {
         index, status: 'failed' as const,
         error: error instanceof LiveDeploymentPreviewError ? error.message : 'Prévisualisation indisponible.',
@@ -96,12 +100,13 @@ applicationDeploymentsRouter.post('/batch-preview', asyncHandler(async (req, res
   const created = results.filter((item) => item.status === 'created').length
   const reused = results.filter((item) => item.status === 'reused').length
   const failed = results.filter((item) => item.status === 'failed').length
+  const skipped = results.filter((item) => item.status === 'skipped').length
   await recordAuditEvent(req, {
     action: 'catalog.deployment.plan.batch', targetType: 'service', targetLabel: 'Prévisualisations groupées',
-    details: { total: results.length, created, reused, failed },
+    details: { total: results.length, created, reused, failed, skipped, stopOnError: parsed.data.stopOnError },
   })
   res.setHeader('Cache-Control', 'no-store')
-  res.json({ results, total: results.length, created, reused, failed })
+  res.json({ results, total: results.length, created, reused, failed, skipped })
 }))
 
 applicationDeploymentsRouter.post('/:planId/approve', requireAdmin, asyncHandler(async (req, res) => {

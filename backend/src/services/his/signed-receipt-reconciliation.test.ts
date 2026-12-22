@@ -10,6 +10,10 @@ import { buildHisReconciliationReceiptFromSignedAdapter } from './signed-receipt
 
 const planTarget = { serverId: '507f1f77bcf86cd799439011', guestType: 'ct' as const, guestId: 114, instanceId: 'proxui-1' }
 const receipt = {
+  protocolVersion: 2 as const,
+  adapterId: 'his-local',
+  adapterVersion: '1.2.3',
+  nonce: 'c'.repeat(64),
   planDigest: 'a'.repeat(64),
   target: { serverId: planTarget.serverId, guestType: 'lxc' as const, guestId: 114, instanceId: 'proxui-1' },
   effectState: 'verified_complete' as const,
@@ -40,6 +44,9 @@ describe('signed HIS receipt reconciliation adapter', () => {
       { target: { ...receipt.target, serverId: '507f1f77bcf86cd799439012' } },
       { target: { ...receipt.target, guestId: 115 } },
       { target: { ...receipt.target, instanceId: 'other-instance' } },
+      { adapterId: 'bad adapter' },
+      { adapterVersion: '01.2.3' },
+      { nonce: 'not-a-nonce' },
     ]) {
       const altered = { ...receipt, ...change }
       expect(() => buildHisReconciliationReceiptFromSignedAdapter({

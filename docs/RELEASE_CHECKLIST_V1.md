@@ -1,0 +1,46 @@
+# ProxUI V1.0 release checklist
+
+This procedure is intentionally operator-driven. Creating a Git tag publishes release artifacts; do not tag a branch head or an unreviewed commit.
+
+## 1. Select and sign the release commit
+
+1. Merge all intended changes into `main`.
+2. Confirm the working tree is clean and the exact `main` commit is the reviewed release candidate.
+3. Confirm every required CI job succeeded for that exact commit SHA: workflow lint, frontend, backend, host-agent, HIS-agent, dependency audit and container/Compose validation.
+4. Create an annotated, signed tag on that exact commit:
+
+~~~bash
+git fetch origin
+git checkout --detach origin/main
+git status --short
+git rev-parse HEAD
+git tag -s v1.0.0 -m "ProxUI v1.0.0"
+git tag -v v1.0.0
+git push origin v1.0.0
+~~~
+
+Use the release version approved by the maintainers; do not reuse an existing tag. Keep the signing key offline and publish the signing-key fingerprint through a separately trusted channel.
+
+## 2. Verify publication
+
+The tag workflow waits for successful CI on the exact tagged commit before it builds or publishes. It then:
+
+- Publishes multi-architecture backend and frontend images to GHCR.
+- Generates image SBOM/provenance attestations and a CycloneDX source SBOM.
+- Signs immutable image digests and release files with keyless Cosign.
+- Publishes a source archive, SBOM, `IMAGE_DIGESTS.txt`, checksums and signature/certificate pairs.
+- Generates GitHub release notes.
+
+Download all release assets into one directory and run `bash scripts/verify-release.sh <release-directory> <tag>` with Cosign installed. This verifies the signed checksums, source archive, SBOM and immutable GHCR image signatures. Confirm the GitHub release tag resolves to the same commit SHA that passed CI. Then follow [the production runbook](PRODUCTION_RUNBOOK_V1.md).
+
+## 3. Production approval gate
+
+Do not deploy merely because the release workflow succeeded. Before production:
+
+- Complete the independent security review and record findings/accepted risks.
+- Complete clean-install, supported-upgrade, rollback and MongoDB restore drills on a disposable environment.
+- Review the exact release digests, configuration changes, migration behavior, backup freshness and rollback plan.
+- Confirm the Proxmox target ranges and ingress/egress firewall rules.
+- Obtain explicit operator approval for the exact production change window.
+
+Remote mutating HIS/application deployment remains disabled. No release tag or CI result overrides the separate preproduction, security-review and human-GO gates.

@@ -14,6 +14,11 @@ export class HisAdapterReplayError extends Error {
   }
 }
 
+function sameTarget(left: SignedAdapterTarget, right: SignedAdapterTarget): boolean {
+  return left.serverId === right.serverId && left.guestType === right.guestType
+    && left.guestId === right.guestId && left.instanceId === right.instanceId
+}
+
 function duplicateKey(error: unknown): boolean {
   return typeof error === 'object' && error !== null && 'code' in error && error.code === 11000
 }
@@ -24,13 +29,16 @@ export async function verifyAndConsumeAdapterPlanRequest(input: {
   envelope: unknown
   publicKey: KeyLike
   expectedTarget: SignedAdapterTarget
+  expectedAdapterId: string
+  expectedAdapterVersion: string
   now?: Date
 }) {
   if (!Types.ObjectId.isValid(input.ownerId)) throw new HisAdapterReplayError('invalid', 'Invalid adapter request owner.')
   let verified: ReturnType<typeof verifyAdapterPlanRequest>
   try {
     verified = verifyAdapterPlanRequest(input.envelope, {
-      publicKey: input.publicKey, expectedTarget: input.expectedTarget, now: input.now,
+      publicKey: input.publicKey, expectedTarget: input.expectedTarget,
+      expectedAdapterId: input.expectedAdapterId, expectedAdapterVersion: input.expectedAdapterVersion, now: input.now,
     })
   } catch {
     throw new HisAdapterReplayError('invalid', 'Signed adapter request verification failed.')
@@ -38,7 +46,10 @@ export async function verifyAndConsumeAdapterPlanRequest(input: {
   try {
     await HisAdapterRequestNonce.create({
       ownerId: input.ownerId,
+      protocolVersion: verified.protocolVersion,
       requestId: verified.requestId,
+      adapterId: verified.adapterId,
+      adapterVersion: verified.adapterVersion,
       nonce: verified.nonce,
       planDigest: verified.planDigest,
       target: verified.target,
@@ -59,10 +70,27 @@ export async function verifyAndPersistAdapterReceipt(input: {
   publicKey: KeyLike
   expectedTarget: SignedAdapterTarget
   expectedRequestId: string
+  expectedNonce: string
   expectedPlanDigest: string
+  expectedAdapterId: string
+  expectedAdapterVersion: string
   now?: Date
 }) {
   if (!Types.ObjectId.isValid(input.ownerId)) throw new HisAdapterReplayError('invalid', 'Invalid adapter receipt owner.')
+  const request = await HisAdapterRequestNonce.findOne({
+    ownerId: input.ownerId, requestId: input.expectedRequestId,
+  }).lean()
+  if (!request || request.protocolVersion !== 2 || request.nonce !== input.expectedNonce
+    || request.planDigest !== input.expectedPlanDigest
+    || request.adapterId !== input.expectedAdapterId
+    || request.adapterVersion !== input.expectedAdapterVersion
+    || !sameTarget(request.target, input.expectedTarget)) {
+    throw new HisAdapterReplayError('invalid', 'Signed adapter receipt has no matching consumed request.')
+  }
+  const receiptObservedAt = Date.parse(verifiedObservedAt(input.receipt))
+  if (!Number.isFinite(receiptObservedAt) || receiptObservedAt < request.issuedAt.getTime() || receiptObservedAt > request.expiresAt.getTime()) {
+    throw new HisAdapterReplayError('invalid', 'Signed adapter receipt observation is outside the originating request lifetime.')
+  }
   let inserted: unknown = null
   let persistenceError: unknown = null
   let signatureDigest = ''
@@ -76,15 +104,22 @@ export async function verifyAndPersistAdapterReceipt(input: {
       publicKey: input.publicKey,
       expectedTarget: input.expectedTarget,
       expectedRequestId: input.expectedRequestId,
+      expectedNonce: input.expectedNonce,
       expectedPlanDigest: input.expectedPlanDigest,
+      expectedAdapterId: input.expectedAdapterId,
+      expectedAdapterVersion: input.expectedAdapterVersion,
       now: input.now,
       consumeReceiptId: async (receiptId: string) => {
         try {
           const observedAt = new Date(verifiedObservedAt(input.receipt))
           inserted = await HisAdapterReceipt.create({
             ownerId: input.ownerId,
+            protocolVersion: 2,
             receiptId,
             requestId: input.expectedRequestId,
+            nonce: input.expectedNonce,
+            adapterId: input.expectedAdapterId,
+            adapterVersion: input.expectedAdapterVersion,
             planDigest: input.expectedPlanDigest,
             target: input.expectedTarget,
             effectState: raw.effectState,

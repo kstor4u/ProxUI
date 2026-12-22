@@ -2,8 +2,12 @@ import { Schema, model, models, type InferSchemaType } from 'mongoose'
 
 const hisAdapterReceiptSchema = new Schema({
   ownerId: { type: Schema.Types.ObjectId, required: true, immutable: true },
+  protocolVersion: { type: Number, enum: [2], required: true, immutable: true },
   receiptId: { type: String, required: true, immutable: true, match: /^[0-9a-f-]{36}$/ },
   requestId: { type: String, required: true, immutable: true, match: /^[0-9a-f-]{36}$/ },
+  nonce: { type: String, required: true, immutable: true, match: /^[a-f0-9]{64}$/ },
+  adapterId: { type: String, required: true, immutable: true, maxlength: 96, match: /^[a-z0-9][a-z0-9.-]{0,95}$/ },
+  adapterVersion: { type: String, required: true, immutable: true, maxlength: 128, match: /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/ },
   planDigest: { type: String, required: true, immutable: true, match: /^[a-f0-9]{64}$/ },
   target: {
     serverId: { type: String, required: true, maxlength: 128 },
@@ -24,7 +28,7 @@ const hisAdapterReceiptSchema = new Schema({
 }, { timestamps: true, versionKey: false, minimize: false, strict: 'throw' })
 
 hisAdapterReceiptSchema.index({ ownerId: 1, receiptId: 1 }, { unique: true })
-hisAdapterReceiptSchema.index({ ownerId: 1, requestId: 1 })
+hisAdapterReceiptSchema.index({ ownerId: 1, requestId: 1, protocolVersion: 1 }, { unique: true, partialFilterExpression: { protocolVersion: 2 } })
 hisAdapterReceiptSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 })
 
 export type HisAdapterReceiptDocument = InferSchemaType<typeof hisAdapterReceiptSchema>

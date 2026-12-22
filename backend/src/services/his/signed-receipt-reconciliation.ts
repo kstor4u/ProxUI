@@ -9,6 +9,10 @@ export function buildHisReconciliationReceiptFromSignedAdapter(input: {
   planDigest: string
   planTarget: { serverId: string; guestType: 'ct' | 'vm'; guestId: number; instanceId: string }
   receipt: {
+    protocolVersion: 2
+    adapterId: string
+    adapterVersion: string
+    nonce: string
     planDigest: string
     target: { serverId: string; guestType: 'qemu' | 'lxc'; guestId: number; instanceId: string }
     effectState: 'not_started' | 'verified_complete' | 'ambiguous'
@@ -23,7 +27,11 @@ export function buildHisReconciliationReceiptFromSignedAdapter(input: {
     guestId: input.receipt.target.guestId,
     instanceId: input.receipt.target.instanceId,
   }
-  if (input.receipt.planDigest !== input.planDigest
+  if (input.receipt.protocolVersion !== 2
+    || !/^[a-z0-9][a-z0-9.-]{0,95}$/.test(input.receipt.adapterId)
+    || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(input.receipt.adapterVersion)
+    || !/^[a-f0-9]{64}$/.test(input.receipt.nonce)
+    || input.receipt.planDigest !== input.planDigest
     || target.serverId !== input.planTarget.serverId
     || target.guestType !== input.planTarget.guestType
     || target.guestId !== input.planTarget.guestId
@@ -73,6 +81,7 @@ export async function reconcilePersistedSignedAdapterReceipt(input: {
   ])
   if (!plan) throw new HisOrchestrationError('not_found', 'Plan HIS introuvable.')
   if (!receipt) throw new HisOrchestrationError('not_found', 'Reçu signé vérifié introuvable.')
+  if (receipt.protocolVersion !== 2) throw new HisOrchestrationError('conflict', 'Seuls les reçus signés du protocole v2 peuvent être réconciliés.')
   const planData = plan.plan as { target?: { serverId?: string; guestType?: 'ct' | 'vm'; guestId?: number; instanceId?: string } }
   const planTarget = planData.target
   if (!planTarget?.serverId || !planTarget.guestType || !planTarget.guestId || !planTarget.instanceId) {
@@ -85,6 +94,10 @@ export async function reconcilePersistedSignedAdapterReceipt(input: {
       guestId: planTarget.guestId, instanceId: planTarget.instanceId,
     },
     receipt: {
+      protocolVersion: receipt.protocolVersion,
+      adapterId: receipt.adapterId,
+      adapterVersion: receipt.adapterVersion,
+      nonce: receipt.nonce,
       planDigest: receipt.planDigest,
       target: receipt.target,
       effectState: receipt.effectState,

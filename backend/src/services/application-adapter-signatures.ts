@@ -2,6 +2,12 @@ import { createHash, sign as cryptoSign, verify as cryptoVerify, type KeyLike } 
 import { z } from 'zod'
 
 const digest = z.string().regex(/^[a-f0-9]{64}$/)
+const MAX_ADAPTER_ENVELOPE_BYTES = 16 * 1024
+const adapterIdentitySchema = z.object({
+  adapterId: z.string().min(1).max(96).regex(/^[a-z0-9][a-z0-9.-]{0,95}$/),
+  adapterVersion: z.string().max(128).regex(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/),
+}).strict()
+
 const targetSchema = z.object({
   serverId: z.string().min(1).max(128),
   guestType: z.enum(['qemu', 'lxc']),
@@ -10,22 +16,25 @@ const targetSchema = z.object({
 }).strict()
 
 const signedPlanBodySchema = z.object({
-  protocolVersion: z.literal(1),
+  protocolVersion: z.literal(2),
   kind: z.literal('plan-request'),
   requestId: z.string().uuid(),
   nonce: z.string().regex(/^[a-f0-9]{64}$/),
   issuedAt: z.string().datetime({ offset: true }),
   expiresAt: z.string().datetime({ offset: true }),
+  ...adapterIdentitySchema.shape,
   target: targetSchema,
   planDigest: digest,
 }).strict()
 
 const signedReceiptBodySchema = z.object({
-  protocolVersion: z.literal(1),
+  protocolVersion: z.literal(2),
   kind: z.literal('plan-receipt'),
   receiptId: z.string().uuid(),
   requestId: z.string().uuid(),
+  nonce: z.string().regex(/^[a-f0-9]{64}$/),
   observedAt: z.string().datetime({ offset: true }),
+  ...adapterIdentitySchema.shape,
   target: targetSchema,
   planDigest: digest,
   effectState: z.enum(['not_started', 'verified_complete', 'ambiguous']),
@@ -48,6 +57,12 @@ function canonical(value: unknown): string {
   return JSON.stringify(value)
 }
 
+function assertEnvelopeSize(value: unknown) {
+  if (Buffer.byteLength(canonical(value), 'utf8') > MAX_ADAPTER_ENVELOPE_BYTES) {
+    throw new Error('Signed adapter envelope exceeds the maximum payload size.')
+  }
+}
+
 function signatureFor(value: unknown, privateKey: KeyLike): string {
   return cryptoSign(null, Buffer.from(canonical(value)), privateKey).toString('base64url')
 }
@@ -67,6 +82,7 @@ function sameTarget(left: SignedAdapterTarget, right: SignedAdapterTarget): bool
 
 export function signAdapterPlanRequest(input: unknown, privateKey: KeyLike) {
   const body = signedPlanBodySchema.parse(input)
+  assertEnvelopeSize(body)
   if (Date.parse(body.expiresAt) <= Date.parse(body.issuedAt)) throw new Error('Plan request expiry must follow its issue time.')
   return signedAdapterPlanRequestSchema.parse({ ...body, signature: signatureFor(body, privateKey) })
 }
@@ -75,17 +91,21 @@ export function signAdapterPlanRequest(input: unknown, privateKey: KeyLike) {
 export function verifyAdapterPlanRequest(input: unknown, options: {
   publicKey: KeyLike
   expectedTarget: SignedAdapterTarget
+  expectedAdapterId: string
+  expectedAdapterVersion: string
   now?: Date
   maxLifetimeMs?: number
 }) {
   const envelope = signedAdapterPlanRequestSchema.parse(input)
   const { signature, ...body } = envelope
+  assertEnvelopeSize(body)
   const now = options.now ?? new Date()
   const issuedAt = Date.parse(body.issuedAt)
   const expiresAt = Date.parse(body.expiresAt)
   const maxLifetimeMs = options.maxLifetimeMs ?? 300000
   if (!Number.isFinite(now.getTime()) || !Number.isInteger(maxLifetimeMs) || maxLifetimeMs < 1000 || maxLifetimeMs > 300000
     || issuedAt > now.getTime() + 30000 || expiresAt <= now.getTime() || expiresAt - issuedAt > maxLifetimeMs
+    || body.adapterId !== options.expectedAdapterId || body.adapterVersion !== options.expectedAdapterVersion
     || !sameTarget(body.target, options.expectedTarget) || !validSignature(body, signature, options.publicKey)) {
     throw new Error('Signed plan request is invalid, expired, or bound to another target.')
   }
@@ -94,6 +114,7 @@ export function verifyAdapterPlanRequest(input: unknown, options: {
 
 export function signAdapterReceipt(input: unknown, privateKey: KeyLike): SignedAdapterReceipt {
   const body = signedReceiptBodySchema.parse(input)
+  assertEnvelopeSize(body)
   return signedAdapterReceiptSchema.parse({ ...body, signature: signatureFor(body, privateKey) })
 }
 
@@ -102,19 +123,24 @@ export async function verifyAdapterReceipt(input: unknown, options: {
   publicKey: KeyLike
   expectedTarget: SignedAdapterTarget
   expectedRequestId: string
+  expectedNonce: string
   expectedPlanDigest: string
+  expectedAdapterId: string
+  expectedAdapterVersion: string
   now?: Date
   maxAgeMs?: number
   consumeReceiptId: (receiptId: string) => Promise<boolean>
 }) {
   const receipt = signedAdapterReceiptSchema.parse(input)
   const { signature, ...body } = receipt
+  assertEnvelopeSize(body)
   const now = options.now ?? new Date()
   const observedAt = Date.parse(body.observedAt)
   const maxAgeMs = options.maxAgeMs ?? 300000
   if (!Number.isFinite(now.getTime()) || !Number.isInteger(maxAgeMs) || maxAgeMs < 1000 || maxAgeMs > 86400000
     || observedAt > now.getTime() + 30000 || now.getTime() - observedAt > maxAgeMs
-    || body.requestId !== options.expectedRequestId || body.planDigest !== options.expectedPlanDigest
+    || body.requestId !== options.expectedRequestId || body.nonce !== options.expectedNonce || body.planDigest !== options.expectedPlanDigest
+    || body.adapterId !== options.expectedAdapterId || body.adapterVersion !== options.expectedAdapterVersion
     || !sameTarget(body.target, options.expectedTarget) || !validSignature(body, signature, options.publicKey)) {
     throw new Error('Signed adapter receipt is invalid, stale, or bound to another request or target.')
   }

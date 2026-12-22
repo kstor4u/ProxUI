@@ -40,6 +40,14 @@ ProxUI is a French-first web application for managing a Proxmox VE homelab throu
 - Restricted VM/CT CPU, RAM, name, autostart and network-interface configuration
 - Telegram notifications and account-scoped storage alerts
 
+### Application catalog and deployment review
+
+- Versioned, signed catalog trust and declarative VM/CT resource templates
+- Server-side deployment previews bound to live Proxmox inventory, catalog/template/policy digests, storage capacity, dependencies and backup evidence
+- DNS/TLS requirements are declared and reviewed without claiming to provision or validate external records/certificates
+- Owner-scoped approval, revocation, expiry, timeline and JSON/Markdown review exports
+- Bounded multi-node batch previews with optional stop-on-first-error; deployment execution remains disabled
+
 ### HIS integration
 
 - HIS installer maintained as modular Bash sources under `installer/`
@@ -58,14 +66,14 @@ ProxUI is a French-first web application for managing a Proxmox VE homelab throu
 
 - The browser never connects directly to Proxmox and never receives Proxmox API tokens.
 - Proxmox access uses HTTPS, IPv4 literals, explicit port 8006 and `PROXMOX_ALLOWED_CIDRS`; DNS names and IPv6 are currently unsupported.
-- Proxmox API token secrets are encrypted at rest using AES-256-GCM. Keep `PROXOS_ENCRYPTION_KEY` outside Git and MongoDB.
+- Proxmox API token and application secrets are encrypted at rest using AES-256-GCM with a versioned keyring. Keep every active/recovery key outside Git, container images and MongoDB.
 - Session cookies are HttpOnly and SameSite strict; state-changing browser requests require the configured frontend Origin.
 - User administration and infrastructure mutations require a database-backed administrator role.
 - Proxmox actions are validated, audited and require explicit confirmation in the UI.
 - The HIS agent accepts only mTLS-authenticated, bounded status requests and dispatches fixed local probes; it does not expose a remote shell or arbitrary command interface.
 - HIS and host-network agents remain optional and disabled until their dedicated pre-production validation gates pass.
 
-Read `docs/SECURITY.md`, `docs/ARCHITECTURE.md` and `installer/docs/HIS_AGENT_PREPROD_VALIDATION.md` before deployment.
+Read `docs/SECURITY.md`, `docs/ARCHITECTURE.md`, `docs/CONFIGURATION_REFERENCE_V1.md`, `docs/PRODUCTION_RUNBOOK_V1.md`, `docs/RELEASE_CHECKLIST_V1.md`, `docs/ADAPTER_PROTOCOL_V2.md` and `installer/docs/HIS_AGENT_PREPROD_VALIDATION.md` before deployment.
 
 ## Development
 
@@ -94,13 +102,13 @@ python3 -m unittest discover -s agent/tests -v
 
 ## CI and deployment status
 
-GitHub Actions validates frontend, backend, host-agent and container builds, dependency audits, HIS Bash syntax, installer manifest/build consistency and HIS agent tests.
+GitHub Actions validates workflow definitions, frontend, backend, host-agent and container builds, dependency audits, HIS Bash syntax, installer manifest/build consistency and HIS agent tests. Tagged releases wait for successful CI on the exact commit before publishing signed artifacts and immutable images.
 
-The Compose setup is a development-oriented baseline, not a hardened production deployment. Before production use, configure TLS termination, restricted network access, persistent secret management, backups and recovery, container hardening, monitoring and an operational update strategy. MongoDB currently runs as a standalone instance; do not assume multi-document transaction support.
+The Compose setup is a hardened single-host baseline, not a production certification or high-availability platform. Before production use, complete the independent security review and disposable install/upgrade/restore drills, configure TLS termination and restricted network access, and follow the V1 production runbook. MongoDB currently runs as a standalone instance; do not assume multi-document transaction support.
 
 CI success does not replace security review, real Proxmox integration tests or end-to-end testing on a disposable pre-production host.
 
-See `deployment/README.md`, `docs/ROADMAP.md` and `installer/docs/HIS_AGENT_PREPROD_VALIDATION.md`.
+See `deployment/README.md`, `docs/ROADMAP.md`, `docs/ROADMAP_V10_V1.md` and the V1.0 release documents linked above.
 
 ## Branch policy
 
