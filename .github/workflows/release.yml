@@ -104,6 +104,9 @@ jobs:
         run: |
           git archive --format=tar.gz --prefix=ProxUI-${GITHUB_REF_NAME}/ HEAD > "ProxUI-${GITHUB_REF_NAME}.tar.gz"
           sha256sum "ProxUI-${GITHUB_REF_NAME}.tar.gz" proxui-source-sbom.cdx.json > SHA256SUMS
+          cosign sign-blob --yes --output-signature SHA256SUMS.sig --output-certificate SHA256SUMS.pem SHA256SUMS
+          cosign sign-blob --yes --output-signature proxui-source-sbom.cdx.json.sig --output-certificate proxui-source-sbom.cdx.json.pem proxui-source-sbom.cdx.json
+          cosign sign-blob --yes --output-signature "ProxUI-${GITHUB_REF_NAME}.tar.gz.sig" --output-certificate "ProxUI-${GITHUB_REF_NAME}.tar.gz.pem" "ProxUI-${GITHUB_REF_NAME}.tar.gz"
 
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
@@ -113,3 +116,9 @@ jobs:
             ProxUI-${{ github.ref_name }}.tar.gz
             proxui-source-sbom.cdx.json
             SHA256SUMS
+            SHA256SUMS.sig
+            SHA256SUMS.pem
+            proxui-source-sbom.cdx.json.sig
+            proxui-source-sbom.cdx.json.pem
+            ProxUI-${{ github.ref_name }}.tar.gz.sig
+            ProxUI-${{ github.ref_name }}.tar.gz.pem
