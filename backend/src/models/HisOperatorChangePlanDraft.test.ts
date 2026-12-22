@@ -20,5 +20,8 @@ describe('HIS operator change plan draft indexes', () => {
     expect(HisOperatorChangePlanDraft.schema.path('routeSnapshotDigest')).toBeDefined()
     expect(HisOperatorChangePlanDraft.schema.path('sourceObservedAt')).toBeDefined()
     expect(HisOperatorChangePlanDraft.schema.path('sourceReviewedAt')).toBeDefined()
+    for (const field of ['sourceJobId', 'routeSnapshotDigest', 'sourceObservedAt', 'sourceReviewedAt']) {
+      expect(HisOperatorChangePlanDraft.schema.path(field)?.options.immutable).toBe(true)
+    }
   })
 })
