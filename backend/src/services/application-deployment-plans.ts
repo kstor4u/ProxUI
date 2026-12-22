@@ -179,7 +179,7 @@ export async function listApplicationDeploymentPlans(ownerId: string, limit = 20
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error('Invalid deployment plan limit')
   await expireApplicationDeploymentPlans(ownerId)
   return ApplicationDeploymentPlan.find({ ownerId })
-    .select('-freshness -ownerId -createdBy -approvedBy -revokedBy')
+    .select('-freshness -ownerId -createdBy -idempotencyKey -approvedBy -revokedBy')
     .sort({ createdAt: -1, _id: -1 })
     .limit(limit)
     .lean()
