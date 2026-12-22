@@ -1146,7 +1146,7 @@ onUnmounted(() => {
           <small v-if="operatorChangeReviewErrors[preview.id]" class="status-error">{{ operatorChangeReviewErrors[preview.id] }}</small>
           <div v-if="operatorChangeReviews[preview.id]?.decision === 'accepted_for_planning'" class="operator-change-plan-draft">
             <h4>{{ t('Brouillon de plan de correction') }}</h4>
-            <template v-if="!operatorChangePlanDraftByPreview[preview.id] || operatorChangePlanDraftByPreview[preview.id].status === 'rejected' || status === 'stale' || Date.parse(operatorChangePlanDraftByPreview[preview.id].expiresAt) <= Date.now()">
+            <template v-if="!operatorChangePlanDraftByPreview[preview.id] || operatorChangePlanDraftByPreview[preview.id].status === 'rejected' || operatorChangePlanDraftByPreview[preview.id].status === 'stale' || Date.parse(operatorChangePlanDraftByPreview[preview.id].expiresAt) <= Date.now()">
               <template v-if="preview.kind === 'dns-record-review'">
                 <label>{{ t('Nom DNS') }}<input v-model="getOperatorChangePlanForm(preview.id).recordName" :placeholder="t('app.example.com')" /></label>
                 <label>{{ t('Type DNS') }}<select v-model="getOperatorChangePlanForm(preview.id).recordType"><option value="" disabled>{{ t('Sélectionner un type') }}</option><option value="A">A</option><option value="AAAA">AAAA</option><option value="CNAME">CNAME</option></select></label>
