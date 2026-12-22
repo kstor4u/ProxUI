@@ -141,6 +141,8 @@ La V0.7 reprend les meilleures idées de ces projets sans dupliquer leurs périm
   - [ ] C3d-d — Compare l'âge d'une archive au seuil de rétention configuré pour le service ; distingue seuil respecté, dépassé, absent ou métadonnée inexploitable.
   - [ ] C3d-e — Compare le nombre d'archives visibles au minimum configuré pour la cible ; distingue seuil atteint, insuffisant, politique absente et mesure inconnue.
   - [ ] C3d-f — Génère un dossier Markdown de revue non exécutable avec identité, métadonnées, politique, précautions et contrôles préalables ; neutralise les retours à la ligne et séparateurs injectables.
+  - [ ] C3d-g — Produit une synthèse déterministe des preuves de métadonnées (`metadata-aligned`, `review-required`, `inconsistent`) et les motifs à traiter, sans assimiler un statut favorable à une preuve d'intégrité ou de restaurabilité.
+  - [ ] C3d-h — Valide l’état d’activation et les seuils de rétention avant toute comparaison ; une politique désactivée ou invalide ne peut pas produire un résultat conforme.
 - [ ] E5 — Provenance immuable des brouillons : sonde source, empreinte snapshot et horodatages observation/revue liés au digest, revalidés à l'approbation et repris depuis la persistance dans l'export.
   - [x] C4 — Prévisualisation locale, non exécutable et liée à l'archive et à l'identité source exactes, avec périmètre, précautions et contrôles préalables.
   - [ ] C3 — Évaluation de fraîcheur/rétention, cohérence applicative et plan de restauration vérifiable par service.
