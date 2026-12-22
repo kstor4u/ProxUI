@@ -21,13 +21,13 @@ const freshness = () => ({
   generatedAt: now.toISOString(), expiresAt: '2026-12-22T12:05:00.000Z',
   templateDigest: 'a'.repeat(64), catalogDigest: 'b'.repeat(64), inventoryDigest: 'c'.repeat(64),
   target: { serverId: 'server-1', node: 'pve-1', guestType: 'lxc' as const, guestId: 204 },
-  policyDigest: 'd'.repeat(64),
+  policyDigest: 'd'.repeat(64), parameterDigest: '1'.repeat(64),
 })
 const preview = () => ({
   schemaVersion: 1 as const,
   template: { templateId: 'paperless-default', appId: 'paperless', version: '2.14.7', digest: 'a'.repeat(64) },
   target: { serverId: 'server-1', node: 'pve-1', guestType: 'lxc' as const, guestId: 204 },
-  inventoryDigest: 'c'.repeat(64), catalogDigest: 'b'.repeat(64), policyDigest: 'd'.repeat(64),
+  inventoryDigest: 'c'.repeat(64), catalogDigest: 'b'.repeat(64), policyDigest: 'd'.repeat(64), parameterDigest: '1'.repeat(64),
   planDigest: 'e'.repeat(64), generatedAt: now.toISOString(), expiresAt: '2026-12-22T12:05:00.000Z',
   checks: [{ code: 'cpu', state: 'passed' as const, summary: 'CPU available' }],
   blockers: [], unknowns: [], readyForReview: true,
