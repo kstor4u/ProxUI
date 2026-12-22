@@ -12,6 +12,8 @@ vi.mock('../../models/HisOperatorChangePlanDraft.js', () => ({
 
 import {
   createHisOperatorChangePlanDraft,
+  decideHisOperatorChangePlanDraft,
+  hisOperatorChangePlanDecisionSchema,
   hisOperatorChangePlanDraftInputSchema,
   listHisOperatorChangePlanDrafts,
 } from './operator-change-plan-drafts.js'
@@ -89,6 +91,48 @@ describe('HIS operator change plan drafts', () => {
         upstreamHost: '192.0.2.20', upstreamPort: 8080,
       } },
     })).rejects.toMatchObject({ code: 'invalid' })
+  })
+
+  it('requires an exact digest and explicit impact acknowledgement for manual review', async () => {
+    const decision = { planDigest: 'a'.repeat(64), decision: 'approve-for-manual-review', acknowledgeImpacts: true }
+    expect(hisOperatorChangePlanDecisionSchema.safeParse(decision).success).toBe(true)
+    expect(hisOperatorChangePlanDecisionSchema.safeParse({ ...decision, acknowledgeImpacts: false }).success).toBe(false)
+    expect(hisOperatorChangePlanDecisionSchema.safeParse({ ...decision, extra: true }).success).toBe(false)
+  })
+
+  it('atomically records a digest-bound manual review decision without enabling execution', async () => {
+    const draftId = '507f1f77bcf86cd799439013'
+    const updated = { _id: draftId, ownerId, planDigest: 'a'.repeat(64), status: 'approved-for-manual-review', executionAvailable: false }
+    findOneAndUpdate.mockReturnValue(queryResult(updated))
+    const result = await decideHisOperatorChangePlanDraft({
+      ownerId, actorId, draftId,
+      decision: { planDigest: 'a'.repeat(64), decision: 'approve-for-manual-review', acknowledgeImpacts: true },
+    })
+    expect(findOneAndUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ ownerId, planDigest: 'a'.repeat(64), status: 'draft', expiresAt: expect.any(Object) }),
+      expect.objectContaining({ $set: expect.objectContaining({ status: 'approved-for-manual-review', reviewedBy: actorId }) }),
+      { new: true, runValidators: true },
+    )
+    expect(result.executionAvailable).toBe(false)
+  })
+
+  it('rejects stale digests, repeated decisions and expired drafts', async () => {
+    const draftId = '507f1f77bcf86cd799439013'
+    findOneAndUpdate.mockReturnValue(queryResult(null))
+    findOne.mockReturnValue({ lean: () => Promise.resolve({
+      ownerId, expiresAt: new Date(Date.now() + 60_000), planDigest: 'b'.repeat(64), status: 'draft',
+    }) })
+    await expect(decideHisOperatorChangePlanDraft({
+      ownerId, actorId, draftId,
+      decision: { planDigest: 'a'.repeat(64), decision: 'reject', acknowledgeImpacts: true },
+    })).rejects.toMatchObject({ code: 'conflict' })
+    findOne.mockReturnValue({ lean: () => Promise.resolve({
+      ownerId, expiresAt: new Date(Date.now() - 1), planDigest: 'a'.repeat(64), status: 'draft',
+    }) })
+    await expect(decideHisOperatorChangePlanDraft({
+      ownerId, actorId, draftId,
+      decision: { planDigest: 'a'.repeat(64), decision: 'reject', acknowledgeImpacts: true },
+    })).rejects.toMatchObject({ code: 'expired' })
   })
 
   it('lists only the current owner drafts and rejects invalid identities', async () => {
