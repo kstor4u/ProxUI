@@ -8,7 +8,7 @@ vi.mock('../../models/HisAdapterTrustKey.js', () => ({ HisAdapterTrustKey: { upd
 
 import {
   HIS_AGENT_PREPROD_REQUIRED_CHECKS, approveHisAgentPreprodAttestation,
-  assertHisAgentPreprodGate, revokeHisAgentPreprodAttestation,
+  assertHisAgentPreprodGate, rejectHisAgentPreprodAttestation, revokeHisAgentPreprodAttestation,
   submitHisAgentPreprodAttestation,
 } from './preprod-attestations.js'
 
@@ -73,6 +73,20 @@ describe('HIS disposable pre-production attestation gate', () => {
       confirmation: 'APPROVE ' + attestationDigest, now,
     })).rejects.toMatchObject({ code: 'blocked' })
     expect(mocks.findOneAndUpdate).not.toHaveBeenCalled()
+  })
+
+  it('records an explicit digest-confirmed rejection for failed submitted evidence', async () => {
+    const attestationDigest = 'a'.repeat(64)
+    mocks.findOneAndUpdate.mockReturnValue({ select: vi.fn().mockReturnThis(), lean: vi.fn().mockResolvedValue({ status: 'rejected' }) })
+    await expect(rejectHisAgentPreprodAttestation({
+      ownerId, actorId, instanceId: target.instanceId, runId, attestationDigest,
+      confirmation: 'REJECT ' + attestationDigest, now,
+    })).resolves.toMatchObject({ status: 'rejected' })
+    expect(mocks.findOneAndUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ ownerId, instanceId: target.instanceId, runId, attestationDigest, status: 'submitted' }),
+      { $set: { status: 'rejected', reviewedBy: actorId, reviewedAt: now } },
+      { new: true, runValidators: true },
+    )
   })
 
   it('revokes trust keys when an approved attestation is revoked', async () => {
