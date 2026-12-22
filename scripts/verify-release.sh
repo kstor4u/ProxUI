@@ -49,7 +49,9 @@ cosign verify-blob \
   --certificate-oidc-issuer "$issuer" \
   "$release_dir/$archive"
 
+# shellcheck disable=SC2016
 backend_ref="$(awk -F= '$1 == "backend" { print $2 }' "$release_dir/IMAGE_DIGESTS.txt")"
+# shellcheck disable=SC2016
 frontend_ref="$(awk -F= '$1 == "frontend" { print $2 }' "$release_dir/IMAGE_DIGESTS.txt")"
 [[ "$backend_ref" =~ ^ghcr\.io/kstor4u/proxui-backend@sha256:[a-f0-9]{64}$ ]] || { echo "Invalid backend image digest reference." >&2; exit 1; }
 [[ "$frontend_ref" =~ ^ghcr\.io/kstor4u/proxui-frontend@sha256:[a-f0-9]{64}$ ]] || { echo "Invalid frontend image digest reference." >&2; exit 1; }
