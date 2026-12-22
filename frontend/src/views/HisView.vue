@@ -76,6 +76,8 @@ type HisStatusObservation = {
   routeCount?: number
   uncoveredRouteCount?: number
   unknownRouteCount?: number
+  unresolvedDnsRouteCount?: number
+  unknownDnsRouteCount?: number
   certificateCount?: number
   expiredCertificateCount?: number
 }
@@ -932,6 +934,8 @@ onUnmounted(() => {
           <span>{{ observation.routeCount ?? 0 }} {{ t('routes') }}</span>
           <span v-if="observation.uncoveredRouteCount">{{ observation.uncoveredRouteCount }} {{ t('non couvertes') }}</span>
           <span v-if="observation.unknownRouteCount">{{ observation.unknownRouteCount }} {{ t('inconnues') }}</span>
+          <span v-if="observation.unresolvedDnsRouteCount">{{ observation.unresolvedDnsRouteCount }} {{ t('DNS non résolus') }}</span>
+          <span v-if="observation.unknownDnsRouteCount">{{ observation.unknownDnsRouteCount }} {{ t('DNS inconnus') }}</span>
           <span v-if="observation.expiredCertificateCount">{{ observation.expiredCertificateCount }} {{ t('certificats expirés') }}</span>
         </div>
       </li>
