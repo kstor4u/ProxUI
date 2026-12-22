@@ -7,7 +7,7 @@ const applicationDeploymentPlanSchema = new Schema({
   planDigest: { type: String, required: true, immutable: true, match: /^[a-f0-9]{64}$/ },
   preview: { type: Schema.Types.Mixed, required: true, immutable: true },
   freshness: { type: Schema.Types.Mixed, required: true, immutable: true },
-  status: { type: String, enum: ['preview', 'invalidated', 'expired'], required: true, default: 'preview' },
+  status: { type: String, enum: ['preview', 'blocked', 'invalidated', 'expired'], required: true, default: 'preview' },
   staleReasons: { type: [String], default: [] },
   expiresAt: { type: Date, required: true, immutable: true },
 }, { timestamps: true, versionKey: false, minimize: false })
