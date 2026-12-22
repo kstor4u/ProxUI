@@ -25,7 +25,7 @@ export async function listApplicationCatalogEntries(ownerId: string, filters: Ap
   }
   const [entries, total] = await Promise.all([
     ApplicationCatalogEntry.find(query)
-      .select('-ownerId -createdBy')
+      .select('-ownerId -createdBy -signature.signature')
       .sort({ appId: 1, version: -1 })
       .skip(filters.offset)
       .limit(filters.limit)
@@ -39,4 +39,51 @@ export async function createApplicationCatalogEntry(ownerId: string, actorId: st
   if (![ownerId, actorId].every(Types.ObjectId.isValid)) throw new Error('Invalid application catalog identity')
   const entry = buildApplicationCatalogEntry(input)
   return ApplicationCatalogEntry.create({ ...entry, ownerId, createdBy: actorId })
+}
+
+import { verifyApplicationCatalogSignature, type ApplicationCatalogSignature } from './application-catalog-signature.js'
+
+export class ApplicationCatalogSignatureError extends Error {
+  constructor(public readonly code: 'not_found' | 'conflict', message: string) {
+    super(message)
+    this.name = 'ApplicationCatalogSignatureError'
+  }
+}
+
+export async function verifyAndStoreApplicationCatalogSignature(input: {
+  ownerId: string
+  appId: string
+  version: string
+  signature: ApplicationCatalogSignature
+  trustedKeys: Record<string, string>
+  now?: Date
+}) {
+  if (!Types.ObjectId.isValid(input.ownerId)) throw new Error('Invalid application catalog owner')
+  const current = await ApplicationCatalogEntry.findOne({
+    ownerId: input.ownerId, appId: input.appId, version: input.version,
+  }).select('schemaVersion appId version definitionDigest').lean()
+  if (!current) throw new ApplicationCatalogSignatureError('not_found', 'Application catalog entry not found.')
+  const verification = verifyApplicationCatalogSignature({
+    entry: {
+      schemaVersion: current.schemaVersion as 1,
+      appId: current.appId,
+      version: current.version,
+      definitionDigest: current.definitionDigest,
+    },
+    signature: input.signature,
+    trustedKeys: input.trustedKeys,
+    now: input.now,
+  })
+  const updated = await ApplicationCatalogEntry.findOneAndUpdate({
+    ownerId: input.ownerId,
+    appId: input.appId,
+    version: input.version,
+    definitionDigest: current.definitionDigest,
+  }, {
+    $set: { signature: input.signature, trustState: verification.trustState },
+  }, { new: true, runValidators: true })
+    .select('-ownerId -createdBy -signature.signature')
+    .lean()
+  if (!updated) throw new ApplicationCatalogSignatureError('conflict', 'Application catalog entry changed during signature verification.')
+  return { entry: updated, verification }
 }
