@@ -40,6 +40,14 @@ ProxUI is a French-first web application for managing a Proxmox VE homelab throu
 - Restricted VM/CT CPU, RAM, name, autostart and network-interface configuration
 - Telegram notifications and account-scoped storage alerts
 
+### Application catalog and deployment review
+
+- Versioned, signed catalog trust and declarative VM/CT resource templates
+- Server-side deployment previews bound to live Proxmox inventory, catalog/template/policy digests, storage capacity, dependencies and backup evidence
+- DNS/TLS requirements are declared and reviewed without claiming to provision or validate external records/certificates
+- Owner-scoped approval, revocation, expiry, timeline and JSON/Markdown review exports
+- Bounded multi-node batch previews with optional stop-on-first-error; deployment execution remains disabled
+
 ### HIS integration
 
 - HIS installer maintained as modular Bash sources under `installer/`
