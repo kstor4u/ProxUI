@@ -9,6 +9,10 @@ const hisOperatorChangePlanDraftSchema = new Schema({
   kind: { type: String, enum: ['dns-record-review', 'tls-san-review', 'route-owner-review'], required: true },
   idempotencyKey: { type: String, required: true, minlength: 8, maxlength: 128 },
   planDigest: { type: String, required: true, match: /^[a-f0-9]{64}$/ },
+  sourceJobId: { type: String, match: /^[0-9a-f-]{36}$/, immutable: true },
+  routeSnapshotDigest: { type: String, match: /^[a-f0-9]{64}$/, immutable: true },
+  sourceObservedAt: { type: Date, immutable: true },
+  sourceReviewedAt: { type: Date, immutable: true },
   proposal: { type: Schema.Types.Mixed, required: true },
   preconditions: { type: [String], required: true, maxlength: 12 },
   impacts: { type: [String], required: true, maxlength: 8 },
@@ -23,6 +27,7 @@ const hisOperatorChangePlanDraftSchema = new Schema({
 }, { timestamps: true, versionKey: false, minimize: false })
 
 hisOperatorChangePlanDraftSchema.index({ ownerId: 1, previewId: 1, idempotencyKey: 1 }, { unique: true })
+hisOperatorChangePlanDraftSchema.index({ ownerId: 1, status: 1, createdAt: -1 })
 hisOperatorChangePlanDraftSchema.index({ ownerId: 1, createdAt: -1 })
 hisOperatorChangePlanDraftSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 })
 

@@ -11,6 +11,8 @@ describe('HIS operator change plan runbook', () => {
       planDigest: 'a'.repeat(64),
       sourceJobId: '11111111-1111-4111-8111-111111111111',
       routeSnapshotDigest: 'c'.repeat(64),
+      sourceObservedAt: '2026-12-22T08:00:00.000Z',
+      sourceReviewedAt: '2026-12-22T08:01:00.000Z',
       proposal: { recordName: 'app.example.com', recordType: 'A', targetValue: '192.0.2.10', ttlSeconds: 300 },
       preconditions: ['Vérifier la zone autoritaire.'],
       impacts: ['La propagation DNS peut être différée.'],
@@ -22,6 +24,8 @@ describe('HIS operator change plan runbook', () => {
     expect(runbook).toContain('a'.repeat(64))
     expect(runbook).toContain('11111111-1111-4111-8111-111111111111')
     expect(runbook).toContain('c'.repeat(64))
+    expect(runbook).toContain('Observation source enregistrée le : 2026-12-22T08:00:00.000Z')
+    expect(runbook).toContain('Revue administrateur enregistrée le : 2026-12-22T08:01:00.000Z')
     expect(runbook).toContain('192.0.2.10')
     expect(runbook).toContain('Vérifier la zone autoritaire.')
     expect(runbook).toContain('Restaurer la valeur précédente documentée.')
