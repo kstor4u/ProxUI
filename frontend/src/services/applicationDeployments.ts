@@ -12,6 +12,26 @@ export type ApplicationDeploymentPlan = {
   preview: {
     template: { templateId: string; appId: string; version: string; digest: string }
     target: { serverId: string; node: string; guestType: 'qemu' | 'lxc'; guestId: number }
+    desired: {
+      guestType: 'qemu' | 'lxc'
+      architecture: string
+      resources: { minimum: { vcpu: number; memoryMiB: number; diskGiB: number }; recommended: { vcpu: number; memoryMiB: number; diskGiB: number } }
+      disk: { storageClass: string; sizeGiB: number }
+      network: { bridge: string; vlanTag?: number; firewall: boolean }
+      ports: Array<{ name: string; protocol: 'tcp' | 'udp'; guestPort: number; hostPort?: number }>
+      volumes: Array<{ name: string; storageClass: string; sizeGiB: number; mountPath: string }>
+      backupPolicy: { required: boolean; maxAgeDays?: number; minimumArchives?: number } | null
+    }
+    observed: {
+      proxmoxVersion: string | null
+      architecture: string | null
+      availableVcpu: number | null
+      availableMemoryMiB: number | null
+      storageClasses: Array<{ id: string; type?: string; availableGiB: number }> | null
+      bridges: Array<{ name: string; vlanAware?: boolean }> | null
+      guestIdAvailable: boolean | null
+      backupPolicyStatus: 'compliant' | 'non_compliant' | 'not_required' | 'unknown'
+    }
     inventoryDigest: string
     catalogDigest: string
     policyDigest: string
