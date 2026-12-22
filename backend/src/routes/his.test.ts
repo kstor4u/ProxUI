@@ -105,8 +105,8 @@ describe('HIS routes', () => {
 
 
   it('exposes owner-scoped operator review history and administrator-only acknowledgements', () => {
-    const list = hisRouter.stack.find((layer) => layer.route?.path === '/operator-reviews')
-    const acknowledge = hisRouter.stack.find((layer) => layer.route?.path === '/operator-reviews')
+    const list = hisRouter.stack.find((layer) => layer.route?.path === '/operator-reviews' && layer.route.methods.get)
+    const acknowledge = hisRouter.stack.find((layer) => layer.route?.path === '/operator-reviews' && layer.route.methods.post)
     expect(list?.route?.stack).toHaveLength(1)
     expect(acknowledge?.route?.stack[0]?.handle).toBe(requireAdmin)
     expect(listHisOperatorReviews).toBeDefined()
