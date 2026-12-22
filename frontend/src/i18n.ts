@@ -676,6 +676,7 @@ const english: Record<string, string> = {
   'Valider pour revue manuelle': 'Approve for manual review',
   'Rejeter le brouillon': 'Reject draft',
   'Impossible d’enregistrer la décision sur le brouillon.': 'Unable to save the draft decision.',
+  'Proposition': 'Proposal',
   'PRÉFÉRENCES': 'PREFERENCES',
   'Couverture à vérifier': 'Coverage needs review',
   'Certificat non couvrant': 'Certificate does not cover route',
