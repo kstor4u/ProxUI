@@ -29,7 +29,7 @@ Verification rejects stale/future receipts, mismatched request/nonce/adapter/tar
 
 ## Common constraints
 
-- The signed JSON envelope is limited to 16 KiB and unknown fields are rejected.
+- The canonical signed body is limited to 16 KiB and unknown fields are rejected.
 - Adapter identity is part of the signed body; a key valid for one adapter/version cannot be replayed as another.
 - Request nonces and receipt IDs are stored owner-scoped with unique indexes and TTL cleanup.
 - Signature encoding is Ed25519 with base64url output.
