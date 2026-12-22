@@ -181,18 +181,23 @@ def unreferenced_certificate_paths(referenced_paths: list[tuple[str, str]]) -> t
     ], max_output_bytes=MAX_CERTIFICATE_PATHS_OUTPUT_BYTES, timeout_seconds=2)
     referenced = {path for _name, path in referenced_paths}
     discovered: set[tuple[str, str]] = set()
+    partial = False
     for line in output.splitlines():
         path = line.strip()
         match = CERT_PATH_PATTERN.fullmatch(path)
-        if not match or path in referenced:
+        if not match:
+            partial = True
+            continue
+        if path in referenced:
             continue
         name = (match.group(1) or "default").lower()
         if name != "default" and not DOMAIN_PATTERN.fullmatch(name):
+            partial = True
             continue
         discovered.add((name, path))
     ordered = sorted(discovered)
     truncated = len(ordered) > MAX_GENERIC_CERTIFICATES
-    return ordered[:MAX_GENERIC_CERTIFICATES], truncated
+    return ordered[:MAX_GENERIC_CERTIFICATES], partial or truncated
 
 
 def certificate_inventory(certificates: list[tuple[str, str]]) -> tuple[list[dict], bool]:
