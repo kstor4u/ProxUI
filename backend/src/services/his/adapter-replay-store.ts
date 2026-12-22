@@ -14,6 +14,11 @@ export class HisAdapterReplayError extends Error {
   }
 }
 
+function sameTarget(left: SignedAdapterTarget, right: SignedAdapterTarget): boolean {
+  return left.serverId === right.serverId && left.guestType === right.guestType
+    && left.guestId === right.guestId && left.instanceId === right.instanceId
+}
+
 function duplicateKey(error: unknown): boolean {
   return typeof error === 'object' && error !== null && 'code' in error && error.code === 11000
 }
@@ -71,6 +76,16 @@ export async function verifyAndPersistAdapterReceipt(input: {
   now?: Date
 }) {
   if (!Types.ObjectId.isValid(input.ownerId)) throw new HisAdapterReplayError('invalid', 'Invalid adapter receipt owner.')
+  const request = await HisAdapterRequestNonce.findOne({
+    ownerId: input.ownerId, requestId: input.expectedRequestId,
+  }).lean()
+  if (!request || request.nonce !== input.expectedNonce
+    || request.planDigest !== input.expectedPlanDigest
+    || request.adapterId !== input.expectedAdapterId
+    || request.adapterVersion !== input.expectedAdapterVersion
+    || !sameTarget(request.target, input.expectedTarget)) {
+    throw new HisAdapterReplayError('invalid', 'Signed adapter receipt has no matching consumed request.')
+  }
   let inserted: unknown = null
   let persistenceError: unknown = null
   let signatureDigest = ''
