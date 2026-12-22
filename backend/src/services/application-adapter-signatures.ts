@@ -2,6 +2,11 @@ import { createHash, sign as cryptoSign, verify as cryptoVerify, type KeyLike } 
 import { z } from 'zod'
 
 const digest = z.string().regex(/^[a-f0-9]{64}$/)
+const adapterIdentitySchema = z.object({
+  adapterId: z.string().min(1).max(96).regex(/^[a-z0-9][a-z0-9.-]{0,95}$/),
+  adapterVersion: z.string().max(128).regex(/^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$/),
+}).strict()
+
 const targetSchema = z.object({
   serverId: z.string().min(1).max(128),
   guestType: z.enum(['qemu', 'lxc']),
@@ -16,6 +21,7 @@ const signedPlanBodySchema = z.object({
   nonce: z.string().regex(/^[a-f0-9]{64}$/),
   issuedAt: z.string().datetime({ offset: true }),
   expiresAt: z.string().datetime({ offset: true }),
+  ...adapterIdentitySchema.shape,
   target: targetSchema,
   planDigest: digest,
 }).strict()
@@ -26,6 +32,7 @@ const signedReceiptBodySchema = z.object({
   receiptId: z.string().uuid(),
   requestId: z.string().uuid(),
   observedAt: z.string().datetime({ offset: true }),
+  ...adapterIdentitySchema.shape,
   target: targetSchema,
   planDigest: digest,
   effectState: z.enum(['not_started', 'verified_complete', 'ambiguous']),
@@ -75,6 +82,8 @@ export function signAdapterPlanRequest(input: unknown, privateKey: KeyLike) {
 export function verifyAdapterPlanRequest(input: unknown, options: {
   publicKey: KeyLike
   expectedTarget: SignedAdapterTarget
+  expectedAdapterId: string
+  expectedAdapterVersion: string
   now?: Date
   maxLifetimeMs?: number
 }) {
@@ -86,6 +95,7 @@ export function verifyAdapterPlanRequest(input: unknown, options: {
   const maxLifetimeMs = options.maxLifetimeMs ?? 300000
   if (!Number.isFinite(now.getTime()) || !Number.isInteger(maxLifetimeMs) || maxLifetimeMs < 1000 || maxLifetimeMs > 300000
     || issuedAt > now.getTime() + 30000 || expiresAt <= now.getTime() || expiresAt - issuedAt > maxLifetimeMs
+    || body.adapterId !== options.expectedAdapterId || body.adapterVersion !== options.expectedAdapterVersion
     || !sameTarget(body.target, options.expectedTarget) || !validSignature(body, signature, options.publicKey)) {
     throw new Error('Signed plan request is invalid, expired, or bound to another target.')
   }
@@ -103,6 +113,8 @@ export async function verifyAdapterReceipt(input: unknown, options: {
   expectedTarget: SignedAdapterTarget
   expectedRequestId: string
   expectedPlanDigest: string
+  expectedAdapterId: string
+  expectedAdapterVersion: string
   now?: Date
   maxAgeMs?: number
   consumeReceiptId: (receiptId: string) => Promise<boolean>
@@ -115,6 +127,7 @@ export async function verifyAdapterReceipt(input: unknown, options: {
   if (!Number.isFinite(now.getTime()) || !Number.isInteger(maxAgeMs) || maxAgeMs < 1000 || maxAgeMs > 86400000
     || observedAt > now.getTime() + 30000 || now.getTime() - observedAt > maxAgeMs
     || body.requestId !== options.expectedRequestId || body.planDigest !== options.expectedPlanDigest
+    || body.adapterId !== options.expectedAdapterId || body.adapterVersion !== options.expectedAdapterVersion
     || !sameTarget(body.target, options.expectedTarget) || !validSignature(body, signature, options.publicKey)) {
     throw new Error('Signed adapter receipt is invalid, stale, or bound to another request or target.')
   }
