@@ -12,6 +12,7 @@ import { hisRouter } from './his.js'
 import { notificationsRouter } from './notifications.js'
 import { hisAttentionRouter } from './his-attention.js'
 import { applicationCatalogRouter } from './application-catalog.js'
+import { applicationTemplateRouter } from './application-templates.js'
 
 export const apiRouter = Router()
 apiRouter.use('/health', healthRouter)
@@ -27,3 +28,4 @@ apiRouter.use('/his', hisRouter)
 apiRouter.use('/notifications', notificationsRouter)
 apiRouter.use('/his/attention', hisAttentionRouter)
 apiRouter.use('/catalog/applications', applicationCatalogRouter)
+apiRouter.use('/catalog/templates', applicationTemplateRouter)
