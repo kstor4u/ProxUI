@@ -4,7 +4,7 @@ import { User } from '../../models/User.js'
 
 interface AuditEvent {
   action: AuditAction
-  targetType: 'user' | 'server' | 'session' | 'guest' | 'service'
+  targetType: 'user' | 'server' | 'session' | 'guest' | 'service' | 'attention-event'
   targetId?: string
   targetLabel?: string
   details?: Record<string, string | number | boolean>

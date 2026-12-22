@@ -11,6 +11,7 @@ const router = createRouter({
     { path: '/users', name: 'users', component: () => import('../views/UsersView.vue'), meta: { requiresAuth: true, requiresAdmin: true } },
     { path: '/audit', name: 'audit', component: () => import('../views/AuditView.vue'), meta: { requiresAuth: true, requiresAdmin: true } },
     { path: '/his', name: 'his', component: () => import('../views/HisView.vue'), meta: { requiresAuth: true } },
+    { path: '/attention', name: 'attention', component: () => import('../views/AttentionView.vue'), meta: { requiresAuth: true } },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
 })
