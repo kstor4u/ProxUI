@@ -1,8 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { find, findOneAndUpdate } = vi.hoisted(() => ({ find: vi.fn(), findOneAndUpdate: vi.fn() }))
+const { find, findOneAndUpdate, findLatestObservation } = vi.hoisted(() => ({ find: vi.fn(), findOneAndUpdate: vi.fn(), findLatestObservation: vi.fn() }))
 vi.mock('../../models/HisOperatorChangeReview.js', () => ({
   HisOperatorChangeReview: { find, findOneAndUpdate },
+}))
+vi.mock('../../models/HisStatusObservation.js', () => ({
+  HisStatusObservation: { findOne: findLatestObservation },
 }))
 
 import { hisOperatorChangeReviewInputSchema, listHisOperatorChangeReviews, saveHisOperatorChangeReview } from './operator-change-reviews.js'
@@ -19,7 +22,10 @@ const review = {
 }
 
 describe('HIS operator change review records', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    vi.clearAllMocks()
+    findLatestObservation.mockReturnValue({ sort: vi.fn().mockReturnThis(), lean: vi.fn().mockResolvedValue({ observedAt: new Date(), routeSnapshotDigest: 'a'.repeat(64) }) })
+  })
 
   it('accepts only bounded strict preview decisions', () => {
     expect(hisOperatorChangeReviewInputSchema.safeParse(review).success).toBe(true)
@@ -37,7 +43,7 @@ describe('HIS operator change review records', () => {
     find.mockReturnValue({ select })
     await expect(listHisOperatorChangeReviews(ownerId)).resolves.toBe(rows)
     expect(find).toHaveBeenCalledWith({ ownerId })
-    expect(select).toHaveBeenCalledWith('previewId findingId serviceId kind decision evidence reviewedAt')
+    expect(select).toHaveBeenCalledWith('previewId findingId serviceId kind decision evidence routeSnapshotDigest reviewedAt')
     expect(sort).toHaveBeenCalledWith({ reviewedAt: -1 })
   })
 
@@ -49,7 +55,7 @@ describe('HIS operator change review records', () => {
     await expect(saveHisOperatorChangeReview({ ownerId, actorId, review })).resolves.toBe(row)
     expect(findOneAndUpdate).toHaveBeenCalledWith(
       { ownerId, previewId: review.previewId },
-      expect.objectContaining({ $set: expect.objectContaining({ ownerId, actorId, previewId: review.previewId }) }),
+      expect.objectContaining({ $set: expect.objectContaining({ ownerId, actorId, previewId: review.previewId, routeSnapshotDigest: 'a'.repeat(64) }) }),
       { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true },
     )
   })
