@@ -63,7 +63,8 @@ export async function createLiveApplicationDeploymentPreview(input: {
 
   try {
     const nodes = await client.getNodes()
-    const targetNode = nodes.find((item) => item.node === input.node && item.status === 'online')
+    const safeNodes = nodes.filter((item) => item && typeof item.node === 'string' && /^[A-Za-z0-9._-]{1,64}$/.test(item.node))
+    const targetNode = safeNodes.find((item) => item.node === input.node && item.status === 'online')
     if (!targetNode) throw new LiveDeploymentPreviewError('unavailable', 'Target node is not present and online in the live Proxmox inventory.')
 
     const [versionResult, statusResult, storageResult, networkResult, guestInventory] = await Promise.all([
@@ -71,7 +72,7 @@ export async function createLiveApplicationDeploymentPreview(input: {
       client.getNodeStatus(input.node).then((value) => ({ value })).catch(() => ({ value: undefined })),
       client.getNodeStorage(input.node).then((value) => ({ value })).catch(() => ({ value: undefined })),
       client.getNodeNetwork(input.node).then((value) => ({ value })).catch(() => ({ value: undefined })),
-      mapWithConcurrency(nodes, 3, async (node) => {
+      mapWithConcurrency(safeNodes, 3, async (node) => {
         const [qemu, lxc] = await Promise.allSettled([client.getNodeQemu(node.node), client.getNodeLxc(node.node)])
         return {
           complete: qemu.status === 'fulfilled' && lxc.status === 'fulfilled',
@@ -89,7 +90,7 @@ export async function createLiveApplicationDeploymentPreview(input: {
 
     const guestInventoryComplete = guestInventory.every((item) => item.complete)
     const existingGuestIds = guestInventoryComplete ? guestInventory.flatMap((item) => item.ids).sort((a, b) => a - b) : undefined
-    const nodeGuests = guestInventory[nodes.findIndex((item) => item.node === input.node)]
+    const nodeGuests = guestInventory[safeNodes.findIndex((item) => item.node === input.node)]
     const allocated = nodeGuests?.complete && nodeGuests.allocatedVcpu.every((value) => Number.isSafeInteger(value) && value >= 0)
       ? nodeGuests.allocatedVcpu.reduce((sum, value) => sum + value!, 0)
       : undefined
@@ -101,9 +102,11 @@ export async function createLiveApplicationDeploymentPreview(input: {
       ?.filter((item) => item.active === 1 && item.enabled !== 0 && typeof item.storage === 'string'
         && /^[A-Za-z0-9_.-]{1,64}$/.test(item.storage) && typeof item.avail === 'number' && Number.isFinite(item.avail) && item.avail >= 0)
       .map((item) => ({ id: item.storage, type: item.type, availableGiB: Math.floor(item.avail! / (1024 ** 3)) }))
+      ?.sort((a, b) => a.id.localeCompare(b.id))
     const bridges = networkResult.value
       ?.filter((item) => item.type === 'bridge' && typeof item.iface === 'string' && /^[A-Za-z0-9_.:-]{1,64}$/.test(item.iface))
       .map((item) => ({ name: item.iface }))
+      ?.sort((a, b) => a.name.localeCompare(b.name))
     const memoryFree = statusResult.value?.memory?.free
     const availableMemoryMiB = typeof memoryFree === 'number' && Number.isFinite(memoryFree) && memoryFree >= 0
       ? Math.floor(memoryFree / (1024 ** 2))
