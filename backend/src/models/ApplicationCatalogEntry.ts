@@ -10,7 +10,7 @@ const applicationCatalogEntrySchema = new Schema({
   ownerId: { type: Schema.Types.ObjectId, required: true, immutable: true },
   schemaVersion: { type: Number, required: true, enum: [1], immutable: true },
   appId: { type: String, required: true, maxlength: 96, match: /^[a-z0-9][a-z0-9.-]{0,95}$/, immutable: true },
-  version: { type: String, required: true, maxlength: 128, match: /^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$/, immutable: true },
+  version: { type: String, required: true, maxlength: 128, match: /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/, immutable: true },
   displayName: { type: String, required: true, minlength: 1, maxlength: 120 },
   publisher: { type: String, required: true, minlength: 1, maxlength: 120 },
   license: { type: String, required: true, minlength: 1, maxlength: 64 },
