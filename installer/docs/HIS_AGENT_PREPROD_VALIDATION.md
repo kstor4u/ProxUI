@@ -433,6 +433,7 @@ A run can be submitted with failed checks for review, but it cannot be approved 
 Admin API:
 - `POST /api/his/preprod-attestations` submits a disposable run.
 - `POST /api/his/preprod-attestations/:runId/approve` requires `APPROVE <attestationDigest>`.
+- `POST /api/his/preprod-attestations/:runId/reject` requires `REJECT <attestationDigest>` and permanently records a failed review.
 - `POST /api/his/preprod-attestations/:runId/revoke` requires `REVOKE <attestationDigest>`.
 
 Key activation and signed-request verification are blocked unless an approved, unexpired attestation exists for the exact adapter target. Revoking an attestation also revokes all pending/active trust keys for that instance. This revokes ProxUI trust; it does not stop the remote systemd process or change the host firewall.
