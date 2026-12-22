@@ -61,7 +61,11 @@ export async function submitHisAgentPreprodAttestation(input: {
   const attestationDigest = digestAttestation(input)
   try {
     return await HisAgentPreprodAttestation.create({
-      ...input, environmentType: 'disposable', attestationDigest, status: 'submitted', submittedBy: input.actorId,
+      ownerId: input.ownerId, instanceId: input.instanceId, runId: input.runId,
+      environmentType: 'disposable', target: input.target, agentVersion: input.agentVersion,
+      protocolVersion: input.protocolVersion, proxmoxVersion: input.proxmoxVersion,
+      checks: input.checks, bundleDigest: input.bundleDigest,
+      attestationDigest, status: 'submitted', submittedBy: input.actorId,
     })
   } catch (error) {
     if ((error as { code?: number }).code === 11000) throw new HisAgentPreprodError('conflict', 'Pre-production run ID already exists for this adapter.')
