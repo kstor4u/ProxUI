@@ -9,7 +9,7 @@ import { CanvasRenderer } from 'echarts/renderers'
 import { GraphChart } from 'echarts/charts'
 import { LegendComponent, TooltipComponent } from 'echarts/components'
 import { api, apiError } from '../services/api'
-import { buildHisOperatorFindings } from '../services/hisDiagnostics'
+import { buildHisOperatorFindings, buildHisOperatorProposals } from '../services/hisDiagnostics'
 import { useAuthStore } from '../stores/auth'
 
 const { t, locale } = useI18n()
@@ -165,6 +165,7 @@ const statusJobs = ref<Record<string, HisStatusJob>>({})
 const statusLoading = ref<Record<string, boolean>>({})
 const statusErrors = ref<Record<string, string>>({})
 const operatorFindings = computed(() => buildHisOperatorFindings(statusJobs.value, backupCoverageResults.value, backupCoverageErrors.value))
+const operatorProposals = computed(() => buildHisOperatorProposals(operatorFindings.value))
 const hasOperatorObservations = computed(() => Object.values(statusJobs.value).some((job) => job.status === 'succeeded' || job.status === 'failed') || Object.values(backupCoverageResults.value).some((targets) => targets.length > 0) || Object.values(backupCoverageErrors.value).some(Boolean))
 const operatorSeverityCounts = computed(() => ({
   critical: operatorFindings.value.filter((finding) => finding.severity === 'critical').length,
@@ -783,6 +784,16 @@ onUnmounted(() => {
       </li>
     </ul>
     <p v-else class="muted">{{ t('Aucun problème détecté dans les observations disponibles.') }}</p>
+    <div v-if="operatorProposals.length" class="operator-proposals">
+      <h3>{{ t('Propositions de vérification') }}</h3>
+      <p class="muted">{{ t('Pistes préparatoires uniquement : aucune commande, modification ou exécution de plan n’est déclenchée.') }}</p>
+      <details v-for="proposal in operatorProposals" :key="proposal.id" class="operator-proposal">
+        <summary><strong>{{ t(proposal.title) }}</strong><span class="status-chip" :class="'status-' + (proposal.priority === 'critical' ? 'failed' : proposal.priority === 'warning' ? 'queued' : 'succeeded')">{{ t(proposal.priority === 'critical' ? 'Priorité critique' : proposal.priority === 'warning' ? 'Priorité élevée' : 'À examiner') }}</span></summary>
+        <p>{{ t(proposal.summary) }}</p>
+        <ol><li v-for="step in proposal.reviewSteps" :key="step">{{ t(step) }}</li></ol>
+        <small class="muted">{{ t('Validation humaine obligatoire avant toute évolution.') }}</small>
+      </details>
+    </div>
   </section>
   <p v-if="loading && !services.length" class="muted">{{ t("Chargement du catalogue…") }}</p>
   <section class="panel his-dependency-graph">
@@ -1235,6 +1246,12 @@ onUnmounted(() => {
 .operator-finding-list li.finding-warning { border-left-color:var(--orange-500); }
 .operator-finding-list li div { display:grid; gap:.2rem; }
 .operator-finding-list small { font-size:.8rem; }
+.operator-proposals { display:grid; gap:.55rem; border-top:1px solid var(--surface-border); padding-top:.8rem; }
+.operator-proposals h3 { margin:0; font-size:1rem; }
+.operator-proposal { border:1px solid var(--surface-border); border-radius:.45rem; padding:.65rem; }
+.operator-proposal summary { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.5rem; cursor:pointer; }
+.operator-proposal p { margin:.6rem 0; color:var(--text-color-secondary); }
+.operator-proposal ol { margin:.4rem 0; padding-left:1.3rem; display:grid; gap:.25rem; }
 .his-route-inventory { display:grid; gap:.45rem; margin-top:.65rem; padding:.7rem; border:1px solid var(--surface-border); border-radius:.6rem; }
 .his-route-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.5rem; }
 .his-route-domain-list,.his-route-cert-list { display:grid; gap:.3rem; margin:0; padding-left:1.2rem; }
