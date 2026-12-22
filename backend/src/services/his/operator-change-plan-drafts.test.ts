@@ -72,6 +72,10 @@ describe('HIS operator change plan drafts', () => {
     await expect(createHisOperatorChangePlanDraft({
       ownerId, actorId, previewId, request: { ...request, proposal: { ...request.proposal, targetValue: 'not an address' } },
     })).rejects.toMatchObject({ code: 'invalid' })
+    await expect(createHisOperatorChangePlanDraft({
+      ownerId, actorId, previewId,
+      request: { ...request, proposal: { ...request.proposal, recordName: 'other.example.com' } },
+    })).rejects.toMatchObject({ code: 'invalid' })
   })
 
   it('validates TLS SAN and safe SWAG route filenames', async () => {
