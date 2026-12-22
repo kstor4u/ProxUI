@@ -56,9 +56,9 @@ describe('HIS backup evidence export', () => {
   it('neutralizes line breaks and markdown table delimiters in archive identifiers', () => {
     const result = buildHisBackupEvidenceExport({
       serverId: 'server-1', node: 'pve-1', storage: 'backup',
-      volid: 'backup:bad|value\\nsecond-line', records: [],
+      volid: 'backup:bad|value\nsecond-line', records: [],
     })
-    expect(result.markdown).not.toContain('|value')
+    expect(result.markdown).toContain('\\|value')
     expect(result.markdown).toContain('value second-line')
     expect(result.markdown).not.toContain('\\nsecond-line')
   })
