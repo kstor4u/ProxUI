@@ -85,7 +85,7 @@ describe('HIS backup restore preview', () => {
       serviceId: 'docker', serviceName: 'Docker', backupScope: [], restoreNotes: [],
       target: { serverId: 'srv-1', node: 'pve1', type: 'qemu', vmid: 103 },
       archive: { volid: 'backup/vzdump-qemu-103.vma.zst', ctime: Date.now() / 1000 - 2 * 86400 },
-      retentionPolicy: { maxAgeDays: 7 },
+      retentionPolicy: { maxAgeDays: 7, minimumArchives: 2 },
     })
     expect(within.freshnessAssessment.status).toBe('within-policy')
     expect(within.freshnessAssessment.ageDays).toBe(2)
@@ -94,7 +94,7 @@ describe('HIS backup restore preview', () => {
       serviceId: 'docker', serviceName: 'Docker', backupScope: [], restoreNotes: [],
       target: { serverId: 'srv-1', node: 'pve1', type: 'qemu', vmid: 103 },
       archive: { volid: 'backup/vzdump-qemu-103.vma.zst', ctime: Date.now() / 1000 - 10 * 86400 },
-      retentionPolicy: { maxAgeDays: 7 },
+      retentionPolicy: { maxAgeDays: 7, minimumArchives: 2 },
     })
     expect(beyond.freshnessAssessment.status).toBe('beyond-policy')
 
