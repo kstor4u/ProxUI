@@ -89,7 +89,6 @@ export function buildHisBackupRestorePreview(input: HisBackupRestorePreviewInput
   const policyStatus = input.retentionPolicy === undefined ? 'unconfigured'
     : input.retentionPolicy.enabled === false ? 'disabled'
       : policyChecks.some((check) => check.status === 'invalid') ? 'invalid' : 'valid'
-  const policyUsable = policyStatus === 'valid'
   const depthStatus = policyStatus === 'unconfigured' ? 'policy-unconfigured'
     : policyStatus === 'disabled' ? 'policy-disabled'
       : policyStatus === 'invalid' ? 'invalid-policy'
