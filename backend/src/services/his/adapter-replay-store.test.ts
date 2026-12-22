@@ -5,7 +5,7 @@ const mocks = vi.hoisted(() => ({ requestCreate: vi.fn(), receiptCreate: vi.fn()
 vi.mock('../../models/HisAdapterRequestNonce.js', () => ({ HisAdapterRequestNonce: { create: mocks.requestCreate } }))
 vi.mock('../../models/HisAdapterReceipt.js', () => ({ HisAdapterReceipt: { create: mocks.receiptCreate } }))
 
-import { signAdapterPlanRequest, signAdapterReceipt } from './application-adapter-signatures.js'
+import { signAdapterPlanRequest, signAdapterReceipt } from '../application-adapter-signatures.js'
 import { HisAdapterReplayError, verifyAndConsumeAdapterPlanRequest, verifyAndPersistAdapterReceipt } from './adapter-replay-store.js'
 
 const { privateKey, publicKey } = generateKeyPairSync('ed25519')
