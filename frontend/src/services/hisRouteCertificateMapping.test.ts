@@ -21,7 +21,7 @@ describe('SWAG route certificate mapping', () => {
     expect(buildHisRouteCertificateMapping({
       domain: 'a.b.example.com', coverage: 'covered', inventoryStatus: 'complete',
       certificates: [{ name: 'wild', domains: ['*.example.com'] }],
-    }).status).toBe('inconsistent')
+    }).status).toBe('unknown')
   })
 
   it('keeps partial inventory and incomplete SAN evidence unknown', () => {
@@ -34,7 +34,7 @@ describe('SWAG route certificate mapping', () => {
     }).status).toBe('unknown')
   })
 
-  it('distinguishes ambiguous and inconsistent certificate evidence', () => {
+  it('distinguishes ambiguity and keeps non-matching bounded SAN evidence unknown', () => {
     expect(buildHisRouteCertificateMapping({
       domain: 'app.example.com', coverage: 'covered', inventoryStatus: 'complete',
       certificates: [{ name: 'a', domains: ['*.example.com'] }, { name: 'b', domains: ['app.example.com'] }],
