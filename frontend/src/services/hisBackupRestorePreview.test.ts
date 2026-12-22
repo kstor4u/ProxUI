@@ -32,4 +32,29 @@ describe('HIS backup restore preview', () => {
     expect(preview.checks).toContain('Vérifier la date, la taille et l’intégrité de l’archive depuis le stockage Proxmox.')
     expect(preview.executionAvailable).toBe(false)
   })
+  it('assesses metadata completeness without claiming archive integrity', () => {
+    const complete = buildHisBackupRestorePreview({
+      serviceId: 'docker', serviceName: 'Docker', backupScope: [], restoreNotes: [],
+      target: { serverId: 'srv-1', node: 'pve1', type: 'qemu', vmid: 103 },
+      archive: { volid: 'backup/vzdump-qemu-103.vma.zst', ctime: 1797901200, size: 1024 },
+    })
+    expect(complete.metadataAssessment.status).toBe('complete')
+    expect(complete.metadataAssessment.checks.every((check) => check.status === 'valid')).toBe(true)
+    expect(complete.integrityVerified).toBe(false)
+
+    const incomplete = buildHisBackupRestorePreview({
+      serviceId: 'docker', serviceName: 'Docker', backupScope: [], restoreNotes: [],
+      target: { serverId: 'srv-1', node: 'pve1', type: 'qemu', vmid: 103 },
+      archive: { volid: 'backup/vzdump-qemu-103.vma.zst' },
+    })
+    expect(incomplete.metadataAssessment.status).toBe('incomplete')
+
+    const invalid = buildHisBackupRestorePreview({
+      serviceId: 'docker', serviceName: 'Docker', backupScope: [], restoreNotes: [],
+      target: { serverId: 'srv-1', node: 'pve1', type: 'qemu', vmid: 103 },
+      archive: { volid: 'backup/vzdump-qemu-103.vma.zst', ctime: Date.now() / 1000 + 3600, size: -1 },
+    })
+    expect(invalid.metadataAssessment.status).toBe('invalid')
+  })
+
 })

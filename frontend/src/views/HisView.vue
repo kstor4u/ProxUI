@@ -681,7 +681,7 @@ function previewServiceBackupRestore(service: HisService, target: HisBackupTarge
     backupScope: service.backupScope,
     restoreNotes: service.restoreNotes,
     target: { serverId: target.serverId, node: target.node, type: target.type, vmid: target.vmid },
-    archive: { volid: archive.volid, ...(archive.ctime ? { ctime: archive.ctime } : {}), ...(archive.size ? { size: archive.size } : {}) },
+    archive: { volid: archive.volid, ...(archive.ctime !== undefined ? { ctime: archive.ctime } : {}), ...(archive.size !== undefined ? { size: archive.size } : {}) },
   })
   backupRestorePreviews.value = { ...backupRestorePreviews.value, [preview.id]: preview }
 }
