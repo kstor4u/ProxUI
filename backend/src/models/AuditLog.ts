@@ -26,12 +26,14 @@ export type AuditAction =
   | 'his.operator.change.plan.draft'
   | 'his.operator.change.plan.decision'
   | 'his.backup.policy'
+  | 'his.attention.acknowledge'
+  | 'his.attention.reopen'
 
 interface AuditLogRecord {
   actorId?: string
   actorEmail: string
   action: AuditAction
-  targetType: 'user' | 'server' | 'session' | 'guest' | 'service'
+  targetType: 'user' | 'server' | 'session' | 'guest' | 'service' | 'attention-event'
   targetId?: string
   targetLabel?: string
   details?: Record<string, string | number | boolean>
@@ -52,12 +54,12 @@ const auditLogSchema = new Schema<AuditLogRecord>({
       'proxmox.guest.start', 'proxmox.guest.shutdown', 'proxmox.guest.reboot',
       'proxmox.snapshot.create', 'proxmox.snapshot.delete', 'proxmox.snapshot.rollback',
       'proxmox.backup.create', 'proxmox.backup.restore', 'proxmox.guest.create', 'proxmox.guest.config.update',
-      'his.status.request', 'his.preflight.request', 'his.operator.review', 'his.operator.change.review', 'his.operator.change.plan.draft', 'his.operator.change.plan.decision', 'his.backup.policy',
+      'his.status.request', 'his.preflight.request', 'his.operator.review', 'his.operator.change.review', 'his.operator.change.plan.draft', 'his.operator.change.plan.decision', 'his.backup.policy', 'his.attention.acknowledge', 'his.attention.reopen',
     ],
     required: true,
     index: true,
   },
-  targetType: { type: String, enum: ['user', 'server', 'session', 'guest', 'service'], required: true },
+  targetType: { type: String, enum: ['user', 'server', 'session', 'guest', 'service', 'attention-event'], required: true },
   targetId: { type: String, maxlength: 128, default: null },
   targetLabel: { type: String, maxlength: 254, default: null },
   // Deliberately limited to safe scalar metadata; never store credentials or request bodies.
