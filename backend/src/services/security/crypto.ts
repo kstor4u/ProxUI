@@ -7,7 +7,7 @@ const KEY_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
 
 function decodeKey(value: string, label: string): Buffer {
   const key = Buffer.from(value, 'base64')
-  if (key.length !== 32) throw new Error(label + ' must be a base64-encoded 32-byte key.')
+  if (!/^[A-Za-z0-9+/]{43}=$/.test(value) || key.length !== 32 || key.toString('base64') !== value) throw new Error(label + ' must be a base64-encoded 32-byte key.')
   return key
 }
 
