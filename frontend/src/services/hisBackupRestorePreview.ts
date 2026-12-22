@@ -5,7 +5,7 @@ export type HisBackupRestorePreviewInput = {
   restoreNotes: string[]
   target: { serverId: string; node: string; type: 'qemu' | 'lxc'; vmid: number }
   archive: { volid: string; ctime?: number; size?: number; vmid?: number; format?: string }
-  retentionPolicy?: { enabled?: boolean; maxAgeDays: number; minimumArchives: number }
+  retentionPolicy?: { enabled?: boolean; maxAgeDays: number; minimumArchives: number; updatedAt?: string }
   archiveCount?: number
 }
 
@@ -45,8 +45,19 @@ export type HisBackupRestorePreview = {
     checks: Array<{ field: 'archive-name' | 'metadata-vmid'; status: 'matched' | 'mismatch' | 'unknown'; detail: string }>
   }
   evidenceAssessment: { status: 'metadata-aligned' | 'review-required' | 'inconsistent'; reasons: string[] }
+  sourceSnapshot: {
+    target: HisBackupRestorePreviewInput['target']
+    archive: HisBackupRestorePreviewInput['archive']
+    archiveCount: number | null
+    retentionPolicy: { enabled: boolean; maxAgeDays: number; minimumArchives: number; updatedAt?: string } | null
+  }
   integrityVerified: false
   executionAvailable: false
+}
+
+export function isHisBackupRestorePreviewCurrent(preview: HisBackupRestorePreview, current: HisBackupRestorePreviewInput): boolean {
+  const currentPreview = buildHisBackupRestorePreview(current)
+  return JSON.stringify(preview.sourceSnapshot) === JSON.stringify(currentPreview.sourceSnapshot)
 }
 
 export function buildHisBackupRestorePreview(input: HisBackupRestorePreviewInput): HisBackupRestorePreview {
@@ -165,6 +176,17 @@ export function buildHisBackupRestorePreview(input: HisBackupRestorePreviewInput
     freshnessAssessment: { status: freshnessStatus, ...(ageDays !== undefined ? { ageDays } : {}), ...(input.retentionPolicy ? { maxAgeDays: input.retentionPolicy.maxAgeDays } : {}), detail: freshnessDetail },
     formatAssessment: { status: formatStatus, ...(normalizedFormat ? { format: normalizedFormat } : {}), detail: formatDetail },
     evidenceAssessment: { status: evidenceStatus, reasons: evidenceReasons },
+    sourceSnapshot: {
+      target: { ...input.target },
+      archive: { ...input.archive },
+      archiveCount: input.archiveCount ?? null,
+      retentionPolicy: input.retentionPolicy ? {
+        enabled: input.retentionPolicy.enabled !== false,
+        maxAgeDays: input.retentionPolicy.maxAgeDays,
+        minimumArchives: input.retentionPolicy.minimumArchives,
+        ...(input.retentionPolicy.updatedAt ? { updatedAt: input.retentionPolicy.updatedAt } : {}),
+      } : null,
+    },
     integrityVerified: false,
     checks: [
       'Confirmer l’identité du serveur, du nœud, du type et du VMID source.',
