@@ -126,7 +126,7 @@ async function createPreview() {
     if (separator <= 0) throw new Error('template-selection')
     const templateId = templateSelection.value.slice(0, separator)
     const appVersion = templateSelection.value.slice(separator + 1)
-    const ids = batchGuestIds.value.trim() ? batchGuestIds.value.split(/[,;\\s]+/).filter(Boolean).map(Number) : []
+    const ids = batchGuestIds.value.trim() ? batchGuestIds.value.split(/[,;\s]+/).filter(Boolean).map(Number) : []
     if (ids.length) {
       if (ids.length > 10 || ids.some((id) => !Number.isSafeInteger(id) || id < 100) || new Set(ids).size !== ids.length) {
         throw new Error('batch-targets')
