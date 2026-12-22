@@ -4,7 +4,8 @@ import { requireAuth } from '../middleware/require-auth.js'
 import { requireAdmin } from '../middleware/require-admin.js'
 import { asyncHandler } from '../middleware/async-handler.js'
 import { recordAuditEvent } from '../services/audit/record.js'
-import { createApplicationCatalogEntry, listApplicationCatalogEntries } from '../services/application-catalog-repository.js'
+import { env } from '../config/env.js'
+import { ApplicationCatalogSignatureError, createApplicationCatalogEntry, listApplicationCatalogEntries, verifyAndStoreApplicationCatalogSignature } from '../services/application-catalog-repository.js'
 
 export const applicationCatalogRouter = Router()
 applicationCatalogRouter.use(requireAuth)
@@ -15,6 +16,13 @@ const listSchema = z.object({
   trustState: z.enum(['unverified', 'trusted', 'rejected']).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),
   offset: z.coerce.number().int().min(0).max(10000).default(0),
+}).strict()
+
+
+const signatureSchema = z.object({
+  keyId: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/),
+  signature: z.string().regex(/^[A-Za-z0-9+/]{86}==$/),
+  signedAt: z.string().datetime({ offset: true }),
 }).strict()
 
 applicationCatalogRouter.get('/', asyncHandler(async (req, res) => {
@@ -48,6 +56,45 @@ applicationCatalogRouter.post('/', requireAdmin, asyncHandler(async (req, res) =
     }
     if (error instanceof Error && (error.message.includes('Invalid') || error.name === 'ZodError')) {
       res.status(400).json({ error: 'Définition d’application invalide.' })
+      return
+    }
+    throw error
+  }
+}))
+
+applicationCatalogRouter.post('/:appId/:version/signature', requireAdmin, asyncHandler(async (req, res) => {
+  if (!req.session.userId) { res.status(401).json({ error: 'Authentification requise.' }); return }
+  const parsed = signatureSchema.safeParse(req.body)
+  if (!parsed.success) { res.status(400).json({ error: 'Enveloppe de signature invalide.' }); return }
+  try {
+    const result = await verifyAndStoreApplicationCatalogSignature({
+      ownerId: req.session.userId,
+      appId: req.params.appId,
+      version: req.params.version,
+      signature: parsed.data,
+      trustedKeys: env.PROXUI_CATALOG_TRUST_KEYS_JSON,
+    })
+    await recordAuditEvent(req, {
+      action: 'catalog.application.signature.verify',
+      targetType: 'service',
+      targetId: req.params.appId + '@' + req.params.version,
+      targetLabel: 'Vérification de signature catalogue',
+      details: {
+        appId: req.params.appId,
+        version: req.params.version,
+        trustState: result.verification.trustState,
+        reason: result.verification.reason,
+        keyId: result.verification.keyId ?? 'unknown',
+      },
+    })
+    res.setHeader('Cache-Control', 'no-store')
+    res.status(result.verification.trustState === 'rejected' ? 422 : 200).json({
+      entry: result.entry,
+      verification: result.verification,
+    })
+  } catch (error) {
+    if (error instanceof ApplicationCatalogSignatureError) {
+      res.status(error.code === 'not_found' ? 404 : 409).json({ error: error.message })
       return
     }
     throw error
