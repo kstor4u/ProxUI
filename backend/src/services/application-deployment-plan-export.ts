@@ -3,7 +3,7 @@ import { z } from 'zod'
 const planExportSchema = z.object({
   _id: z.string().min(1).max(64),
   planDigest: z.string().regex(/^[a-f0-9]{64}$/),
-  status: z.enum(['preview', 'blocked', 'invalidated', 'expired', 'approved']),
+  status: z.enum(['preview', 'blocked', 'invalidated', 'expired', 'approved', 'revoked']),
   staleReasons: z.array(z.string().max(64)).max(20),
   createdAt: z.union([z.string().datetime(), z.date()]),
   expiresAt: z.union([z.string().datetime(), z.date()]),
