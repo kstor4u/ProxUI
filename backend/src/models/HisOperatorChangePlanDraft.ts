@@ -23,6 +23,7 @@ const hisOperatorChangePlanDraftSchema = new Schema({
 }, { timestamps: true, versionKey: false, minimize: false })
 
 hisOperatorChangePlanDraftSchema.index({ ownerId: 1, previewId: 1, idempotencyKey: 1 }, { unique: true })
+hisOperatorChangePlanDraftSchema.index({ ownerId: 1, status: 1, createdAt: -1 })
 hisOperatorChangePlanDraftSchema.index({ ownerId: 1, createdAt: -1 })
 hisOperatorChangePlanDraftSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 })
 
