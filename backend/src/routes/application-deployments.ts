@@ -40,6 +40,11 @@ applicationDeploymentsRouter.post('/preview', asyncHandler(async (req, res) => {
       actorId: req.session.userId,
       allowedCidrs: env.PROXMOX_ALLOWED_CIDRS,
     })
+    if (result.plan) await recordAuditEvent(req, {
+      action: 'catalog.deployment.plan.create', targetType: 'service', targetId: String(result.plan._id),
+      targetLabel: 'Prévisualisation de déploiement',
+      details: { planDigest: result.plan.planDigest, status: result.plan.status, reused: result.reused },
+    })
     res.setHeader('Cache-Control', 'no-store')
     res.status(result.reused ? 200 : 201).json({ plan: result.plan, preview: result.preview, reused: result.reused })
   } catch (error) {
@@ -84,8 +89,15 @@ applicationDeploymentsRouter.post('/batch-preview', asyncHandler(async (req, res
       }
     }
   })
+  const created = results.filter((item) => item.status === 'created').length
+  const reused = results.filter((item) => item.status === 'reused').length
+  const failed = results.filter((item) => item.status === 'failed').length
+  await recordAuditEvent(req, {
+    action: 'catalog.deployment.plan.batch', targetType: 'service', targetLabel: 'Prévisualisations groupées',
+    details: { total: results.length, created, reused, failed },
+  })
   res.setHeader('Cache-Control', 'no-store')
-  res.json({ results, total: results.length, created: results.filter((item) => item.status === 'created').length, reused: results.filter((item) => item.status === 'reused').length })
+  res.json({ results, total: results.length, created, reused, failed })
 }))
 
 applicationDeploymentsRouter.post('/:planId/approve', requireAdmin, asyncHandler(async (req, res) => {
