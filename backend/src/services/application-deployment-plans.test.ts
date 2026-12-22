@@ -86,6 +86,23 @@ describe('application deployment plans', () => {
     expect(result.plan.status).toBe('blocked')
   })
 
+  it('lists plans only for the owner and omits internal freshness bindings', async () => {
+    const rows = [{ planDigest: 'e'.repeat(64), status: 'preview' }]
+    find.mockReturnValue(query(rows))
+    await expect((await import('./application-deployment-plans.js')).listApplicationDeploymentPlans(ownerId, 10))
+      .resolves.toEqual(rows)
+    expect(find).toHaveBeenCalledWith({ ownerId })
+    expect(find.mock.results[0].value.select).toHaveBeenCalledWith('-freshness -ownerId -createdBy')
+  })
+
+  it('reads one plan through an owner-scoped query and hides internal bindings', async () => {
+    findOne.mockReturnValue(query({ planDigest: 'e'.repeat(64) }))
+    await expect((await import('./application-deployment-plans.js')).getApplicationDeploymentPlan(ownerId, planId))
+      .resolves.toEqual({ planDigest: 'e'.repeat(64) })
+    expect(findOne).toHaveBeenCalledWith({ _id: planId, ownerId })
+    expect(findOne.mock.results[0].value.select).toHaveBeenCalledWith('-ownerId -createdBy -freshness')
+  })
+
   it('marks a plan invalidated when its inventory digest changes', async () => {
     const stored = { status: 'preview', freshness: freshness(), staleReasons: [] }
     findOne.mockReturnValue(query(stored))
