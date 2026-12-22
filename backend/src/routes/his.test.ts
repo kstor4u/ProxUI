@@ -2,9 +2,11 @@ import { describe, expect, it, vi } from 'vitest'
 import { requireAuth } from '../middleware/require-auth.js'
 import { requireAdmin } from '../middleware/require-admin.js'
 import { hisRouter } from './his.js'
+import { recordAuditEvent } from '../services/audit/record.js'
 import { cancelHisOperationPlan, getHisOperationPlan, HisOrchestrationError, rejectHisOperationPlan, requestHisPlanExecution } from '../services/his/orchestration.js'
 import { submitHisSwagPreflight } from '../services/his/client.js'
 import { listHisReconciliationRecords, recordHisReconciliationDecision } from '../services/his/reconciliation-records.js'
+import { acknowledgeHisOperatorFinding, listHisOperatorReviews } from '../services/his/operator-reviews.js'
 import { apiRouter } from './index.js'
 
 vi.mock('../config/env.js', () => ({
@@ -31,6 +33,12 @@ vi.mock('../services/his/orchestration.js', () => ({
   },
   rejectHisOperationPlan: vi.fn(),
   requestHisPlanExecution: vi.fn(),
+}))
+
+vi.mock('../services/his/operator-reviews.js', () => ({
+  listHisOperatorReviews: vi.fn(),
+  acknowledgeHisOperatorFinding: vi.fn(),
+  hisOperatorReviewInputSchema: { safeParse: (value: unknown) => ({ success: true, data: value }) },
 }))
 
 vi.mock('../services/his/reconciliation-records.js', () => ({
@@ -96,6 +104,61 @@ describe('HIS routes', () => {
     expect(poll?.route?.stack[0]?.handle).toBe(requireAdmin)
   })
 
+
+  it('returns operator review history scoped to the current owner', async () => {
+    vi.clearAllMocks()
+    const ownerId = '507f1f77bcf86cd799439011'
+    const reviews = [{ findingId: 'state:docker' }]
+    vi.mocked(listHisOperatorReviews).mockResolvedValue(reviews as never)
+    const route = hisRouter.stack.find((layer) => layer.route?.path === '/operator-reviews' && layer.route.methods.get)
+    const response = { setHeader: vi.fn(), json: vi.fn() }
+    await route?.route?.stack[0]?.handle(
+      { session: { userId: ownerId } } as never,
+      response as never,
+      vi.fn(),
+    )
+    expect(listHisOperatorReviews).toHaveBeenCalledWith(ownerId)
+    expect(response.json).toHaveBeenCalledWith({ reviews })
+  })
+
+  it('audits administrator acknowledgement without invoking any infrastructure action', async () => {
+    vi.clearAllMocks()
+    const ownerId = '507f1f77bcf86cd799439011'
+    const finding = {
+      findingId: 'route-cert:app.example.com',
+      severity: 'critical',
+      serviceId: 'docker',
+      message: 'Certificat non couvrant pour une route.',
+      detail: 'app.example.com',
+      recommendation: 'Vérifier le SAN du certificat.',
+    }
+    const review = { ...finding, ownerId, actorId: ownerId }
+    vi.mocked(acknowledgeHisOperatorFinding).mockResolvedValue(review as never)
+    const route = hisRouter.stack.find((layer) => layer.route?.path === '/operator-reviews' && layer.route.methods.post)
+    const response = { setHeader: vi.fn(), status: vi.fn().mockReturnThis(), json: vi.fn() }
+    await route?.route?.stack[1]?.handle(
+      { session: { userId: ownerId }, body: finding } as never,
+      response as never,
+      vi.fn(),
+    )
+    expect(acknowledgeHisOperatorFinding).toHaveBeenCalledWith({ ownerId, actorId: ownerId, finding })
+    expect(recordAuditEvent).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+      action: 'his.operator.review',
+      targetId: finding.findingId,
+      targetLabel: finding.serviceId,
+    }))
+    expect(response.status).toHaveBeenCalledWith(200)
+    expect(response.json).toHaveBeenCalledWith({ review })
+  })
+
+  it('exposes owner-scoped operator review history and administrator-only acknowledgements', () => {
+    const list = hisRouter.stack.find((layer) => layer.route?.path === '/operator-reviews' && layer.route.methods.get)
+    const acknowledge = hisRouter.stack.find((layer) => layer.route?.path === '/operator-reviews' && layer.route.methods.post)
+    expect(list?.route?.stack).toHaveLength(1)
+    expect(acknowledge?.route?.stack[0]?.handle).toBe(requireAdmin)
+    expect(listHisOperatorReviews).toBeDefined()
+    expect(acknowledgeHisOperatorFinding).toBeDefined()
+  })
 
   it('exposes owner-scoped planning and review routes with administrator approval gates', () => {
     const create = hisRouter.stack.find((layer) => layer.route?.path === '/plans')

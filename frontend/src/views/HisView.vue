@@ -63,6 +63,15 @@ const statusReady = ref(false)
 const statusMessage = ref('')
 const statusServices = ref<string[]>([])
 type HisStatusState = 'running' | 'stopped' | 'degraded' | 'not_found' | 'unknown' | 'failed'
+type HisOperatorReview = {
+  findingId: string
+  severity: 'critical' | 'warning' | 'info'
+  serviceId: string
+  message: string
+  detail?: string
+  recommendation: string
+  reviewedAt: string
+}
 type HisStatusJob = {
   jobId: string
   requestId: string
@@ -164,6 +173,9 @@ const inventoryCoverageLabels: Record<HisInventory['coverage'], string> = {
 const statusJobs = ref<Record<string, HisStatusJob>>({})
 const statusLoading = ref<Record<string, boolean>>({})
 const statusErrors = ref<Record<string, string>>({})
+const operatorReviews = ref<Record<string, HisOperatorReview>>({})
+const operatorReviewSaving = ref<Record<string, boolean>>({})
+const operatorReviewErrors = ref<Record<string, string>>({})
 const operatorFindings = computed(() => buildHisOperatorFindings(statusJobs.value, backupCoverageResults.value, backupCoverageErrors.value))
 const operatorProposals = computed(() => buildHisOperatorProposals(operatorFindings.value))
 const hasOperatorObservations = computed(() => Object.values(statusJobs.value).some((job) => job.status === 'succeeded' || job.status === 'failed') || Object.values(backupCoverageResults.value).some((targets) => targets.length > 0) || Object.values(backupCoverageErrors.value).some(Boolean))
@@ -650,7 +662,35 @@ async function loadInventory() {
   }
 }
 async function loadPageData() {
-  await Promise.all([loadServices(), loadInventory(), loadRuntime()])
+  await Promise.all([loadServices(), loadInventory(), loadRuntime(), loadOperatorReviews()])
+}
+async function loadOperatorReviews() {
+  try {
+    const response = await api.get<{ reviews: HisOperatorReview[] }>('/his/operator-reviews')
+    operatorReviews.value = Object.fromEntries(response.data.reviews.map((review) => [review.findingId, review]))
+  } catch {
+    operatorReviews.value = {}
+  }
+}
+async function acknowledgeOperatorFinding(finding: { id: string; severity: 'critical' | 'warning' | 'info'; serviceId: string; message: string; detail?: string; recommendation: string }) {
+  if (auth.user?.role !== 'admin' || operatorReviewSaving.value[finding.id]) return
+  operatorReviewSaving.value[finding.id] = true
+  operatorReviewErrors.value[finding.id] = ''
+  try {
+    const response = await api.post<{ review: HisOperatorReview }>('/his/operator-reviews', {
+      findingId: finding.id,
+      severity: finding.severity,
+      serviceId: finding.serviceId,
+      message: finding.message,
+      ...(finding.detail ? { detail: finding.detail.slice(0, 256) } : {}),
+      recommendation: finding.recommendation,
+    })
+    operatorReviews.value = { ...operatorReviews.value, [finding.id]: response.data.review }
+  } catch (e) {
+    operatorReviewErrors.value[finding.id] = apiError(e, t('Impossible d’enregistrer la revue opérateur.'))
+  } finally {
+    operatorReviewSaving.value[finding.id] = false
+  }
 }
 async function loadServices() {
   loading.value = true
@@ -780,7 +820,12 @@ onUnmounted(() => {
     <ul v-if="operatorFindings.length" class="operator-finding-list">
       <li v-for="finding in operatorFindings" :key="finding.id" :class="'finding-' + finding.severity">
         <div><strong>{{ t(finding.message) }}</strong><small v-if="finding.detail" class="muted">{{ finding.detail }}</small><small class="muted">{{ t(finding.recommendation) }}</small></div>
-        <span class="role-label">{{ t(finding.serviceId) }}</span>
+        <div class="operator-finding-actions">
+          <span class="role-label">{{ t(finding.serviceId) }}</span>
+          <span v-if="operatorReviews[finding.id]" class="status-chip status-succeeded">{{ t('Examiné') }}</span>
+          <button v-else-if="auth.user?.role === 'admin'" class="text-button" :disabled="operatorReviewSaving[finding.id]" @click="acknowledgeOperatorFinding(finding)">{{ t(operatorReviewSaving[finding.id] ? 'Enregistrement…' : 'Marquer comme examiné') }}</button>
+          <small v-if="operatorReviewErrors[finding.id]" class="status-error">{{ operatorReviewErrors[finding.id] }}</small>
+        </div>
       </li>
     </ul>
     <p v-else class="muted">{{ t('Aucun problème détecté dans les observations disponibles.') }}</p>
@@ -1245,6 +1290,7 @@ onUnmounted(() => {
 .operator-finding-list li.finding-critical { border-left-color:var(--red-500); }
 .operator-finding-list li.finding-warning { border-left-color:var(--orange-500); }
 .operator-finding-list li div { display:grid; gap:.2rem; }
+.operator-finding-actions { display:grid; justify-items:end; gap:.25rem; flex:0 0 auto; }
 .operator-finding-list small { font-size:.8rem; }
 .operator-proposals { display:grid; gap:.55rem; border-top:1px solid var(--surface-border); padding-top:.8rem; }
 .operator-proposals h3 { margin:0; font-size:1rem; }
