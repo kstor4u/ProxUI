@@ -1,3 +1,4 @@
+import { assertHisAgentPreprodGate } from './preprod-attestations.js'
 import { createHash, createPublicKey, type KeyLike } from 'node:crypto'
 import { Types } from 'mongoose'
 import { HisAdapterTrustKey } from '../../models/HisAdapterTrustKey.js'
@@ -81,6 +82,7 @@ export async function activateHisAdapterTrustKey(input: {
   now?: Date
 }) {
   const now = input.now ?? new Date()
+  await assertHisAgentPreprodGate({ ownerId: input.ownerId, instanceId: (await HisAdapterTrustKey.findOne({ ownerId: input.ownerId, keyId: input.keyId }).select('instanceId target').lean())?.instanceId ?? '', target: (await HisAdapterTrustKey.findOne({ ownerId: input.ownerId, keyId: input.keyId }).select('target').lean())?.target ?? { serverId: '', guestType: 'lxc', guestId: 100, instanceId: '' }, now })
   if (![input.ownerId, input.actorId].every(Types.ObjectId.isValid)
     || !/^[a-z0-9][a-z0-9._-]{0,63}$/.test(input.keyId)
     || !/^[a-f0-9]{64}$/.test(input.expectedFingerprint)
@@ -139,6 +141,7 @@ export async function getActiveHisAdapterPublicKey(input: {
   now?: Date
 }): Promise<KeyLike> {
   const now = input.now ?? new Date()
+  await assertHisAgentPreprodGate({ ownerId: input.ownerId, instanceId: input.instanceId, target: input.target, now })
   if (!Types.ObjectId.isValid(input.ownerId) || !validTarget(input.target)
     || input.target.instanceId !== input.instanceId || !/^[a-z0-9][a-z0-9._-]{0,63}$/.test(input.keyId)) {
     throw new HisAdapterTrustKeyError('invalid', 'Invalid adapter trust lookup.')
