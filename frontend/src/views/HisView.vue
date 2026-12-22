@@ -664,6 +664,10 @@ async function loadInventory() {
 async function loadPageData() {
   await Promise.all([loadServices(), loadInventory(), loadRuntime(), loadOperatorReviews()])
 }
+function formatOperatorReviewDate(value: string) {
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString(locale.value)
+}
 async function loadOperatorReviews() {
   try {
     const response = await api.get<{ reviews: HisOperatorReview[] }>('/his/operator-reviews')
@@ -822,7 +826,7 @@ onUnmounted(() => {
         <div><strong>{{ t(finding.message) }}</strong><small v-if="finding.detail" class="muted">{{ finding.detail }}</small><small class="muted">{{ t(finding.recommendation) }}</small></div>
         <div class="operator-finding-actions">
           <span class="role-label">{{ t(finding.serviceId) }}</span>
-          <span v-if="isHisOperatorFindingReviewed(finding, operatorReviews[finding.id])" class="status-chip status-succeeded">{{ t('Examiné') }}</span>
+          <span v-if="isHisOperatorFindingReviewed(finding, operatorReviews[finding.id])" class="operator-review-status"><span class="status-chip status-succeeded">{{ t('Examiné') }}</span><small class="muted">{{ t('Examiné le') }} {{ formatOperatorReviewDate(operatorReviews[finding.id].reviewedAt) }}</small></span>
           <button v-else-if="auth.user?.role === 'admin'" class="text-button" :disabled="operatorReviewSaving[finding.id]" @click="acknowledgeOperatorFinding(finding)">{{ t(operatorReviewSaving[finding.id] ? 'Enregistrement…' : 'Marquer comme examiné') }}</button>
           <small v-if="operatorReviewErrors[finding.id]" class="status-error">{{ operatorReviewErrors[finding.id] }}</small>
         </div>
@@ -1291,6 +1295,8 @@ onUnmounted(() => {
 .operator-finding-list li.finding-warning { border-left-color:var(--orange-500); }
 .operator-finding-list li div { display:grid; gap:.2rem; }
 .operator-finding-actions { display:grid; justify-items:end; gap:.25rem; flex:0 0 auto; }
+.operator-review-status { display:grid; justify-items:end; gap:.15rem; }
+.operator-review-status small { font-size:.72rem; white-space:nowrap; }
 .operator-finding-list small { font-size:.8rem; }
 .operator-proposals { display:grid; gap:.55rem; border-top:1px solid var(--surface-border); padding-top:.8rem; }
 .operator-proposals h3 { margin:0; font-size:1rem; }
