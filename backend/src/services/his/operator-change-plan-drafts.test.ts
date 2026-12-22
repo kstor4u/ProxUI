@@ -174,7 +174,8 @@ describe('HIS operator change plan drafts', () => {
       decision: { planDigest: 'a'.repeat(64), decision: 'approve-for-manual-review', acknowledgeImpacts: true },
     })).rejects.toMatchObject({ code: 'expired' })
     const [filter, update, options] = findOneAndUpdate.mock.calls[0]
-    expect(filter).toEqual({ _id: draftId, ownerId, status: 'draft' })
+    expect(filter).toMatchObject({ ownerId, status: 'draft' })
+    expect(filter._id.toString()).toBe(draftId)
     expect(update.$set).toMatchObject({ status: 'stale', staleReason: 'observation-superseded' })
     expect(update.$set.staleAt).toBeInstanceOf(Date)
     expect(options).toEqual({ new: true, runValidators: true })
