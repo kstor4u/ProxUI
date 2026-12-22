@@ -1,7 +1,22 @@
 import { describe, expect, it } from 'vitest'
-import { buildHisOperatorFindings, buildHisOperatorProposals, isHisOperatorFindingReviewed } from './hisDiagnostics'
+import { buildHisOperatorChangePreviews, buildHisOperatorFindings, buildHisOperatorProposals, isHisOperatorFindingReviewed } from './hisDiagnostics'
 
 describe('HIS operator diagnostics', () => {
+  it('creates non-executable DNS, TLS and route-owner correction previews with explicit safety gates', () => {
+    const previews = buildHisOperatorChangePreviews([
+      { id: 'route-dns:missing.example.com', severity: 'warning', serviceId: 'swag', message: 'DNS unresolved', detail: 'missing.example.com', recommendation: 'Review DNS.' },
+      { id: 'route-cert:app.example.com', severity: 'critical', serviceId: 'swag', message: 'TLS SAN mismatch', detail: 'app.example.com', recommendation: 'Review certificate.' },
+      { id: 'route-owner:orphan.example.com', severity: 'warning', serviceId: 'swag', message: 'Unknown owner', detail: 'orphan.example.com', recommendation: 'Review owner.' },
+      { id: 'route-dns:unknown.example.com', severity: 'info', serviceId: 'swag', message: 'DNS unknown', recommendation: 'No DNS conclusion.' },
+    ])
+    expect(previews.map((preview) => preview.kind)).toEqual(['dns-record-review', 'tls-san-review', 'route-owner-review'])
+    expect(previews.every((preview) => preview.executionAvailable === false)).toBe(true)
+    expect(previews[0].requiredInputs).toContain('Adresse ou cible attendue, fournie et confirmée par l’administrateur.')
+    expect(previews[0].safetyGates).toContain('Faire valider toute modification par un administrateur hors de ProxUI.')
+    expect(previews[1].safetyGates).toContain('Ne jamais remplacer, supprimer ou recharger un certificat automatiquement.')
+    expect(previews[2].safetyGates).toContain('Exiger une approbation explicite et un plan de retour arrière documenté.')
+  })
+
   it('flags expired certificates and routes not covered by the observed SAN', () => {
     const findings = buildHisOperatorFindings({
       swag: {
