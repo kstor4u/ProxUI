@@ -3,11 +3,13 @@ import { Types } from 'mongoose'
 import { ServerConnection } from '../models/ServerConnection.js'
 import { ApplicationDeploymentTemplate } from '../models/ApplicationDeploymentTemplate.js'
 import { ApplicationCatalogEntry } from '../models/ApplicationCatalogEntry.js'
+import { ApplicationSecret } from '../models/ApplicationSecret.js'
 import { decryptSecret } from './security/crypto.js'
 import { ProxmoxApiError, ProxmoxClient } from './proxmox/client.js'
 import { mapWithConcurrency } from './proxmox/overview.js'
 import { buildApplicationDeploymentPreview } from './application-deployment-preview.js'
 import { persistApplicationDeploymentPreview } from './application-deployment-plans.js'
+import { validateApplicationTemplateParameters, type ApplicationTemplateSpec } from './application-template.js'
 
 export class LiveDeploymentPreviewError extends Error {
   constructor(public readonly code: 'invalid' | 'not_found' | 'unavailable', message: string) {
@@ -25,6 +27,7 @@ export async function createLiveApplicationDeploymentPreview(input: {
   serverId: string
   node: string
   guestId: number
+  parameters?: unknown
   allowedCidrs: string[]
   now?: Date
 }) {
@@ -48,6 +51,29 @@ export async function createLiveApplicationDeploymentPreview(input: {
     ownerId: input.ownerId, appId: template.appId, version: template.appVersion,
   }).lean()
   if (!catalogEntry) throw new LiveDeploymentPreviewError('not_found', 'Application catalog definition not found.')
+
+  let normalizedParameters: ReturnType<typeof validateApplicationTemplateParameters>
+  try {
+    normalizedParameters = validateApplicationTemplateParameters(
+      template.spec as ApplicationTemplateSpec,
+      input.parameters ?? {},
+    )
+  } catch {
+    throw new LiveDeploymentPreviewError('invalid', 'Deployment template parameters are invalid or incomplete.')
+  }
+  const secretRefs = normalizedParameters.secretKeys
+    .map((key) => normalizedParameters.values[key])
+    .filter((value): value is { secretRef: string } => typeof value === 'object' && value !== null && 'secretRef' in value)
+    .map((value) => value.secretRef)
+  if (secretRefs.length) {
+    const activeSecrets = await ApplicationSecret.find({
+      ownerId: input.ownerId, secretRef: { $in: secretRefs }, revokedAt: null,
+    }).select('secretRef').lean()
+    if (new Set(activeSecrets.map((secret) => secret.secretRef)).size !== new Set(secretRefs).size) {
+      throw new LiveDeploymentPreviewError('invalid', 'One or more secret references are missing or revoked.')
+    }
+  }
+  const parameterDigest = createHash('sha256').update(JSON.stringify(normalizedParameters.values), 'utf8').digest('hex')
 
   let client: ProxmoxClient
   try {
@@ -168,6 +194,7 @@ export async function createLiveApplicationDeploymentPreview(input: {
       target: { guestId: input.guestId },
       dependencyCatalog,
       backupPolicyStatus: 'unknown',
+      parameterDigest,
       now: input.now,
     })
 
@@ -179,6 +206,7 @@ export async function createLiveApplicationDeploymentPreview(input: {
       inventoryDigest: snapshotDigest,
       target: { serverId: String(connection._id), node: input.node, guestType: template.spec.guestType, guestId: input.guestId },
       policyDigest: preview.policyDigest,
+      parameterDigest,
     }
     const persisted = await persistApplicationDeploymentPreview(
       input.ownerId, input.actorId, input.idempotencyKey, preview, freshness, input.now,
