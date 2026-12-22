@@ -1,0 +1,66 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const { find, findOneAndUpdate } = vi.hoisted(() => ({ find: vi.fn(), findOneAndUpdate: vi.fn() }))
+vi.mock('../../models/HisOperatorChangeReview.js', () => ({
+  HisOperatorChangeReview: { find, findOneAndUpdate },
+}))
+
+import { hisOperatorChangeReviewInputSchema, listHisOperatorChangeReviews, saveHisOperatorChangeReview } from './operator-change-reviews.js'
+
+const ownerId = '507f1f77bcf86cd799439011'
+const actorId = '507f1f77bcf86cd799439012'
+const review = {
+  previewId: 'change-preview:route-dns:missing.example.com',
+  findingId: 'route-dns:missing.example.com',
+  serviceId: 'swag',
+  kind: 'dns-record-review' as const,
+  decision: 'accepted_for_planning' as const,
+  evidence: 'missing.example.com',
+}
+
+describe('HIS operator change review records', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('accepts only bounded strict preview decisions', () => {
+    expect(hisOperatorChangeReviewInputSchema.safeParse(review).success).toBe(true)
+    expect(hisOperatorChangeReviewInputSchema.safeParse({ ...review, decision: 'execute_now' }).success).toBe(false)
+    expect(hisOperatorChangeReviewInputSchema.safeParse({ ...review, kind: 'shell' }).success).toBe(false)
+    expect(hisOperatorChangeReviewInputSchema.safeParse({ ...review, extra: true }).success).toBe(false)
+    expect(hisOperatorChangeReviewInputSchema.safeParse({ ...review, evidence: 'x'.repeat(257) }).success).toBe(false)
+  })
+
+  it('lists decisions scoped to the authenticated owner', async () => {
+    const rows = [{ previewId: review.previewId }]
+    const lean = vi.fn().mockResolvedValue(rows)
+    const sort = vi.fn().mockReturnValue({ lean })
+    const select = vi.fn().mockReturnValue({ sort })
+    find.mockReturnValue({ select })
+    await expect(listHisOperatorChangeReviews(ownerId)).resolves.toBe(rows)
+    expect(find).toHaveBeenCalledWith({ ownerId })
+    expect(select).toHaveBeenCalledWith('previewId findingId serviceId kind decision evidence reviewedAt')
+    expect(sort).toHaveBeenCalledWith({ reviewedAt: -1 })
+  })
+
+  it('upserts a decision scoped to owner and preview identity', async () => {
+    const row = { ...review, ownerId, actorId }
+    const lean = vi.fn().mockResolvedValue(row)
+    const select = vi.fn().mockReturnValue({ lean })
+    findOneAndUpdate.mockReturnValue({ select })
+    await expect(saveHisOperatorChangeReview({ ownerId, actorId, review })).resolves.toBe(row)
+    expect(findOneAndUpdate).toHaveBeenCalledWith(
+      { ownerId, previewId: review.previewId },
+      expect.objectContaining({ $set: expect.objectContaining({ ownerId, actorId, previewId: review.previewId }) }),
+      { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true },
+    )
+  })
+
+  it('retries a concurrent unique-index upsert and rejects malformed identities', async () => {
+    const row = { ...review, ownerId, actorId }
+    findOneAndUpdate
+      .mockReturnValueOnce({ select: () => ({ lean: () => Promise.reject({ code: 11000 }) }) })
+      .mockReturnValueOnce({ select: () => ({ lean: () => Promise.resolve(row) }) })
+    await expect(saveHisOperatorChangeReview({ ownerId, actorId, review })).resolves.toBe(row)
+    await expect(saveHisOperatorChangeReview({ ownerId: 'invalid', actorId, review })).rejects.toThrow('Invalid operator change review identity')
+    await expect(saveHisOperatorChangeReview({ ownerId, actorId, review: { ...review, unexpected: true } })).rejects.toThrow('Invalid operator change review')
+  })
+})

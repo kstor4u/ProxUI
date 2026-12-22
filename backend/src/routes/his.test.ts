@@ -7,6 +7,7 @@ import { cancelHisOperationPlan, getHisOperationPlan, HisOrchestrationError, rej
 import { submitHisSwagPreflight } from '../services/his/client.js'
 import { listHisReconciliationRecords, recordHisReconciliationDecision } from '../services/his/reconciliation-records.js'
 import { acknowledgeHisOperatorFinding, listHisOperatorReviews } from '../services/his/operator-reviews.js'
+import { listHisOperatorChangeReviews, saveHisOperatorChangeReview } from '../services/his/operator-change-reviews.js'
 import { listHisStatusObservations } from '../services/his/status-history.js'
 import { listHisBackupPolicies, saveHisBackupPolicy } from '../services/his/backup-policies.js'
 import { apiRouter } from './index.js'
@@ -46,6 +47,12 @@ vi.mock('../services/his/backup-policies.js', () => ({
   listHisBackupPolicies: vi.fn(),
   saveHisBackupPolicy: vi.fn(),
   hisBackupPolicyInputSchema: { safeParse: (value: unknown) => ({ success: true, data: value }) },
+}))
+
+vi.mock('../services/his/operator-change-reviews.js', () => ({
+  listHisOperatorChangeReviews: vi.fn(),
+  saveHisOperatorChangeReview: vi.fn(),
+  hisOperatorChangeReviewInputSchema: { safeParse: (value: unknown) => ({ success: true, data: value }) },
 }))
 
 vi.mock('../services/his/operator-reviews.js', () => ({
@@ -154,6 +161,48 @@ describe('HIS routes', () => {
       action: 'his.backup.policy', targetId: 'docker',
     }))
     await vi.waitFor(() => expect(response.json).toHaveBeenCalledWith({ policy }))
+  })
+
+  it('returns operator change review decisions scoped to the current owner', async () => {
+    vi.clearAllMocks()
+    const ownerId = '507f1f77bcf86cd799439011'
+    const reviews = [{ previewId: 'change-preview:route-dns:missing.example.com' }]
+    vi.mocked(listHisOperatorChangeReviews).mockResolvedValue(reviews as never)
+    const route = hisRouter.stack.find((layer) => layer.route?.path === '/operator-change-reviews' && (layer.route as unknown as { methods?: Record<string, boolean> }).methods?.get)
+    const response = { setHeader: vi.fn(), json: vi.fn() }
+    await route?.route?.stack[0]?.handle({ session: { userId: ownerId } } as never, response as never, vi.fn())
+    expect(listHisOperatorChangeReviews).toHaveBeenCalledWith(ownerId)
+    expect(response.json).toHaveBeenCalledWith({ reviews })
+  })
+
+  it('audits administrator change review decisions without infrastructure actions', async () => {
+    vi.clearAllMocks()
+    const ownerId = '507f1f77bcf86cd799439011'
+    const reviewInput = {
+      previewId: 'change-preview:route-dns:missing.example.com',
+      findingId: 'route-dns:missing.example.com',
+      serviceId: 'swag',
+      kind: 'dns-record-review',
+      decision: 'accepted_for_planning',
+      evidence: 'missing.example.com',
+    }
+    const review = { ...reviewInput, ownerId, actorId: ownerId }
+    vi.mocked(saveHisOperatorChangeReview).mockResolvedValue(review as never)
+    const route = hisRouter.stack.find((layer) => layer.route?.path === '/operator-change-reviews' && (layer.route as unknown as { methods?: Record<string, boolean> }).methods?.post)
+    const response = { setHeader: vi.fn(), status: vi.fn().mockReturnThis(), json: vi.fn() }
+    await route?.route?.stack[1]?.handle(
+      { session: { userId: ownerId }, body: reviewInput } as never,
+      response as never,
+      vi.fn(),
+    )
+    expect(saveHisOperatorChangeReview).toHaveBeenCalledWith({ ownerId, actorId: ownerId, review: reviewInput })
+    expect(recordAuditEvent).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+      action: 'his.operator.change.review',
+      targetId: 'swag',
+      targetLabel: reviewInput.previewId,
+    }))
+    await vi.waitFor(() => expect(response.status).toHaveBeenCalledWith(200))
+    expect(response.json).toHaveBeenCalledWith({ review })
   })
 
   it('returns operator review history scoped to the current owner', async () => {

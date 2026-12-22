@@ -157,4 +157,5 @@ La V0.7 reprend les meilleures idées de ces projets sans dupliquer leurs périm
 ## V0.7-D — Assistant opérateur contrôlé
 
 - [x] Prévisualisations non exécutables DNS/TLS/route, preuves manquantes et garde-fous explicites.
+- [x] Décisions administrateur owner-scoped sur les prévisualisations (besoin de preuves / accepté pour planification / rejeté), avec audit et sans exécution.
 - [ ] Plans de correction déterministes soumis à approbation humaine.

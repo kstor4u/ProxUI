@@ -54,3 +54,12 @@ La sonde vérifie au plus douze domaines exacts par observation avec `getent aho
 Les constats DNS non résolus, couverture TLS incohérente et propriétaire de route inconnu peuvent produire un dossier de prévisualisation. Celui-ci structure les preuves à recueillir, les informations manquantes et les garde-fous avant une éventuelle évolution. Il ne propose aucune adresse IP déduite, ne modifie aucun enregistrement DNS, certificat ou fichier Nginx et ne déclenche aucun renouvellement, rechargement ou redémarrage.
 
 Les données manquantes doivent être fournies et confirmées par un administrateur. Les vérifications depuis le résolveur de l'hôte Proxmox ne remplacent pas les vérifications depuis les clients LAN/WAN ou depuis le conteneur SWAG. Une future action devra passer par un plan déterministe lié à une cible exacte, une revue des préconditions, une approbation humaine explicite et un retour arrière documenté. L'exécution distante reste indisponible.
+
+## Décision de revue d'une prévisualisation
+
+Les administrateurs peuvent enregistrer une décision owner-scoped sur chaque prévisualisation DNS/TLS/route :
+- `needs_evidence` : les preuves ou informations sont insuffisantes ;
+- `accepted_for_planning` : le sujet peut entrer dans une phase ultérieure de planification ;
+- `rejected` : la proposition est rejetée.
+
+La décision conserve l'identité de la prévisualisation, le constat source, le service, le type, une courte preuve et l'identité de l'administrateur. Elle est auditée. `accepted_for_planning` n'est ni une approbation d'opération, ni un ordre de mutation, ni une autorisation d'exécution. Aucun agent, DNS, certificat, fichier Nginx ou invité n'est contacté ou modifié par ces routes.
