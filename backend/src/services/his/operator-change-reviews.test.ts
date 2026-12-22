@@ -44,7 +44,7 @@ describe('HIS operator change review records', () => {
     find.mockReturnValue({ select })
     await expect(listHisOperatorChangeReviews(ownerId)).resolves.toBe(rows)
     expect(find).toHaveBeenCalledWith({ ownerId })
-    expect(select).toHaveBeenCalledWith('previewId findingId serviceId kind decision evidence routeSnapshotDigest reviewedAt')
+    expect(select).toHaveBeenCalledWith('previewId findingId serviceId kind decision evidence sourceJobId routeSnapshotDigest reviewedAt')
     expect(sort).toHaveBeenCalledWith({ reviewedAt: -1 })
   })
 
@@ -66,7 +66,7 @@ describe('HIS operator change review records', () => {
       jobId: review.sourceJobId, observedAt: new Date(Date.now() - 5 * 60 * 1000 - 1), routeSnapshotDigest: 'a'.repeat(64),
     }) })
     await expect(saveHisOperatorChangeReview({ ownerId, actorId, review }))
-      .rejects.toThrow('Fresh SWAG route, DNS and TLS observations are required before review')
+      .rejects.toThrow('The SWAG observation changed since this preview or is missing/stale; refresh the preview before review')
     expect(findOneAndUpdate).not.toHaveBeenCalled()
   })
 
