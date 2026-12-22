@@ -34,8 +34,8 @@ describe('HIS backup restore runbook', () => {
       archive: { volid: 'backup/custom-backup-volume' },
     })
     const runbook = buildHisBackupRestoreRunbook(preview)
-    expect(runbook).not.toContain('## Injected heading')
-    expect(runbook).not.toContain('## Injected section')
+    expect(runbook).not.toContain('\n## Injected heading')
+    expect(runbook).not.toContain('\n## Injected section')
     expect(runbook).not.toContain('|\n- Injected item')
     expect(runbook).toContain('Docker ## Injected heading')
   })
