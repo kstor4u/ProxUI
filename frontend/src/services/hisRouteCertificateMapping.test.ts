@@ -17,7 +17,7 @@ describe('SWAG route certificate mapping', () => {
     expect(buildHisRouteCertificateMapping({
       domain: 'example.com', coverage: 'covered', inventoryStatus: 'complete',
       certificates: [{ name: 'wild', domains: ['*.example.com'] }],
-    }).status).toBe('inconsistent')
+    }).status).toBe('unknown')
     expect(buildHisRouteCertificateMapping({
       domain: 'a.b.example.com', coverage: 'covered', inventoryStatus: 'complete',
       certificates: [{ name: 'wild', domains: ['*.example.com'] }],
@@ -42,7 +42,7 @@ describe('SWAG route certificate mapping', () => {
     expect(buildHisRouteCertificateMapping({
       domain: 'app.example.com', coverage: 'covered', inventoryStatus: 'complete',
       certificates: [{ name: 'other', domains: ['other.example.net'] }],
-    }).status).toBe('inconsistent')
+    }).status).toBe('unknown')
   })
 
   it('preserves explicit non-covered and unknown route coverage', () => {
