@@ -92,7 +92,6 @@ const envSchema = z.object({
   PROXOS_ENCRYPTION_KEYRING_JSON: encryptionKeyringSchema,
   PROXOS_ENCRYPTION_ACTIVE_KEY_ID: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/).default('legacy'),
   // Rolling sessions are deliberately capped at seven days.
-  // Rolling sessions are deliberately capped at seven days.
   SESSION_MAX_AGE_MS: z.coerce.number().int().positive().max(MAX_SESSION_AGE_MS).default(86_400_000),
   BOOTSTRAP_ADMIN_ENABLED: z.string().default('false').transform((value) => value === 'true'),
   PROXMOX_TEST_ENDPOINT_ENABLED: z.string().default('false').transform((value) => value === 'true'),
