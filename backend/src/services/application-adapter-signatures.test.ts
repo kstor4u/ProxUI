@@ -9,19 +9,21 @@ const { privateKey, publicKey } = generateKeyPairSync('ed25519')
 const now = new Date('2026-12-22T12:00:00.000Z')
 const target: SignedAdapterTarget = { serverId: 'pve-a', guestType: 'lxc', guestId: 114, instanceId: 'proxui-prod' }
 const planDigest = 'a'.repeat(64)
+const adapterId = 'his-local'
+const adapterVersion = '1.2.3'
 
 function request() {
   return signAdapterPlanRequest({
     protocolVersion: 1, kind: 'plan-request', requestId: randomUUID(), nonce: 'b'.repeat(64),
     issuedAt: new Date(now.getTime() - 1000).toISOString(),
-    expiresAt: new Date(now.getTime() + 60000).toISOString(), target, planDigest,
+    expiresAt: new Date(now.getTime() + 60000).toISOString(), adapterId, adapterVersion, target, planDigest,
   }, privateKey)
 }
 
 describe('signed HIS adapter contracts', () => {
   it('signs and verifies short-lived requests bound to the exact target', () => {
     const envelope = request()
-    expect(verifyAdapterPlanRequest(envelope, { publicKey, expectedTarget: target, now }).planDigest).toBe(planDigest)
+    expect(verifyAdapterPlanRequest(envelope, { publicKey, expectedTarget: target, expectedAdapterId: adapterId, expectedAdapterVersion: adapterVersion, now }).planDigest).toBe(planDigest)
     expect(() => verifyAdapterPlanRequest(envelope, {
       publicKey, expectedTarget: { ...target, guestId: 115 }, now,
     })).toThrow(/target/)
@@ -30,17 +32,27 @@ describe('signed HIS adapter contracts', () => {
     })).toThrow()
   })
 
+  it('rejects requests signed for a different adapter identity or version', () => {
+    const envelope = request()
+    expect(() => verifyAdapterPlanRequest(envelope, {
+      publicKey, expectedTarget: target, expectedAdapterId: 'other-adapter', expectedAdapterVersion: adapterVersion, now,
+    })).toThrow(/another target/)
+    expect(() => verifyAdapterPlanRequest(envelope, {
+      publicKey, expectedTarget: target, expectedAdapterId: adapterId, expectedAdapterVersion: '2.0.0', now,
+    })).toThrow(/another target/)
+  })
+
   it('rejects expired, overlong and future-issued requests', () => {
     const expired = signAdapterPlanRequest({
       protocolVersion: 1, kind: 'plan-request', requestId: randomUUID(), nonce: 'd'.repeat(64),
       issuedAt: new Date(now.getTime() - 120000).toISOString(),
-      expiresAt: new Date(now.getTime() - 1000).toISOString(), target, planDigest,
+      expiresAt: new Date(now.getTime() - 1000).toISOString(), adapterId, adapterVersion, target, planDigest,
     }, privateKey)
     expect(() => verifyAdapterPlanRequest(expired, { publicKey, expectedTarget: target, now })).toThrow()
     const tooLong = signAdapterPlanRequest({
       protocolVersion: 1, kind: 'plan-request', requestId: randomUUID(), nonce: 'e'.repeat(64),
       issuedAt: new Date(now.getTime() - 600000).toISOString(),
-      expiresAt: new Date(now.getTime() + 60000).toISOString(), target, planDigest,
+      expiresAt: new Date(now.getTime() + 60000).toISOString(), adapterId, adapterVersion, target, planDigest,
     }, privateKey)
     expect(() => verifyAdapterPlanRequest(tooLong, { publicKey, expectedTarget: target, now })).toThrow()
   })
@@ -49,7 +61,7 @@ describe('signed HIS adapter contracts', () => {
     const requestId = randomUUID()
     const receipt = signAdapterReceipt({
       protocolVersion: 1, kind: 'plan-receipt', receiptId: randomUUID(), requestId,
-      observedAt: now.toISOString(), target, planDigest, effectState: 'verified_complete',
+      observedAt: now.toISOString(), adapterId, adapterVersion, target, planDigest, effectState: 'verified_complete',
       postconditions: [{ id: 'service-ready', status: 'passed', evidenceDigest: 'f'.repeat(64) }],
     }, privateKey)
     const consumed = new Set<string>()
@@ -58,26 +70,39 @@ describe('signed HIS adapter contracts', () => {
       consumed.add(id)
       return true
     }
-    const options = { publicKey, expectedTarget: target, expectedRequestId: requestId, expectedPlanDigest: planDigest, now, consumeReceiptId }
+    const options = { publicKey, expectedTarget: target, expectedAdapterId: adapterId, expectedAdapterVersion: adapterVersion, expectedRequestId: requestId, expectedPlanDigest: planDigest, now, consumeReceiptId }
     expect((await verifyAdapterReceipt(receipt, options)).effectState).toBe('verified_complete')
     await expect(verifyAdapterReceipt(receipt, options)).rejects.toThrow(/consumed/)
     await expect(verifyAdapterReceipt(receipt, { ...options, expectedRequestId: randomUUID() })).rejects.toThrow()
     await expect(verifyAdapterReceipt(receipt, { ...options, expectedTarget: { ...target, serverId: 'pve-b' } })).rejects.toThrow()
   })
 
+  it('rejects receipts from a different adapter identity or version', async () => {
+    const requestId = randomUUID()
+    const receipt = signAdapterReceipt({
+      protocolVersion: 1, kind: 'plan-receipt', receiptId: randomUUID(), requestId,
+      observedAt: now.toISOString(), adapterId, adapterVersion, target, planDigest,
+      effectState: 'ambiguous', postconditions: [],
+    }, privateKey)
+    const consumeReceiptId = async () => true
+    const options = { publicKey, expectedTarget: target, expectedRequestId: requestId, expectedPlanDigest: planDigest, now, consumeReceiptId }
+    await expect(verifyAdapterReceipt(receipt, { ...options, expectedAdapterId: 'other-adapter', expectedAdapterVersion: adapterVersion })).rejects.toThrow()
+    await expect(verifyAdapterReceipt(receipt, { ...options, expectedAdapterId: adapterId, expectedAdapterVersion: '2.0.0' })).rejects.toThrow()
+  })
+
   it('rejects stale receipts and unknown postcondition outcomes', async () => {
     const receipt = signAdapterReceipt({
       protocolVersion: 1, kind: 'plan-receipt', receiptId: randomUUID(), requestId: randomUUID(),
-      observedAt: new Date(now.getTime() - 600000).toISOString(), target, planDigest,
+      observedAt: new Date(now.getTime() - 600000).toISOString(), adapterId, adapterVersion, target, planDigest,
       effectState: 'ambiguous', postconditions: [{ id: 'service-ready', status: 'unknown' }],
     }, privateKey)
     await expect(verifyAdapterReceipt(receipt, {
-      publicKey, expectedTarget: target, expectedRequestId: receipt.requestId, expectedPlanDigest: planDigest,
+      publicKey, expectedTarget: target, expectedAdapterId: adapterId, expectedAdapterVersion: adapterVersion, expectedRequestId: receipt.requestId, expectedPlanDigest: planDigest,
       now, consumeReceiptId: async () => true,
     })).rejects.toThrow(/stale/)
     expect(() => signAdapterReceipt({
       protocolVersion: 1, kind: 'plan-receipt', receiptId: randomUUID(), requestId: randomUUID(),
-      observedAt: now.toISOString(), target, planDigest, effectState: 'ambiguous',
+      observedAt: now.toISOString(), adapterId, adapterVersion, target, planDigest, effectState: 'ambiguous',
       postconditions: [{ id: 'service-ready', status: 'maybe' }],
     }, privateKey)).toThrow()
   })
