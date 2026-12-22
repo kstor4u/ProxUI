@@ -4,11 +4,13 @@ import { ServerConnection } from '../models/ServerConnection.js'
 import { ApplicationDeploymentTemplate } from '../models/ApplicationDeploymentTemplate.js'
 import { ApplicationCatalogEntry } from '../models/ApplicationCatalogEntry.js'
 import { ApplicationSecret } from '../models/ApplicationSecret.js'
+import { HisBackupVerification } from '../models/HisBackupVerification.js'
 import { decryptSecret } from './security/crypto.js'
 import { ProxmoxApiError, ProxmoxClient } from './proxmox/client.js'
 import { mapWithConcurrency } from './proxmox/overview.js'
 import { buildApplicationDeploymentPreview } from './application-deployment-preview.js'
 import { persistApplicationDeploymentPreview } from './application-deployment-plans.js'
+import { buildHisBackupSnapshotDigest } from './his/backup-verification.js'
 import { validateApplicationTemplateParameters, type ApplicationTemplateSpec } from './application-template.js'
 
 export class LiveDeploymentPreviewError extends Error {
@@ -16,6 +18,83 @@ export class LiveDeploymentPreviewError extends Error {
     super(message)
     this.name = 'LiveDeploymentPreviewError'
   }
+}
+
+async function evaluateLiveBackupPolicy(input: {
+  client: ProxmoxClient
+  ownerId: string
+  serverId: string
+  node: string
+  guestType: 'qemu' | 'lxc'
+  guestId: number
+  storageIds?: string[]
+  storageInventoryComplete: boolean
+  policy?: { required: boolean; maxAgeDays?: number; minimumArchives?: number }
+  now: Date
+}) {
+  if (!input.policy) return { status: 'unknown' as const, digest: createHash('sha256').update('backup-policy:undeclared').digest('hex') }
+  if (!input.policy.required) {
+    const snapshot = { required: false }
+    return { status: 'not_required' as const, digest: createHash('sha256').update(JSON.stringify(snapshot)).digest('hex') }
+  }
+  if (!input.storageIds || !input.storageInventoryComplete
+    || input.policy.maxAgeDays === undefined || input.policy.minimumArchives === undefined) {
+    return { status: 'unknown' as const, digest: createHash('sha256').update(JSON.stringify({ policy: input.policy, evidence: 'incomplete' })).digest('hex') }
+  }
+
+  const storageResults = await mapWithConcurrency(input.storageIds.slice(0, 20), 2, async (storage) => {
+    try {
+      const backups = await input.client.getGuestBackups(input.node, input.guestType, input.guestId, storage)
+      return { complete: Array.isArray(backups), backups: Array.isArray(backups) ? backups : [] }
+    } catch {
+      return { complete: false, backups: [] }
+    }
+  })
+  const inventoryComplete = input.storageIds.length <= 20 && storageResults.every((result) => result.complete)
+  const archives = storageResults.flatMap((result, index) => result.backups.map((backup) => ({
+    serverId: input.serverId,
+    node: input.node,
+    storage: input.storageIds![index]!,
+    volid: backup.volid,
+    format: backup.format,
+    size: backup.size,
+    ctime: backup.ctime,
+    vmid: backup.vmid ?? input.guestId,
+  }))).filter((archive) => typeof archive.volid === 'string' && archive.volid.length <= 512)
+  const archiveDigests = [...new Set(archives.map((archive) => buildHisBackupSnapshotDigest(archive)))].sort()
+  if (!inventoryComplete) {
+    return { status: 'unknown' as const, digest: createHash('sha256').update(JSON.stringify({ policy: input.policy, archiveDigests, inventoryComplete })).digest('hex') }
+  }
+  if (archiveDigests.length < input.policy.minimumArchives) {
+    return { status: 'non_compliant' as const, digest: createHash('sha256').update(JSON.stringify({ policy: input.policy, archiveDigests, status: 'insufficient-archives' })).digest('hex') }
+  }
+
+  const receipts = await HisBackupVerification.find({
+    ownerId: input.ownerId,
+    snapshotDigest: { $in: archiveDigests },
+    method: 'proxmox-verify',
+    expiresAt: { $gt: input.now },
+  }).select('snapshotDigest status evidenceLevel observedAt evidenceDigest').lean()
+  const cutoff = input.now.getTime() - input.policy.maxAgeDays * 24 * 60 * 60 * 1000
+  const freshVerified = receipts.filter((receipt) =>
+    receipt.status === 'verified' && receipt.evidenceLevel === 'integrity-verified'
+    && receipt.observedAt.getTime() >= cutoff,
+  )
+  const failed = receipts.some((receipt) => receipt.status === 'failed' || receipt.evidenceLevel === 'failed')
+  const status = freshVerified.length >= input.policy.minimumArchives ? 'compliant' as const
+    : failed || receipts.some((receipt) => receipt.status === 'verified' && receipt.observedAt.getTime() < cutoff)
+      ? 'non_compliant' as const : 'unknown' as const
+  const digest = createHash('sha256').update(JSON.stringify({
+    policy: input.policy,
+    archiveDigests,
+    receipts: receipts.map((receipt) => ({
+      snapshotDigest: receipt.snapshotDigest, status: receipt.status,
+      evidenceLevel: receipt.evidenceLevel, observedAt: receipt.observedAt.toISOString(),
+      evidenceDigest: receipt.evidenceDigest,
+    })).sort((a, b) => a.snapshotDigest.localeCompare(b.snapshotDigest)),
+    status,
+  }), 'utf8').digest('hex')
+  return { status, digest }
 }
 
 export async function createLiveApplicationDeploymentPreview(input: {
