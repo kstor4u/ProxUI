@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildHisOperatorFindings } from './hisDiagnostics'
+import { buildHisOperatorFindings, buildHisOperatorProposals } from './hisDiagnostics'
 
 describe('HIS operator diagnostics', () => {
   it('flags expired certificates and routes not covered by the observed SAN', () => {
@@ -57,6 +57,29 @@ describe('HIS operator diagnostics', () => {
     expect(findings).toHaveLength(1)
     expect(findings[0].id).toBe('backup-target:webapps')
     expect(findings[0].severity).toBe('warning')
+  })
+
+  it('turns findings into bounded review-only proposals with no execution capability', () => {
+    const findings = buildHisOperatorFindings({
+      swag: { status: 'succeeded', result: { result: {
+        state: 'running',
+        routeInventory: {
+          status: 'complete',
+          certificates: [{ name: 'example.com', expiresAt: null, state: 'expired' }],
+          routes: [{ domain: 'app.example.com', serviceId: 'docker', certificateCoverage: 'not_covered' }],
+        },
+      } } },
+    }, {
+      docker: [{ key: 'server|node|qemu|103', label: 'Docker VM 103', backups: [] }],
+    })
+    const proposals = buildHisOperatorProposals(findings)
+    expect(proposals.length).toBeLessThanOrEqual(8)
+    expect(proposals.length).toBeGreaterThan(0)
+    expect(proposals.every((proposal) => proposal.reviewRequired && !proposal.executionAvailable)).toBe(true)
+    expect(proposals.some((proposal) => proposal.title === 'Revue du certificat TLS')).toBe(true)
+    expect(proposals.some((proposal) => proposal.title === 'Revue d’une route applicative')).toBe(true)
+    expect(proposals.some((proposal) => proposal.title === 'Revue de la couverture de sauvegarde')).toBe(true)
+    expect(proposals.every((proposal) => proposal.findingIds.length === 1 && proposal.reviewSteps.length >= 2)).toBe(true)
   })
 
   it('sorts findings by severity and caps noisy diagnostic output', () => {
