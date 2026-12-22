@@ -9,9 +9,9 @@ const applicationDeploymentPlanSchema = new Schema({
   freshness: { type: Schema.Types.Mixed, required: true, immutable: true },
   status: { type: String, enum: ['preview', 'blocked', 'invalidated', 'expired', 'approved'], required: true, default: 'preview' },
   staleReasons: { type: [String], default: [] },
-  approvedBy: { type: Schema.Types.ObjectId, default: null, immutable: true },
-  approvedAt: { type: Date, default: null, immutable: true },
-  approvedDigest: { type: String, default: null, match: /^[a-f0-9]{64}$/, immutable: true },
+  approvedBy: { type: Schema.Types.ObjectId, default: null },
+  approvedAt: { type: Date, default: null },
+  approvedDigest: { type: String, default: null, match: /^[a-f0-9]{64}$/ },
   expiresAt: { type: Date, required: true, immutable: true },
 }, { timestamps: true, versionKey: false, minimize: false })
 
