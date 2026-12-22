@@ -15,6 +15,8 @@ const hisStatusObservationSchema = new Schema({
   routeCount: { type: Number, min: 0, max: 64 },
   uncoveredRouteCount: { type: Number, min: 0, max: 64 },
   unknownRouteCount: { type: Number, min: 0, max: 64 },
+  unresolvedDnsRouteCount: { type: Number, min: 0, max: 64 },
+  unknownDnsRouteCount: { type: Number, min: 0, max: 64 },
   certificateCount: { type: Number, min: 0, max: 32 },
   expiredCertificateCount: { type: Number, min: 0, max: 32 },
 }, { timestamps: true, versionKey: false, minimize: false })
