@@ -40,5 +40,7 @@ describe('HIS backup restore runbook', () => {
     expect(runbook).not.toContain('\n## Injected section')
     expect(runbook).not.toContain('|\n- Injected item')
     expect(runbook).toContain('Docker ## Injected heading')
+    expect(runbook).not.toContain('<script>')
+    expect(runbook).toContain('&lt;script&gt;alert(1)&lt;/script&gt;')
   })
 })
