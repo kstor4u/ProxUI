@@ -52,6 +52,12 @@ describe('declarative application template DSL', () => {
     expect(applicationDeploymentTemplateInputSchema.safeParse({
       ...declared, integrations: { ...declared.integrations, dns: [{ hostname: 'paperless.example.com', recordType: 'CNAME', target: 'https://attacker.invalid' }] },
     }).success).toBe(false)
+    expect(applicationDeploymentTemplateInputSchema.safeParse({
+      ...declared, integrations: { ...declared.integrations, dns: [{ hostname: 'paperless.example.com', recordType: 'AAAA', target: '2001:db8::1' }] },
+    }).success).toBe(true)
+    expect(applicationDeploymentTemplateInputSchema.safeParse({
+      ...declared, integrations: { ...declared.integrations, dns: [{ hostname: 'paperless.example.com', recordType: 'AAAA', target: '::::' }] },
+    }).success).toBe(false)
   })
 
   it('rejects shell, command, script and arbitrary URL injection fields', () => {
