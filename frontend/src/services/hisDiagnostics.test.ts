@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildHisOperatorFindings, buildHisOperatorProposals } from './hisDiagnostics'
+import { buildHisOperatorFindings, buildHisOperatorProposals, isHisOperatorFindingReviewed } from './hisDiagnostics'
 
 describe('HIS operator diagnostics', () => {
   it('flags expired certificates and routes not covered by the observed SAN', () => {
@@ -57,6 +57,30 @@ describe('HIS operator diagnostics', () => {
     expect(findings).toHaveLength(1)
     expect(findings[0].id).toBe('backup-target:webapps')
     expect(findings[0].severity).toBe('warning')
+  })
+
+  it('considers a finding reviewed only while its snapshot is unchanged', () => {
+    const finding = {
+      id: 'certificate:example.com',
+      severity: 'critical' as const,
+      serviceId: 'swag',
+      message: 'Certificat expiré.',
+      detail: 'example.com',
+      recommendation: 'Contrôler le renouvellement ACME.',
+    }
+    const review = {
+      findingId: finding.id,
+      severity: finding.severity,
+      serviceId: finding.serviceId,
+      message: finding.message,
+      detail: finding.detail,
+      recommendation: finding.recommendation,
+      reviewedAt: '2026-12-22T00:00:00.000Z',
+    }
+    expect(isHisOperatorFindingReviewed(finding, review)).toBe(true)
+    expect(isHisOperatorFindingReviewed({ ...finding, severity: 'warning' }, review)).toBe(false)
+    expect(isHisOperatorFindingReviewed({ ...finding, detail: 'new-certificate.pem' }, review)).toBe(false)
+    expect(isHisOperatorFindingReviewed(finding)).toBe(false)
   })
 
   it('flags stale observations using a shorter freshness window for SWAG', () => {
