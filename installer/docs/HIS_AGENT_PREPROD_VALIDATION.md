@@ -403,3 +403,36 @@ The V2 SQLite operation store includes a bounded concurrency stress test with ei
 - Additional isolated tests cover digest mismatch, nonce replay, expired manifests, cancellation receipts, ambiguous outcomes and the dedicated preflight route's target/replay/cancellation boundaries.
 
 These checks validate deterministic store concurrency and fail-closed recovery. They are not a production load benchmark and do not replace the disposable-Proxmox pre-production matrix in Sections 10–13. Preserve CI run IDs and job conclusions with the release evidence.
+
+
+## 10. ProxUI attestation gate before key activation
+
+The V1.0 pre-production attestation API records the disposable run as evidence. It does not execute the checks or certify the uploaded bundle automatically. An administrator must inspect the evidence bundle and approve its exact digest.
+
+The submitted run must contain exactly these 16 checks, each with a SHA-256 evidence digest:
+
+- `mtls-client-auth`
+- `uri-san-binding`
+- `exact-target-binding`
+- `signed-request-validation`
+- `request-expiry`
+- `request-replay-rejection`
+- `signed-receipt-validation`
+- `receipt-expiry`
+- `receipt-replay-rejection`
+- `postcondition-validation`
+- `persistent-queue-restart`
+- `worker-quota-limits`
+- `audit-log`
+- `key-rotation`
+- `revocation-deny-first`
+- `emergency-stop`
+
+A run can be submitted with failed checks for review, but it cannot be approved unless every required check is marked passed. Approval is bound to the exact adapter instance, Proxmox server, guest type/ID, agent/protocol version and evidence-bundle digest; it expires after 30 days.
+
+Admin API:
+- `POST /api/his/preprod-attestations` submits a disposable run.
+- `POST /api/his/preprod-attestations/:runId/approve` requires `APPROVE <attestationDigest>`.
+- `POST /api/his/preprod-attestations/:runId/revoke` requires `REVOKE <attestationDigest>`.
+
+Key activation and signed-request verification are blocked unless an approved, unexpired attestation exists for the exact adapter target. Revoking an attestation also revokes all pending/active trust keys for that instance. This revokes ProxUI trust; it does not stop the remote systemd process or change the host firewall.
