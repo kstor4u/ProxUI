@@ -1,0 +1,104 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const { findOne: findReview, findOneAndUpdate, findOne } = vi.hoisted(() => ({
+  findReview: vi.fn(), findOneAndUpdate: vi.fn(), findOne: vi.fn(),
+}))
+vi.mock('../../models/HisOperatorChangeReview.js', () => ({
+  HisOperatorChangeReview: { findOne: findReview },
+}))
+vi.mock('../../models/HisOperatorChangePlanDraft.js', () => ({
+  HisOperatorChangePlanDraft: { findOneAndUpdate, findOne },
+}))
+
+import {
+  createHisOperatorChangePlanDraft,
+  hisOperatorChangePlanDraftInputSchema,
+  HisOperatorChangePlanDraftError,
+  listHisOperatorChangePlanDrafts,
+} from './operator-change-plan-drafts.js'
+
+const ownerId = '507f1f77bcf86cd799439011'
+const actorId = '507f1f77bcf86cd799439012'
+const previewId = 'change-preview:route-dns:app.example.com'
+const request = {
+  idempotencyKey: 'dns-review-0001',
+  proposal: { recordName: 'app.example.com', recordType: 'A', targetValue: '192.0.2.10', ttlSeconds: 300 },
+}
+const acceptedReview = {
+  ownerId, previewId, findingId: 'route-dns:app.example.com', serviceId: 'swag',
+  kind: 'dns-record-review', decision: 'accepted_for_planning',
+}
+
+function queryResult(value: unknown) {
+  return { select: vi.fn().mockReturnThis(), sort: vi.fn().mockReturnThis(), lean: vi.fn().mockResolvedValue(value) }
+}
+
+describe('HIS operator change plan drafts', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('validates idempotency keys and rejects unexpected request fields', () => {
+    expect(hisOperatorChangePlanDraftInputSchema.safeParse(request).success).toBe(true)
+    expect(hisOperatorChangePlanDraftInputSchema.safeParse({ ...request, extra: true }).success).toBe(false)
+    expect(hisOperatorChangePlanDraftInputSchema.safeParse({ ...request, idempotencyKey: 'short' }).success).toBe(false)
+  })
+
+  it('creates a digest-bound DNS draft only after an accepted review', async () => {
+    findReview.mockReturnValue({ lean: () => Promise.resolve(acceptedReview) })
+    const row = { ...acceptedReview, ...request, planDigest: 'a'.repeat(64), executionAvailable: false }
+    findOneAndUpdate.mockReturnValue(queryResult(row))
+    const result = await createHisOperatorChangePlanDraft({ ownerId, actorId, previewId, request })
+    expect(findReview).toHaveBeenCalledWith({ ownerId, previewId })
+    expect(findOneAndUpdate).toHaveBeenCalledWith(
+      { ownerId, previewId, idempotencyKey: request.idempotencyKey },
+      expect.objectContaining({ $setOnInsert: expect.objectContaining({
+        ownerId, actorId, executionAvailable: false, status: 'draft',
+        preconditions: expect.arrayContaining([expect.stringContaining('zone autoritaire')]),
+        impacts: expect.any(Array), rollback: expect.stringContaining('Restaurer'),
+      }) }),
+      expect.objectContaining({ upsert: true, new: true, runValidators: true }),
+    )
+    expect(result.executionAvailable).toBe(false)
+    expect(result.planDigest).toMatch(/^[a-f0-9]{64}$/)
+  })
+
+  it('rejects unreviewed, rejected and mismatched proposals', async () => {
+    findReview.mockReturnValue({ lean: () => Promise.resolve(null) })
+    await expect(createHisOperatorChangePlanDraft({ ownerId, actorId, previewId, request }))
+      .rejects.toMatchObject({ code: 'not_found' })
+    findReview.mockReturnValue({ lean: () => Promise.resolve({ ...acceptedReview, decision: 'rejected' }) })
+    await expect(createHisOperatorChangePlanDraft({ ownerId, actorId, previewId, request }))
+      .rejects.toMatchObject({ code: 'not_accepted' })
+    findReview.mockReturnValue({ lean: () => Promise.resolve(acceptedReview) })
+    await expect(createHisOperatorChangePlanDraft({
+      ownerId, actorId, previewId, request: { ...request, proposal: { ...request.proposal, targetValue: 'not an address' } },
+    })).rejects.toMatchObject({ code: 'invalid' })
+  })
+
+  it('validates TLS SAN and safe SWAG route filenames', async () => {
+    findReview.mockReturnValue({ lean: () => Promise.resolve({ ...acceptedReview, kind: 'tls-san-review' }) })
+    await expect(createHisOperatorChangePlanDraft({
+      ownerId, actorId, previewId,
+      request: { idempotencyKey: 'tls-review-001', proposal: {
+        hostname: 'app.example.com', expectedSans: ['other.example.com'],
+        certificateSource: 'existing-acme', challengeMethod: 'http-01',
+      } },
+    })).rejects.toMatchObject({ code: 'invalid' })
+    findReview.mockReturnValue({ lean: () => Promise.resolve({ ...acceptedReview, kind: 'route-owner-review' }) })
+    await expect(createHisOperatorChangePlanDraft({
+      ownerId, actorId, previewId,
+      request: { idempotencyKey: 'route-review-01', proposal: {
+        routeFile: '../evil.subdomain.conf', serviceId: 'docker',
+        upstreamHost: '192.0.2.20', upstreamPort: 8080,
+      } },
+    })).rejects.toMatchObject({ code: 'invalid' })
+  })
+
+  it('lists only the current owner drafts and rejects invalid identities', async () => {
+    const rows = [{ previewId }]
+    const query = queryResult(rows)
+    findOne.mockReturnValue(query)
+    await expect(listHisOperatorChangePlanDrafts(ownerId)).resolves.toBe(rows)
+    expect(findOne).not.toHaveBeenCalled()
+    await expect(listHisOperatorChangePlanDrafts('invalid')).rejects.toThrow('Invalid change plan draft owner')
+  })
+})
