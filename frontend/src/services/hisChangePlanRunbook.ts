@@ -16,6 +16,16 @@ export interface HisOperatorChangePlanRunbookDraft {
   expiresAt: string
 }
 
+function staleReasonLabel(reason: HisOperatorChangePlanRunbookDraft['staleReason']): string {
+  switch (reason) {
+    case 'observation-missing': return 'aucune observation SWAG disponible'
+    case 'observation-stale': return 'observation SWAG périmée ou horodatage invalide'
+    case 'review-missing': return 'empreinte de revue manquante'
+    case 'snapshot-changed': return 'empreinte SWAG différente de celle de la revue'
+    default: return 'cause précise non enregistrée'
+  }
+}
+
 function safe(value: string): string {
   return value.replace(/[\r\n]+/g, ' ').replace(/\|/g, '\\|').slice(0, 1000)
 }
@@ -36,7 +46,7 @@ export function buildHisOperatorChangePlanRunbook(draft: HisOperatorChangePlanRu
     `- Sonde SWAG source : ${safe(draft.sourceJobId)}`,
     `- Empreinte SWAG SHA-256 : ${safe(draft.routeSnapshotDigest)}`,
     `- État : ${safe(draft.status)}`,
-    ...(draft.status === 'stale' ? [`- Motif d’invalidation : ${{ 'observation-missing': 'aucune observation SWAG disponible', 'observation-stale': 'observation SWAG périmée ou horodatage invalide', 'review-missing': 'empreinte de revue manquante', 'snapshot-changed': 'empreinte SWAG différente de celle de la revue' }[draft.staleReason ?? ''] ?? 'cause précise non enregistrée'}. Une nouvelle observation et une nouvelle revue administrateur sont nécessaires.`] : []),
+    ...(draft.status === 'stale' ? [`- Motif d’invalidation : ${safe(staleReasonLabel(draft.staleReason))}. Une nouvelle observation et une nouvelle revue administrateur sont nécessaires.`] : []),
     `- Expiration : ${safe(draft.expiresAt)}`,
     '- Exécution disponible : non',
     '',
