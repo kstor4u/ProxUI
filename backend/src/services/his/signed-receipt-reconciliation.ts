@@ -9,6 +9,7 @@ export function buildHisReconciliationReceiptFromSignedAdapter(input: {
   planDigest: string
   planTarget: { serverId: string; guestType: 'ct' | 'vm'; guestId: number; instanceId: string }
   receipt: {
+    protocolVersion: 2
     adapterId: string
     adapterVersion: string
     nonce: string
@@ -26,7 +27,8 @@ export function buildHisReconciliationReceiptFromSignedAdapter(input: {
     guestId: input.receipt.target.guestId,
     instanceId: input.receipt.target.instanceId,
   }
-  if (!/^[a-z0-9][a-z0-9.-]{0,95}$/.test(input.receipt.adapterId)
+  if (input.receipt.protocolVersion !== 2
+    || !/^[a-z0-9][a-z0-9.-]{0,95}$/.test(input.receipt.adapterId)
     || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(input.receipt.adapterVersion)
     || !/^[a-f0-9]{64}$/.test(input.receipt.nonce)
     || input.receipt.planDigest !== input.planDigest
@@ -91,6 +93,7 @@ export async function reconcilePersistedSignedAdapterReceipt(input: {
       guestId: planTarget.guestId, instanceId: planTarget.instanceId,
     },
     receipt: {
+      protocolVersion: receipt.protocolVersion,
       adapterId: receipt.adapterId,
       adapterVersion: receipt.adapterVersion,
       nonce: receipt.nonce,
