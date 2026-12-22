@@ -1,4 +1,5 @@
-import { createHash } from 'node:crypto'
+import { createHash, createPublicKey, verify as verifySignature } from 'node:crypto'
+import { env } from '../../config/env.js'
 import { Types } from 'mongoose'
 import { HisAgentPreprodAttestation } from '../../models/HisAgentPreprodAttestation.js'
 import { HisAdapterTrustKey } from '../../models/HisAdapterTrustKey.js'
@@ -20,16 +21,16 @@ export class HisAgentPreprodError extends Error {
 
 type PreprodCheck = { id: string; status: 'passed' | 'failed'; evidenceDigest: string }
 
-function digestAttestation(input: {
+export function createHisAgentPreprodAttestationDigest(input: {
   ownerId: string; instanceId: string; runId: string; target: SignedAdapterTarget
   agentVersion: string; protocolVersion: 1; proxmoxVersion: string
-  checks: PreprodCheck[]; keyFingerprint: string; bundleDigest: string
+  checks: PreprodCheck[]; keyFingerprint: string; bundleDigest: string; runnerKeyId: string
 }) {
   const canonical = {
     ownerId: input.ownerId, instanceId: input.instanceId, runId: input.runId,
     target: input.target, agentVersion: input.agentVersion, protocolVersion: input.protocolVersion,
     proxmoxVersion: input.proxmoxVersion, checks: [...input.checks].sort((a, b) => a.id.localeCompare(b.id)),
-    keyFingerprint: input.keyFingerprint, bundleDigest: input.bundleDigest,
+    keyFingerprint: input.keyFingerprint, bundleDigest: input.bundleDigest, runnerKeyId: input.runnerKeyId,
   }
   return createHash('sha256').update(JSON.stringify(canonical), 'utf8').digest('hex')
 }
@@ -45,7 +46,7 @@ function validateChecks(checks: PreprodCheck[]) {
 export async function submitHisAgentPreprodAttestation(input: {
   ownerId: string; actorId: string; instanceId: string; runId: string; target: SignedAdapterTarget
   agentVersion: string; protocolVersion: 1; proxmoxVersion: string
-  checks: PreprodCheck[]; keyFingerprint: string; bundleDigest: string
+  checks: PreprodCheck[]; keyFingerprint: string; bundleDigest: string; runnerKeyId: string
 }) {
   if (![input.ownerId, input.actorId, input.target.serverId].every(Types.ObjectId.isValid)
     || !/^[A-Za-z0-9._:-]{1,128}$/.test(input.instanceId)
@@ -58,8 +59,22 @@ export async function submitHisAgentPreprodAttestation(input: {
     || input.protocolVersion !== 1
     || !/^[a-f0-9]{64}$/.test(input.keyFingerprint)
     || !/^[a-f0-9]{64}$/.test(input.bundleDigest)
+    || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(input.runnerKeyId)
+    || !/^[A-Za-z0-9_-]{86}$/.test(input.runnerSignature)
     || !validateChecks(input.checks)) {
     throw new HisAgentPreprodError('invalid', 'Disposable pre-production attestation is invalid or incomplete.')
+  }
+  const runnerPublicKeyPem = env.HIS_PREPROD_RUNNER_TRUST_KEYS_JSON[input.runnerKeyId]
+  if (!runnerPublicKeyPem) throw new HisAgentPreprodError('not_found', 'Trusted disposable pre-production runner key is not configured.')
+  let runnerSignature: Buffer
+  try {
+    runnerSignature = Buffer.from(input.runnerSignature, 'base64url')
+    const publicKey = createPublicKey(runnerPublicKeyPem)
+    if (runnerSignature.length !== 64 || publicKey.asymmetricKeyType !== 'ed25519') throw new Error('Invalid runner key or signature.')
+    const digest = createHisAgentPreprodAttestationDigest(input)
+    if (!verifySignature(null, Buffer.from(digest, 'hex'), publicKey, runnerSignature)) throw new Error('Invalid runner signature.')
+  } catch {
+    throw new HisAgentPreprodError('invalid', 'Disposable pre-production evidence signature is invalid.')
   }
   const pendingKey = await HisAdapterTrustKey.findOne({
     ownerId: input.ownerId, instanceId: input.instanceId, fingerprint: input.keyFingerprint, status: 'pending',
@@ -67,14 +82,14 @@ export async function submitHisAgentPreprodAttestation(input: {
     'target.guestId': input.target.guestId, 'target.instanceId': input.target.instanceId,
   }).select('_id').lean()
   if (!pendingKey) throw new HisAgentPreprodError('not_found', 'A pending key with this exact fingerprint and target is required before pre-production submission.')
-  const attestationDigest = digestAttestation(input)
+  const attestationDigest = createHisAgentPreprodAttestationDigest(input)
   try {
     return await HisAgentPreprodAttestation.create({
       ownerId: input.ownerId, instanceId: input.instanceId, runId: input.runId,
       environmentType: 'disposable', target: input.target, agentVersion: input.agentVersion,
       protocolVersion: input.protocolVersion, proxmoxVersion: input.proxmoxVersion,
       checks: input.checks, keyFingerprint: input.keyFingerprint, bundleDigest: input.bundleDigest,
-      attestationDigest, status: 'submitted', submittedBy: input.actorId,
+      runnerKeyId: input.runnerKeyId, runnerSignature: input.runnerSignature, attestationDigest, status: 'submitted', submittedBy: input.actorId,
     })
   } catch (error) {
     if ((error as { code?: number }).code === 11000) throw new HisAgentPreprodError('conflict', 'Pre-production run ID already exists for this adapter.')
