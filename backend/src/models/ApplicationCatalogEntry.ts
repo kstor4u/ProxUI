@@ -22,8 +22,8 @@ const applicationCatalogEntrySchema = new Schema({
     recommended: { type: resourceProfileSchema, required: true },
   },
   compatibility: {
-    minProxmoxVersion: { type: String, maxlength: 32, match: /^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$/ },
-    maxProxmoxVersionExclusive: { type: String, maxlength: 32, match: /^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$/ },
+    minProxmoxVersion: { type: String, maxlength: 32, match: /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/ },
+    maxProxmoxVersionExclusive: { type: String, maxlength: 32, match: /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/ },
     requiredStorageTypes: [{ type: String, maxlength: 64 }],
     requiredBridges: [{ type: String, maxlength: 64 }],
   },
