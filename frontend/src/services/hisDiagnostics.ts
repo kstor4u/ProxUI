@@ -235,12 +235,14 @@ export type HisOperatorChangePreview = {
   kind: 'dns-record-review' | 'tls-san-review' | 'route-owner-review'
   title: string
   evidence: string
+  sourceJobId: string
   requiredInputs: string[]
   safetyGates: string[]
   executionAvailable: false
 }
 
-export function buildHisOperatorChangePreviews(findings: HisOperatorFinding[]): HisOperatorChangePreview[] {
+export function buildHisOperatorChangePreviews(findings: HisOperatorFinding[], sourceJobId: string): HisOperatorChangePreview[] {
+  if (!/^[0-9a-f-]{36}$/i.test(sourceJobId)) return []
   const previews: HisOperatorChangePreview[] = []
   for (const finding of findings) {
     if (finding.id.startsWith('route-dns:') && finding.severity === 'warning') {
@@ -251,6 +253,7 @@ export function buildHisOperatorChangePreviews(findings: HisOperatorFinding[]): 
         kind: 'dns-record-review',
         title: 'Préparer une revue d’enregistrement DNS',
         evidence: finding.detail ?? 'Le résolveur de l’hôte Proxmox ne retourne aucun résultat.',
+        sourceJobId,
         requiredInputs: [
           'Nom DNS attendu et zone faisant autorité.',
           'Adresse ou cible attendue, fournie et confirmée par l’administrateur.',
@@ -271,6 +274,7 @@ export function buildHisOperatorChangePreviews(findings: HisOperatorFinding[]): 
         kind: 'tls-san-review',
         title: 'Préparer une revue de couverture TLS',
         evidence: finding.detail ?? finding.message,
+        sourceJobId,
         requiredInputs: [
           'Nom DNS exact présenté par les clients.',
           'SAN du certificat actuellement servi, vérifié depuis un client.',
