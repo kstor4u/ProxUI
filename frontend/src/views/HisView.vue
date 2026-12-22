@@ -12,7 +12,7 @@ import { api, apiError } from '../services/api'
 import { buildHisOperatorChangePreviews, buildHisOperatorFindings, buildHisOperatorProposals, isHisOperatorFindingReviewed } from '../services/hisDiagnostics'
 import { buildHisOperatorChangePlanRunbook } from '../services/hisChangePlanRunbook'
 import { buildHisStatusTransitions } from '../services/hisStatusHistory'
-import { buildHisBackupRestorePreview, isHisBackupRestorePreviewCurrent, type HisBackupRestorePreview } from '../services/hisBackupRestorePreview'
+import { buildHisBackupRestorePreview, isHisBackupRestorePreviewCurrent, isHisBackupRestorePreviewFresh, type HisBackupRestorePreview } from '../services/hisBackupRestorePreview'
 import { buildHisBackupRestoreRunbook } from '../services/hisBackupRestoreRunbook'
 import { useAuthStore } from '../stores/auth'
 
@@ -223,6 +223,7 @@ const freshnessLabels = { fresh: 'À jour', stale: 'Périmé', unknown: 'Non vé
 const inventory = ref<HisInventory | null>(null)
 const backupCoverageLoading = ref<Record<string, boolean>>({})
 const backupCoverageResults = ref<Record<string, HisBackupTargetResult[]>>({})
+const backupCoverageObservedAt = ref<Record<string, string>>({})
 const backupCoverageErrors = ref<Record<string, string>>({})
 const backupRestorePreviews = ref<Record<string, HisBackupRestorePreview>>({})
 const backupRestoreRunbookCopied = ref<Record<string, boolean>>({})
@@ -691,6 +692,7 @@ function previewServiceBackupRestore(service: HisService, target: HisBackupTarge
     archive: { volid: archive.volid, ...(archive.ctime !== undefined ? { ctime: archive.ctime } : {}), ...(archive.size !== undefined ? { size: archive.size } : {}), ...(archive.vmid !== undefined ? { vmid: archive.vmid } : {}), ...(archive.format ? { format: archive.format } : {}) },
     ...(backupPolicies.value[service.id] ? { retentionPolicy: { enabled: backupPolicies.value[service.id].enabled, maxAgeDays: backupPolicies.value[service.id].maxAgeDays, minimumArchives: backupPolicies.value[service.id].minimumArchives, ...(backupPolicies.value[service.id].updatedAt ? { updatedAt: backupPolicies.value[service.id].updatedAt } : {}) } } : {}),
     archiveCount: target.backups.length,
+    ...(backupCoverageObservedAt.value[service.id] ? { sourceObservedAt: backupCoverageObservedAt.value[service.id] } : {}),
   })
   backupRestorePreviews.value = { ...backupRestorePreviews.value, [preview.id]: preview }
 }
@@ -717,6 +719,11 @@ async function copyBackupRestoreRunbook(preview: HisBackupRestorePreview) {
     archive: { volid: archive.volid, ...(archive.ctime !== undefined ? { ctime: archive.ctime } : {}), ...(archive.size !== undefined ? { size: archive.size } : {}), ...(archive.vmid !== undefined ? { vmid: archive.vmid } : {}), ...(archive.format ? { format: archive.format } : {}) },
     ...(policy ? { retentionPolicy: { enabled: policy.enabled, maxAgeDays: policy.maxAgeDays, minimumArchives: policy.minimumArchives, ...(policy.updatedAt ? { updatedAt: policy.updatedAt } : {}) } } : {}),
     archiveCount: target.backups.length,
+    ...(backupCoverageObservedAt.value[service.id] ? { sourceObservedAt: backupCoverageObservedAt.value[service.id] } : {}),
+  }
+  if (!isHisBackupRestorePreviewFresh(preview)) {
+    backupRestoreRunbookErrors.value[preview.id] = t('Les données de sauvegarde ont plus de cinq minutes. Rechargez les archives et recréez la prévisualisation.')
+    return
   }
   if (!isHisBackupRestorePreviewCurrent(preview, currentInput)) {
     backupRestoreRunbookErrors.value[preview.id] = t('Les archives ou la politique ont changé depuis cette prévisualisation. Rechargez les archives et recréez le dossier.')
@@ -780,6 +787,7 @@ async function loadServiceBackupCoverage(service: HisService) {
   if (!targets.length) {
     backupCoverageErrors.value[service.id] = 'Aucun invité cible exact disponible dans les inventaires.'
     backupCoverageResults.value[service.id] = []
+    delete backupCoverageObservedAt.value[service.id]
     return
   }
   backupCoverageLoading.value[service.id] = true
@@ -797,6 +805,7 @@ async function loadServiceBackupCoverage(service: HisService) {
       }
     }))
     backupCoverageResults.value[service.id] = results
+    backupCoverageObservedAt.value = { ...backupCoverageObservedAt.value, [service.id]: new Date().toISOString() }
     const failures = results.filter((result) => result.error)
     backupCoverageErrors.value[service.id] = failures.length
       ? failures.map((result) => result.label + ' : ' + result.error).join(' · ')
