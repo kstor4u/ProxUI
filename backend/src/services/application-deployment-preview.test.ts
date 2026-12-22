@@ -63,6 +63,19 @@ describe('application deployment preview', () => {
     expect(result.blockers).toEqual(['guest-id', 'cpu', 'memory', 'storage', 'network', 'ports', 'backup-policy'])
   })
 
+  it('checks free capacity independently for every volume storage class', () => {
+    const value = input()
+    value.template.spec.volumes.push({ storageClass: 'archive', sizeGiB: 40, mountPath: '/srv/archive' })
+    value.inventory.storageClasses = [{ id: 'ssd', availableGiB: 200 }, { id: 'archive', availableGiB: 20 }]
+    const blocked = buildApplicationDeploymentPreview(value)
+    expect(blocked.blockers).toContain('storage')
+    expect(blocked.checks.find((check) => check.code === 'storage')?.state).toBe('blocked')
+
+    value.inventory.storageClasses = [{ id: 'ssd', availableGiB: 200 }, { id: 'archive', availableGiB: 100 }]
+    const passed = buildApplicationDeploymentPreview(value)
+    expect(passed.checks.find((check) => check.code === 'storage')?.state).toBe('passed')
+  })
+
   it('keeps missing inventory, untrusted catalog and absent dependency snapshot unknown', () => {
     const value = input()
     value.catalog.trustState = 'unverified'
