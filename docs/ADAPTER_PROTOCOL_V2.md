@@ -31,7 +31,7 @@ Verification rejects stale/future receipts, mismatched request/nonce/adapter/tar
 
 - The canonical signed body is limited to 16 KiB and unknown fields are rejected.
 - Adapter identity is part of the signed body; a key valid for one adapter/version cannot be replayed as another.
-- Request nonces and receipt IDs are stored owner-scoped with unique indexes and TTL cleanup.
+- Request IDs and nonces are stored owner-scoped with unique indexes and TTL cleanup. A unique owner/request index permits at most one persisted receipt per consumed request; receipt IDs are also unique and expire through TTL cleanup.
 - Signature encoding is Ed25519 with base64url output.
 - The adapter manifest exposes only `status`, `inspect` and `plan`; status-only adapters may expose only status.
 - The protocol has no `apply`, `rollback`, shell, command, arbitrary path or secret-material capability.
