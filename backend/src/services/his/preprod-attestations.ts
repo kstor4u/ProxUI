@@ -93,7 +93,7 @@ export async function approveHisAgentPreprodAttestation(input: {
     attestationDigest: input.attestationDigest, status: 'submitted',
   }).lean()
   if (!submitted) throw new HisAgentPreprodError('not_found', 'Submitted pre-production attestation not found.')
-  if (!validateChecks(submitted.checks as PreprodCheck[]) || submitted.checks.some((check) => check.status !== 'passed')) {
+  if (!validateChecks(submitted.checks as PreprodCheck[]) || submitted.checks.some((check: PreprodCheck) => check.status !== 'passed')) {
     throw new HisAgentPreprodError('blocked', 'Every required disposable pre-production check must pass before approval.')
   }
   const approved = await HisAgentPreprodAttestation.findOneAndUpdate({
