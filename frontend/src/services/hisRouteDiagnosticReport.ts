@@ -164,3 +164,8 @@ export function buildHisRouteDiagnosticMarkdown(report: HisRouteDiagnosticReport
   ]
   return lines.join('\n')
 }
+
+/** Stable, versioned machine-readable export of the exact reviewed report. */
+export function buildHisRouteDiagnosticJson(report: HisRouteDiagnosticReport): string {
+  return JSON.stringify({ schemaVersion: 1, report }, null, 2)
+}
