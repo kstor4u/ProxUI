@@ -10,6 +10,7 @@ import { GraphChart } from 'echarts/charts'
 import { LegendComponent, TooltipComponent } from 'echarts/components'
 import { api, apiError } from '../services/api'
 import { buildHisOperatorFindings, buildHisOperatorProposals, isHisOperatorFindingReviewed } from '../services/hisDiagnostics'
+import { buildHisStatusTransitions } from '../services/hisStatusHistory'
 import { useAuthStore } from '../stores/auth'
 
 const { t, locale } = useI18n()
@@ -188,6 +189,7 @@ const statusJobs = ref<Record<string, HisStatusJob>>({})
 const statusLoading = ref<Record<string, boolean>>({})
 const statusErrors = ref<Record<string, string>>({})
 const statusHistory = ref<HisStatusObservation[]>([])
+const statusTransitions = computed(() => buildHisStatusTransitions(statusHistory.value))
 const statusHistoryError = ref('')
 const operatorReviews = ref<Record<string, HisOperatorReview>>({})
 const operatorReviewSaving = ref<Record<string, boolean>>({})
@@ -843,6 +845,17 @@ onUnmounted(() => {
       <div><p class="eyebrow">{{ t('SUPERVISION HIS') }}</p><h2>{{ t('Historique des sondes') }}</h2></div>
       <span class="role-label">{{ statusHistory.length }} {{ t('observations') }}</span>
     </div>
+    <div v-if="statusHistory.length" class="his-transition-panel">
+      <h3>{{ t('Transitions détectées') }}</h3>
+      <ul v-if="statusTransitions.length" class="his-transition-list">
+        <li v-for="transition in statusTransitions" :key="transition.id">
+          <strong>{{ t(transition.serviceId) }} · {{ t(transition.fromState) }} → {{ t(transition.toState) }}</strong>
+          <small class="muted">{{ formatOperatorReviewDate(transition.observedAt) }} · {{ t('Invité') }} {{ transition.guestId }}</small>
+          <small v-if="transition.componentChanges.length" class="muted">{{ transition.componentChanges.map((change) => change.name + ': ' + t(change.fromState) + ' → ' + t(change.toState)).join(' · ') }}</small>
+        </li>
+      </ul>
+      <p v-else class="muted">{{ t('Aucun changement d’état détecté dans les observations conservées.') }}</p>
+    </div>
     <p v-if="statusHistoryError" class="status-error" role="alert">{{ statusHistoryError }}</p>
     <p v-else-if="!statusHistory.length" class="muted">{{ t('Aucune observation persistée pour le moment. Lance une sonde de statut pour alimenter cet historique.') }}</p>
     <ul v-else class="his-status-history-list">
@@ -1338,6 +1351,10 @@ onUnmounted(() => {
 .his-status-actions,.his-service-routes { display:grid; gap:.35rem; margin-top:.55rem; padding:.6rem; border:1px solid var(--surface-border); border-radius:.55rem; }
 .his-service-routes ul { margin:0; padding-left:1.2rem; }
 .his-status-history { display:grid; gap:.6rem; margin-bottom:1rem; }
+.his-transition-panel { display:grid; gap:.4rem; padding:.65rem; border:1px solid var(--surface-border); border-radius:.45rem; }
+.his-transition-panel h3 { margin:0; font-size:.95rem; }
+.his-transition-list { list-style:none; margin:0; padding:0; display:grid; gap:.35rem; }
+.his-transition-list li { display:grid; gap:.15rem; padding:.45rem 0; border-top:1px solid var(--surface-border); }
 .his-status-history-list { list-style:none; margin:0; padding:0; display:grid; gap:.4rem; }
 .his-status-history-list li { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-start; gap:.6rem; padding:.55rem; border:1px solid var(--surface-border); border-radius:.4rem; }
 .his-history-main { display:grid; gap:.15rem; min-width:0; }
