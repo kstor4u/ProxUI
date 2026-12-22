@@ -4,28 +4,15 @@ This runbook complements the deployment and security documentation. Follow the [
 
 ## 0. Verify release artifacts
 
-After downloading the release archive, SBOM, checksums and cosign signature/certificate pairs, verify the checksums file before extracting anything:
+Download all GitHub release assets into one directory. Using a separately trusted checkout of the ProxUI verifier (do not execute a verifier copied from an unverified archive), run:
 
 ~~~bash
-cosign verify-blob \
-  --signature SHA256SUMS.sig \
-  --certificate SHA256SUMS.pem \
-  --certificate-identity-regexp '^https://github.com/kstor4u/ProxUI/.github/workflows/release.yml@refs/tags/v' \
-  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  SHA256SUMS
-sha256sum -c SHA256SUMS
+scripts/verify-release.sh /path/to/release-assets v1.0.0
 ~~~
 
-Verify the source archive and SBOM signatures with the matching .sig and .pem files using the same identity and issuer constraints. Verify each container image signature against its immutable digest, not a mutable tag:
+The verifier checks the signed checksum manifest before trusting its entries, validates the source archive and CycloneDX SBOM signatures against the exact release workflow identity, checks every SHA-256, and verifies both immutable GHCR image signatures. Replace the example tag with the exact release tag. Cosign and `sha256sum` must be installed.
 
-~~~
-cosign verify \
-  --certificate-identity-regexp '^https://github.com/kstor4u/ProxUI/.github/workflows/release.yml@refs/tags/v' \
-  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  ghcr.io/kstor4u/proxui-backend@sha256:REPLACE_WITH_RELEASE_DIGEST
-~~~
-
-Repeat for the frontend image. Obtain the exact digests from the published release metadata; never substitute a guessed digest.
+Do not deploy if any signature, identity, checksum or image digest fails verification. The tag must also be an annotated, signed tag whose commit matches the release SHA; verify its GPG signature through the release-signing key published by maintainers.
 
 ## 1. Before installation
 
