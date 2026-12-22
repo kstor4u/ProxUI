@@ -674,7 +674,11 @@ hisRouter.post('/adapter-trust-keys', requireAdmin, asyncHandler(async (req, res
     const key = await registerHisAdapterTrustKey({
       ownerId: req.session.userId, actorId: req.session.userId, ...parsed.data,
       expiresAt: parsed.data.expiresAt ? new Date(parsed.data.expiresAt) : undefined,
-    })
+    }) as unknown as {
+      keyId: string; fingerprint: string; status: string; instanceId: string
+      target: { serverId: string; guestType: 'qemu' | 'lxc'; guestId: number; instanceId: string }
+      expiresAt: Date | null
+    }
     await recordAuditEvent(req, { action: 'his.adapter.key.register', targetType: 'service', targetId: parsed.data.keyId, targetLabel: parsed.data.keyId, details: { fingerprint: key.fingerprint, status: key.status, instanceId: key.instanceId } })
     res.setHeader('Cache-Control', 'no-store')
     res.status(201).json({ key: { keyId: key.keyId, fingerprint: key.fingerprint, status: key.status, target: key.target, expiresAt: key.expiresAt } })
