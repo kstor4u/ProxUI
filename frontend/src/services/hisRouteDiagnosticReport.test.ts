@@ -8,6 +8,7 @@ const base = {
   nowMs: Date.parse('2026-12-22T11:01:00.000Z'),
   maxAgeMs: 5 * 60_000,
   findings: [] as typeof finding[],
+  evidence: { dns: 'resolved' as const, guestMapping: 'matched' as const, certificateCoverage: 'covered' as const, certificateMapping: 'matched' as const, proxmoxInventory: 'complete' as const, certificateInventory: 'complete' as const },
 }
 
 describe('SWAG route diagnostic report', () => {
@@ -24,6 +25,13 @@ describe('SWAG route diagnostic report', () => {
     expect(buildHisRouteDiagnosticReport({ ...base, nowMs: base.nowMs + 6 * 60_000, findings: [finding] }).conclusion).toBe('insufficient_evidence')
     expect(buildHisRouteDiagnosticReport({ ...base, observedAt: '2026-12-22T12:00:00.000Z', findings: [finding] }).freshness).toBe('invalid')
     expect(buildHisRouteDiagnosticReport({ ...base, observedAt: 'invalid' }).conclusion).toBe('insufficient_evidence')
+  })
+
+  it('preserves partial and unknown evidence instead of inferring success', () => {
+    const report = buildHisRouteDiagnosticReport({ ...base, evidence: { ...base.evidence, dns: 'unknown', guestMapping: 'unknown', proxmoxInventory: 'partial' }, findings: [{ ...finding, code: 'dns-unknown', severity: 'info' }] })
+    expect(report.conclusion).toBe('insufficient_evidence')
+    expect(report.evidence).toMatchObject({ dns: 'unknown', guestMapping: 'unknown', proxmoxInventory: 'partial' })
+    expect(buildHisRouteDiagnosticMarkdown(report)).toContain('| Rapprochement invité | unknown |')
   })
 
   it('requires an explicit positive freshness threshold', () => {
@@ -43,5 +51,7 @@ describe('SWAG route diagnostic report', () => {
     expect(markdown).toContain('partial\\|inventory &lt;script&gt;alert(1)&lt;/script&gt;')
     expect(markdown).toContain('Sonde source : job-123')
     expect(markdown).toContain('Empreinte inventaire : sha256:abc')
+    expect(markdown).toContain('| DNS | resolved |')
+    expect(markdown).toContain('| Inventaire Proxmox | complete |')
   })
 })
