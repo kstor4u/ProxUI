@@ -196,11 +196,30 @@ describe('HIS operator change plan drafts', () => {
 
   it('lists only the current owner drafts and rejects invalid identities', async () => {
     const rows = [{ previewId }]
+    const activeQuery = { select: vi.fn().mockReturnThis(), lean: vi.fn().mockResolvedValue([]) }
     const query = queryResult(rows)
-    findDrafts.mockReturnValue(query)
+    findDrafts.mockReturnValueOnce(activeQuery).mockReturnValueOnce(query)
     await expect(listHisOperatorChangePlanDrafts(ownerId)).resolves.toBe(rows)
-    expect(findDrafts).toHaveBeenCalledWith({ ownerId })
+    expect(findDrafts).toHaveBeenNthCalledWith(1, { ownerId, status: { $in: ['draft', 'approved-for-manual-review'] } })
+    expect(findDrafts).toHaveBeenNthCalledWith(2, { ownerId })
     expect(query.limit).toHaveBeenCalledWith(100)
     await expect(listHisOperatorChangePlanDrafts('invalid')).rejects.toThrow('Invalid change plan draft owner')
+  })
+
+  it('persists stale status when the reviewed SWAG snapshot changes', async () => {
+    const draftId = '507f1f77bcf86cd799439013'
+    const rows = [{ _id: draftId, previewId, status: 'draft' }]
+    const activeQuery = { select: vi.fn().mockReturnThis(), lean: vi.fn().mockResolvedValue(rows) }
+    const listQuery = queryResult(rows)
+    findDrafts.mockReturnValueOnce(activeQuery).mockReturnValueOnce(listQuery)
+    findReview.mockReturnValue({ lean: () => Promise.resolve({ routeSnapshotDigest: 'a'.repeat(64) }) })
+    findLatestSwagObservation.mockReturnValue(latestSwagObservation({ observedAt: new Date(), routeSnapshotDigest: 'b'.repeat(64) }))
+    findOneAndUpdate.mockReturnValue(queryResult({ ...rows[0], status: 'stale' }))
+    await expect(listHisOperatorChangePlanDrafts(ownerId)).resolves.toBe(rows)
+    expect(findOneAndUpdate).toHaveBeenCalledWith(
+      { _id: draftId, ownerId, status: 'draft' },
+      { $set: { status: 'stale' } },
+      { new: true, runValidators: true },
+    )
   })
 })
