@@ -25,6 +25,7 @@ describe('HIS operator review records', () => {
 
   it('accepts only bounded, strict finding snapshots', () => {
     expect(hisOperatorReviewInputSchema.safeParse(finding).success).toBe(true)
+    expect(hisOperatorReviewInputSchema.safeParse({ ...finding, findingId: 'backup-empty:docker:server|node|qemu|103' }).success).toBe(true)
     expect(hisOperatorReviewInputSchema.safeParse({ ...finding, unexpected: true }).success).toBe(false)
     expect(hisOperatorReviewInputSchema.safeParse({ ...finding, findingId: 'bad id with spaces' }).success).toBe(false)
     expect(hisOperatorReviewInputSchema.safeParse({ ...finding, message: 'x'.repeat(201) }).success).toBe(false)
