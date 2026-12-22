@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildHisRouteDiagnosticMarkdown, buildHisRouteDiagnosticReport, findHisRouteDiagnosticEvidenceGaps } from './hisRouteDiagnosticReport'
+import { buildHisRouteDiagnosticJson, buildHisRouteDiagnosticMarkdown, buildHisRouteDiagnosticReport, findHisRouteDiagnosticEvidenceGaps } from './hisRouteDiagnosticReport'
 
 const finding = { code: 'dns-unresolved' as const, severity: 'error' as const, domain: 'app.example.com' }
 const base = {
@@ -45,6 +45,14 @@ describe('SWAG route diagnostic report', () => {
   it('reports ambiguous and unassigned mappings as review gaps', () => {
     expect(findHisRouteDiagnosticEvidenceGaps({ ...base.evidence, guestMapping: 'ambiguous', certificateMapping: 'ambiguous' })).toEqual(['guest-mapping-ambiguous', 'certificate-mapping-ambiguous'])
     expect(findHisRouteDiagnosticEvidenceGaps({ ...base.evidence, guestMapping: 'unassigned' })).toContain('guest-mapping-unassigned')
+  })
+
+  it('exports a versioned JSON document that round-trips the complete report', () => {
+    const report = buildHisRouteDiagnosticReport({ ...base, evidence: { ...base.evidence, dns: 'unknown', proxmoxInventory: 'partial' } })
+    const json = buildHisRouteDiagnosticJson(report)
+    expect(JSON.parse(json)).toEqual({ schemaVersion: 1, report })
+    expect(json).toContain('"schemaVersion": 1')
+    expect(JSON.parse(json).report.evidenceGaps).toContain('dns-unknown')
   })
 
   it('requires an explicit positive freshness threshold', () => {
