@@ -215,7 +215,8 @@ applicationDeploymentsRouter.get('/:planId/export', asyncHandler(async (req, res
   const content = renderApplicationDeploymentPlanExport({
     _id: String(plan._id), planDigest: plan.planDigest, status: plan.status,
     staleReasons: plan.staleReasons, createdAt: plan.createdAt, expiresAt: plan.expiresAt,
-    approvedAt: plan.approvedAt, approvedDigest: plan.approvedDigest, preview: plan.preview,
+    approvedAt: plan.approvedAt, approvedDigest: plan.approvedDigest,
+    revokedAt: plan.revokedAt, revokedDigest: plan.revokedDigest, preview: plan.preview,
   }, parsed.data.format)
   res.setHeader('Cache-Control', 'no-store')
   res.setHeader('Content-Disposition', `attachment; filename="proxui-plan-${planId.data}.${parsed.data.format === 'json' ? 'json' : 'md'}"`)
