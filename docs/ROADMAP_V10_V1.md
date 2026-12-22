@@ -33,7 +33,7 @@ This document defines the remaining integration and release work after the V0.9 
 ### Security
 - [ ] Independent security review of authentication, session/CSRF/Origin controls, role boundaries and owner isolation.
 - [ ] Verify all secret-bearing fields are encrypted at rest, never logged, never exported and never returned by APIs.
-- [ ] Document key generation, rotation, backup and emergency revocation for Proxmox credentials, application secrets and agent identities.
+- [x] Document key generation, backup and emergency revocation; add versioned AES-256-GCM key IDs and an offline compare-and-set rotation command for Proxmox credentials and application secrets.
 - [ ] Verify Proxmox URL/IP/CIDR restrictions, TLS validation, mTLS client identity and certificate revocation.
 - [ ] Verify there is no remote shell, arbitrary command, arbitrary path or unbounded URL execution surface.
 - [ ] Keep remote mutating execution disabled until disposable preproduction, independent review and explicit human GO are recorded.
