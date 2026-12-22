@@ -153,22 +153,27 @@ export async function getActiveHisAdapterPublicKey(input: {
 }
 
 export async function verifyAndConsumeTrustedAdapterPlanRequest(input: {
-  ownerId: string; keyId: string; instanceId: string; target: SignedAdapterTarget; envelope: unknown; now?: Date
+  ownerId: string; keyId: string; instanceId: string; target: SignedAdapterTarget; envelope: unknown;
+  adapterId: string; adapterVersion: string; now?: Date
 }) {
   const publicKey = await getActiveHisAdapterPublicKey(input)
   return verifyAndConsumeAdapterPlanRequest({
-    ownerId: input.ownerId, envelope: input.envelope, publicKey, expectedTarget: input.target, now: input.now,
+    ownerId: input.ownerId, envelope: input.envelope, publicKey, expectedTarget: input.target,
+    expectedAdapterId: input.adapterId, expectedAdapterVersion: input.adapterVersion, now: input.now,
   })
 }
 
 export async function verifyAndPersistTrustedAdapterReceipt(input: {
   ownerId: string; keyId: string; instanceId: string; target: SignedAdapterTarget
-  receipt: unknown; expectedRequestId: string; expectedPlanDigest: string; now?: Date
+  receipt: unknown; expectedRequestId: string; expectedNonce: string; expectedPlanDigest: string;
+  adapterId: string; adapterVersion: string; now?: Date
 }) {
   const publicKey = await getActiveHisAdapterPublicKey(input)
   return verifyAndPersistAdapterReceipt({
     ownerId: input.ownerId, receipt: input.receipt, publicKey, expectedTarget: input.target,
-    expectedRequestId: input.expectedRequestId, expectedPlanDigest: input.expectedPlanDigest, now: input.now,
+    expectedRequestId: input.expectedRequestId, expectedNonce: input.expectedNonce,
+    expectedPlanDigest: input.expectedPlanDigest, expectedAdapterId: input.adapterId,
+    expectedAdapterVersion: input.adapterVersion, now: input.now,
   })
 }
 
