@@ -90,4 +90,39 @@ describe('declarative application template DSL', () => {
     resources.resources.recommended.memoryMiB = 1024
     expect(applicationDeploymentTemplateInputSchema.safeParse(resources).success).toBe(false)
   })
+
+  it('enforces string length and explicit allowed-value constraints', () => {
+    const value = input()
+    ;(value.parameters as Array<Record<string, unknown>>)[0] = {
+      key: 'PAPERLESS_URL', type: 'string', required: true, description: 'Public URL',
+      minLength: 8, maxLength: 32, allowedValues: ['https://paperless.test'],
+    }
+    const spec = applicationDeploymentTemplateInputSchema.parse(value)
+    const valid = { PAPERLESS_URL: 'https://paperless.test', PAPERLESS_SECRET_KEY: { secretRef: 'vault.key' } }
+    expect(validateApplicationTemplateParameters(spec, valid).values.PAPERLESS_URL).toBe('https://paperless.test')
+    expect(() => validateApplicationTemplateParameters(spec, { ...valid, PAPERLESS_URL: 'short' })).toThrow()
+    expect(() => validateApplicationTemplateParameters(spec, { ...valid, PAPERLESS_URL: 'https://other.test' })).toThrow()
+  })
+
+  it('rejects unsafe integer values and malformed secret references', () => {
+    const value = input()
+    ;(value.parameters as Array<Record<string, unknown>>)[2] = {
+      key: 'PAPERLESS_PORT', type: 'integer', required: true, description: 'HTTP port',
+      minimum: 1, maximum: 65535,
+    }
+    const spec = applicationDeploymentTemplateInputSchema.parse(value)
+    expect(() => validateApplicationTemplateParameters(spec, {
+      PAPERLESS_URL: 'https://paperless.example.test',
+      PAPERLESS_SECRET_KEY: { secretRef: 'vault.key' },
+      PAPERLESS_PORT: Number.MAX_SAFE_INTEGER + 1,
+    })).toThrow()
+    for (const secretRef of ['../key', 'vault/key', '', 'x'.repeat(129)]) {
+      expect(() => validateApplicationTemplateParameters(spec, {
+        PAPERLESS_URL: 'https://paperless.example.test',
+        PAPERLESS_SECRET_KEY: { secretRef },
+        PAPERLESS_PORT: 8000,
+      })).toThrow()
+    }
+  })
+
 })
