@@ -40,12 +40,14 @@ describe('credential encryption', () => {
     delete process.env.PROXOS_ENCRYPTION_ACTIVE_KEY_ID
     const oldValue = encryptSecret('legacy-value')
     expect(oldValue.ciphertext.startsWith('legacy:')).toBe(true)
+    const legacyStoredValue = { ...oldValue, ciphertext: oldValue.ciphertext.slice('legacy:'.length) }
 
     process.env.PROXOS_ENCRYPTION_KEYRING_JSON = JSON.stringify({ legacy, v2: next })
     process.env.PROXOS_ENCRYPTION_ACTIVE_KEY_ID = 'v2'
     const newValue = encryptSecret('rotated-value')
     expect(newValue.ciphertext.startsWith('v2:')).toBe(true)
     expect(decryptSecret(oldValue)).toBe('legacy-value')
+    expect(decryptSecret(legacyStoredValue)).toBe('legacy-value')
     expect(decryptSecret(newValue)).toBe('rotated-value')
   })
 
