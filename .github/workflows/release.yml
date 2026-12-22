@@ -27,7 +27,8 @@ jobs:
         run: |
           set -euo pipefail
           for ((attempt=1; attempt<=60; attempt++)); do
-            payload="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&per_page=20")"
+            api_path="repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${GITHUB_SHA}&per_page=20"
+            payload="$(gh api "$api_path")"
             latest="$(jq -r '[.workflow_runs[] | select(.event == "push" and .head_branch == env.RELEASE_TAG)] | first // {} | [.status // "", (.conclusion // "")] | @tsv' <<< "$payload")"
             read -r status conclusion <<< "$latest"
             if [[ -n "$status" && "$status" == "completed" ]]; then
