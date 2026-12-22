@@ -8,6 +8,7 @@ import { submitHisSwagPreflight } from '../services/his/client.js'
 import { listHisReconciliationRecords, recordHisReconciliationDecision } from '../services/his/reconciliation-records.js'
 import { acknowledgeHisOperatorFinding, listHisOperatorReviews } from '../services/his/operator-reviews.js'
 import { listHisStatusObservations } from '../services/his/status-history.js'
+import { listHisBackupPolicies, saveHisBackupPolicy } from '../services/his/backup-policies.js'
 import { apiRouter } from './index.js'
 
 vi.mock('../config/env.js', () => ({
@@ -39,6 +40,12 @@ vi.mock('../services/his/orchestration.js', () => ({
 vi.mock('../services/his/status-history.js', () => ({
   listHisStatusObservations: vi.fn(),
   recordHisStatusObservation: vi.fn(),
+}))
+
+vi.mock('../services/his/backup-policies.js', () => ({
+  listHisBackupPolicies: vi.fn(),
+  saveHisBackupPolicy: vi.fn(),
+  hisBackupPolicyInputSchema: { safeParse: (value: unknown) => ({ success: true, data: value }) },
 }))
 
 vi.mock('../services/his/operator-reviews.js', () => ({
@@ -110,6 +117,44 @@ describe('HIS routes', () => {
     expect(poll?.route?.stack[0]?.handle).toBe(requireAdmin)
   })
 
+
+  it('exposes owner-scoped backup policy reads and administrator-only writes', () => {
+    const read = hisRouter.stack.find((layer) => layer.route?.path === '/backup-policies' && (layer.route as unknown as { methods?: Record<string, boolean> }).methods?.get)
+    const write = hisRouter.stack.find((layer) => layer.route?.path === '/backup-policies/:serviceId')
+    expect(read?.route?.stack).toHaveLength(1)
+    expect(write?.route?.stack[0]?.handle).toBe(requireAdmin)
+  })
+
+  it('returns only the current owner backup policies', async () => {
+    vi.clearAllMocks()
+    const ownerId = '507f1f77bcf86cd799439011'
+    const policies = [{ serviceId: 'docker', enabled: true, maxAgeDays: 7, minimumArchives: 2 }]
+    vi.mocked(listHisBackupPolicies).mockResolvedValue(policies as never)
+    const route = hisRouter.stack.find((layer) => layer.route?.path === '/backup-policies')
+    const response = { setHeader: vi.fn(), json: vi.fn() }
+    await route?.route?.stack[0]?.handle({ session: { userId: ownerId } } as never, response as never, vi.fn())
+    expect(listHisBackupPolicies).toHaveBeenCalledWith(ownerId)
+    expect(response.json).toHaveBeenCalledWith({ policies })
+  })
+
+  it('saves and audits a strict per-service backup policy', async () => {
+    vi.clearAllMocks()
+    const ownerId = '507f1f77bcf86cd799439011'
+    const policy = { serviceId: 'docker', enabled: true, maxAgeDays: 5, minimumArchives: 4 }
+    vi.mocked(saveHisBackupPolicy).mockResolvedValue(policy as never)
+    const route = hisRouter.stack.find((layer) => layer.route?.path === '/backup-policies/:serviceId')
+    const response = { setHeader: vi.fn(), json: vi.fn() }
+    await route?.route?.stack[1]?.handle(
+      { session: { userId: ownerId }, params: { serviceId: 'docker' }, body: { enabled: true, maxAgeDays: 5, minimumArchives: 4 } } as never,
+      response as never,
+      vi.fn(),
+    )
+    expect(saveHisBackupPolicy).toHaveBeenCalledWith({ ownerId, actorId: ownerId, policy })
+    expect(recordAuditEvent).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+      action: 'his.backup.policy', targetId: 'docker',
+    }))
+    expect(response.json).toHaveBeenCalledWith({ policy })
+  })
 
   it('returns operator review history scoped to the current owner', async () => {
     vi.clearAllMocks()
