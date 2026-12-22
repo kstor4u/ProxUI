@@ -25,9 +25,20 @@ export async function acknowledgeHisOperatorFinding(input: {
   const parsed = hisOperatorReviewInputSchema.safeParse(input.finding)
   if (!parsed.success) throw new Error('Invalid operator finding')
   const reviewedAt = new Date()
-  return HisOperatorReview.findOneAndUpdate(
-    { ownerId: input.ownerId, findingId: parsed.data.findingId },
-    { $set: { ...parsed.data, ownerId: input.ownerId, actorId: input.actorId, reviewedAt } },
-    { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true },
-  ).lean()
+  const filter = { ownerId: input.ownerId, findingId: parsed.data.findingId }
+  const update = { $set: { ...parsed.data, ownerId: input.ownerId, actorId: input.actorId, reviewedAt } }
+  try {
+    return await HisOperatorReview.findOneAndUpdate(
+      filter,
+      update,
+      { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true },
+    ).lean()
+  } catch (error) {
+    if ((error as { code?: number }).code !== 11000) throw error
+    return HisOperatorReview.findOneAndUpdate(
+      filter,
+      update,
+      { new: true, runValidators: true },
+    ).lean()
+  }
 }
