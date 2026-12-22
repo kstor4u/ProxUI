@@ -1169,13 +1169,14 @@ onUnmounted(() => {
               <p v-if="statusJobs[service.id].result!.result.routeInventory!.error" class="muted">{{ t('Détail') }} : {{ statusJobs[service.id].result!.result.routeInventory!.error }}</p>
               <ul v-if="statusJobs[service.id].result!.result.routeInventory!.routes?.length" class="his-route-domain-list">
                 <li v-for="route in statusJobs[service.id].result!.result.routeInventory!.routes" :key="route.domain">
-                  <code>{{ route.domain }}</code><span class="muted">{{ t(route.serviceId ?? 'Non attribué') }}</span><span class="status-chip" :class="'status-' + (route.certificateCoverage === 'covered' ? 'succeeded' : route.certificateCoverage === 'unknown' ? 'queued' : 'failed')">{{ t(route.certificateCoverage === 'covered' ? 'Certificat couvrant' : route.certificateCoverage === 'not_covered' ? 'Certificat non couvrant' : 'Couverture à vérifier') }}</span>
+                  <code>{{ route.domain }}</code><span class="muted">{{ t(route.serviceId ?? 'Non attribué') }}</span><span class="status-chip" :class="'status-' + (route.certificateCoverage === 'covered' ? 'succeeded' : route.certificateCoverage === 'unknown' ? 'queued' : 'failed')">{{ t(route.certificateCoverage === 'covered' ? 'Certificat couvrant' : route.certificateCoverage === 'not_covered' ? 'Certificat non couvrant' : 'Couverture à vérifier') }}</span><span class="status-chip" :class="'status-' + (route.dnsStatus === 'resolved' ? 'succeeded' : route.dnsStatus === 'unresolved' ? 'failed' : 'queued')">{{ t(route.dnsStatus === 'resolved' ? 'DNS résolu' : route.dnsStatus === 'unresolved' ? 'DNS non résolu' : 'DNS inconnu') }}</span>
                 </li>
               </ul>
               <ul v-else-if="statusJobs[service.id].result!.result.routeInventory!.domains.length" class="his-route-domain-list">
                 <li v-for="domain in statusJobs[service.id].result!.result.routeInventory!.domains" :key="domain"><code>{{ domain }}</code></li>
               </ul>
               <p v-else class="muted">{{ t('Aucun domaine détecté dans la configuration Nginx.') }}</p>
+              <p class="muted">{{ t('La résolution DNS est vérifiée depuis le résolveur de l’hôte Proxmox, pas depuis les clients.') }}</p>
               <strong>{{ t('Certificats TLS') }}</strong>
               <ul v-if="statusJobs[service.id].result!.result.routeInventory!.certificates.length" class="his-route-cert-list">
                 <li v-for="certificate in statusJobs[service.id].result!.result.routeInventory!.certificates" :key="certificate.name">
