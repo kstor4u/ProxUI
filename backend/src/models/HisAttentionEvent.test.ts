@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { HisAttentionEvent } from './HisAttentionEvent'
+import { HisAttentionEvent } from './HisAttentionEvent.js'
 
 const valid = {
   ownerId: '507f1f77bcf86cd799439011',
@@ -39,8 +39,8 @@ describe('HisAttentionEvent model', () => {
   })
 
   it('defines owner-scoped uniqueness and bounded-retention indexes', () => {
-    const indexes = HisAttentionEvent.schema.indexes()
+    const indexes = HisAttentionEvent.schema.indexes() as Array<[Record<string, number>, { unique?: boolean; expireAfterSeconds?: number }]>
     expect(indexes).toContainEqual([{ ownerId: 1, fingerprint: 1 }, { unique: true, background: true }])
-    expect(indexes.some(([fields, options]) => 'expiresAt' in fields && options.expireAfterSeconds === 0)).toBe(true)
+    expect(indexes.some(([fields, options]) => fields.expiresAt === 1 && options.expireAfterSeconds === 0)).toBe(true)
   })
 })
