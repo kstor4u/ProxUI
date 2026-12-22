@@ -183,7 +183,7 @@ describe('HIS operator diagnostics', () => {
         routeInventory: {
           status: 'complete',
           certificates: [{ name: 'example.com', expiresAt: null, state: 'expired' }],
-          routes: [{ domain: 'app.example.com', serviceId: 'docker', certificateCoverage: 'not_covered' }],
+          routes: [{ domain: 'app.example.com', serviceId: 'docker', certificateCoverage: 'not_covered', dnsStatus: 'resolved' }],
         },
       } } },
     }, {
