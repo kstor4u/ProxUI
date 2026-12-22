@@ -16,7 +16,7 @@ import {
 const ownerId = '507f1f77bcf86cd799439011'
 const actorId = '507f1f77bcf86cd799439012'
 const planId = '507f1f77bcf86cd799439013'
-const key = '123e4567-e89b-42d3-a456-426614174000'
+const key = '00000000-0000-4000-8000-000000000001'
 const now = new Date('2026-12-22T12:00:00.000Z')
 const freshness = () => ({
   generatedAt: now.toISOString(), expiresAt: '2026-12-22T12:05:00.000Z',
