@@ -682,7 +682,7 @@ async function acknowledgeOperatorFinding(finding: { id: string; severity: 'crit
       severity: finding.severity,
       serviceId: finding.serviceId,
       message: finding.message,
-      ...(finding.detail ? { detail: finding.detail } : {}),
+      ...(finding.detail ? { detail: finding.detail.slice(0, 256) } : {}),
       recommendation: finding.recommendation,
     })
     operatorReviews.value = { ...operatorReviews.value, [finding.id]: response.data.review }
