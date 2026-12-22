@@ -23,7 +23,7 @@ import { syncHisVersionSource } from './version-source-sync.js'
 const ownerId = '507f1f77bcf86cd799439011'
 const allowlist = { githubRepositories: ['acme/docker'], registryHosts: [], aptPackages: [], serviceIds: [] }
 const policy = { ownerId, serviceId: 'docker', sourceKind: 'github-release', sourceId: 'acme/docker', enabled: true, maxAgeSeconds: 3600 }
-const record = { serviceId: 'docker', sourceKind: 'github-release', sourceId: 'acme/docker', status: 'ok', value: '2.0.0' }
+const record = { serviceId: 'docker', sourceKind: 'github-release', sourceId: 'acme/docker', status: 'ok', value: '2.0.0', observedAt: new Date('2026-12-22T11:00:00.000Z'), maxAgeSeconds: 3600 }
 
 function preparePolicy(value = policy) {
   mocks.policyFindOne.mockReturnValue({ lean: vi.fn().mockResolvedValue(value) })
