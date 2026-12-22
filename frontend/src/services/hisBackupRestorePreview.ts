@@ -43,6 +43,7 @@ export type HisBackupRestorePreview = {
     status: 'matched' | 'mismatch' | 'unknown'
     checks: Array<{ field: 'archive-name' | 'metadata-vmid'; status: 'matched' | 'mismatch' | 'unknown'; detail: string }>
   }
+  evidenceAssessment: { status: 'metadata-aligned' | 'review-required' | 'inconsistent'; reasons: string[] }
   integrityVerified: false
   executionAvailable: false
 }
@@ -115,6 +116,15 @@ export function buildHisBackupRestorePreview(input: HisBackupRestorePreviewInput
     : identityChecks.every((check) => check.status === 'matched') ? 'matched' : 'unknown'
   const metadataStatus = metadataChecks.some((check) => check.status === 'invalid') ? 'invalid'
     : metadataChecks.some((check) => check.status === 'missing') ? 'incomplete' : 'complete'
+  const evidenceReasons: string[] = []
+  if (identityStatus !== 'matched') evidenceReasons.push(identityStatus === 'mismatch' ? 'L’identité de l’archive ne correspond pas à la source.' : 'L’identité de l’archive reste à confirmer.')
+  if (formatStatus !== 'compatible') evidenceReasons.push(formatStatus === 'incompatible' ? 'Le format est incompatible avec le type d’invité.' : 'Le format de l’archive reste à confirmer.')
+  if (metadataStatus !== 'complete') evidenceReasons.push(metadataStatus === 'invalid' ? 'Les métadonnées date/taille sont invalides.' : 'Les métadonnées date/taille sont incomplètes.')
+  if (freshnessStatus !== 'within-policy') evidenceReasons.push(freshnessStatus === 'beyond-policy' ? 'La fraîcheur dépasse la politique configurée.' : 'La fraîcheur ne peut pas être validée selon une politique configurée.')
+  if (depthStatus !== 'meets-policy') evidenceReasons.push(depthStatus === 'below-policy' ? 'La profondeur visible est inférieure à la politique.' : 'La profondeur ne peut pas être validée selon une politique configurée.')
+  const inconsistent = identityStatus === 'mismatch' || formatStatus === 'incompatible' || metadataStatus === 'invalid' || freshnessStatus === 'beyond-policy' || depthStatus === 'below-policy'
+  const evidenceStatus = inconsistent ? 'inconsistent'
+    : evidenceReasons.length ? 'review-required' : 'metadata-aligned'
   return {
     id: [input.serviceId, input.target.serverId, input.target.node, input.target.type, input.target.vmid, input.archive.volid].join(':'),
     serviceId: input.serviceId,
@@ -128,6 +138,7 @@ export function buildHisBackupRestorePreview(input: HisBackupRestorePreviewInput
     depthAssessment: { status: depthStatus, ...(input.archiveCount !== undefined ? { archiveCount: input.archiveCount } : {}), ...(input.retentionPolicy ? { minimumArchives: input.retentionPolicy.minimumArchives } : {}), detail: depthDetail },
     freshnessAssessment: { status: freshnessStatus, ...(ageDays !== undefined ? { ageDays } : {}), ...(input.retentionPolicy ? { maxAgeDays: input.retentionPolicy.maxAgeDays } : {}), detail: freshnessDetail },
     formatAssessment: { status: formatStatus, ...(normalizedFormat ? { format: normalizedFormat } : {}), detail: formatDetail },
+    evidenceAssessment: { status: evidenceStatus, reasons: evidenceReasons },
     integrityVerified: false,
     checks: [
       'Confirmer l’identité du serveur, du nœud, du type et du VMID source.',
