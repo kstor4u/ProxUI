@@ -77,7 +77,7 @@ describe('credential encryption', () => {
   it('rejects conflicting legacy and keyring definitions', () => {
     process.env.PROXOS_ENCRYPTION_KEY = Buffer.alloc(32, 1).toString('base64')
     process.env.PROXOS_ENCRYPTION_KEYRING_JSON = JSON.stringify({ legacy: Buffer.alloc(32, 2).toString('base64') })
-    expect(() => encryptSecret('secret')).toThrow(/conflicts with the legacy keyring/)
+    expect(() => encryptSecret('secret')).toThrow(/conflicts with the configured keyring/)
   })
 
   it('handles valid key IDs that collide with Object prototype properties', () => {
