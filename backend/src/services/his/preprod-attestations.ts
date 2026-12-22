@@ -61,6 +61,12 @@ export async function submitHisAgentPreprodAttestation(input: {
     || !validateChecks(input.checks)) {
     throw new HisAgentPreprodError('invalid', 'Disposable pre-production attestation is invalid or incomplete.')
   }
+  const pendingKey = await HisAdapterTrustKey.findOne({
+    ownerId: input.ownerId, instanceId: input.instanceId, fingerprint: input.keyFingerprint, status: 'pending',
+    'target.serverId': input.target.serverId, 'target.guestType': input.target.guestType,
+    'target.guestId': input.target.guestId, 'target.instanceId': input.target.instanceId,
+  }).select('_id').lean()
+  if (!pendingKey) throw new HisAgentPreprodError('not_found', 'A pending key with this exact fingerprint and target is required before pre-production submission.')
   const attestationDigest = digestAttestation(input)
   try {
     return await HisAgentPreprodAttestation.create({
