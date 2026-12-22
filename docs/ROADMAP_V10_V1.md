@@ -43,7 +43,7 @@ This document defines the remaining integration and release work after the V0.9 
 - [ ] Verify MongoDB indexes, startup migrations, readiness/liveness behavior and recovery after database interruption.
 - [ ] Exercise backup creation, restore, integrity verification and documented recovery objectives.
 - [ ] Validate bounded concurrency, timeouts, retries, idempotency and behavior during partial Proxmox/agent outages.
-- [ ] Publish operator runbooks for install, upgrade, backup/restore, credential rotation, incident response and rollback.
+- [x] Publish the V1 production runbook for install, upgrade, backup/restore, credential handling, incident response and rollback; automated encryption-key rotation remains unavailable and is explicitly gated.
 
 ### Release engineering
 - [ ] All CI jobs green on the exact release commit: frontend, backend, host-agent, HIS-agent, dependency audit and container/Compose validation.
