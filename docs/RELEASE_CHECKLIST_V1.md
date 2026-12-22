@@ -31,7 +31,7 @@ The tag workflow waits for successful CI on the exact tagged commit before it bu
 - Publishes a source archive, SBOM, `IMAGE_DIGESTS.txt`, checksums and signature/certificate pairs.
 - Generates GitHub release notes.
 
-Verify the published artifacts using [the production runbook](PRODUCTION_RUNBOOK_V1.md). Confirm the GitHub release tag resolves to the same commit SHA that passed CI.
+Download all release assets into one directory and run `scripts/verify-release.sh <release-directory> <tag>` with Cosign installed. This verifies the signed checksums, source archive, SBOM and immutable GHCR image signatures. Confirm the GitHub release tag resolves to the same commit SHA that passed CI. Then follow [the production runbook](PRODUCTION_RUNBOOK_V1.md).
 
 ## 3. Production approval gate
 
