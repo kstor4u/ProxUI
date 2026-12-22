@@ -1,0 +1,65 @@
+import { describe, expect, it } from 'vitest'
+import { applicationDeploymentTemplateInputSchema, buildApplicationDeploymentTemplate } from './application-template.js'
+
+const input = () => ({
+  schemaVersion: 1,
+  templateId: 'paperless-default',
+  appId: 'paperless-ngx',
+  appVersion: '2.14.7',
+  guestType: 'lxc',
+  architecture: 'amd64',
+  resources: {
+    minimum: { vcpu: 2, memoryMiB: 2048, diskGiB: 20 },
+    recommended: { vcpu: 4, memoryMiB: 4096, diskGiB: 80 },
+  },
+  disk: { storageClass: 'ssd-thin', sizeGiB: 80 },
+  network: { bridge: 'vmbr0', vlanTag: 20, firewall: true },
+  ports: [{ name: 'web', protocol: 'tcp', guestPort: 8000, hostPort: 18000 }],
+  volumes: [{ name: 'data', storageClass: 'ssd-thin', sizeGiB: 100, mountPath: '/srv/paperless/data' }],
+  dependencies: [{ appId: 'postgresql', versionConstraint: '^16.0.0' }],
+  parameters: [
+    { key: 'PAPERLESS_URL', type: 'string', required: true, description: 'Public application URL' },
+    { key: 'PAPERLESS_SECRET_KEY', type: 'secret', required: true, description: 'Secret key reference' },
+    { key: 'PAPERLESS_PORT', type: 'integer', required: false, description: 'HTTP port', defaultValue: 8000, minimum: 1, maximum: 65535 },
+  ],
+})
+
+describe('declarative application template DSL', () => {
+  it('builds a deterministic, unverified and non-executable template', () => {
+    const first = buildApplicationDeploymentTemplate(input())
+    const second = buildApplicationDeploymentTemplate(input())
+    expect(first.specDigest).toMatch(/^[a-f0-9]{64}$/)
+    expect(first.specDigest).toBe(second.specDigest)
+    expect(first.trustState).toBe('unverified')
+    expect(first.executionAvailable).toBe(false)
+  })
+
+  it('rejects shell, command, script and arbitrary URL injection fields', () => {
+    expect(applicationDeploymentTemplateInputSchema.safeParse({ ...input(), command: 'sh -c id' }).success).toBe(false)
+    expect(applicationDeploymentTemplateInputSchema.safeParse({ ...input(), script: 'curl | sh' }).success).toBe(false)
+    const value = input()
+    ;(value.parameters[0] as Record<string, unknown>).url = 'https://attacker.invalid'
+    expect(applicationDeploymentTemplateInputSchema.safeParse(value).success).toBe(false)
+  })
+
+  it('rejects secret defaults, unsafe mount paths and duplicate parameter or volume names', () => {
+    const secretDefault = input()
+    ;(secretDefault.parameters as Array<Record<string, unknown>>)[1] = { key: 'SECRET', type: 'secret', required: true, description: 'Secret', defaultValue: 'plaintext' }
+    expect(applicationDeploymentTemplateInputSchema.safeParse(secretDefault).success).toBe(false)
+    const unsafePath = input()
+    unsafePath.volumes[0]!.mountPath = '/srv/../etc'
+    expect(applicationDeploymentTemplateInputSchema.safeParse(unsafePath).success).toBe(false)
+    const duplicate = input()
+    duplicate.parameters.push({ key: 'PAPERLESS_URL', type: 'string', required: false, description: 'Duplicate' })
+    expect(applicationDeploymentTemplateInputSchema.safeParse(duplicate).success).toBe(false)
+  })
+
+  it('rejects duplicate host ports and undersized resource profiles', () => {
+    const ports = input()
+    ports.ports.push({ name: 'admin', protocol: 'tcp', guestPort: 9000, hostPort: 18000 })
+    expect(applicationDeploymentTemplateInputSchema.safeParse(ports).success).toBe(false)
+    const resources = input()
+    resources.resources.recommended.memoryMiB = 1024
+    expect(applicationDeploymentTemplateInputSchema.safeParse(resources).success).toBe(false)
+  })
+})
