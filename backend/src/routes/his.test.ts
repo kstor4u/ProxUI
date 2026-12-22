@@ -4,9 +4,10 @@ import { requireAdmin } from '../middleware/require-admin.js'
 import { hisRouter } from './his.js'
 import { recordAuditEvent } from '../services/audit/record.js'
 import { cancelHisOperationPlan, getHisOperationPlan, HisOrchestrationError, rejectHisOperationPlan, requestHisPlanExecution } from '../services/his/orchestration.js'
-import { submitHisSwagPreflight } from '../services/his/client.js'
+import { getHisStatusJob, submitHisSwagPreflight } from '../services/his/client.js'
 import { listHisReconciliationRecords, recordHisReconciliationDecision } from '../services/his/reconciliation-records.js'
 import { acknowledgeHisOperatorFinding, listHisOperatorReviews } from '../services/his/operator-reviews.js'
+import { listHisStatusObservations, recordHisStatusObservation } from '../services/his/status-history.js'
 import { apiRouter } from './index.js'
 
 vi.mock('../config/env.js', () => ({
@@ -33,6 +34,11 @@ vi.mock('../services/his/orchestration.js', () => ({
   },
   rejectHisOperationPlan: vi.fn(),
   requestHisPlanExecution: vi.fn(),
+}))
+
+vi.mock('../services/his/status-history.js', () => ({
+  listHisStatusObservations: vi.fn(),
+  recordHisStatusObservation: vi.fn(),
 }))
 
 vi.mock('../services/his/operator-reviews.js', () => ({
@@ -149,6 +155,35 @@ describe('HIS routes', () => {
     }))
     expect(response.status).toHaveBeenCalledWith(200)
     expect(response.json).toHaveBeenCalledWith({ review })
+  })
+
+  it('exposes owner-scoped read-only HIS status history', () => {
+    const history = hisRouter.stack.find((layer) => layer.route?.path === '/status-history')
+    expect(history?.route?.stack).toHaveLength(1)
+    expect(listHisStatusObservations).toBeDefined()
+  })
+
+  it('persists successful status results without blocking the job response on history failure', async () => {
+    vi.clearAllMocks()
+    const ownerId = '507f1f77bcf86cd799439011'
+    const job = {
+      jobId: '4c7f7b10-8f31-4c0d-b5de-6f7a5b1d1b11',
+      status: 'succeeded',
+      result: { result: { serviceId: 'swag' } },
+    }
+    vi.mocked(getHisStatusJob).mockResolvedValue(job as never)
+    vi.mocked(recordHisStatusObservation).mockRejectedValue(new Error('database unavailable'))
+    const route = hisRouter.stack.find((layer) => layer.route?.path === '/jobs/:jobId')
+    const response = { setHeader: vi.fn(), json: vi.fn() }
+    const error = vi.fn()
+    await route?.route?.stack[1]?.handle(
+      { session: { userId: ownerId }, params: { jobId: job.jobId }, query: { serviceId: 'swag' } } as never,
+      response as never,
+      error,
+    )
+    expect(recordHisStatusObservation).toHaveBeenCalledWith(ownerId, job)
+    expect(response.json).toHaveBeenCalledWith({ job })
+    expect(error).not.toHaveBeenCalled()
   })
 
   it('exposes owner-scoped operator review history and administrator-only acknowledgements', () => {
