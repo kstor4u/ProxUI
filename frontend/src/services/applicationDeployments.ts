@@ -145,7 +145,6 @@ export async function createApplicationDeploymentPreviewBatch(input: {
   templateId: string
   appVersion: string
   serverId: string
-  node: string
   targets: Array<{ node: string; guestId: number }>
   parameters?: Record<string, unknown>
 }) {
