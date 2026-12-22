@@ -1,13 +1,14 @@
+import { generateKeyPairSync, sign } from 'node:crypto'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { find, countDocuments, create } = vi.hoisted(() => ({
-  find: vi.fn(), countDocuments: vi.fn(), create: vi.fn(),
+const { find, countDocuments, create, findOne, findOneAndUpdate } = vi.hoisted(() => ({
+  find: vi.fn(), countDocuments: vi.fn(), create: vi.fn(), findOne: vi.fn(), findOneAndUpdate: vi.fn(),
 }))
 vi.mock('../models/ApplicationCatalogEntry.js', () => ({
-  ApplicationCatalogEntry: { find, countDocuments, create },
+  ApplicationCatalogEntry: { find, countDocuments, create, findOne, findOneAndUpdate },
 }))
 
-import { createApplicationCatalogEntry, listApplicationCatalogEntries } from './application-catalog-repository.js'
+import { createApplicationCatalogEntry, listApplicationCatalogEntries, verifyAndStoreApplicationCatalogSignature } from './application-catalog-repository.js'
 
 const ownerId = '507f1f77bcf86cd799439011'
 const actorId = '507f1f77bcf86cd799439012'
@@ -61,6 +62,30 @@ describe('application catalog repository', () => {
       ownerId, createdBy: actorId, trustState: 'unverified', executionAvailable: false,
     }))
     expect(result.executionAvailable).toBe(false)
+  })
+
+
+  it('stores the signature result only against the exact owner and immutable definition digest', async () => {
+    const pair = generateKeyPairSync('ed25519')
+    const entry = { schemaVersion: 1, appId: 'paperless-ngx', version: '2.14.7', definitionDigest: 'a'.repeat(64) }
+    const signature = sign(null, Buffer.from(JSON.stringify(entry)), pair.privateKey).toString('base64')
+    const currentQuery = query(entry)
+    findOne.mockReturnValue(currentQuery)
+    const updated = { ...entry, trustState: 'trusted' }
+    const updateQuery = query(updated)
+    findOneAndUpdate.mockReturnValue(updateQuery)
+    const result = await verifyAndStoreApplicationCatalogSignature({
+      ownerId, appId: entry.appId, version: entry.version,
+      signature: { keyId: 'release', signature, signedAt: '2026-12-22T12:00:00.000Z' },
+      trustedKeys: { release: pair.publicKey.export({ type: 'spki', format: 'pem' }).toString() },
+      now: new Date('2026-12-22T12:01:00.000Z'),
+    })
+    expect(result.verification.trustState).toBe('trusted')
+    expect(findOne.mock.calls[0][0]).toEqual({ ownerId, appId: entry.appId, version: entry.version })
+    expect(findOneAndUpdate.mock.calls[0][0]).toEqual({
+      ownerId, appId: entry.appId, version: entry.version, definitionDigest: entry.definitionDigest,
+    })
+    expect(findOneAndUpdate.mock.calls[0][1].$set.trustState).toBe('trusted')
   })
 
   it('rejects invalid owner or actor identities before persistence', async () => {
