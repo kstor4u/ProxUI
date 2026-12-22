@@ -745,6 +745,8 @@ const english: Record<string, string> = {
   'Couverture à vérifier': 'Coverage needs review',
   'Certificat non couvrant': 'Certificate does not cover route',
   'Certificat couvrant': 'Certificate covers route',
+  'Certificats Let’s Encrypt non référencés par les routes': 'Let’s Encrypt certificates not referenced by routes',
+  'Aucun certificat Let’s Encrypt non référencé détecté.': 'No unreferenced Let’s Encrypt certificate detected.',
   'Noms DNS du certificat': 'Certificate DNS names',
   'Routes publiées via SWAG': 'Routes published through SWAG',
   'Webapps': 'Web apps',
