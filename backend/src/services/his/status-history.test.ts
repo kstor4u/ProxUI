@@ -79,6 +79,33 @@ describe('HIS status observation history', () => {
     expect(update.$setOnInsert).not.toHaveProperty('certificates')
   })
 
+  it('changes the snapshot digest when observable DNS, TLS or route metadata changes', async () => {
+    findOneAndUpdate.mockReturnValue({ lean: vi.fn().mockResolvedValue(null) })
+    await recordHisStatusObservation(ownerId, job)
+    const first = findOneAndUpdate.mock.calls[0][1].$setOnInsert.routeSnapshotDigest
+    const changedJob = {
+      ...job,
+      jobId: '5d8e8f20-9f42-4c3b-a1f0-7b6d5e4c3a21',
+      result: {
+        ...job.result!,
+        result: {
+          ...job.result!.result,
+          routeInventory: {
+            ...job.result!.result.routeInventory!,
+            routes: job.result!.result.routeInventory!.routes!.map((route) => ({
+              ...route, dnsStatus: route.domain === 'app.example.com' ? 'resolved' as const : route.dnsStatus,
+            })),
+          },
+        },
+      },
+    } as HisAgentJob
+    await recordHisStatusObservation(ownerId, changedJob)
+    const second = findOneAndUpdate.mock.calls[1][1].$setOnInsert.routeSnapshotDigest
+    expect(first).toMatch(/^[a-f0-9]{64}$/)
+    expect(second).toMatch(/^[a-f0-9]{64}$/)
+    expect(second).not.toBe(first)
+  })
+
   it('recovers from concurrent duplicate status observation inserts', async () => {
     const row = { jobId: job.jobId }
     findOneAndUpdate.mockReturnValueOnce({ lean: () => Promise.reject({ code: 11000 }) })
