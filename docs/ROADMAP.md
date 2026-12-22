@@ -161,3 +161,5 @@ La V0.7 reprend les meilleures idées de ces projets sans dupliquer leurs périm
 - [ ] Plans de correction déterministes soumis à approbation humaine.
 
 - [x] Brouillons de plans de correction DNS/TLS/routes, typés, digestés, idempotents, expirables et strictement non exécutables.
+
+- [x] Décision administrateur liée au digest d'un brouillon : revue manuelle ou rejet, atomique, auditée et sans déverrouillage d'exécution.
