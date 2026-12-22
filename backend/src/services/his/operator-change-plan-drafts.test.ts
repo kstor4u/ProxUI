@@ -30,7 +30,7 @@ const request = {
 }
 const acceptedReview = {
   ownerId, previewId, findingId: 'route-dns:app.example.com', serviceId: 'swag',
-  kind: 'dns-record-review', decision: 'accepted_for_planning', reviewedAt: new Date(),
+  kind: 'dns-record-review', decision: 'accepted_for_planning', reviewedAt: new Date(), routeSnapshotDigest: 'a'.repeat(64),
 }
 
 function latestSwagObservation(value: unknown) {
@@ -44,7 +44,7 @@ function queryResult(value: unknown) {
 describe('HIS operator change plan drafts', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    findLatestSwagObservation.mockReturnValue(latestSwagObservation({ observedAt: acceptedReview.reviewedAt }))
+    findLatestSwagObservation.mockReturnValue(latestSwagObservation({ observedAt: acceptedReview.reviewedAt, routeSnapshotDigest: 'a'.repeat(64) }))
     findReview.mockReturnValue({ lean: () => Promise.resolve(acceptedReview) })
     findOne.mockReturnValue({ lean: () => Promise.resolve({ previewId, ownerId }) })
   })
@@ -92,10 +92,10 @@ describe('HIS operator change plan drafts', () => {
 
   it('rejects drafts when SWAG observations are newer than the review or older than five minutes', async () => {
     findReview.mockReturnValue({ lean: () => Promise.resolve(acceptedReview) })
-    findLatestSwagObservation.mockReturnValue(latestSwagObservation({ observedAt: new Date(acceptedReview.reviewedAt.getTime() + 1) }))
+    findLatestSwagObservation.mockReturnValue(latestSwagObservation({ observedAt: new Date(acceptedReview.reviewedAt.getTime() + 1), routeSnapshotDigest: 'b'.repeat(64) }))
     await expect(createHisOperatorChangePlanDraft({ ownerId, actorId, previewId, request }))
       .rejects.toMatchObject({ code: 'expired' })
-    findLatestSwagObservation.mockReturnValue(latestSwagObservation({ observedAt: new Date(Date.now() - 5 * 60 * 1000 - 1) }))
+    findLatestSwagObservation.mockReturnValue(latestSwagObservation({ observedAt: new Date(Date.now() - 5 * 60 * 1000 - 1), routeSnapshotDigest: 'a'.repeat(64) }))
     await expect(createHisOperatorChangePlanDraft({ ownerId, actorId, previewId, request }))
       .rejects.toMatchObject({ code: 'expired' })
   })
