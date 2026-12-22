@@ -54,7 +54,7 @@ export function buildHisCatalogComparison(input: {
     const guestCompatible = !expected.length || trusted.some((entry) => expected.some((guestType) => entry.guestTypes.includes(guestType)))
     const hisDependencies = [...service.prerequisites].sort()
     const dependencyCompatible = trusted.some((entry) =>
-      JSON.stringify([...entry.dependencies.map((dependency) => dependency.appId)].sort()) === JSON.stringify(hisDependencies),
+      hisDependencies.every((dependencyId) => entry.dependencies.some((dependency) => dependency.appId === dependencyId)),
     )
     const status: HisCatalogComparisonStatus = !guestCompatible ? 'guest-type-mismatch'
       : !dependencyCompatible ? 'dependency-mismatch' : 'matched'
