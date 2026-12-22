@@ -220,7 +220,11 @@ export async function createLiveApplicationDeploymentPreview(input: {
       ?.sort((a, b) => a.id.localeCompare(b.id))
     const bridges = networkResult.value
       ?.filter((item) => item.type === 'bridge' && typeof item.iface === 'string' && /^[A-Za-z0-9_.:-]{1,64}$/.test(item.iface))
-      .map((item) => ({ name: item.iface }))
+      .map((item) => ({
+        name: item.iface,
+        ...(item.bridge_vlan_aware === true || item.bridge_vlan_aware === 1 ? { vlanAware: true }
+          : item.bridge_vlan_aware === false || item.bridge_vlan_aware === 0 ? { vlanAware: false } : {}),
+      }))
       ?.sort((a, b) => a.name.localeCompare(b.name))
     const cpuModel = statusResult.value?.cpuinfo?.model?.toLowerCase()
     const architecture = cpuModel && /\b(?:arm|cortex|neoverse)\b/.test(cpuModel) ? 'arm64'
