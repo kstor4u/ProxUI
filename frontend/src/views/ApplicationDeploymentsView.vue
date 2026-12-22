@@ -100,6 +100,12 @@ async function load() {
   } finally { loading.value = false }
 }
 
+async function openBatchResult(planId?: string) {
+  if (!planId) return
+  const plan = plans.value.find((item) => item._id === planId)
+  if (plan) await openPlan(plan)
+}
+
 async function openPlan(plan: ApplicationDeploymentPlan) {
   detailLoading.value = true
   error.value = ''
@@ -234,6 +240,7 @@ onMounted(async () => { await Promise.all([load(), loadOptions()]) })
           <small v-if="result.blockers?.length"> · {{ t('Bloqueurs') }}: {{ result.blockers.join(', ') }}</small>
           <small v-if="result.unknowns?.length"> · {{ t('Inconnus') }}: {{ result.unknowns.join(', ') }}</small>
           <small v-if="result.error"> · {{ result.error }}</small>
+          <button v-if="result.planId" class="text-button" type="button" @click="openBatchResult(result.planId)">{{ t('Ouvrir le plan') }}</button>
         </li></ul>
       </div>
     </section>
