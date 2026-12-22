@@ -260,7 +260,7 @@ def _validate_result(result: Any, service_id: str) -> None:
         if has_generic_status != has_generic_certificates:
             raise DispatchError("wrapper_route_inventory_invalid")
         if has_generic_status:
-            if inventory["unreferencedCertificatesStatus"] not in {"complete", "partial", "unavailable"}:
+            if not isinstance(inventory["unreferencedCertificatesStatus"], str) or inventory["unreferencedCertificatesStatus"] not in {"complete", "partial", "unavailable"}:
                 raise DispatchError("wrapper_route_inventory_invalid")
             validate_certificates(inventory["unreferencedCertificates"])
         if "error" in inventory and (not isinstance(inventory["error"], str) or not re.fullmatch(r"[a-z0-9_]{1,64}", inventory["error"])):
