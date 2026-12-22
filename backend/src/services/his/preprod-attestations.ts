@@ -105,6 +105,28 @@ export async function approveHisAgentPreprodAttestation(input: {
   return approved
 }
 
+export async function rejectHisAgentPreprodAttestation(input: {
+  ownerId: string; actorId: string; instanceId: string; runId: string
+  attestationDigest: string; confirmation: string; now?: Date
+}) {
+  const now = input.now ?? new Date()
+  if (![input.ownerId, input.actorId].every(Types.ObjectId.isValid)
+    || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.runId)
+    || !/^[A-Za-z0-9._:-]{1,128}$/.test(input.instanceId)
+    || !/^[a-f0-9]{64}$/.test(input.attestationDigest)
+    || input.confirmation !== 'REJECT ' + input.attestationDigest) {
+    throw new HisAgentPreprodError('invalid', 'Exact pre-production attestation rejection confirmation is required.')
+  }
+  const rejected = await HisAgentPreprodAttestation.findOneAndUpdate({
+    ownerId: input.ownerId, instanceId: input.instanceId, runId: input.runId,
+    attestationDigest: input.attestationDigest, status: 'submitted',
+  }, {
+    $set: { status: 'rejected', reviewedBy: input.actorId, reviewedAt: now },
+  }, { new: true, runValidators: true }).select('-ownerId -submittedBy -reviewedBy -revokedBy').lean()
+  if (!rejected) throw new HisAgentPreprodError('conflict', 'Submitted pre-production attestation is missing or changed.')
+  return rejected
+}
+
 export async function revokeHisAgentPreprodAttestation(input: {
   ownerId: string; actorId: string; instanceId: string; runId: string
   attestationDigest: string; confirmation: string; now?: Date
