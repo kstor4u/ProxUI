@@ -91,6 +91,20 @@ describe('HIS operator change plan drafts', () => {
         upstreamHost: '192.0.2.20', upstreamPort: 8080,
       } },
     })).rejects.toMatchObject({ code: 'invalid' })
+    await expect(createHisOperatorChangePlanDraft({
+      ownerId, actorId, previewId,
+      request: { idempotencyKey: 'route-review-02', proposal: {
+        routeFile: 'app.subdomain.conf', serviceId: 'unknown-service',
+        upstreamHost: '192.0.2.20', upstreamPort: 8080,
+      } },
+    })).rejects.toMatchObject({ code: 'invalid' })
+    await expect(createHisOperatorChangePlanDraft({
+      ownerId, actorId, previewId,
+      request: { idempotencyKey: 'route-review-03', proposal: {
+        routeFile: 'app.subdomain.conf', serviceId: 'docker',
+        upstreamHost: '999.999.999.999', upstreamPort: 8080,
+      } },
+    })).rejects.toMatchObject({ code: 'invalid' })
   })
 
   it('requires an exact digest and explicit impact acknowledgement for manual review', async () => {
