@@ -26,6 +26,7 @@ const deploymentPreviewSchema = z.object({
   inventoryDigest: z.string().regex(digestPattern),
   catalogDigest: z.string().regex(digestPattern),
   policyDigest: z.string().regex(digestPattern),
+  parameterDigest: z.string().regex(digestPattern),
   planDigest: z.string().regex(digestPattern),
   generatedAt: z.string().datetime(),
   expiresAt: z.string().datetime(),
@@ -53,7 +54,7 @@ function assertIdentity(ownerId: string, actorId?: string) {
 }
 
 function assertFreshness(freshness: ApplicationDeploymentPreviewFreshnessInput) {
-  if (![freshness.templateDigest, freshness.catalogDigest, freshness.inventoryDigest, freshness.policyDigest].every((value) => digestPattern.test(value))) {
+  if (![freshness.templateDigest, freshness.catalogDigest, freshness.inventoryDigest, freshness.policyDigest, freshness.parameterDigest].every((value) => digestPattern.test(value))) {
     throw new Error('Invalid deployment plan freshness digest')
   }
   if (!freshness.target.serverId || !freshness.target.node || !Number.isSafeInteger(freshness.target.guestId) || freshness.target.guestId < 100) {
@@ -83,6 +84,7 @@ export async function persistApplicationDeploymentPreview(
     || preview.catalogDigest !== freshness.catalogDigest
     || preview.inventoryDigest !== freshness.inventoryDigest
     || preview.policyDigest !== freshness.policyDigest
+    || preview.parameterDigest !== freshness.parameterDigest
     || preview.target.serverId !== freshness.target.serverId
     || preview.target.node !== freshness.target.node
     || preview.target.guestType !== freshness.target.guestType
