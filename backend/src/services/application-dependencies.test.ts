@@ -64,6 +64,22 @@ describe('application dependency resolver', () => {
       .toMatchObject({ status: 'unsupported', order: [], selected: {} })
   })
 
+  it('rejects unsafe integer versions and malformed runtime dependency constraints', () => {
+    const hugeVersion: ApplicationDependencyNode[] = [
+      { appId: 'root', version: '1.0.0', dependencies: [] },
+      { appId: 'overflow', version: '999999999999999999999.0.0', dependencies: [] },
+    ]
+    expect(resolveApplicationDependencies({ catalog: hugeVersion, root: { appId: 'root', version: '1.0.0' } }))
+      .toMatchObject({ status: 'unsupported', order: [], selected: {} })
+
+    for (const versionConstraint of ['latest', '==1.0.0', '^999999999999999999999.0.0', '1.0', '>=']) {
+      const malformed = catalog()
+      malformed[0]!.dependencies[0]!.versionConstraint = versionConstraint
+      expect(resolveApplicationDependencies({ catalog: malformed, root: { appId: 'paperless', version: '2.0.0' } }))
+        .toMatchObject({ status: 'unsupported', order: [], selected: {} })
+    }
+  })
+
   it('produces the same order when independent catalog entries are permuted', () => {
     const entries = catalog()
     const expected = resolveApplicationDependencies({ catalog: entries, root: { appId: 'paperless', version: '2.0.0' } })
