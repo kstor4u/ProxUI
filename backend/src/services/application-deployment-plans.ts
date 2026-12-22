@@ -24,6 +24,8 @@ const deploymentPreviewSchema = z.object({
     guestId: z.number().int().min(100).max(999999999),
   }).strict(),
   inventoryDigest: z.string().regex(digestPattern),
+  catalogDigest: z.string().regex(digestPattern),
+  policyDigest: z.string().regex(digestPattern),
   planDigest: z.string().regex(digestPattern),
   generatedAt: z.string().datetime(),
   expiresAt: z.string().datetime(),
@@ -78,7 +80,9 @@ export async function persistApplicationDeploymentPreview(
   }
   assertFreshness(freshness)
   if (preview.template.digest !== freshness.templateDigest
+    || preview.catalogDigest !== freshness.catalogDigest
     || preview.inventoryDigest !== freshness.inventoryDigest
+    || preview.policyDigest !== freshness.policyDigest
     || preview.target.serverId !== freshness.target.serverId
     || preview.target.node !== freshness.target.node
     || preview.target.guestType !== freshness.target.guestType
