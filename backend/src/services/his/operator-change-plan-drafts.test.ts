@@ -217,8 +217,9 @@ describe('HIS operator change plan drafts', () => {
     const activeQuery = { select: vi.fn().mockReturnThis(), lean: vi.fn().mockResolvedValue(rows) }
     const listQuery = queryResult(rows)
     findDrafts.mockReturnValueOnce(activeQuery).mockReturnValueOnce(listQuery)
-    findReview.mockReturnValue({ lean: () => Promise.resolve({ routeSnapshotDigest: 'a'.repeat(64) }) })
-    findLatestSwagObservation.mockReturnValue(latestSwagObservation({ observedAt: new Date(), routeSnapshotDigest: 'b'.repeat(64) }))
+    const reviewedAt = new Date()
+    findReview.mockReturnValue({ lean: () => Promise.resolve({ decision: 'accepted_for_planning', reviewedAt, routeSnapshotDigest: 'a'.repeat(64) }) })
+    findLatestSwagObservation.mockReturnValue(latestSwagObservation({ observedAt: new Date(reviewedAt.getTime() - 1000), routeSnapshotDigest: 'b'.repeat(64) }))
     findOneAndUpdate.mockReturnValue(queryResult({ ...rows[0], status: 'stale' }))
     await expect(listHisOperatorChangePlanDrafts(ownerId)).resolves.toBe(rows)
     expect(findOneAndUpdate).toHaveBeenCalledWith(
