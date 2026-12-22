@@ -19,6 +19,7 @@ jobs:
   ci-gate:
     name: Require green CI on the exact release commit
     runs-on: ubuntu-latest
+    timeout-minutes: 35
     steps:
       - name: Wait for tagged-commit CI
         env:
@@ -48,6 +49,7 @@ jobs:
     needs: ci-gate
     name: Build, attest and publish release images
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     steps:
       - name: Checkout
         uses: actions/checkout@v4
