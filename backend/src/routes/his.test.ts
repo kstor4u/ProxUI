@@ -181,8 +181,8 @@ describe('HIS routes', () => {
       response as never,
       error,
     )
+    await vi.waitFor(() => expect(response.json).toHaveBeenCalledWith({ job }))
     expect(recordHisStatusObservation).toHaveBeenCalledWith(ownerId, job)
-    expect(response.json).toHaveBeenCalledWith({ job })
     expect(error).not.toHaveBeenCalled()
   })
 
