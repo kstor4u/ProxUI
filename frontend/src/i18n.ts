@@ -711,8 +711,6 @@ const english: Record<string, string> = {
   'Sélectionner un type': 'Select a type',
   'Sélectionner une source': 'Select a source',
   'Sélectionner une méthode': 'Select a method',
-  'Copier le dossier de revue': 'Copy review runbook',
-  'Dossier copié': 'Runbook copied',
   'Impossible de copier le dossier.': 'Unable to copy the runbook.',
   'PRÉFÉRENCES': 'PREFERENCES',
   'Couverture à vérifier': 'Coverage needs review',
