@@ -127,6 +127,23 @@ jobs:
       - name: Run HIS agent tests
         run: python -m unittest discover -s installer/agent/tests -v
 
+  secret-scan:
+    name: Secret scanning - repository source
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Scan tracked source for leaked credentials
+        run: |
+          set +e
+          docker run --rm -v "$GITHUB_WORKSPACE:/repo" -v "$RUNNER_TEMP:/out" zricethezav/gitleaks:v8.25.0 detect --source=/repo --no-git --redact --report-format json --report-path /out/gitleaks.json --exit-code 1
+          scan_status=$?
+          if [[ -s "$RUNNER_TEMP/gitleaks.json" ]]; then
+            jq -r '.[] | [.RuleID, .File, (.StartLine | tostring), .Description] | @tsv' "$RUNNER_TEMP/gitleaks.json"
+          fi
+          exit "$scan_status"
+
   audit:
     name: Dependencies - production vulnerability audit
     runs-on: ubuntu-latest
@@ -159,6 +176,26 @@ jobs:
 
       - name: Build frontend image
         run: docker build -t proxos-frontend:ci ./frontend
+
+      - name: Scan backend image for fixed HIGH/CRITICAL vulnerabilities
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: proxos-backend:ci
+          format: table
+          vuln-type: os,library
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: 1
+
+      - name: Scan frontend image for fixed HIGH/CRITICAL vulnerabilities
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: proxos-frontend:ci
+          format: table
+          vuln-type: os,library
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: 1
 
       - name: Validate Compose configuration
         run: |
