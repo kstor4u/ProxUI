@@ -1,0 +1,89 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const { findOne, findOneAndUpdate, livePreview, revalidate, appendEvent } = vi.hoisted(() => ({
+  findOne: vi.fn(), findOneAndUpdate: vi.fn(), livePreview: vi.fn(), revalidate: vi.fn(), appendEvent: vi.fn(),
+}))
+vi.mock('../models/ApplicationDeploymentPlan.js', () => ({
+  ApplicationDeploymentPlan: { findOne, findOneAndUpdate },
+}))
+vi.mock('./application-deployment-live-preview.js', () => ({ createLiveApplicationDeploymentPreview: livePreview }))
+vi.mock('./application-deployment-plans.js', () => ({ revalidateApplicationDeploymentPlan: revalidate }))
+vi.mock('./application-deployment-plan-events.js', () => ({ appendApplicationDeploymentPlanEvent: appendEvent }))
+
+import { approveApplicationDeploymentPlan, ApplicationDeploymentApprovalError } from './application-deployment-approvals.js'
+
+const ownerId = '507f1f77bcf86cd799439011'
+const actorId = '507f1f77bcf86cd799439012'
+const planId = '507f1f77bcf86cd799439013'
+const digest = 'a'.repeat(64)
+const now = new Date('2026-12-22T12:00:00.000Z')
+const stored = () => ({
+  _id: planId, ownerId, idempotencyKey: '123e4567-e89b-42d3-a456-426614174000',
+  status: 'preview', planDigest: digest,
+  preview: {
+    template: { templateId: 'paperless-default', version: '2.14.7' },
+    target: { serverId: '507f1f77bcf86cd799439014', node: 'pve-1', guestId: 204 },
+  },
+})
+function query(value: unknown) { return { lean: vi.fn().mockResolvedValue(value) } }
+
+describe('application deployment approval', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('requires exact digest confirmation before reading a plan', async () => {
+    await expect(approveApplicationDeploymentPlan({
+      ownerId, actorId, planId, expectedPlanDigest: digest, confirmation: 'APPROVE wrong', allowedCidrs: [], now,
+    })).rejects.toBeInstanceOf(ApplicationDeploymentApprovalError)
+    expect(findOne).not.toHaveBeenCalled()
+  })
+
+  it('recollects live evidence and CAS-approves the exact fresh plan without execution', async () => {
+    findOne.mockReturnValue(query(stored()))
+    livePreview.mockResolvedValue({
+      preview: { planDigest: digest, readyForReview: true },
+      freshness: {
+        templateDigest: 'b'.repeat(64), catalogDigest: 'c'.repeat(64), inventoryDigest: 'd'.repeat(64),
+        policyDigest: 'e'.repeat(64), parameterDigest: 'f'.repeat(64),
+        target: { serverId: stored().preview.target.serverId, node: 'pve-1', guestType: 'lxc', guestId: 204 },
+      },
+    })
+    revalidate.mockResolvedValue({ canApprove: true, status: 'preview', staleReasons: [] })
+    const approved = { _id: planId, status: 'approved', planDigest: digest }
+    const updatedQuery = { select: vi.fn().mockReturnThis(), lean: vi.fn().mockResolvedValue(approved) }
+    findOneAndUpdate.mockReturnValue(updatedQuery)
+
+    await expect(approveApplicationDeploymentPlan({
+      ownerId, actorId, planId, expectedPlanDigest: digest, confirmation: 'APPROVE ' + digest,
+      parameters: {}, allowedCidrs: [], now,
+    })).resolves.toEqual(approved)
+
+    expect(livePreview).toHaveBeenCalledWith(expect.objectContaining({
+      persist: false, idempotencyKey: stored().idempotencyKey, guestId: 204,
+    }))
+    expect(revalidate).toHaveBeenCalledWith(ownerId, planId, expect.objectContaining({ parameterDigest: 'f'.repeat(64) }), now)
+    expect(findOneAndUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ _id: planId, ownerId, status: 'preview', planDigest: digest, expiresAt: { $gt: now } }),
+      { $set: { status: 'approved', approvedBy: actorId, approvedAt: now, approvedDigest: digest } },
+      { new: true, runValidators: true },
+    )
+    expect(appendEvent).toHaveBeenCalledWith(expect.objectContaining({ type: 'preview.approved', planDigest: digest }))
+  })
+
+  it('refuses approval when live evidence invalidates the plan', async () => {
+    findOne.mockReturnValue(query(stored()))
+    livePreview.mockResolvedValue({
+      preview: { planDigest: 'b'.repeat(64), readyForReview: true },
+      freshness: {
+        templateDigest: 'b'.repeat(64), catalogDigest: 'c'.repeat(64), inventoryDigest: 'd'.repeat(64),
+        policyDigest: 'e'.repeat(64), parameterDigest: 'f'.repeat(64),
+        target: { serverId: stored().preview.target.serverId, node: 'pve-1', guestType: 'lxc', guestId: 204 },
+      },
+    })
+    revalidate.mockResolvedValue({ canApprove: false, status: 'invalidated', staleReasons: ['inventory_changed'] })
+    await expect(approveApplicationDeploymentPlan({
+      ownerId, actorId, planId, expectedPlanDigest: digest, confirmation: 'APPROVE ' + digest,
+      parameters: {}, allowedCidrs: [], now,
+    })).rejects.toMatchObject({ code: 'stale' })
+    expect(findOneAndUpdate).not.toHaveBeenCalled()
+  })
+})
