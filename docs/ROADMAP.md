@@ -122,6 +122,8 @@ L'audit comparatif des projets ArgoBox, PegaProx, Proxmox Datacenter Manager, Ru
 La V0.7 reprend les meilleures idées de ces projets sans dupliquer leurs périmètres :
 - [ ] **V0.7-A — Catalogue HIS :** recherche, catégories, fiches détaillées, compatibilité, dépendances, paramètres typés et permissions/impacts visibles avant approbation.
 - [ ] **V0.7-B — Supervision applicative :** vue nœud → invité → service, santé/version/fraîcheur distinctes, historique des transitions et sondes fixes supplémentaires après revue.
+  - [x] B1 — État runtime, santé/version/fraîcheur par instance et rapprochement avec les invités Proxmox.
+  - [x] B2 — Historique persistant des sondes réussies, filtrable par service et borné ; les observations sont dédupliquées par tâche.
 - [ ] **V0.7-C — Sauvegarde/restauration par service :** données couvertes, cohérence, rétention, prévisualisation des effets et plan de restauration vérifiable.
 - [ ] **V0.7-D — Accès réseau applicatif :** inventaire read-only des domaines, routes, certificats et points d'entrée ; mutations réseau dans une tranche indépendante.
   - [x] D1 — Sonde SWAG read-only : domaines Nginx et dates d'expiration des certificats Let's Encrypt, avec sorties filtrées et bornées.
