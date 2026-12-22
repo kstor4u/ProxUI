@@ -93,7 +93,7 @@ export async function listHisOperatorChangePlanDrafts(ownerId: string) {
     const [latestObservation, reviews] = await Promise.all([
       HisStatusObservation.findOne({ ownerId, serviceId: 'swag' }).sort({ observedAt: -1 }).lean(),
       HisOperatorChangeReview.find({ ownerId, previewId: { $in: activeDrafts.map((draft) => draft.previewId) } })
-        .select('previewId decision reviewedAt routeSnapshotDigest').lean(),
+        .select('previewId decision reviewedAt sourceJobId routeSnapshotDigest').lean(),
     ])
     const reviewsByPreview = new Map(reviews.map((review) => [review.previewId, review]))
     const observedAt = latestObservation?.observedAt instanceof Date
@@ -120,7 +120,7 @@ export async function listHisOperatorChangePlanDrafts(ownerId: string) {
     }))
   }
   return HisOperatorChangePlanDraft.find({ ownerId })
-    .select('previewId findingId serviceId kind idempotencyKey planDigest proposal preconditions impacts rollback status staleReason staleAt executionAvailable expiresAt createdAt')
+    .select('previewId findingId serviceId kind idempotencyKey planDigest sourceJobId routeSnapshotDigest sourceObservedAt sourceReviewedAt proposal preconditions impacts rollback status staleReason staleAt executionAvailable expiresAt createdAt')
     .sort({ createdAt: -1 }).limit(100).lean()
 }
 
@@ -148,6 +148,7 @@ export async function createHisOperatorChangePlanDraft(input: {
     ? latestSwagObservation.observedAt : new Date(latestSwagObservation?.observedAt ?? Number.NaN)
   if (!Number.isFinite(swagObservedAt.getTime()) || swagObservedAt.getTime() > reviewedAt.getTime()
     || Date.now() - swagObservedAt.getTime() > 5 * 60 * 1000
+    || !latestSwagObservation?.jobId || latestSwagObservation.jobId !== review.sourceJobId
     || !latestSwagObservation?.routeSnapshotDigest
     || latestSwagObservation.routeSnapshotDigest !== review.routeSnapshotDigest) {
     throw new HisOperatorChangePlanDraftError('expired', 'SWAG observations changed or became stale after review; refresh the observation and review the finding again')
@@ -165,6 +166,10 @@ export async function createHisOperatorChangePlanDraft(input: {
     previewId: input.previewId, findingId: review.findingId, serviceId: review.serviceId,
     kind: review.kind, proposal: proposal.data, preconditions: details.preconditions,
     impacts: details.impacts, rollback: details.rollback, executionAvailable: false,
+    sourceJobId: latestSwagObservation.jobId,
+    routeSnapshotDigest: latestSwagObservation.routeSnapshotDigest,
+    sourceObservedAt: swagObservedAt,
+    sourceReviewedAt: reviewedAt,
   }
   const planDigest = digest(stable)
   const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
@@ -176,7 +181,7 @@ export async function createHisOperatorChangePlanDraft(input: {
   try {
     const saved = await HisOperatorChangePlanDraft.findOneAndUpdate(filter, update, {
       upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true,
-    }).select('previewId findingId serviceId kind idempotencyKey planDigest proposal preconditions impacts rollback status executionAvailable expiresAt createdAt').lean()
+    }).select('previewId findingId serviceId kind idempotencyKey planDigest sourceJobId routeSnapshotDigest sourceObservedAt sourceReviewedAt proposal preconditions impacts rollback status executionAvailable expiresAt createdAt').lean()
     if (saved?.planDigest !== planDigest) throw new HisOperatorChangePlanDraftError('conflict', 'Idempotency key already used for a different proposal')
     return saved
   } catch (error) {
@@ -218,12 +223,16 @@ export async function decideHisOperatorChangePlanDraft(input: {
       || !Number.isFinite(observedAt.getTime()) || observedAt.getTime() > reviewedAt.getTime()
       || Date.now() - observedAt.getTime() > 5 * 60 * 1000
       || !latestObservation?.routeSnapshotDigest
-      || latestObservation.routeSnapshotDigest !== review?.routeSnapshotDigest) {
+      || latestObservation.routeSnapshotDigest !== review?.routeSnapshotDigest
+      || !draft.sourceJobId || latestObservation.jobId !== draft.sourceJobId
+      || review?.sourceJobId !== draft.sourceJobId
+      || !draft.sourceObservedAt || observedAt.getTime() !== new Date(draft.sourceObservedAt).getTime()
+      || !draft.sourceReviewedAt || reviewedAt.getTime() !== new Date(draft.sourceReviewedAt).getTime()) {
       const staleReason = !latestObservation ? 'observation-missing'
         : !Number.isFinite(observedAt.getTime()) || observedAt.getTime() > Date.now()
           || Date.now() - observedAt.getTime() > 5 * 60 * 1000 ? 'observation-stale'
             : !review?.routeSnapshotDigest || !latestObservation?.routeSnapshotDigest || review.decision !== 'accepted_for_planning' || !Number.isFinite(reviewedAt.getTime()) ? 'review-missing'
-              : observedAt.getTime() > reviewedAt.getTime() ? 'observation-superseded' : 'snapshot-changed'
+              : observedAt.getTime() > reviewedAt.getTime() || (draft.sourceJobId && latestObservation?.jobId !== draft.sourceJobId) ? 'observation-superseded' : 'snapshot-changed'
       await HisOperatorChangePlanDraft.findOneAndUpdate(
         { _id: new Types.ObjectId(input.draftId), ownerId: input.ownerId, status: draft.status },
         { $set: { status: 'stale', staleReason, staleAt: new Date() } },
@@ -244,7 +253,7 @@ export async function decideHisOperatorChangePlanDraft(input: {
   }, {
     $set: { status, reviewedBy: input.actorId, reviewedAt: now },
   }, { new: true, runValidators: true })
-    .select('previewId findingId serviceId kind idempotencyKey planDigest proposal preconditions impacts rollback status executionAvailable expiresAt createdAt reviewedBy reviewedAt')
+    .select('previewId findingId serviceId kind idempotencyKey planDigest sourceJobId routeSnapshotDigest sourceObservedAt sourceReviewedAt proposal preconditions impacts rollback status executionAvailable expiresAt createdAt reviewedBy reviewedAt')
     .lean()
   if (updated) return updated
   const existing = await HisOperatorChangePlanDraft.findOne({ _id: new Types.ObjectId(input.draftId), ownerId: input.ownerId }).lean()
