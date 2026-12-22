@@ -25,7 +25,7 @@ export const applicationCatalogEntryInputSchema = z.object({
     maxProxmoxVersionExclusive: version.optional(),
     requiredStorageTypes: z.array(z.string().min(1).max(64)).max(20),
     requiredBridges: z.array(z.string().min(1).max(64).regex(/^[A-Za-z0-9._-]+$/)).max(20),
-  }).strict(),
+  }).strict().default({ requiredStorageTypes: [], requiredBridges: [] }),
   dependencies: z.array(z.object({
     appId: identifier,
     versionConstraint: z.string().min(1).max(128).regex(/^[0-9A-Za-z.*^~<>=| -]+$/),

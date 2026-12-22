@@ -49,6 +49,14 @@ describe('ProxUI application catalog contract', () => {
     expect(applicationCatalogEntryInputSchema.safeParse(duplicate).success).toBe(false)
   })
 
+
+  it('defaults legacy entries to unknown compatibility requirements', () => {
+    const legacy: Record<string, unknown> = input()
+    delete legacy.compatibility
+    const result = buildApplicationCatalogEntry(legacy)
+    expect(result.compatibility).toEqual({ requiredStorageTypes: [], requiredBridges: [] })
+  })
+
   it('rejects reversed Proxmox compatibility ranges', () => {
     const value = input()
     value.compatibility.minProxmoxVersion = '9.0.0'
