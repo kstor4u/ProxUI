@@ -586,6 +586,7 @@ const english: Record<string, string> = {
   'Âge': 'Age',
   'jours': 'days',
   'Volume total': 'Total size',
+  'Complétude des métadonnées': 'Metadata completeness',
   'Correspondance identité source': 'Source identity match',
   'Profondeur de sauvegarde': 'Backup depth',
   'Fraîcheur selon la rétention': 'Freshness against retention',
