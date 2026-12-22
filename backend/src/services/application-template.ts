@@ -43,7 +43,7 @@ export const applicationDeploymentTemplateInputSchema = z.object({
   schemaVersion: z.literal(1),
   templateId: identifier,
   appId: identifier,
-  appVersion: z.string().min(1).max(128).regex(/^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$/),
+  appVersion: z.string().min(1).max(128).regex(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/),
   guestType: z.enum(['qemu', 'lxc']),
   architecture: z.enum(['amd64', 'arm64']),
   resources: z.object({ minimum: resource, recommended: resource }).strict(),
@@ -66,7 +66,7 @@ export const applicationDeploymentTemplateInputSchema = z.object({
     name: z.string().min(1).max(48).regex(/^[a-z][a-z0-9-]*$/),
     storageClass: identifier,
     sizeGiB: z.number().int().min(1).max(1048576),
-    mountPath: z.string().min(2).max(256).regex(/^\\/(?!.*(?:^|\\/)\\.\\.(?:\\/|$))[A-Za-z0-9._/-]+$/),
+    mountPath: z.string().min(2).max(256).regex(/^\/(?!.*(?:^|\/)\.\.(?:\/|$))[A-Za-z0-9._/-]+$/),
   }).strict()).max(32),
   dependencies: z.array(z.object({
     appId: identifier,
