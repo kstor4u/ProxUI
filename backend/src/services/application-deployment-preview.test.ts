@@ -94,6 +94,23 @@ describe('application deployment preview', () => {
     expect(result.unknowns).toContain('dependencies')
   })
 
+  it('binds catalog and backup policy digests into the plan fingerprint', () => {
+    const value = input()
+    value.backupPolicyDigest = 'd'.repeat(64)
+    const first = buildApplicationDeploymentPreview(value)
+    expect(first.catalogDigest).toBe('b'.repeat(64))
+    expect(first.policyDigest).toBe('d'.repeat(64))
+    value.backupPolicyDigest = 'e'.repeat(64)
+    const second = buildApplicationDeploymentPreview(value)
+    expect(second.planDigest).not.toBe(first.planDigest)
+  })
+
+  it('rejects malformed backup policy digests', () => {
+    const value = input()
+    value.backupPolicyDigest = 'not-a-digest'
+    expect(() => buildApplicationDeploymentPreview(value)).toThrow('Invalid deployment preview policy digest')
+  })
+
   it('invalidates the digest when the inventory snapshot changes', () => {
     const first = buildApplicationDeploymentPreview(input())
     const changed = input()

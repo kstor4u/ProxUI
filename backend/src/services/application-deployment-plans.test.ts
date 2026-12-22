@@ -27,7 +27,7 @@ const preview = () => ({
   schemaVersion: 1 as const,
   template: { templateId: 'paperless-default', appId: 'paperless', version: '2.14.7', digest: 'a'.repeat(64) },
   target: { serverId: 'server-1', node: 'pve-1', guestType: 'lxc' as const, guestId: 204 },
-  inventoryDigest: 'c'.repeat(64),
+  inventoryDigest: 'c'.repeat(64), catalogDigest: 'b'.repeat(64), policyDigest: 'd'.repeat(64),
   planDigest: 'e'.repeat(64), generatedAt: now.toISOString(), expiresAt: '2026-12-22T12:05:00.000Z',
   checks: [{ code: 'cpu', state: 'passed' as const, summary: 'CPU available' }],
   blockers: [], unknowns: [], readyForReview: true,
@@ -69,6 +69,17 @@ describe('application deployment plans', () => {
       .rejects.toThrow('Deployment preview target or digest does not match freshness binding')
     await expect(persistApplicationDeploymentPreview(ownerId, actorId, key, { ...preview(), executionAvailable: true }, freshness(), now))
       .rejects.toThrow()
+  })
+
+  it('rejects catalog or policy digest drift before persistence', async () => {
+    const changedCatalog = preview()
+    changedCatalog.catalogDigest = 'f'.repeat(64)
+    await expect(persistApplicationDeploymentPreview(ownerId, actorId, key, changedCatalog, freshness(), now))
+      .rejects.toThrow('Deployment preview target or digest does not match freshness binding')
+    const changedPolicy = preview()
+    changedPolicy.policyDigest = '1'.repeat(64)
+    await expect(persistApplicationDeploymentPreview(ownerId, actorId, key, changedPolicy, freshness(), now))
+      .rejects.toThrow('Deployment preview target or digest does not match freshness binding')
   })
 
   it('rejects unknown preview fields so secret material cannot enter persisted snapshots', async () => {
