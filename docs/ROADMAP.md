@@ -168,4 +168,4 @@ La V0.7 reprend les meilleures idées de ces projets sans dupliquer leurs périm
 
 - [x] Refus des brouillons fondés sur une acceptation de revue absente, future ou âgée de plus de 24 heures ; nouvelle observation et revue requises.
 
-- [x] Invalidation d'une revue si une observation SWAG plus récente est arrivée ou si l'observation liée dépasse cinq minutes ; nouvelle observation et revue humaines exigées avant création du brouillon.
+- [x] Invalidation d'une revue si une observation SWAG plus récente est arrivée ou si l'observation liée dépasse cinq minutes ; nouvelle observation et revue humaines exigées avant création du brouillon et avant son approbation pour revue manuelle.
