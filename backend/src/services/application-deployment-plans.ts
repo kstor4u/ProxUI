@@ -1,6 +1,7 @@
 import { Types } from 'mongoose'
 import { z } from 'zod'
 import { ApplicationDeploymentPlan } from '../models/ApplicationDeploymentPlan.js'
+import { appendApplicationDeploymentPlanEvent } from './application-deployment-plan-events.js'
 import {
   evaluateApplicationDeploymentPreviewFreshness,
   type ApplicationDeploymentPreviewCurrentState,
@@ -106,6 +107,10 @@ export async function persistApplicationDeploymentPreview(
       staleReasons: [],
       expiresAt: new Date(expiresAt),
     })
+    await appendApplicationDeploymentPlanEvent({
+      ownerId, planId: String(plan._id), actorId,
+      type: 'preview.created', planDigest: preview.planDigest, occurredAt: now,
+    })
     return { plan, reused: false }
   } catch (error) {
     if ((error as { code?: number }).code !== 11000) throw error
@@ -146,10 +151,16 @@ export async function revalidateApplicationDeploymentPlan(
   const result = evaluateApplicationDeploymentPreviewFreshness(plan.freshness, current, now)
   if (!result.canApprove) {
     const status = result.staleReasons.includes('expired') ? 'expired' : 'invalidated'
-    await ApplicationDeploymentPlan.updateOne(
+    const update = await ApplicationDeploymentPlan.updateOne(
       { _id: planId, ownerId, status: 'preview' },
       { $set: { status, staleReasons: result.staleReasons } },
     )
+    if (update.modifiedCount === 1) {
+      await appendApplicationDeploymentPlanEvent({
+        ownerId, planId, type: status === 'expired' ? 'preview.expired' : 'preview.invalidated',
+        planDigest: plan.planDigest, staleReasons: result.staleReasons, occurredAt: now,
+      })
+    }
   }
   return { ...result, status: result.canApprove ? 'preview' as const : result.staleReasons.includes('expired') ? 'expired' as const : 'invalidated' as const }
 }

@@ -7,6 +7,8 @@ import {
   getApplicationDeploymentPlan,
   listApplicationDeploymentPlans,
   downloadApplicationDeploymentPlanExport,
+  listApplicationDeploymentPlanEvents,
+  type ApplicationDeploymentPlanEvent,
   type ApplicationDeploymentPlan,
 } from '../services/applicationDeployments'
 import { useI18n } from '../i18n'
@@ -17,6 +19,7 @@ const router = useRouter()
 const auth = useAuthStore()
 const plans = ref<ApplicationDeploymentPlan[]>([])
 const selected = ref<ApplicationDeploymentPlan | null>(null)
+const timeline = ref<ApplicationDeploymentPlanEvent[]>([])
 const loading = ref(false)
 const detailLoading = ref(false)
 const error = ref('')
@@ -37,9 +40,16 @@ async function load() {
 async function openPlan(plan: ApplicationDeploymentPlan) {
   detailLoading.value = true
   error.value = ''
-  try { selected.value = await getApplicationDeploymentPlan(plan._id) }
+  try {
+    selected.value = await getApplicationDeploymentPlan(plan._id)
+    timeline.value = await listApplicationDeploymentPlanEvents(plan._id)
+  }
   catch (cause) { error.value = apiError(cause, t('Impossible de charger cette prévisualisation.')) }
   finally { detailLoading.value = false }
+}
+
+function eventLabel(type: ApplicationDeploymentPlanEvent['type']) {
+  return t(({ 'preview.created': 'Prévisualisation créée', 'preview.reused': 'Prévisualisation réutilisée', 'preview.invalidated': 'Prévisualisation invalidée', 'preview.expired': 'Prévisualisation expirée' })[type])
 }
 
 function statusLabel(status: ApplicationDeploymentPlan['status']) {
@@ -108,6 +118,17 @@ onMounted(load)
           <button class="text-button" type="button" @click="download('json')">{{ t('Exporter JSON') }}</button>
           <button class="text-button" type="button" @click="download('markdown')">{{ t('Exporter Markdown') }}</button>
         </div>
+        <section class="timeline-section">
+          <h3>{{ t('Historique des événements') }}</h3>
+          <ol v-if="timeline.length" class="timeline-list">
+            <li v-for="event in timeline" :key="event._id">
+              <strong>{{ eventLabel(event.type) }}</strong>
+              <time :datetime="event.occurredAt">{{ new Date(event.occurredAt).toLocaleString() }}</time>
+              <small v-if="event.staleReasons.length">{{ t('Motifs') }}: {{ event.staleReasons.join(', ') }}</small>
+            </li>
+          </ol>
+          <p v-else class="muted">{{ t('Aucun événement enregistré.') }}</p>
+        </section>
         <div class="check-list">
           <div v-for="check in selected.preview.checks" :key="check.code" class="check-row">
             <strong>{{ check.code }}</strong>
@@ -135,6 +156,10 @@ onMounted(load)
 .status-blocked,.check-blocked{color:var(--danger-color,#dc2626)}
 .status-invalidated,.status-expired,.check-unknown{color:var(--warning-color,#d97706)}
 .plan-detail{margin-top:1rem}\n.export-actions{display:flex;flex-wrap:wrap;gap:.6rem;margin:.75rem 0}
+.timeline-section{margin:1rem 0}
+.timeline-list{display:grid;gap:.6rem;padding-left:1.3rem}
+.timeline-list li{display:grid;gap:.2rem}
+.timeline-list time,.timeline-list small{color:var(--text-color-secondary)}
 .check-list{display:grid;gap:.5rem}
 .check-row{display:grid;grid-template-columns:minmax(100px,160px) minmax(80px,120px) 1fr;gap:.5rem;align-items:start;padding:.6rem 0;border-bottom:1px solid var(--surface-border)}
 .check-row p{margin:0;color:var(--text-color-secondary)}
