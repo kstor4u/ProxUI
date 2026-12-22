@@ -7,7 +7,7 @@ This runbook complements the deployment and security documentation. Follow the [
 Download all GitHub release assets into one directory. Using a separately trusted checkout of the ProxUI verifier (do not execute a verifier copied from an unverified archive), run:
 
 ~~~bash
-scripts/verify-release.sh /path/to/release-assets v1.0.0
+bash scripts/verify-release.sh /path/to/release-assets v1.0.0
 ~~~
 
 The verifier checks the signed checksum manifest before trusting its entries, validates the source archive and CycloneDX SBOM signatures against the exact release workflow identity, checks every SHA-256, and verifies both immutable GHCR image signatures. Replace the example tag with the exact release tag. Cosign and `sha256sum` must be installed.
