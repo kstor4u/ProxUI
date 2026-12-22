@@ -134,13 +134,19 @@ async function createPreview() {
     if (separator <= 0) throw new Error('template-selection')
     const templateId = templateSelection.value.slice(0, separator)
     const appVersion = templateSelection.value.slice(separator + 1)
-    const ids = batchGuestIds.value.trim() ? batchGuestIds.value.split(/[,;\s]+/).filter(Boolean).map(Number) : []
-    if (ids.length) {
-      if (ids.length > 10 || ids.some((id) => !Number.isSafeInteger(id) || id < 100) || new Set(ids).size !== ids.length) {
+    const targets = batchGuestIds.value.trim() ? batchGuestIds.value.split(/[,;\s]+/).filter(Boolean).map((token) => {
+      const separatorIndex = token.lastIndexOf(':')
+      const node = separatorIndex > 0 ? token.slice(0, separatorIndex) : nodeName.value.trim()
+      const guestId = Number(separatorIndex > 0 ? token.slice(separatorIndex + 1) : token)
+      return { node, guestId }
+    }) : []
+    if (targets.length) {
+      const targetKeys = targets.map((target) => target.node + ':' + target.guestId)
+      if (targets.length > 10 || targets.some((target) => !target.node || target.node.length > 64 || !Number.isSafeInteger(target.guestId) || target.guestId < 100) || new Set(targetKeys).size !== targetKeys.length) {
         throw new Error('batch-targets')
       }
       const result = await createApplicationDeploymentPreviewBatch({
-        templateId, appVersion, serverId: serverId.value, node: nodeName.value.trim(), guestIds: ids, parameters,
+        templateId, appVersion, serverId: serverId.value, targets, parameters,
       })
       batchResults.value = result.results
       await load()
@@ -238,7 +244,7 @@ onMounted(async () => { await Promise.all([load(), loadOptions()]) })
         <label>{{ t('Serveur Proxmox') }}<select v-model="serverId" required><option v-for="server in servers" :key="server.id" :value="server.id">{{ server.name }}</option></select></label>
         <label>{{ t('Nœud Proxmox') }}<select v-model="nodeName" required><option v-for="node in nodeOptions" :key="node" :value="node">{{ node }}</option></select></label>
         <label>{{ t('ID VM/CT cible') }}<input v-model.number="guestId" type="number" min="100" max="999999999" step="1" :required="!batchGuestIds.trim()" :disabled="Boolean(batchGuestIds.trim())" /></label>
-        <label class="batch-targets">{{ t('Plusieurs IDs VM/CT (optionnel, 10 maximum)') }}<input v-model="batchGuestIds" type="text" maxlength="120" placeholder="204, 205, 206" autocomplete="off" /></label>
+        <label class="batch-targets">{{ t('Cibles VM/CT (optionnel, 10 maximum; ID ou nœud:ID)') }}<input v-model="batchGuestIds" type="text" maxlength="120" placeholder="204, pve2:205, pve3:206" autocomplete="off" /></label>
         <div v-if="selectedTemplate?.spec.parameters.length" class="parameter-fields">
           <h3>{{ t('Paramètres déclarés') }}</h3>
           <label v-for="parameter in selectedTemplate.spec.parameters" :key="parameter.key" class="parameter-field">
