@@ -1,0 +1,180 @@
+import { createHash } from 'node:crypto'
+import { Types } from 'mongoose'
+import { ServerConnection } from '../models/ServerConnection.js'
+import { ApplicationDeploymentTemplate } from '../models/ApplicationDeploymentTemplate.js'
+import { ApplicationCatalogEntry } from '../models/ApplicationCatalogEntry.js'
+import { decryptSecret } from './security/crypto.js'
+import { ProxmoxApiError, ProxmoxClient } from './proxmox/client.js'
+import { mapWithConcurrency } from './proxmox/overview.js'
+import { buildApplicationDeploymentPreview } from './application-deployment-preview.js'
+import { persistApplicationDeploymentPreview } from './application-deployment-plans.js'
+
+export class LiveDeploymentPreviewError extends Error {
+  constructor(public readonly code: 'invalid' | 'not_found' | 'unavailable', message: string) {
+    super(message)
+    this.name = 'LiveDeploymentPreviewError'
+  }
+}
+
+export async function createLiveApplicationDeploymentPreview(input: {
+  ownerId: string
+  actorId: string
+  idempotencyKey: string
+  templateId: string
+  serverId: string
+  node: string
+  guestId: number
+  allowedCidrs: string[]
+  now?: Date
+}) {
+  if (![input.ownerId, input.actorId, input.serverId].every(Types.ObjectId.isValid)
+    || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(input.idempotencyKey)
+    || !/^[a-z0-9][a-z0-9.-]{0,95}$/.test(input.templateId)
+    || !/^[A-Za-z0-9._-]{1,64}$/.test(input.node)
+    || !Number.isSafeInteger(input.guestId) || input.guestId < 100 || input.guestId > 999999999) {
+    throw new LiveDeploymentPreviewError('invalid', 'Invalid deployment preview request.')
+  }
+
+  const [template, connection] = await Promise.all([
+    ApplicationDeploymentTemplate.findOne({ ownerId: input.ownerId, templateId: input.templateId }).sort({ appVersion: -1 }).lean(),
+    ServerConnection.findOne({ _id: input.serverId, ownerId: input.ownerId })
+      .select('+encryptedTokenSecret +encryptionIv +encryptionAuthTag'),
+  ])
+  if (!template || !connection) throw new LiveDeploymentPreviewError('not_found', 'Deployment template or Proxmox server not found.')
+
+  const catalogEntry = await ApplicationCatalogEntry.findOne({
+    ownerId: input.ownerId, appId: template.appId, version: template.appVersion,
+  }).lean()
+  if (!catalogEntry) throw new LiveDeploymentPreviewError('not_found', 'Application catalog definition not found.')
+
+  let client: ProxmoxClient
+  try {
+    const tokenSecret = decryptSecret({
+      ciphertext: connection.encryptedTokenSecret,
+      iv: connection.encryptionIv,
+      authTag: connection.encryptionAuthTag,
+    })
+    client = new ProxmoxClient({
+      baseUrl: connection.baseUrl, username: connection.username, tokenId: connection.tokenId, tokenSecret,
+    }, fetch, 8_000, input.allowedCidrs)
+  } catch {
+    throw new LiveDeploymentPreviewError('unavailable', 'Proxmox credentials or destination could not be validated.')
+  }
+
+  try {
+    const nodes = await client.getNodes()
+    const targetNode = nodes.find((item) => item.node === input.node && item.status === 'online')
+    if (!targetNode) throw new LiveDeploymentPreviewError('unavailable', 'Target node is not present and online in the live Proxmox inventory.')
+
+    const [versionResult, statusResult, storageResult, networkResult, guestInventory] = await Promise.all([
+      client.getVersion().then((value) => ({ value })).catch(() => ({ value: undefined })),
+      client.getNodeStatus(input.node).then((value) => ({ value })).catch(() => ({ value: undefined })),
+      client.getNodeStorage(input.node).then((value) => ({ value })).catch(() => ({ value: undefined })),
+      client.getNodeNetwork(input.node).then((value) => ({ value })).catch(() => ({ value: undefined })),
+      mapWithConcurrency(nodes, 3, async (node) => {
+        const [qemu, lxc] = await Promise.allSettled([client.getNodeQemu(node.node), client.getNodeLxc(node.node)])
+        return {
+          complete: qemu.status === 'fulfilled' && lxc.status === 'fulfilled',
+          ids: [
+            ...(qemu.status === 'fulfilled' ? qemu.value.map((guest) => guest.vmid) : []),
+            ...(lxc.status === 'fulfilled' ? lxc.value.map((guest) => guest.vmid) : []),
+          ],
+          allocatedVcpu: [
+            ...(qemu.status === 'fulfilled' ? qemu.value.map((guest) => guest.maxcpu) : []),
+            ...(lxc.status === 'fulfilled' ? lxc.value.map((guest) => guest.maxcpu) : []),
+          ],
+        }
+      }),
+    ])
+
+    const guestInventoryComplete = guestInventory.every((item) => item.complete)
+    const existingGuestIds = guestInventoryComplete ? guestInventory.flatMap((item) => item.ids).sort((a, b) => a - b) : undefined
+    const nodeGuests = guestInventory[nodes.findIndex((item) => item.node === input.node)]
+    const allocated = nodeGuests?.complete && nodeGuests.allocatedVcpu.every((value) => Number.isSafeInteger(value) && value >= 0)
+      ? nodeGuests.allocatedVcpu.reduce((sum, value) => sum + value!, 0)
+      : undefined
+    const availableVcpu = allocated !== undefined && Number.isSafeInteger(targetNode.maxcpu) && targetNode.maxcpu! > 0
+      ? Math.max(0, targetNode.maxcpu! - allocated)
+      : undefined
+
+    const storageClasses = storageResult.value
+      ?.filter((item) => item.active === 1 && item.enabled !== 0 && typeof item.storage === 'string'
+        && /^[A-Za-z0-9_.-]{1,64}$/.test(item.storage) && typeof item.avail === 'number' && Number.isFinite(item.avail) && item.avail >= 0)
+      .map((item) => ({ id: item.storage, type: item.type, availableGiB: Math.floor(item.avail! / (1024 ** 3)) }))
+    const bridges = networkResult.value
+      ?.filter((item) => item.type === 'bridge' && typeof item.iface === 'string' && /^[A-Za-z0-9_.:-]{1,64}$/.test(item.iface))
+      .map((item) => ({ name: item.iface }))
+    const memoryFree = statusResult.value?.memory?.free
+    const availableMemoryMiB = typeof memoryFree === 'number' && Number.isFinite(memoryFree) && memoryFree >= 0
+      ? Math.floor(memoryFree / (1024 ** 2))
+      : undefined
+
+    const dependencies = await ApplicationCatalogEntry.find({ ownerId: input.ownerId, trustState: 'trusted' })
+      .select('appId version dependencies')
+      .lean()
+    const dependencyCatalog = dependencies.map((entry) => ({
+      appId: entry.appId, version: entry.version, dependencies: entry.dependencies,
+    }))
+    const trustState = template.trustState === 'rejected' || catalogEntry.trustState === 'rejected'
+      ? 'rejected'
+      : template.trustState === 'trusted' && catalogEntry.trustState === 'trusted' ? 'trusted' : 'unverified'
+
+    const inventoryFacts = {
+      serverId: String(connection._id), node: input.node, proxmoxVersion: versionResult.value?.version,
+      maxCpu: targetNode.maxcpu, availableVcpu, availableMemoryMiB, storageClasses, bridges,
+      existingGuestIds, guestInventoryComplete,
+    }
+    const snapshotDigest = createHash('sha256').update(JSON.stringify(inventoryFacts), 'utf8').digest('hex')
+    const preview = buildApplicationDeploymentPreview({
+      template: {
+        templateId: template.templateId,
+        appId: template.appId,
+        appVersion: template.appVersion,
+        specDigest: template.specDigest,
+        spec: template.spec as Parameters<typeof buildApplicationDeploymentPreview>[0]['template']['spec'],
+      },
+      catalog: {
+        definitionDigest: catalogEntry.definitionDigest,
+        trustState,
+        architectures: catalogEntry.architectures,
+        guestTypes: catalogEntry.guestTypes,
+        compatibility: catalogEntry.compatibility,
+      },
+      inventory: {
+        snapshotDigest,
+        serverId: String(connection._id),
+        node: input.node,
+        proxmoxVersion: versionResult.value?.version,
+        availableVcpu,
+        availableMemoryMiB,
+        storageClasses,
+        bridges,
+        existingGuestIds,
+        // Host port ownership is not exposed by the read-only Proxmox API inventory used here.
+        usedHostPorts: undefined,
+      },
+      target: { guestId: input.guestId },
+      dependencyCatalog,
+      backupPolicyStatus: 'unknown',
+      now: input.now,
+    })
+
+    const freshness = {
+      generatedAt: preview.generatedAt,
+      expiresAt: preview.expiresAt,
+      templateDigest: template.specDigest,
+      catalogDigest: catalogEntry.definitionDigest,
+      inventoryDigest: snapshotDigest,
+      target: { serverId: String(connection._id), node: input.node, guestType: template.spec.guestType, guestId: input.guestId },
+      policyDigest: preview.policyDigest,
+    }
+    const persisted = await persistApplicationDeploymentPreview(
+      input.ownerId, input.actorId, input.idempotencyKey, preview, freshness, input.now,
+    )
+    return { ...persisted, preview }
+  } catch (error) {
+    if (error instanceof LiveDeploymentPreviewError) throw error
+    if (error instanceof ProxmoxApiError) throw new LiveDeploymentPreviewError('unavailable', error.message)
+    throw new LiveDeploymentPreviewError('unavailable', 'Unable to build a complete live Proxmox deployment preview.')
+  }
+}
