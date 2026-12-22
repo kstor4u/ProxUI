@@ -17,8 +17,8 @@ This document defines the remaining integration and release work after the V0.9 
 - [x] Define a signed, versioned, target-bound adapter envelope and strict capability negotiation.
 - [x] Bind every request and receipt to server ID, guest type, guest ID, adapter ID/version, plan digest and a unique nonce.
 - [x] Add anti-replay, key rotation, revocation, bounded payloads, deadlines and output limits.
-- [ ] Implement HIS status/inspect/plan-only comparison and simulation; no apply/rollback capability is accepted by the current contract.
-- [ ] Require signed receipts and independently verified postconditions before any future state transition.
+- [x] Implement HIS status/inspect/plan-only comparison and simulation; no apply/rollback capability is accepted by the current contract.
+- [x] Require signed receipts and independently verified postconditions before any future state transition.
 - [x] Keep the mutating worker disabled by default and absent from the normal deployment path.
 
 ### Operator experience
@@ -26,7 +26,7 @@ This document defines the remaining integration and release work after the V0.9 
 - [x] Show current vs desired state, compatibility evidence, blockers, unknowns, effects and rollback plan.
 - [x] Add timeline events for preview, invalidation, review, approval and reconciliation.
 - [x] Add export links and immutable audit references to every plan.
-- [ ] Add accessible empty/loading/error states and mobile layouts.
+- [x] Add accessible empty/loading/error states and mobile layouts.
 
 ## V1.0 — production readiness
 
