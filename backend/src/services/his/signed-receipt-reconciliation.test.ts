@@ -43,6 +43,9 @@ describe('signed HIS receipt reconciliation adapter', () => {
       { target: { ...receipt.target, serverId: '507f1f77bcf86cd799439012' } },
       { target: { ...receipt.target, guestId: 115 } },
       { target: { ...receipt.target, instanceId: 'other-instance' } },
+      { adapterId: 'bad adapter' },
+      { adapterVersion: '01.2.3' },
+      { nonce: 'not-a-nonce' },
     ]) {
       const altered = { ...receipt, ...change }
       expect(() => buildHisReconciliationReceiptFromSignedAdapter({
