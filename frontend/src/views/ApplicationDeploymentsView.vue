@@ -77,7 +77,7 @@ async function openPlan(plan: ApplicationDeploymentPlan) {
 }
 
 function statusLabel(status: ApplicationDeploymentPlan['status']) {
-  return t(({ preview: 'Prévisualisation fraîche', blocked: 'Bloquée', invalidated: 'Invalidée', expired: 'Expirée' })[status])
+  return t(({ preview: 'Prévisualisation fraîche', blocked: 'Bloquée', invalidated: 'Invalidée', expired: 'Expirée', approved: 'Approuvée' })[status])
 }
 
 async function createPreview() {
