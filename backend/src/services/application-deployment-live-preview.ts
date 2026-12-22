@@ -137,8 +137,8 @@ export async function createLiveApplicationDeploymentPreview(input: {
       .map((item) => ({ name: item.iface }))
       ?.sort((a, b) => a.name.localeCompare(b.name))
     const cpuModel = statusResult.value?.cpuinfo?.model?.toLowerCase()
-    const architecture = cpuModel && /\\b(?:arm|cortex|neoverse)\\b/.test(cpuModel) ? 'arm64'
-      : cpuModel && /\\b(?:intel|amd|xeon|epyc)\\b/.test(cpuModel) ? 'amd64' : undefined
+    const architecture = cpuModel && /\b(?:arm|cortex|neoverse)\b/.test(cpuModel) ? 'arm64'
+      : cpuModel && /\b(?:intel|amd|xeon|epyc)\b/.test(cpuModel) ? 'amd64' : undefined
     const memoryFree = statusResult.value?.memory?.free
     const availableMemoryMiB = typeof memoryFree === 'number' && Number.isFinite(memoryFree) && memoryFree >= 0
       ? Math.floor(memoryFree / (1024 ** 2))
