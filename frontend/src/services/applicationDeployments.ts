@@ -146,18 +146,18 @@ export async function createApplicationDeploymentPreviewBatch(input: {
   appVersion: string
   serverId: string
   node: string
-  guestIds: number[]
+  targets: Array<{ node: string; guestId: number }>
   parameters?: Record<string, unknown>
 }) {
   const response = await api.post<{ results: ApplicationDeploymentBatchPreviewResult[]; total: number; created: number; reused: number }>(
     '/catalog/deployments/batch-preview',
     {
-      items: input.guestIds.map((guestId) => ({
+      items: input.targets.map((target) => ({
         templateId: input.templateId,
         appVersion: input.appVersion,
         serverId: input.serverId,
-        node: input.node,
-        guestId,
+        node: target.node,
+        guestId: target.guestId,
         parameters: input.parameters ?? {},
         idempotencyKey: crypto.randomUUID(),
       })),
