@@ -11,7 +11,7 @@ import {
   parseHisAdapterEd25519PublicKey, registerHisAdapterTrustKey, revokeHisAdapterTrustKey,
 } from './adapter-trust-keys.js'
 
-const { publicKey, privateKey } = generateKeyPairSync('ed25519')
+const { publicKey } = generateKeyPairSync('ed25519')
 const publicKeyPem = publicKey.export({ type: 'spki', format: 'pem' }).toString()
 const ownerId = '507f1f77bcf86cd799439011'
 const actorId = '507f1f77bcf86cd799439012'
