@@ -74,7 +74,7 @@ export async function persistApplicationDeploymentPreview(
       planDigest: preview.planDigest,
       preview,
       freshness,
-      status: 'preview',
+      status: preview.readyForReview ? 'preview' : 'blocked',
       staleReasons: [],
       expiresAt: new Date(expiresAt),
     })
