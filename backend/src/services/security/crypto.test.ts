@@ -51,6 +51,15 @@ describe('credential encryption', () => {
     expect(decryptSecret(newValue)).toBe('rotated-value')
   })
 
+  it('rejects malformed key ID prefixes instead of treating them as legacy ciphertext', () => {
+    process.env.PROXOS_ENCRYPTION_KEY = Buffer.alloc(32, 6).toString('base64')
+    expect(() => decryptSecret({
+      ciphertext: 'invalid key:YWJj',
+      iv: Buffer.alloc(12).toString('base64'),
+      authTag: Buffer.alloc(16).toString('base64'),
+    })).toThrow(/invalid key ID/)
+  })
+
   it('rejects a ciphertext whose key ID is unavailable', () => {
     process.env.PROXOS_ENCRYPTION_KEYRING_JSON = JSON.stringify({ v2: Buffer.alloc(32, 5).toString('base64') })
     delete process.env.PROXOS_ENCRYPTION_KEY
