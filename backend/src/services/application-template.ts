@@ -79,6 +79,11 @@ export const applicationDeploymentTemplateInputSchema = z.object({
   guestType: z.enum(['qemu', 'lxc']),
   architecture: z.enum(['amd64', 'arm64']),
   resources: z.object({ minimum: resource, recommended: resource }).strict(),
+  backupPolicy: z.object({
+    required: z.boolean(),
+    maxAgeDays: z.number().int().min(1).max(365).optional(),
+    minimumArchives: z.number().int().min(1).max(100).optional(),
+  }).strict().optional(),
   disk: z.object({
     storageClass: identifier,
     sizeGiB: z.number().int().min(1).max(1048576),
@@ -113,6 +118,12 @@ export const applicationDeploymentTemplateInputSchema = z.object({
   }
   if (value.disk.sizeGiB < value.resources.minimum.diskGiB) {
     ctx.addIssue({ code: 'custom', path: ['disk', 'sizeGiB'], message: 'Disk allocation must satisfy minimum disk requirements' })
+  }
+  if (value.backupPolicy?.required && (value.backupPolicy.maxAgeDays === undefined || value.backupPolicy.minimumArchives === undefined)) {
+    ctx.addIssue({ code: 'custom', path: ['backupPolicy'], message: 'Required backup policy must declare age and archive count' })
+  }
+  if (value.backupPolicy && !value.backupPolicy.required && (value.backupPolicy.maxAgeDays !== undefined || value.backupPolicy.minimumArchives !== undefined)) {
+    ctx.addIssue({ code: 'custom', path: ['backupPolicy'], message: 'Non-required backup policy cannot declare retention requirements' })
   }
   if (new Set(value.parameters.map((item) => item.key)).size !== value.parameters.length) {
     ctx.addIssue({ code: 'custom', path: ['parameters'], message: 'Parameter keys must be unique' })
@@ -154,6 +165,10 @@ export function validateApplicationTemplateParameters(
 ): ApplicationTemplateParameterValidation {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Template parameter values must be an object')
   const supplied = input as Record<string, unknown>
+  if (Object.keys(supplied).length > 100 || JSON.stringify(supplied).length > 16384
+    || Object.values(supplied).some((value) => typeof value === 'string' && value.length > 4096)) {
+    throw new Error('Template parameter payload exceeds its bounds')
+  }
   const definitions = new Map(spec.parameters.map((item) => [item.key, item]))
   const unknown = Object.keys(supplied).filter((key) => !definitions.has(key))
   if (unknown.length) throw new Error('Unknown template parameter')
