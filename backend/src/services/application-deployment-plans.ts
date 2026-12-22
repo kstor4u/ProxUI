@@ -120,14 +120,14 @@ export async function persistApplicationDeploymentPreview(
 export async function getApplicationDeploymentPlan(ownerId: string, planId: string) {
   assertIdentity(ownerId)
   if (!Types.ObjectId.isValid(planId)) throw new Error('Invalid deployment plan ID')
-  return ApplicationDeploymentPlan.findOne({ _id: planId, ownerId }).select('-ownerId -createdBy -freshness').lean()
+  return ApplicationDeploymentPlan.findOne({ _id: planId, ownerId }).select('-ownerId -createdBy -freshness -approvedBy').lean()
 }
 
 export async function listApplicationDeploymentPlans(ownerId: string, limit = 20) {
   assertIdentity(ownerId)
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error('Invalid deployment plan limit')
   return ApplicationDeploymentPlan.find({ ownerId })
-    .select('-freshness -ownerId -createdBy')
+    .select('-freshness -ownerId -createdBy -approvedBy')
     .sort({ createdAt: -1, _id: -1 })
     .limit(limit)
     .lean()
