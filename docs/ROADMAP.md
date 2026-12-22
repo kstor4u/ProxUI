@@ -153,6 +153,7 @@ La V0.7 reprend les meilleures idées de ces projets sans dupliquer leurs périm
   - [ ] D2 — Inventaire des certificats génériques, routes par service et correspondance service → invité.
   - [x] D2a — Correspondance prudente des fichiers SWAG HIS connus vers le catalogue ; les sources inconnues ou ambiguës restent non attribuées.
   - [ ] D2c — Rapproche chaque route attribuée à un service avec l’inventaire Proxmox exact ; une correspondance n’est déclarée certaine qu’avec une couverture complète et un invité unique.
+  - [ ] D2d — Associe chaque route à un certificat unique à partir des SAN DNS normalisés ; distingue association certaine, ambiguïté, incohérence et données insuffisantes.
   - [x] D2b — Inventorie en lecture seule les certificats Let’s Encrypt présents mais non référencés par les routes Nginx, avec expiration, SAN bornés et état de couverture explicite.
   - [ ] D3 — Détection des incohérences DNS/route/certificat sans modification automatique.
   - [x] D3c — Résolution DNS bornée des routes SWAG via le résolveur de l'hôte Proxmox ; seules les catégories resolved/unresolved/unknown sont exposées, jamais les adresses IP.
