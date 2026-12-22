@@ -89,7 +89,7 @@ export async function approveApplicationDeploymentPlan(input: {
       approvedAt: now,
       approvedDigest: input.expectedPlanDigest,
     },
-  }, { new: true, runValidators: true }).select('-ownerId -createdBy -freshness').lean()
+  }, { new: true, runValidators: true }).select('-ownerId -createdBy -freshness -approvedBy').lean()
 
   if (!approved) throw new ApplicationDeploymentApprovalError('conflict', 'Deployment plan changed during approval.')
   return approved
