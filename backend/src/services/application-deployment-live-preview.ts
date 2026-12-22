@@ -152,9 +152,10 @@ export async function createLiveApplicationDeploymentPreview(input: {
       dependencies: [...entry.dependencies].sort((a, b) => a.appId.localeCompare(b.appId) || a.versionConstraint.localeCompare(b.versionConstraint)),
     })).sort((a, b) => a.appId.localeCompare(b.appId) || a.version.localeCompare(b.version))
     const catalogDigest = createHash('sha256').update(JSON.stringify({
-      root: catalogEntry.definitionDigest,
+      root: { definitionDigest: catalogEntry.definitionDigest, trustState: catalogEntry.trustState },
+      template: { specDigest: template.specDigest, trustState: template.trustState },
       dependencies: dependencies.map((entry) => ({
-        appId: entry.appId, version: entry.version, definitionDigest: entry.definitionDigest,
+        appId: entry.appId, version: entry.version, definitionDigest: entry.definitionDigest, trustState: entry.trustState,
       })).sort((a, b) => a.appId.localeCompare(b.appId) || a.version.localeCompare(b.version)),
     }), 'utf8').digest('hex')
     const trustState = template.trustState === 'rejected' || catalogEntry.trustState === 'rejected'
