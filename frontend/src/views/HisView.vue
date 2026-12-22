@@ -115,6 +115,8 @@ type HisOperatorChangePlanDraft = {
   impacts: string[]
   rollback: string
   status: 'draft' | 'approved-for-manual-review' | 'rejected' | 'withdrawn' | 'stale'
+  staleReason?: 'observation-missing' | 'observation-stale' | 'review-missing' | 'snapshot-changed'
+  staleAt?: string
   executionAvailable: false
   expiresAt: string
   createdAt: string
@@ -884,6 +886,7 @@ async function copyOperatorChangePlanRunbook(draft: HisOperatorChangePlanDraft) 
       ...draft,
       sourceJobId: review?.sourceJobId ?? 'Non disponible',
       routeSnapshotDigest: review?.routeSnapshotDigest ?? 'Non disponible',
+      staleReason: draft.staleReason,
     }))
     operatorChangePlanRunbookCopied.value[draft._id] = true
   } catch {
