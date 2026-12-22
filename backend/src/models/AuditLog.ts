@@ -29,6 +29,7 @@ export type AuditAction =
   | 'his.attention.acknowledge'
   | 'his.attention.reopen'
   | 'catalog.application.create'
+  | 'catalog.application.signature.verify'
 
 interface AuditLogRecord {
   actorId?: string
@@ -55,7 +56,7 @@ const auditLogSchema = new Schema<AuditLogRecord>({
       'proxmox.guest.start', 'proxmox.guest.shutdown', 'proxmox.guest.reboot',
       'proxmox.snapshot.create', 'proxmox.snapshot.delete', 'proxmox.snapshot.rollback',
       'proxmox.backup.create', 'proxmox.backup.restore', 'proxmox.guest.create', 'proxmox.guest.config.update',
-      'his.status.request', 'his.preflight.request', 'his.operator.review', 'his.operator.change.review', 'his.operator.change.plan.draft', 'his.operator.change.plan.decision', 'his.backup.policy', 'his.attention.acknowledge', 'his.attention.reopen', 'catalog.application.create',
+      'his.status.request', 'his.preflight.request', 'his.operator.review', 'his.operator.change.review', 'his.operator.change.plan.draft', 'his.operator.change.plan.decision', 'his.backup.policy', 'his.attention.acknowledge', 'his.attention.reopen', 'catalog.application.create', 'catalog.application.signature.verify',
     ],
     required: true,
     index: true,
