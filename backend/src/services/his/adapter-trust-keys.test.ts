@@ -87,7 +87,9 @@ describe('HIS adapter trust key lifecycle', () => {
     const resolved = await getActiveHisAdapterPublicKey({ ownerId, keyId: 'proxui-a', instanceId: target.instanceId, target, now })
     expect(resolved).toBeDefined()
     expect(mocks.findOne).toHaveBeenCalledWith(expect.objectContaining({
-      ownerId, keyId: 'proxui-a', instanceId: target.instanceId, target, status: 'active',
+      ownerId, keyId: 'proxui-a', instanceId: target.instanceId,
+      'target.serverId': target.serverId, 'target.guestType': target.guestType,
+      'target.guestId': target.guestId, 'target.instanceId': target.instanceId, status: 'active',
     }))
     mocks.findOne.mockReturnValue({ select: vi.fn().mockReturnThis(), lean: vi.fn().mockResolvedValue(null) })
     await expect(getActiveHisAdapterPublicKey({ ownerId, keyId: 'proxui-a', instanceId: target.instanceId, target, now }))
