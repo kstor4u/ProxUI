@@ -56,6 +56,12 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Verify annotated tag points to the exact release commit
+        run: |
+          set -euo pipefail
+          test "$(git cat-file -t "$GITHUB_REF")" = "tag"
+          test "$(git rev-parse "${GITHUB_REF}^{commit}")" = "$GITHUB_SHA"
+
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v3
 
