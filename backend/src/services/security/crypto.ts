@@ -12,7 +12,7 @@ function decodeKey(value: string, label: string): Buffer {
 }
 
 function getKeyring(): Record<string, Buffer> {
-  const keys: Record<string, Buffer> = {}
+  const keys: Record<string, Buffer> = Object.create(null) as Record<string, Buffer>
   const legacy = process.env.PROXOS_ENCRYPTION_KEY
   if (legacy) keys.legacy = decodeKey(legacy, 'PROXOS_ENCRYPTION_KEY')
 
