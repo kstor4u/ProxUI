@@ -1,6 +1,6 @@
 # ProxUI V1.0 production operations runbook
 
-This runbook complements the deployment and security documentation. The Compose stack is a hardened single-host baseline, not a complete production platform. Do not expose it directly to the Internet; terminate HTTPS at a maintained reverse proxy and restrict backend egress to the required management networks.
+This runbook complements the deployment and security documentation. Follow the [V1 release checklist](RELEASE_CHECKLIST_V1.md) for signed-tag creation and release approval. The Compose stack is a hardened single-host baseline, not a complete production platform. Do not expose it directly to the Internet; terminate HTTPS at a maintained reverse proxy and restrict backend egress to the required management networks.
 
 ## 0. Verify release artifacts
 
