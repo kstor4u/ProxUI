@@ -12,7 +12,7 @@ cleanup() {
     docker compose --env-file "$deployment_env" -f "$compose_file" logs --no-color backend frontend mongodb || true
   fi
   docker compose --env-file "$deployment_env" -f "$compose_file" down -v --remove-orphans || true
-  rm -f "$backend_env" "$deployment_env"
+  rm -f "$backend_env" "$deployment_env" "$root_dir/.compose-readiness.json"
   exit "$status"
 }
 trap cleanup EXIT
