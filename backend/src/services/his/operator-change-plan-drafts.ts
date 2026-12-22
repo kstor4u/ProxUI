@@ -172,6 +172,19 @@ export async function decideHisOperatorChangePlanDraft(input: {
   }
   const parsed = hisOperatorChangePlanDecisionSchema.safeParse(input.decision)
   if (!parsed.success) throw new HisOperatorChangePlanDraftError('invalid', 'Invalid change plan decision')
+  if (parsed.data.decision === 'approve-for-manual-review') {
+    const draft = await HisOperatorChangePlanDraft.findOne({ _id: new Types.ObjectId(input.draftId), ownerId: input.ownerId }).lean()
+    if (!draft) throw new HisOperatorChangePlanDraftError('not_found', 'Change plan draft not found')
+    const review = await HisOperatorChangeReview.findOne({ ownerId: input.ownerId, previewId: draft.previewId }).lean()
+    const reviewedAt = review?.reviewedAt instanceof Date ? review.reviewedAt : new Date(review?.reviewedAt ?? Number.NaN)
+    const latestObservation = await HisStatusObservation.findOne({ ownerId: input.ownerId, serviceId: 'swag' }).sort({ observedAt: -1 }).lean()
+    const observedAt = latestObservation?.observedAt instanceof Date ? latestObservation.observedAt : new Date(latestObservation?.observedAt ?? Number.NaN)
+    if (review?.decision !== 'accepted_for_planning' || !Number.isFinite(reviewedAt.getTime())
+      || !Number.isFinite(observedAt.getTime()) || observedAt.getTime() > reviewedAt.getTime()
+      || Date.now() - observedAt.getTime() > 5 * 60 * 1000) {
+      throw new HisOperatorChangePlanDraftError('expired', 'SWAG observations changed or became stale; refresh the observation and review the finding again')
+    }
+  }
   const now = new Date()
   const status = parsed.data.decision === 'approve-for-manual-review'
     ? 'approved-for-manual-review' : 'rejected'
