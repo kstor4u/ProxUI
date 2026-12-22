@@ -21,7 +21,6 @@ const loading = ref(false)
 const error = ref('')
 const selected = ref<ApplicationCatalogEntry | null>(null)
 const categories = computed(() => [...new Set(entries.value.flatMap((entry) => entry.categories))].sort())
-const isAdmin = computed(() => auth.user?.role === 'admin')
 
 async function load() {
   loading.value = true
