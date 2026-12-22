@@ -162,7 +162,12 @@ async function approveSelected() {
     timeline.value = await listApplicationDeploymentPlanEvents(result.plan._id)
     approvalConfirmation.value = ''
     await load()
-  } catch (cause) { error.value = apiError(cause, t('L’approbation a été refusée ou la prévisualisation a changé.')) }
+  } catch (cause) {
+    error.value = apiError(cause, t('L’approbation a été refusée ou la prévisualisation a changé.'))
+    await load()
+    const refreshed = plans.value.find((item) => item._id === selected.value?._id)
+    if (refreshed) await openPlan(refreshed)
+  }
 }
 
 async function download(format: 'json' | 'markdown') {
