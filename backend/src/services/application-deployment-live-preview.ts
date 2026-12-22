@@ -21,6 +21,7 @@ export async function createLiveApplicationDeploymentPreview(input: {
   actorId: string
   idempotencyKey: string
   templateId: string
+  appVersion: string
   serverId: string
   node: string
   guestId: number
@@ -30,13 +31,14 @@ export async function createLiveApplicationDeploymentPreview(input: {
   if (![input.ownerId, input.actorId, input.serverId].every(Types.ObjectId.isValid)
     || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(input.idempotencyKey)
     || !/^[a-z0-9][a-z0-9.-]{0,95}$/.test(input.templateId)
+    || !/^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$/.test(input.appVersion)
     || !/^[A-Za-z0-9._-]{1,64}$/.test(input.node)
     || !Number.isSafeInteger(input.guestId) || input.guestId < 100 || input.guestId > 999999999) {
     throw new LiveDeploymentPreviewError('invalid', 'Invalid deployment preview request.')
   }
 
   const [template, connection] = await Promise.all([
-    ApplicationDeploymentTemplate.findOne({ ownerId: input.ownerId, templateId: input.templateId }).sort({ appVersion: -1 }).lean(),
+    ApplicationDeploymentTemplate.findOne({ ownerId: input.ownerId, templateId: input.templateId, appVersion: input.appVersion }).lean(),
     ServerConnection.findOne({ _id: input.serverId, ownerId: input.ownerId })
       .select('+encryptedTokenSecret +encryptionIv +encryptionAuthTag'),
   ])
