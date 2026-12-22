@@ -433,8 +433,8 @@ hisRouter.post('/operator-reviews', requireAdmin, asyncHandler(async (req, res) 
   await recordAuditEvent(req, {
     action: 'his.operator.review',
     targetType: 'service',
-    targetId: parsed.data.findingId,
-    targetLabel: parsed.data.serviceId,
+    targetId: parsed.data.serviceId,
+    targetLabel: parsed.data.findingId.slice(0, 254),
     details: { severity: parsed.data.severity },
   })
   res.setHeader('Cache-Control', 'no-store')
