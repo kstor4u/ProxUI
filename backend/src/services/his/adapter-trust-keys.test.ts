@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { generateKeyPairSync } from 'node:crypto'
 
 const mocks = vi.hoisted(() => ({ create: vi.fn(), find: vi.fn(), findOne: vi.fn(), findOneAndUpdate: vi.fn(), updateMany: vi.fn() }))
+vi.mock('./preprod-attestations.js', () => ({ assertHisAgentPreprodGate: vi.fn().mockResolvedValue({ attestationDigest: 'a'.repeat(64) }) }))
 vi.mock('../../models/HisAdapterTrustKey.js', () => ({
   HisAdapterTrustKey: { create: mocks.create, find: mocks.find, findOne: mocks.findOne, findOneAndUpdate: mocks.findOneAndUpdate, updateMany: mocks.updateMany },
 }))
@@ -45,6 +46,7 @@ describe('HIS adapter trust key lifecycle', () => {
     })).rejects.toMatchObject({ code: 'invalid' })
     expect(mocks.findOneAndUpdate).not.toHaveBeenCalled()
 
+    mocks.findOne.mockReturnValue({ select: vi.fn().mockReturnThis(), lean: vi.fn().mockResolvedValue({ instanceId: target.instanceId, target }) })
     mocks.findOneAndUpdate.mockReturnValue({ select: vi.fn().mockReturnThis(), lean: vi.fn().mockResolvedValue({ keyId: 'proxui-a', status: 'active' }) })
     await expect(activateHisAdapterTrustKey({
       ownerId, actorId, keyId: 'proxui-a', expectedFingerprint: fingerprint,
