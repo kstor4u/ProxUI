@@ -46,6 +46,7 @@ export async function verifyAndConsumeAdapterPlanRequest(input: {
   try {
     await HisAdapterRequestNonce.create({
       ownerId: input.ownerId,
+      protocolVersion: verified.protocolVersion,
       requestId: verified.requestId,
       adapterId: verified.adapterId,
       adapterVersion: verified.adapterVersion,
@@ -79,7 +80,7 @@ export async function verifyAndPersistAdapterReceipt(input: {
   const request = await HisAdapterRequestNonce.findOne({
     ownerId: input.ownerId, requestId: input.expectedRequestId,
   }).lean()
-  if (!request || request.nonce !== input.expectedNonce
+  if (!request || request.protocolVersion !== 2 || request.nonce !== input.expectedNonce
     || request.planDigest !== input.expectedPlanDigest
     || request.adapterId !== input.expectedAdapterId
     || request.adapterVersion !== input.expectedAdapterVersion
