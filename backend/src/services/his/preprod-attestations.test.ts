@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const mocks = vi.hoisted(() => ({ create: vi.fn(), findOne: vi.fn(), findOneAndUpdate: vi.fn(), keyUpdateMany: vi.fn() }))
+const mocks = vi.hoisted(() => ({ create: vi.fn(), findOne: vi.fn(), findOneAndUpdate: vi.fn(), keyFindOne: vi.fn(), keyUpdateMany: vi.fn() }))
 vi.mock('../../models/HisAgentPreprodAttestation.js', () => ({
   HisAgentPreprodAttestation: { create: mocks.create, findOne: mocks.findOne, findOneAndUpdate: mocks.findOneAndUpdate },
 }))
-vi.mock('../../models/HisAdapterTrustKey.js', () => ({ HisAdapterTrustKey: { updateMany: mocks.keyUpdateMany } }))
+vi.mock('../../models/HisAdapterTrustKey.js', () => ({ HisAdapterTrustKey: { findOne: mocks.keyFindOne, updateMany: mocks.keyUpdateMany } }))
 
 import {
   HIS_AGENT_PREPROD_REQUIRED_CHECKS, approveHisAgentPreprodAttestation,
@@ -25,7 +25,7 @@ const validInput = () => ({
 })
 
 describe('HIS disposable pre-production attestation gate', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => { vi.clearAllMocks(); mocks.keyFindOne.mockReturnValue({ select: vi.fn().mockReturnThis(), lean: vi.fn().mockResolvedValue({ _id: 'pending-key' }) }) })
 
   it('requires every fixed check exactly once and persists an owner/target-bound digest', async () => {
     mocks.create.mockResolvedValue({ status: 'submitted' })
