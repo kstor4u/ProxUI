@@ -1,9 +1,11 @@
 import { Router } from 'express'
+import { env } from '../config/env.js'
 import { z } from 'zod'
 import { requireAuth } from '../middleware/require-auth.js'
 import { requireAdmin } from '../middleware/require-admin.js'
 import { asyncHandler } from '../middleware/async-handler.js'
 import { recordAuditEvent } from '../services/audit/record.js'
+import { listHisVersionObservations, listHisVersionSourcePolicies, saveHisVersionSourcePolicy, syncHisVersionSource, HisVersionSourceSyncError } from '../services/his/version-source-sync.js'
 import { hisServices } from '../services/his/catalog.js'
 import { HisDependencyError } from '../services/his/dependencies.js'
 import { simulateHisInstallSelection } from '../services/his/simulation.js'
@@ -608,4 +610,59 @@ hisRouter.post('/operator-reviews', requireAdmin, asyncHandler(async (req, res) 
   })
   res.setHeader('Cache-Control', 'no-store')
   res.status(200).json({ review })
+}))
+
+// Version source policies are owner-scoped. Only server-owned allowlisted identities can be synchronized.
+const versionSourcePolicySchema = z.object({
+  serviceId: z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/),
+  sourceKind: z.enum(['his-manifest', 'github-release', 'oci-registry', 'apt-package', 'service-probe']),
+  sourceId: z.string().min(1).max(200),
+  enabled: z.boolean().optional(),
+  maxAgeSeconds: z.number().int().min(300).max(2592000).optional(),
+}).strict()
+
+hisRouter.get('/version-sources', asyncHandler(async (req, res) => {
+  if (!req.session.userId) { res.status(401).json({ error: 'Authentification requise.' }); return }
+  const [policies, observations] = await Promise.all([
+    listHisVersionSourcePolicies(req.session.userId),
+    listHisVersionObservations(req.session.userId),
+  ])
+  res.setHeader('Cache-Control', 'no-store')
+  res.json({ policies, observations, synchronizationAvailable: true })
+}))
+
+hisRouter.post('/version-sources', requireAdmin, asyncHandler(async (req, res) => {
+  if (!req.session.userId) { res.status(401).json({ error: 'Authentification requise.' }); return }
+  const parsed = versionSourcePolicySchema.safeParse(req.body)
+  if (!parsed.success) { res.status(400).json({ error: 'Politique de source de version invalide.' }); return }
+  try {
+    const policy = await saveHisVersionSourcePolicy({ ...parsed.data, ownerId: req.session.userId, actorId: req.session.userId }, env.HIS_VERSION_SOURCE_ALLOWLIST_JSON)
+    await recordAuditEvent(req, { action: 'his.version.source.policy', targetType: 'service', targetId: parsed.data.serviceId, targetLabel: parsed.data.serviceId, details: { sourceKind: parsed.data.sourceKind, sourceId: parsed.data.sourceId, enabled: parsed.data.enabled ?? false, maxAgeSeconds: parsed.data.maxAgeSeconds ?? 86400 } })
+    res.setHeader('Cache-Control', 'no-store')
+    res.status(200).json({ policy })
+  } catch (error) {
+    if (error instanceof HisVersionSourceSyncError) { res.status(error.code === 'invalid' ? 400 : 409).json({ error: error.message }); return }
+    throw error
+  }
+}))
+
+hisRouter.post('/version-sources/:serviceId/sync', requireAdmin, asyncHandler(async (req, res) => {
+  if (!req.session.userId) { res.status(401).json({ error: 'Authentification requise.' }); return }
+  const parsed = z.object({
+    sourceKind: z.enum(['his-manifest', 'github-release', 'oci-registry', 'apt-package', 'service-probe']),
+    sourceId: z.string().min(1).max(200),
+  }).strict().safeParse(req.body)
+  if (!parsed.success || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(req.params.serviceId)) { res.status(400).json({ error: 'Demande de synchronisation invalide.' }); return }
+  try {
+    const result = await syncHisVersionSource({ ownerId: req.session.userId, serviceId: req.params.serviceId, ...parsed.data, allowlist: env.HIS_VERSION_SOURCE_ALLOWLIST_JSON })
+    await recordAuditEvent(req, { action: 'his.version.source.sync', targetType: 'service', targetId: req.params.serviceId, targetLabel: req.params.serviceId, details: { sourceKind: parsed.data.sourceKind, sourceId: parsed.data.sourceId, status: result.record?.status ?? result.freshness } })
+    res.setHeader('Cache-Control', 'no-store')
+    res.status(result.freshness === 'source_error' ? 502 : 200).json({ ...result, synchronizationAvailable: true })
+  } catch (error) {
+    if (error instanceof HisVersionSourceSyncError) {
+      const status = error.code === 'not_found' ? 404 : error.code === 'disabled' ? 409 : error.code === 'not_supported' ? 422 : 400
+      res.status(status).json({ error: error.message }); return
+    }
+    throw error
+  }
 }))
