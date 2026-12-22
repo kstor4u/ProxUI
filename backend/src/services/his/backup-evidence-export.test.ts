@@ -59,6 +59,7 @@ describe('HIS backup evidence export', () => {
       volid: 'backup:bad|value\\nsecond-line', records: [],
     })
     expect(result.markdown).not.toContain('|value')
-    expect(result.markdown).not.toContain('second-line')
+    expect(result.markdown).toContain('value second-line')
+    expect(result.markdown).not.toContain('\\nsecond-line')
   })
 })
