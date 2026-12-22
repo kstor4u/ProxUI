@@ -84,7 +84,7 @@ export async function approveHisAgentPreprodAttestation(input: {
     || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.runId)
     || !/^[A-Za-z0-9._:-]{1,128}$/.test(input.instanceId)
     || !/^[a-f0-9]{64}$/.test(input.attestationDigest)
-    || input.confirmation !== 'APPROVE ' + input.attestationDigest) {
+    || input.confirmation !== 'APPROVE ' + input.attestationDigest || !Number.isFinite(now.getTime())) {
     throw new HisAgentPreprodError('invalid', 'Exact pre-production attestation approval confirmation is required.')
   }
   const submitted = await HisAgentPreprodAttestation.findOne({
@@ -114,7 +114,7 @@ export async function rejectHisAgentPreprodAttestation(input: {
     || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.runId)
     || !/^[A-Za-z0-9._:-]{1,128}$/.test(input.instanceId)
     || !/^[a-f0-9]{64}$/.test(input.attestationDigest)
-    || input.confirmation !== 'REJECT ' + input.attestationDigest) {
+    || input.confirmation !== 'REJECT ' + input.attestationDigest || !Number.isFinite(now.getTime())) {
     throw new HisAgentPreprodError('invalid', 'Exact pre-production attestation rejection confirmation is required.')
   }
   const rejected = await HisAgentPreprodAttestation.findOneAndUpdate({
@@ -136,7 +136,7 @@ export async function revokeHisAgentPreprodAttestation(input: {
     || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.runId)
     || !/^[A-Za-z0-9._:-]{1,128}$/.test(input.instanceId)
     || !/^[a-f0-9]{64}$/.test(input.attestationDigest)
-    || input.confirmation !== 'REVOKE ' + input.attestationDigest) {
+    || input.confirmation !== 'REVOKE ' + input.attestationDigest || !Number.isFinite(now.getTime())) {
     throw new HisAgentPreprodError('invalid', 'Exact pre-production attestation revocation confirmation is required.')
   }
   const revoked = await HisAgentPreprodAttestation.findOneAndUpdate({
