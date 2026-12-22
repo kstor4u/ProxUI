@@ -28,6 +28,7 @@ export async function createLiveApplicationDeploymentPreview(input: {
   node: string
   guestId: number
   parameters?: unknown
+  persist?: boolean
   allowedCidrs: string[]
   now?: Date
 }) {
@@ -208,10 +209,11 @@ export async function createLiveApplicationDeploymentPreview(input: {
       policyDigest: preview.policyDigest,
       parameterDigest,
     }
+    if (input.persist === false) return { plan: null, reused: false, preview, freshness }
     const persisted = await persistApplicationDeploymentPreview(
       input.ownerId, input.actorId, input.idempotencyKey, preview, freshness, input.now,
     )
-    return { ...persisted, preview }
+    return { ...persisted, preview, freshness }
   } catch (error) {
     if (error instanceof LiveDeploymentPreviewError) throw error
     if (error instanceof ProxmoxApiError) throw new LiveDeploymentPreviewError('unavailable', error.message)
