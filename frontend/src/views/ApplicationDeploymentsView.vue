@@ -7,6 +7,7 @@ import {
   getApplicationDeploymentPlan,
   listApplicationDeploymentPlans,
   createApplicationDeploymentPreview,
+  approveApplicationDeploymentPlan,
   downloadApplicationDeploymentPlanExport,
   type ApplicationDeploymentPlan,
 } from '../services/applicationDeployments'
@@ -30,6 +31,7 @@ const nodeName = ref('')
 const nodeOptions = ref<string[]>([])
 const guestId = ref(100)
 const parametersJson = ref('{}')
+const approvalConfirmation = ref('')
 
 async function loadNodes(serverIdValue: string) {
   nodeOptions.value = []
@@ -97,6 +99,23 @@ async function createPreview() {
     await openPlan(result.plan)
   } catch (cause) { error.value = apiError(cause, t('Impossible de créer cette prévisualisation.')) }
   finally { creating.value = false }
+}
+
+async function approveSelected() {
+  if (!selected.value) return
+  error.value = ''
+  let parameters: Record<string, unknown>
+  try {
+    const parsed = JSON.parse(parametersJson.value || '{}') as unknown
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('invalid')
+    parameters = parsed as Record<string, unknown>
+  } catch { error.value = t('Les paramètres doivent être un objet JSON valide.'); return }
+  try {
+    const result = await approveApplicationDeploymentPlan({ planId: selected.value._id, expectedPlanDigest: selected.value.planDigest, confirmation: approvalConfirmation.value, parameters })
+    selected.value = result.plan
+    approvalConfirmation.value = ''
+    await load()
+  } catch (cause) { error.value = apiError(cause, t('L’approbation a été refusée ou la prévisualisation a changé.')) }
 }
 
 async function download(format: 'json' | 'markdown') {
@@ -170,6 +189,14 @@ onMounted(async () => { await Promise.all([load(), loadOptions()]) })
       <template v-else>
         <p><strong>{{ statusLabel(selected.status) }}</strong> · {{ t('Expire le') }} {{ new Date(selected.expiresAt).toLocaleString() }}</p>
         <p class="muted">{{ t('Empreinte du plan') }}: {{ selected.planDigest }}</p>
+        <section v-if="auth.user?.role === 'admin' && selected.status === 'preview' && selected.preview.readyForReview" class="approval-panel">
+          <h3>{{ t('Approbation administrateur') }}</h3>
+          <p class="muted">{{ t('ProxUI recalcule les preuves depuis Proxmox avant d’enregistrer l’approbation. Cette étape ne lance aucune installation.') }}</p>
+          <label>{{ t('Saisir la confirmation exacte') }}: <strong>APPROVE {{ selected.planDigest }}</strong>
+            <input v-model="approvalConfirmation" autocomplete="off" spellcheck="false" />
+          </label>
+          <button class="primary-button" type="button" :disabled="approvalConfirmation !== 'APPROVE ' + selected.planDigest" @click="approveSelected">{{ t('Revalider et approuver') }}</button>
+        </section>
         <div class="export-actions">
           <button class="text-button" type="button" @click="download('json')">{{ t('Exporter JSON') }}</button>
           <button class="text-button" type="button" @click="download('markdown')">{{ t('Exporter Markdown') }}</button>
@@ -206,6 +233,9 @@ onMounted(async () => { await Promise.all([load(), loadOptions()]) })
 .status-blocked,.check-blocked{color:var(--danger-color,#dc2626)}
 .status-invalidated,.status-expired,.check-unknown{color:var(--warning-color,#d97706)}
 .plan-detail{margin-top:1rem}
+.approval-panel{display:grid;gap:.65rem;margin:1rem 0;padding:1rem;border:1px solid var(--surface-border);border-radius:.6rem}
+.approval-panel label{display:grid;gap:.35rem}
+.approval-panel input{padding:.65rem;border:1px solid var(--surface-border);border-radius:.5rem;background:var(--surface-ground);color:var(--text-color);font-family:monospace}
 .export-actions{display:flex;flex-wrap:wrap;gap:.6rem;margin:.75rem 0}
 .check-list{display:grid;gap:.5rem}
 .check-row{display:grid;grid-template-columns:minmax(100px,160px) minmax(80px,120px) 1fr;gap:.5rem;align-items:start;padding:.6rem 0;border-bottom:1px solid var(--surface-border)}
