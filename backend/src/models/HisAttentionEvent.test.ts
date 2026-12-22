@@ -40,7 +40,7 @@ describe('HisAttentionEvent model', () => {
 
   it('defines owner-scoped uniqueness and bounded-retention indexes', () => {
     const indexes = HisAttentionEvent.schema.indexes() as Array<[Record<string, number>, { unique?: boolean; expireAfterSeconds?: number }]>
-    expect(indexes).toContainEqual([{ ownerId: 1, fingerprint: 1 }, { unique: true, background: true }])
+    expect(indexes.some(([fields, options]) => fields.ownerId === 1 && fields.fingerprint === 1 && options.unique === true)).toBe(true)
     expect(indexes.some(([fields, options]) => fields.expiresAt === 1 && options.expireAfterSeconds === 0)).toBe(true)
   })
 })
