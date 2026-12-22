@@ -34,6 +34,26 @@ describe('declarative application template DSL', () => {
     expect(first.executionAvailable).toBe(false)
   })
 
+  it('accepts bounded DNS/TLS requirements and rejects unsafe hostnames or targets', () => {
+    const declared = {
+      ...input(),
+      integrations: {
+        dns: [{ hostname: 'paperless.example.com', recordType: 'A', target: '192.0.2.10' }],
+        tls: [{ hostname: 'paperless.example.com', mode: 'externally-managed', minimumVersion: 'TLSv1.3' }],
+      },
+    }
+    expect(applicationDeploymentTemplateInputSchema.safeParse(declared).success).toBe(true)
+    expect(applicationDeploymentTemplateInputSchema.safeParse({
+      ...declared, integrations: { ...declared.integrations, dns: [{ hostname: '*.example.com', recordType: 'A', target: '192.0.2.10' }] },
+    }).success).toBe(false)
+    expect(applicationDeploymentTemplateInputSchema.safeParse({
+      ...declared, integrations: { ...declared.integrations, dns: [{ hostname: 'paperless.example.com', recordType: 'A', target: '192.0.2.999' }] },
+    }).success).toBe(false)
+    expect(applicationDeploymentTemplateInputSchema.safeParse({
+      ...declared, integrations: { ...declared.integrations, dns: [{ hostname: 'paperless.example.com', recordType: 'CNAME', target: 'https://attacker.invalid' }] },
+    }).success).toBe(false)
+  })
+
   it('rejects shell, command, script and arbitrary URL injection fields', () => {
     expect(applicationDeploymentTemplateInputSchema.safeParse({ ...input(), command: 'sh -c id' }).success).toBe(false)
     expect(applicationDeploymentTemplateInputSchema.safeParse({ ...input(), script: 'curl | sh' }).success).toBe(false)
