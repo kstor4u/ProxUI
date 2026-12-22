@@ -1,4 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+
+vi.mock('./reconciliation-records.js', () => ({ recordHisReconciliationDecision: vi.fn() }))
+vi.mock('./orchestration.js', () => ({
+  HisOrchestrationError: class HisOrchestrationError extends Error {
+    constructor(public readonly code: string, message: string) { super(message) }
+  },
+}))
 import { buildHisReconciliationReceiptFromSignedAdapter } from './signed-receipt-reconciliation.js'
 
 const planTarget = { serverId: '507f1f77bcf86cd799439011', guestType: 'ct' as const, guestId: 114, instanceId: 'proxui-1' }
