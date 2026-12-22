@@ -45,8 +45,11 @@ applicationDeploymentsRouter.post('/preview', asyncHandler(async (req, res) => {
       targetLabel: 'Prévisualisation de déploiement',
       details: { planDigest: result.plan.planDigest, status: result.plan.status, reused: result.reused },
     })
+    const safePlan = result.plan
+      ? await getApplicationDeploymentPlan(req.session.userId, String(result.plan._id))
+      : null
     res.setHeader('Cache-Control', 'no-store')
-    res.status(result.reused ? 200 : 201).json({ plan: result.plan, preview: result.preview, reused: result.reused })
+    res.status(result.reused ? 200 : 201).json({ plan: safePlan, preview: result.preview, reused: result.reused })
   } catch (error) {
     if (error instanceof LiveDeploymentPreviewError) {
       res.status(error.code === 'invalid' ? 400 : error.code === 'not_found' ? 404 : 502).json({ error: error.message })
