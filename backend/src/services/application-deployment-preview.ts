@@ -67,6 +67,11 @@ function addCompatibilityChecks(checks: PreviewCheck[], status: 'compatible' | '
 export function buildApplicationDeploymentPreview(input: ApplicationDeploymentPreviewInput) {
   const { template, catalog, inventory, target } = input
   const spec = template.spec
+  if (![template.specDigest, catalog.definitionDigest, inventory.snapshotDigest].every((value) => /^[a-f0-9]{64}$/.test(value))) {
+    throw new Error('Invalid deployment preview digest')
+  }
+  if (!inventory.serverId || !inventory.node) throw new Error('Invalid deployment preview target')
+
   const checks: PreviewCheck[] = []
 
   checks.push({
@@ -161,8 +166,13 @@ export function buildApplicationDeploymentPreview(input: ApplicationDeploymentPr
           ? 'One or more requested host ports are already in use.' : 'Requested host ports are available in the recorded inventory.',
   })
 
-  const dependencies = input.dependencyCatalog
-    ? resolveApplicationDependencies({ catalog: input.dependencyCatalog, root: { appId: template.appId, version: template.appVersion } })
+  const dependencyCatalog = input.dependencyCatalog?.map((entry) =>
+    entry.appId === template.appId && entry.version === template.appVersion
+      ? { ...entry, dependencies: spec.dependencies }
+      : entry,
+  )
+  const dependencies = dependencyCatalog
+    ? resolveApplicationDependencies({ catalog: dependencyCatalog, root: { appId: template.appId, version: template.appVersion } })
     : undefined
   checks.push({
     code: 'dependencies',
@@ -191,10 +201,11 @@ export function buildApplicationDeploymentPreview(input: ApplicationDeploymentPr
     inventoryDigest: inventory.snapshotDigest,
     target: { serverId: inventory.serverId, node: inventory.node, guestId: target.guestId },
     backupPolicy,
-    dependencyOrder: dependencies?.status === 'resolved' ? dependencies.order : [],
+    dependencyResolution: dependencies ?? null,
   }
   const planDigest = createHash('sha256').update(JSON.stringify(digestInput), 'utf8').digest('hex')
   const now = input.now ?? new Date()
+  if (!Number.isFinite(now.getTime())) throw new Error('Invalid deployment preview timestamp')
   const expiresAt = new Date(now.getTime() + 5 * 60 * 1000)
   return {
     schemaVersion: 1 as const,
@@ -213,7 +224,7 @@ export function buildApplicationDeploymentPreview(input: ApplicationDeploymentPr
       'Create one Proxmox guest with the declared minimum resources.',
       'Allocate the declared disk and named data volumes.',
       'Attach the declared bridge, optional VLAN and firewall setting.',
-      'Reserve declared host port mappings only after a separate reviewed implementation exists.',
+      'Declared host port mappings are shown for review; this preview reserves no port.',
     ],
     risks: [
       'This preview does not reserve guest IDs, storage capacity, bridges or host ports.',
