@@ -693,7 +693,7 @@ hisRouter.post('/adapter-trust-keys/:keyId/activate', requireAdmin, asyncHandler
   const parsed = z.object({ fingerprint: z.string().regex(/^[a-f0-9]{64}$/), confirmation: z.string().min(1).max(80) }).strict().safeParse(req.body)
   if (!parsed.success) { res.status(400).json({ error: 'Confirmation d’activation invalide.' }); return }
   try {
-    const key = await activateHisAdapterTrustKey({ ownerId: req.session.userId, actorId: req.session.userId, keyId: req.params.keyId, expectedFingerprint: parsed.data.fingerprint, confirmation: parsed.data.confirmation })
+    const key = await activateHisAdapterTrustKey({ ownerId: req.session.userId, actorId: req.session.userId, keyId: req.params.keyId, expectedFingerprint: parsed.data.fingerprint, confirmation: parsed.data.confirmation }) as unknown as { fingerprint: string; status: string }
     await recordAuditEvent(req, { action: 'his.adapter.key.activate', targetType: 'service', targetId: req.params.keyId, targetLabel: req.params.keyId, details: { fingerprint: key.fingerprint, status: key.status } })
     res.setHeader('Cache-Control', 'no-store')
     res.json({ key })
@@ -708,7 +708,7 @@ hisRouter.post('/adapter-trust-keys/:keyId/revoke', requireAdmin, asyncHandler(a
   const parsed = z.object({ fingerprint: z.string().regex(/^[a-f0-9]{64}$/), confirmation: z.string().min(1).max(80) }).strict().safeParse(req.body)
   if (!parsed.success) { res.status(400).json({ error: 'Confirmation de révocation invalide.' }); return }
   try {
-    const key = await revokeHisAdapterTrustKey({ ownerId: req.session.userId, actorId: req.session.userId, keyId: req.params.keyId, expectedFingerprint: parsed.data.fingerprint, confirmation: parsed.data.confirmation })
+    const key = await revokeHisAdapterTrustKey({ ownerId: req.session.userId, actorId: req.session.userId, keyId: req.params.keyId, expectedFingerprint: parsed.data.fingerprint, confirmation: parsed.data.confirmation }) as unknown as { fingerprint: string; status: string }
     await recordAuditEvent(req, { action: 'his.adapter.key.revoke', targetType: 'service', targetId: req.params.keyId, targetLabel: req.params.keyId, details: { fingerprint: key.fingerprint, status: key.status } })
     res.setHeader('Cache-Control', 'no-store')
     res.json({ key })
