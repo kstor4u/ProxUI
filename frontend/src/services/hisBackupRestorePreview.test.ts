@@ -32,6 +32,105 @@ describe('HIS backup restore preview', () => {
     expect(preview.checks).toContain('Vérifier la date, la taille et l’intégrité de l’archive depuis le stockage Proxmox.')
     expect(preview.executionAvailable).toBe(false)
   })
+  it('compares archive filename and Proxmox VMID metadata to the exact source guest', () => {
+    const matched = buildHisBackupRestorePreview({
+      serviceId: 'docker', serviceName: 'Docker', backupScope: [], restoreNotes: [],
+      target: { serverId: 'srv-1', node: 'pve1', type: 'qemu', vmid: 103 },
+      archive: { volid: 'local:backup/vzdump-qemu-103-2026_12_22-01_00_00.vma.zst', vmid: 103 },
+    })
+    expect(matched.sourceIdentityAssessment.status).toBe('matched')
+
+    const mismatch = buildHisBackupRestorePreview({
+      serviceId: 'docker', serviceName: 'Docker', backupScope: [], restoreNotes: [],
+      target: { serverId: 'srv-1', node: 'pve1', type: 'qemu', vmid: 103 },
+      archive: { volid: 'local:backup/vzdump-lxc-104-2026_12_22-01_00_00.tar.zst', vmid: 104 },
+    })
+    expect(mismatch.sourceIdentityAssessment.status).toBe('mismatch')
+    expect(mismatch.sourceIdentityAssessment.checks.every((check) => check.status === 'mismatch')).toBe(true)
+
+    const unknown = buildHisBackupRestorePreview({
+      serviceId: 'docker', serviceName: 'Docker', backupScope: [], restoreNotes: [],
+      target: { serverId: 'srv-1', node: 'pve1', type: 'qemu', vmid: 103 },
+      archive: { volid: 'custom-backup-volume' },
+    })
+    expect(unknown.sourceIdentityAssessment.status).toBe('unknown')
+  })
+
+  it('checks backup format family against the exact guest type', () => {
+    const compatible = buildHisBackupRestorePreview({
+      serviceId: 'docker', serviceName: 'Docker', backupScope: [], restoreNotes: [],
+      target: { serverId: 'srv-1', node: 'pve1', type: 'qemu', vmid: 103 },
+      archive: { volid: 'backup/vzdump-qemu-103.vma.zst' },
+    })
+    expect(compatible.formatAssessment.status).toBe('compatible')
+    expect(compatible.formatAssessment.format).toBe('vma.zst')
+
+    const incompatible = buildHisBackupRestorePreview({
+      serviceId: 'docker', serviceName: 'Docker', backupScope: [], restoreNotes: [],
+      target: { serverId: 'srv-1', node: 'pve1', type: 'qemu', vmid: 103 },
+      archive: { volid: 'backup/vzdump-qemu-103.tar.zst' },
+    })
+    expect(incompatible.formatAssessment.status).toBe('incompatible')
+
+    const unknown = buildHisBackupRestorePreview({
+      serviceId: 'docker', serviceName: 'Docker', backupScope: [], restoreNotes: [],
+      target: { serverId: 'srv-1', node: 'pve1', type: 'qemu', vmid: 103 },
+      archive: { volid: 'custom-backup-volume' },
+    })
+    expect(unknown.formatAssessment.status).toBe('unknown')
+  })
+
+  it('assesses archive freshness only when a configured retention policy exists', () => {
+    const within = buildHisBackupRestorePreview({
+      serviceId: 'docker', serviceName: 'Docker', backupScope: [], restoreNotes: [],
+      target: { serverId: 'srv-1', node: 'pve1', type: 'qemu', vmid: 103 },
+      archive: { volid: 'backup/vzdump-qemu-103.vma.zst', ctime: Date.now() / 1000 - 2 * 86400 },
+      retentionPolicy: { maxAgeDays: 7 },
+    })
+    expect(within.freshnessAssessment.status).toBe('within-policy')
+    expect(within.freshnessAssessment.ageDays).toBe(2)
+
+    const beyond = buildHisBackupRestorePreview({
+      serviceId: 'docker', serviceName: 'Docker', backupScope: [], restoreNotes: [],
+      target: { serverId: 'srv-1', node: 'pve1', type: 'qemu', vmid: 103 },
+      archive: { volid: 'backup/vzdump-qemu-103.vma.zst', ctime: Date.now() / 1000 - 10 * 86400 },
+      retentionPolicy: { maxAgeDays: 7 },
+    })
+    expect(beyond.freshnessAssessment.status).toBe('beyond-policy')
+
+    const unconfigured = buildHisBackupRestorePreview({
+      serviceId: 'docker', serviceName: 'Docker', backupScope: [], restoreNotes: [],
+      target: { serverId: 'srv-1', node: 'pve1', type: 'qemu', vmid: 103 },
+      archive: { volid: 'backup/vzdump-qemu-103.vma.zst', ctime: Date.now() / 1000 - 2 * 86400 },
+    })
+    expect(unconfigured.freshnessAssessment.status).toBe('policy-unconfigured')
+  })
+
+  it('assesses visible backup depth against the configured minimum archive count', () => {
+    const sufficient = buildHisBackupRestorePreview({
+      serviceId: 'docker', serviceName: 'Docker', backupScope: [], restoreNotes: [],
+      target: { serverId: 'srv-1', node: 'pve1', type: 'qemu', vmid: 103 },
+      archive: { volid: 'backup/vzdump-qemu-103.vma.zst' },
+      archiveCount: 3, retentionPolicy: { maxAgeDays: 7, minimumArchives: 2 },
+    })
+    expect(sufficient.depthAssessment.status).toBe('meets-policy')
+
+    const insufficient = buildHisBackupRestorePreview({
+      serviceId: 'docker', serviceName: 'Docker', backupScope: [], restoreNotes: [],
+      target: { serverId: 'srv-1', node: 'pve1', type: 'qemu', vmid: 103 },
+      archive: { volid: 'backup/vzdump-qemu-103.vma.zst' },
+      archiveCount: 1, retentionPolicy: { maxAgeDays: 7, minimumArchives: 2 },
+    })
+    expect(insufficient.depthAssessment.status).toBe('below-policy')
+
+    const unconfigured = buildHisBackupRestorePreview({
+      serviceId: 'docker', serviceName: 'Docker', backupScope: [], restoreNotes: [],
+      target: { serverId: 'srv-1', node: 'pve1', type: 'qemu', vmid: 103 },
+      archive: { volid: 'backup/vzdump-qemu-103.vma.zst' }, archiveCount: 1,
+    })
+    expect(unconfigured.depthAssessment.status).toBe('policy-unconfigured')
+  })
+
   it('assesses metadata completeness without claiming archive integrity', () => {
     const complete = buildHisBackupRestorePreview({
       serviceId: 'docker', serviceName: 'Docker', backupScope: [], restoreNotes: [],
