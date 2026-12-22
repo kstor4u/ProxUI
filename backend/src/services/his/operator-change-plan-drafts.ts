@@ -86,6 +86,29 @@ function planDetails(kind: string) {
 
 export async function listHisOperatorChangePlanDrafts(ownerId: string) {
   if (!Types.ObjectId.isValid(ownerId)) throw new Error('Invalid change plan draft owner')
+  const activeDrafts = await HisOperatorChangePlanDraft.find({
+    ownerId, status: { $in: ['draft', 'approved-for-manual-review'] },
+  }).select('_id previewId status').lean()
+  if (activeDrafts.length) {
+    const latestObservation = await HisStatusObservation.findOne({ ownerId, serviceId: 'swag' })
+      .sort({ observedAt: -1 }).lean()
+    const observedAt = latestObservation?.observedAt instanceof Date
+      ? latestObservation.observedAt : new Date(latestObservation?.observedAt ?? Number.NaN)
+    const snapshotFresh = Boolean(latestObservation?.routeSnapshotDigest
+      && Number.isFinite(observedAt.getTime()) && Date.now() >= observedAt.getTime()
+      && Date.now() - observedAt.getTime() <= 5 * 60 * 1000)
+    for (const draft of activeDrafts) {
+      const review = await HisOperatorChangeReview.findOne({ ownerId, previewId: draft.previewId }).lean()
+      if (!snapshotFresh || !review?.routeSnapshotDigest
+        || review.routeSnapshotDigest !== latestObservation?.routeSnapshotDigest) {
+        await HisOperatorChangePlanDraft.findOneAndUpdate(
+          { _id: draft._id, ownerId, status: draft.status },
+          { $set: { status: 'stale' } },
+          { new: true, runValidators: true },
+        )
+      }
+    }
+  }
   return HisOperatorChangePlanDraft.find({ ownerId })
     .select('previewId findingId serviceId kind idempotencyKey planDigest proposal preconditions impacts rollback status executionAvailable expiresAt createdAt')
     .sort({ createdAt: -1 }).limit(100).lean()
