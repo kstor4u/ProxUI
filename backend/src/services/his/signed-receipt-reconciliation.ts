@@ -81,6 +81,7 @@ export async function reconcilePersistedSignedAdapterReceipt(input: {
   ])
   if (!plan) throw new HisOrchestrationError('not_found', 'Plan HIS introuvable.')
   if (!receipt) throw new HisOrchestrationError('not_found', 'Reçu signé vérifié introuvable.')
+  if (receipt.protocolVersion !== 2) throw new HisOrchestrationError('conflict', 'Seuls les reçus signés du protocole v2 peuvent être réconciliés.')
   const planData = plan.plan as { target?: { serverId?: string; guestType?: 'ct' | 'vm'; guestId?: number; instanceId?: string } }
   const planTarget = planData.target
   if (!planTarget?.serverId || !planTarget.guestType || !planTarget.guestId || !planTarget.instanceId) {
