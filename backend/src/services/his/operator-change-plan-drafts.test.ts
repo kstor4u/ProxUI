@@ -155,6 +155,7 @@ describe('HIS operator change plan drafts', () => {
     findDrafts.mockReturnValue(query)
     await expect(listHisOperatorChangePlanDrafts(ownerId)).resolves.toBe(rows)
     expect(findDrafts).toHaveBeenCalledWith({ ownerId })
+    expect(query.limit).toHaveBeenCalledWith(100)
     await expect(listHisOperatorChangePlanDrafts('invalid')).rejects.toThrow('Invalid change plan draft owner')
   })
 })
