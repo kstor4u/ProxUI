@@ -131,6 +131,9 @@ La V0.7 reprend les meilleures idées de ces projets sans dupliquer leurs périm
 - [ ] **V0.7-C — Sauvegarde/restauration par service :** données couvertes, cohérence, rétention, prévisualisation des effets et plan de restauration vérifiable.
   - [x] C1 — Cibles, périmètres et précautions de restauration déclarés par service HIS.
   - [x] C2 — Consultation des archives par service avec résolution exacte de l'invité et du nœud Proxmox.
+  - [x] C3a — Synthèse des archives visibles : nombre, date de la plus récente, âge et volume total.
+  - [x] C3b — Alertes de fraîcheur (> 7 jours) et de profondeur de rétention (< 2 archives), explicitement indicatives et non assimilées à une politique configurée.
+  - [ ] C3c — Définition d'une politique par service configurable et vérification de cohérence applicative des données.
   - [ ] C3 — Évaluation de fraîcheur/rétention, cohérence applicative et plan de restauration vérifiable par service.
 - [ ] **V0.7-D — Accès réseau applicatif :** inventaire read-only des domaines, routes, certificats et points d'entrée ; mutations réseau dans une tranche indépendante.
   - [x] D1 — Sonde SWAG read-only : domaines Nginx et dates d'expiration des certificats Let's Encrypt, avec sorties filtrées et bornées.
