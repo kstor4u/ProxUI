@@ -895,6 +895,7 @@ async function copyOperatorChangePlanRunbook(draft: HisOperatorChangePlanDraft) 
       sourceJobId: review?.sourceJobId ?? 'Non disponible',
       routeSnapshotDigest: review?.routeSnapshotDigest ?? 'Non disponible',
       staleReason: draft.staleReason,
+      staleAt: draft.staleAt,
     }))
     operatorChangePlanRunbookCopied.value[draft._id] = true
   } catch {
