@@ -6,6 +6,7 @@ import { apiError } from '../services/api'
 import {
   getApplicationDeploymentPlan,
   listApplicationDeploymentPlans,
+  downloadApplicationDeploymentPlanExport,
   type ApplicationDeploymentPlan,
 } from '../services/applicationDeployments'
 import { useI18n } from '../i18n'
@@ -43,6 +44,13 @@ async function openPlan(plan: ApplicationDeploymentPlan) {
 
 function statusLabel(status: ApplicationDeploymentPlan['status']) {
   return t(({ preview: 'Prévisualisation fraîche', blocked: 'Bloquée', invalidated: 'Invalidée', expired: 'Expirée' })[status])
+}
+
+async function download(format: 'json' | 'markdown') {
+  if (!selected.value) return
+  error.value = ''
+  try { await downloadApplicationDeploymentPlanExport(selected.value._id, format) }
+  catch (cause) { error.value = apiError(cause, t('Impossible de générer cet export.')) }
 }
 
 async function logout() {
@@ -96,6 +104,10 @@ onMounted(load)
       <template v-else>
         <p><strong>{{ statusLabel(selected.status) }}</strong> · {{ t('Expire le') }} {{ new Date(selected.expiresAt).toLocaleString() }}</p>
         <p class="muted">{{ t('Empreinte du plan') }}: {{ selected.planDigest }}</p>
+        <div class="export-actions">
+          <button class="text-button" type="button" @click="download('json')">{{ t('Exporter JSON') }}</button>
+          <button class="text-button" type="button" @click="download('markdown')">{{ t('Exporter Markdown') }}</button>
+        </div>
         <div class="check-list">
           <div v-for="check in selected.preview.checks" :key="check.code" class="check-row">
             <strong>{{ check.code }}</strong>
@@ -122,7 +134,7 @@ onMounted(load)
 .plan-status,.check-passed{color:var(--success-color,#15803d)}
 .status-blocked,.check-blocked{color:var(--danger-color,#dc2626)}
 .status-invalidated,.status-expired,.check-unknown{color:var(--warning-color,#d97706)}
-.plan-detail{margin-top:1rem}
+.plan-detail{margin-top:1rem}\n.export-actions{display:flex;flex-wrap:wrap;gap:.6rem;margin:.75rem 0}
 .check-list{display:grid;gap:.5rem}
 .check-row{display:grid;grid-template-columns:minmax(100px,160px) minmax(80px,120px) 1fr;gap:.5rem;align-items:start;padding:.6rem 0;border-bottom:1px solid var(--surface-border)}
 .check-row p{margin:0;color:var(--text-color-secondary)}
