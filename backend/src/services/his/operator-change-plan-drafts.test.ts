@@ -7,13 +7,12 @@ vi.mock('../../models/HisOperatorChangeReview.js', () => ({
   HisOperatorChangeReview: { findOne: findReview },
 }))
 vi.mock('../../models/HisOperatorChangePlanDraft.js', () => ({
-  HisOperatorChangePlanDraft: { findOneAndUpdate, findOne },
+  HisOperatorChangePlanDraft: { find: findDrafts, findOneAndUpdate, findOne },
 }))
 
 import {
   createHisOperatorChangePlanDraft,
   hisOperatorChangePlanDraftInputSchema,
-  HisOperatorChangePlanDraftError,
   listHisOperatorChangePlanDrafts,
 } from './operator-change-plan-drafts.js'
 
@@ -44,8 +43,7 @@ describe('HIS operator change plan drafts', () => {
 
   it('creates a digest-bound DNS draft only after an accepted review', async () => {
     findReview.mockReturnValue({ lean: () => Promise.resolve(acceptedReview) })
-    const row = { ...acceptedReview, ...request, planDigest: 'a'.repeat(64), executionAvailable: false }
-    findOneAndUpdate.mockReturnValue(queryResult(row))
+    findOneAndUpdate.mockImplementation((_filter, update) => queryResult({ ...acceptedReview, ...request, ...update.$setOnInsert, executionAvailable: false }))
     const result = await createHisOperatorChangePlanDraft({ ownerId, actorId, previewId, request })
     expect(findReview).toHaveBeenCalledWith({ ownerId, previewId })
     expect(findOneAndUpdate).toHaveBeenCalledWith(
@@ -96,9 +94,9 @@ describe('HIS operator change plan drafts', () => {
   it('lists only the current owner drafts and rejects invalid identities', async () => {
     const rows = [{ previewId }]
     const query = queryResult(rows)
-    findOne.mockReturnValue(query)
+    findDrafts.mockReturnValue(query)
     await expect(listHisOperatorChangePlanDrafts(ownerId)).resolves.toBe(rows)
-    expect(findOne).not.toHaveBeenCalled()
+    expect(findDrafts).toHaveBeenCalledWith({ ownerId })
     await expect(listHisOperatorChangePlanDrafts('invalid')).rejects.toThrow('Invalid change plan draft owner')
   })
 })
