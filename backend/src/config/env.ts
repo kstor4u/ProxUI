@@ -44,12 +44,34 @@ const catalogTrustKeysSchema = z.string().default('{}').transform((value, contex
   return result.data
 })
 
+const encryptionKeyringSchema = z.string().default('{}').transform((value, context) => {
+  let parsed: unknown
+  try { parsed = JSON.parse(value) } catch {
+    context.addIssue({ code: z.ZodIssueCode.custom, message: 'PROXOS_ENCRYPTION_KEYRING_JSON must be valid JSON.' })
+    return {}
+  }
+  const result = z.record(z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/), z.string()).safeParse(parsed)
+  if (!result.success) {
+    context.addIssue({ code: z.ZodIssueCode.custom, message: 'PROXOS_ENCRYPTION_KEYRING_JSON must map key IDs to base64-encoded 32-byte keys.' })
+    return {}
+  }
+  for (const encoded of Object.values(result.data)) {
+    if (Buffer.from(encoded, 'base64').length !== 32) {
+      context.addIssue({ code: z.ZodIssueCode.custom, message: 'Every encryption key must decode to exactly 32 bytes.' })
+    }
+  }
+  return result.data
+})
+
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(3000),
   MONGODB_URI: z.string().default('mongodb://localhost:27017/proxos'),
   FRONTEND_ORIGIN: z.string().url().default('http://localhost:5173'),
   SESSION_SECRET: z.string().min(32, 'SESSION_SECRET must contain at least 32 characters.'),
+  PROXOS_ENCRYPTION_KEY: z.string().default('').refine((value) => !value || Buffer.from(value, 'base64').length === 32, 'PROXOS_ENCRYPTION_KEY must decode to 32 bytes.'),
+  PROXOS_ENCRYPTION_KEYRING_JSON: encryptionKeyringSchema,
+  PROXOS_ENCRYPTION_ACTIVE_KEY_ID: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/).default('legacy'),
   // Rolling sessions are deliberately capped at seven days.
   SESSION_MAX_AGE_MS: z.coerce.number().int().positive().max(MAX_SESSION_AGE_MS).default(86_400_000),
   BOOTSTRAP_ADMIN_ENABLED: z.string().default('false').transform((value) => value === 'true'),
@@ -73,6 +95,16 @@ const envSchema = z.object({
   HIS_AGENT_V2_SIGNING_KEY_FILE: z.string().max(512).default('').refine((value) => !value || value.startsWith('/') && !value.includes(String.fromCharCode(0)), 'HIS_AGENT_V2_SIGNING_KEY_FILE must be an absolute path.'),
   HOST_NETWORK_SOCKET_PATH: z.string().max(100).default('').refine((value) => !value || value.startsWith('/') && !value.includes('\0'), 'HOST_NETWORK_SOCKET_PATH must be an absolute Unix socket path.'),
 }).superRefine((value, context) => {
+  const configuredKeys = { ...value.PROXOS_ENCRYPTION_KEYRING_JSON }
+  if (value.PROXOS_ENCRYPTION_KEY) {
+    if (configuredKeys.legacy && configuredKeys.legacy !== value.PROXOS_ENCRYPTION_KEY) {
+      context.addIssue({ code: z.ZodIssueCode.custom, path: ['PROXOS_ENCRYPTION_KEY'], message: 'PROXOS_ENCRYPTION_KEY conflicts with the legacy keyring entry.' })
+    }
+    configuredKeys.legacy ??= value.PROXOS_ENCRYPTION_KEY
+  }
+  if (Object.keys(configuredKeys).length && !configuredKeys[value.PROXOS_ENCRYPTION_ACTIVE_KEY_ID]) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ['PROXOS_ENCRYPTION_ACTIVE_KEY_ID'], message: 'The active encryption key ID must exist in the configured keyring.' })
+  }
   if (value.HIS_AGENT_V2_PREFLIGHT_ENABLED) {
     const required = [
       value.HIS_AGENT_URL,
