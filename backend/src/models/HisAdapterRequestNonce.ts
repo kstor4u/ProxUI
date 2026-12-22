@@ -4,7 +4,7 @@ const hisAdapterRequestNonceSchema = new Schema({
   ownerId: { type: Schema.Types.ObjectId, required: true, immutable: true },
   requestId: { type: String, required: true, immutable: true, match: /^[0-9a-f-]{36}$/ },
   adapterId: { type: String, required: true, immutable: true, maxlength: 96, match: /^[a-z0-9][a-z0-9.-]{0,95}$/ },
-  adapterVersion: { type: String, required: true, immutable: true, maxlength: 128 },
+  adapterVersion: { type: String, required: true, immutable: true, maxlength: 128, match: /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/ },
   nonce: { type: String, required: true, immutable: true, match: /^[a-f0-9]{64}$/ },
   planDigest: { type: String, required: true, immutable: true, match: /^[a-f0-9]{64}$/ },
   target: {
