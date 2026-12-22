@@ -40,3 +40,10 @@ Le registre conserve la version observée et accepte une provenance explicite : 
 - Pas de commande arbitraire, de shell distant, d'installation ou de mutation.
 - Les résultats inconnus/ambigus sont affichés comme tels, sans sélection automatique.
 - La CI ne remplace pas une validation sur Proxmox jetable.
+
+
+## Inventaire des certificats SWAG non référencés
+
+La sonde SWAG compare les chemins de certificats extraits de `nginx -T` à une liste bornée des fichiers `fullchain.pem` présents sous `/config/etc/letsencrypt/live`. Les chemins sont filtrés par une expression stricte ; seuls le nom du certificat, sa date d'expiration, son état et un maximum de quatre SAN DNS sont retournés. Les chemins de fichiers, clés privées et contenus PEM ne sont jamais exposés.
+
+Les certificats présents mais absents des directives Nginx sont rapportés séparément avec un état `complete`, `partial` ou `unavailable`. Les listes et sorties de commandes sont bornées ; la sonde utilise uniquement des commandes fixes en lecture seule. Cet inventaire ne supprime, ne renouvelle et ne modifie aucun certificat.
