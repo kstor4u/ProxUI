@@ -1,0 +1,27 @@
+import { Schema, model, models, type InferSchemaType } from 'mongoose'
+
+const hisOperatorChangePlanDraftSchema = new Schema({
+  ownerId: { type: Schema.Types.ObjectId, required: true },
+  actorId: { type: Schema.Types.ObjectId, required: true },
+  previewId: { type: String, required: true, maxlength: 320 },
+  findingId: { type: String, required: true, maxlength: 256 },
+  serviceId: { type: String, required: true, maxlength: 64 },
+  kind: { type: String, enum: ['dns-record-review', 'tls-san-review', 'route-owner-review'], required: true },
+  idempotencyKey: { type: String, required: true, minlength: 8, maxlength: 128 },
+  planDigest: { type: String, required: true, match: /^[a-f0-9]{64}$/ },
+  proposal: { type: Schema.Types.Mixed, required: true },
+  preconditions: { type: [String], required: true, maxlength: 12 },
+  impacts: { type: [String], required: true, maxlength: 8 },
+  rollback: { type: String, required: true, maxlength: 500 },
+  status: { type: String, enum: ['draft', 'withdrawn'], required: true, default: 'draft' },
+  executionAvailable: { type: Boolean, required: true, default: false, immutable: true },
+  expiresAt: { type: Date, required: true },
+}, { timestamps: true, versionKey: false, minimize: false })
+
+hisOperatorChangePlanDraftSchema.index({ ownerId: 1, previewId: 1, idempotencyKey: 1 }, { unique: true })
+hisOperatorChangePlanDraftSchema.index({ ownerId: 1, createdAt: -1 })
+hisOperatorChangePlanDraftSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 })
+
+export type HisOperatorChangePlanDraftDocument = InferSchemaType<typeof hisOperatorChangePlanDraftSchema>
+export const HisOperatorChangePlanDraft = models.HisOperatorChangePlanDraft
+  || model('HisOperatorChangePlanDraft', hisOperatorChangePlanDraftSchema)
