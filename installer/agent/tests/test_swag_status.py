@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "wrappers"))
 
-from swag_status import ProbeError, certificate_covers, observe_route_dns, parse_nginx_inventory, probe, resolve_route_domain, run_fixed
+from swag_status import ProbeError, certificate_covers, observe_route_dns, parse_nginx_inventory, probe, resolve_route_domain, run_fixed, unreferenced_certificate_paths
 
 
 class SwagStatusTests(unittest.TestCase):
@@ -26,13 +26,15 @@ class SwagStatusTests(unittest.TestCase):
             ("192.0.2.10 STREAM app.example.com\n", 0),
             ("192.0.2.11 STREAM www.example.com\n", 0),
             "notAfter=Jun 21 00:00:00 2027 GMT\nX509v3 Subject Alternative Name:\n    DNS:app.example.com, DNS:www.example.com",
+            "/config/etc/letsencrypt/live/orphan.example.net/fullchain.pem\n/config/etc/letsencrypt/live/example.com/fullchain.pem",
+            "notAfter=Jun 21 00:00:00 2027 GMT\nX509v3 Subject Alternative Name:\n    DNS:orphan.example.net",
         ]
         result = probe()
         self.assertEqual(result["state"], "running")
         self.assertEqual(result["routeInventory"]["status"], "complete")
         self.assertEqual(result["routeInventory"]["domains"], ["app.example.com", "www.example.com"])
         self.assertEqual(result["routeInventory"]["certificates"][0]["name"], "example.com")
-        self.assertEqual(result["routeInventory"]["certificates"][0]["domains"], ["app.example.com", "www.example.com"])
+        self.assertEqual(result["routeInventory"]["certificates"][0]["domains"], ["app.example.com", "www.example.com"])\n        self.assertEqual(result["routeInventory"]["unreferencedCertificatesStatus"], "complete")\n        self.assertEqual(result["routeInventory"]["unreferencedCertificates"][0]["name"], "orphan.example.net")\n        self.assertEqual(result["routeInventory"]["unreferencedCertificates"][0]["domains"], ["orphan.example.net"])
         self.assertEqual(result["routeInventory"]["routes"][0]["certificateCoverage"], "covered")
         self.assertEqual(result["routeInventory"]["routes"][0]["dnsStatus"], "resolved")
         self.assertEqual(run_mock.call_args_list[1].args[0], [
@@ -63,6 +65,26 @@ class SwagStatusTests(unittest.TestCase):
         self.assertEqual(observed[12]["dnsStatus"], "unknown")
         self.assertEqual(observed[-1]["dnsStatus"], "unknown")
         self.assertTrue(incomplete)
+
+    @patch("swag_status.run_fixed")
+    def test_unreferenced_certificate_paths_are_allowlisted_deduplicated_and_bounded(self, run_mock):
+        run_mock.return_value = (
+            "/config/etc/letsencrypt/live/unused.example.net/fullchain.pem\n"
+            "/config/etc/letsencrypt/live/used.example.com/fullchain.pem\n"
+            "/etc/ssl/private/secret.pem\n"
+            "/config/etc/letsencrypt/live/invalid_name/fullchain.pem\n"
+            "/config/etc/letsencrypt/live/unused.example.net/fullchain.pem\n"
+        )
+        paths, truncated = unreferenced_certificate_paths([
+            ("used.example.com", "/config/etc/letsencrypt/live/used.example.com/fullchain.pem"),
+        ])
+        self.assertEqual(paths, [("unused.example.net", "/config/etc/letsencrypt/live/unused.example.net/fullchain.pem")])
+        self.assertFalse(truncated)
+        self.assertEqual(run_mock.call_args.args[0], [
+            "/usr/sbin/pct", "exec", "101", "--", "/usr/bin/docker", "exec", "swag", "find",
+            "/config/etc/letsencrypt/live", "-mindepth", "2", "-maxdepth", "2", "-name", "fullchain.pem", "-print",
+        ])
+        self.assertFalse(run_mock.call_args.kwargs.get("shell", False))
 
     def test_certificate_coverage_matches_exact_and_single_label_wildcards(self):
         self.assertTrue(certificate_covers("app.example.com", "*.example.com"))
