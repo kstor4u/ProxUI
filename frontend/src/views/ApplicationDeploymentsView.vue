@@ -188,6 +188,7 @@ onMounted(async () => { await Promise.all([load(), loadOptions()]) })
       <p v-if="detailLoading" class="muted" role="status">{{ t('Chargement…') }}</p>
       <template v-else>
         <p><strong>{{ statusLabel(selected.status) }}</strong> · {{ t('Expire le') }} {{ new Date(selected.expiresAt).toLocaleString() }}</p>
+        <p v-if="selected.status === 'approved' && selected.approvedAt" class="muted">{{ t('Approuvé le') }} {{ new Date(selected.approvedAt).toLocaleString() }} · {{ t('Empreinte approuvée') }} {{ selected.approvedDigest }}</p>
         <p class="muted">{{ t('Empreinte du plan') }}: {{ selected.planDigest }}</p>
         <section v-if="auth.user?.role === 'admin' && selected.status === 'preview' && selected.preview.readyForReview" class="approval-panel">
           <h3>{{ t('Approbation administrateur') }}</h3>
