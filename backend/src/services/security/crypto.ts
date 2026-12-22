@@ -70,10 +70,12 @@ export function encryptSecret(plaintext: string): EncryptedValue {
 
 export function decryptSecret(value: EncryptedValue): string {
   const separator = value.ciphertext.indexOf(':')
-  const prefixedKeyId = separator > 0 ? value.ciphertext.slice(0, separator) : ''
-  const keyId = prefixedKeyId && KEY_ID_PATTERN.test(prefixedKeyId) ? prefixedKeyId : 'legacy'
-  const encodedCiphertext = keyId === 'legacy' && !prefixedKeyId
-    ? value.ciphertext : value.ciphertext.slice(separator + 1)
+  if (separator === 0) throw new Error('Stored encrypted credential has an invalid key ID.')
+  const hasKeyPrefix = separator > 0
+  const prefixedKeyId = hasKeyPrefix ? value.ciphertext.slice(0, separator) : ''
+  if (hasKeyPrefix && !KEY_ID_PATTERN.test(prefixedKeyId)) throw new Error('Stored encrypted credential has an invalid key ID.')
+  const keyId = hasKeyPrefix ? prefixedKeyId : 'legacy'
+  const encodedCiphertext = hasKeyPrefix ? value.ciphertext.slice(separator + 1) : value.ciphertext
   const key = getKeyring()[keyId]
   if (!key) throw new Error('The encryption key required by this stored credential is unavailable.')
 
