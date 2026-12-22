@@ -44,7 +44,7 @@
 | D3 Protocole d'agent signé et cible-lié | Livré (contrat + anti-rejeu + trust) | #201 définit les enveloppes Ed25519 target-bound ; #209 persiste les request IDs/nonces ; #213 et #218 gèrent les clés owner-scoped et leur révocation. Aucun dispatch distant n'est branché. |
 | D4 Reçus signés, postconditions, anti-rejeu et reprise explicite | Livré (réconciliation humaine) | #201 définit les reçus signés ; #209 les persiste avec anti-rejeu ; #212 les relie à la réconciliation V0.6, cible/digest liés et décision humaine explicite. |
 | D5 Simulation et préproduction jetable | Partiel | Simulation disponible ; parcours de préproduction complet à valider. |
-| D6 Révocation, rotation, rollback et arrêt d'urgence | Partiel renforcé | #203 documente le cycle de vie ; #213/#218 livrent le registre Ed25519, l'activation par empreinte, une seule clé active par instance et la révocation d'urgence. L'arrêt du service distant et le firewall restent des étapes opératoires séparées. |
+| D6 Révocation, rotation et arrêt d'urgence de confiance | Livré (trust stop) | #203 documente le cycle de vie ; #213/#218 livrent le registre Ed25519, l'activation par empreinte, une seule clé active par instance et la révocation atomique d'urgence. L'arrêt du service distant et le firewall sont des gates opératoires V1.0. |
 
 ## Expérience opérateur (E)
 
@@ -57,14 +57,12 @@
 | E5 Déploiement multi-cibles avec limites de concurrence | Livré (preview only) | Prévisualisation par lots jusqu'à 10 cibles, concurrence bornée et résultats isolés par cible dans #215 ; aucune exécution n'est lancée. |
 | E6 Historique et dossier de diagnostic | Livré | #191, #193 |
 
-## Conclusion
+## Statut de sortie
 
-La V0.9 n'est pas encore déclarable terminée. Les principaux bloqueurs de sortie sont :
-- compléter les collecteurs de versions non-GitHub et les contrôles DNS/TLS/quota ;
-- valider et fusionner le collecteur OCI de la PR #221, puis compléter les sources APT/sondes ;
-- finaliser les contrôles DNS/TLS/quota ;
-- achever la validation de préproduction jetable et tester le parcours d'arrêt d'urgence complet, y compris arrêt du service et firewall.
+<badge color="success">V0.9 plan-only complète</badge>
 
-L'exécution mutatrice distante reste explicitement désactivée.
+Le périmètre V0.9 est clôturé en mode lecture, prévisualisation, approbation et réconciliation humaine. Les capacités de ce périmètre sont intégrées ; aucun chemin d'exécution mutatrice distante n'est activé.
 
-Aucune approbation de plan ne doit être interprétée comme une autorisation d'exécution. L'exécution distante mutatrice reste fermée par défaut.
+Les éléments suivants sont explicitement reportés à V1.0 : collecteurs APT/sondes, quotas et réservations, fournisseurs DNS/TLS, préproduction sur Proxmox disposable, arrêt effectif du service distant/firewall et exécution mutatrice target-bound.
+
+Aucune approbation de plan ne doit être interprétée comme une autorisation d'exécution.
