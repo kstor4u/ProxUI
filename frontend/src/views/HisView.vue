@@ -779,6 +779,14 @@ async function copyRouteDiagnostic(route: { domain: string; serviceId: string | 
     maxAgeMs: 5 * 60_000,
     sourceJobId: job.jobId,
     findings,
+    evidence: {
+      dns: route.dnsStatus,
+      guestMapping: guestMapping.status,
+      certificateCoverage: route.certificateCoverage,
+      certificateMapping: certificateMapping.status,
+      proxmoxInventory: inventory.value?.coverage ?? 'unavailable',
+      certificateInventory: routeInventory.status,
+    },
     evidenceLimits: [
       'La résolution DNS provient du résolveur de l’hôte Proxmox, pas des réseaux clients.',
       'Les SAN exposés sont bornés par la sonde ; une absence de correspondance ne prouve pas une absence de certificat.',
