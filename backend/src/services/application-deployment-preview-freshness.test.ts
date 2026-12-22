@@ -11,6 +11,7 @@ const current = (): ApplicationDeploymentPreviewCurrentState => ({
   inventoryDigest: 'c'.repeat(64),
   target: { serverId: 'server-1', node: 'pve-1', guestType: 'lxc', guestId: 204 },
   policyDigest: 'd'.repeat(64),
+  parameterDigest: '1'.repeat(64),
 })
 
 const preview = (): ApplicationDeploymentPreviewFreshnessInput => ({
@@ -21,6 +22,7 @@ const preview = (): ApplicationDeploymentPreviewFreshnessInput => ({
   inventoryDigest: 'c'.repeat(64),
   target: { serverId: 'server-1', node: 'pve-1', guestType: 'lxc', guestId: 204 },
   policyDigest: 'd'.repeat(64),
+  parameterDigest: '1'.repeat(64),
 })
 
 describe('application deployment preview freshness', () => {
@@ -46,6 +48,14 @@ describe('application deployment preview freshness', () => {
     expect(result.staleReasons).toEqual([
       'template_changed', 'catalog_changed', 'inventory_changed', 'policy_changed',
     ])
+  })
+
+  it('invalidates when a runtime parameter or secret reference changes', () => {
+    const changed = current()
+    changed.parameterDigest = '2'.repeat(64)
+    const result = evaluateApplicationDeploymentPreviewFreshness(preview(), changed, new Date('2026-12-22T12:01:00.000Z'))
+    expect(result.canApprove).toBe(false)
+    expect(result.staleReasons).toEqual(['parameters_changed'])
   })
 
   it('invalidates a changed target and an expired preview', () => {
