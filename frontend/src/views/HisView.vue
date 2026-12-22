@@ -119,13 +119,13 @@ type HisOperatorChangePlanDraft = {
 }
 type HisOperatorChangePlanForm = {
   recordName: string
-  recordType: 'A' | 'AAAA' | 'CNAME'
+  recordType: 'A' | 'AAAA' | 'CNAME' | ''
   targetValue: string
   ttlSeconds: string
   hostname: string
   expectedSans: string
-  certificateSource: 'existing-acme' | 'new-acme'
-  challengeMethod: 'http-01' | 'dns-01'
+  certificateSource: 'existing-acme' | 'new-acme' | ''
+  challengeMethod: 'http-01' | 'dns-01' | ''
   routeFile: string
   serviceId: string
   upstreamHost: string
@@ -840,9 +840,9 @@ async function loadOperatorChangePlanDrafts() {
 function getOperatorChangePlanForm(previewId: string): HisOperatorChangePlanForm {
   if (!operatorChangePlanForms.value[previewId]) {
     operatorChangePlanForms.value[previewId] = {
-      recordName: '', recordType: 'A', targetValue: '', ttlSeconds: '300',
-      hostname: '', expectedSans: '', certificateSource: 'existing-acme', challengeMethod: 'http-01',
-      routeFile: '', serviceId: 'docker', upstreamHost: '', upstreamPort: '443',
+      recordName: '', recordType: '', targetValue: '', ttlSeconds: '',
+      hostname: '', expectedSans: '', certificateSource: '', challengeMethod: '',
+      routeFile: '', serviceId: '', upstreamHost: '', upstreamPort: '',
     }
   }
   return operatorChangePlanForms.value[previewId]
@@ -1136,15 +1136,15 @@ onUnmounted(() => {
             <template v-if="!operatorChangePlanDraftByPreview[preview.id] || operatorChangePlanDraftByPreview[preview.id].status === 'rejected' || Date.parse(operatorChangePlanDraftByPreview[preview.id].expiresAt) <= Date.now()">
               <template v-if="preview.kind === 'dns-record-review'">
                 <label>{{ t('Nom DNS') }}<input v-model="getOperatorChangePlanForm(preview.id).recordName" :placeholder="t('app.example.com')" /></label>
-                <label>{{ t('Type DNS') }}<select v-model="getOperatorChangePlanForm(preview.id).recordType"><option value="A">A</option><option value="AAAA">AAAA</option><option value="CNAME">CNAME</option></select></label>
+                <label>{{ t('Type DNS') }}<select v-model="getOperatorChangePlanForm(preview.id).recordType"><option value="" disabled>{{ t('Sélectionner un type') }}</option><option value="A">A</option><option value="AAAA">AAAA</option><option value="CNAME">CNAME</option></select></label>
                 <label>{{ t('Cible confirmée') }}<input v-model="getOperatorChangePlanForm(preview.id).targetValue" :placeholder="t('Adresse IP ou nom DNS confirmé')" /></label>
                 <label>{{ t('TTL en secondes') }}<input v-model="getOperatorChangePlanForm(preview.id).ttlSeconds" type="number" min="60" max="86400" /></label>
               </template>
               <template v-else-if="preview.kind === 'tls-san-review'">
                 <label>{{ t('Nom DNS') }}<input v-model="getOperatorChangePlanForm(preview.id).hostname" :placeholder="t('app.example.com')" /></label>
                 <label>{{ t('SAN attendus, séparés par des virgules') }}<input v-model="getOperatorChangePlanForm(preview.id).expectedSans" :placeholder="t('app.example.com, autre.example.com')" /></label>
-                <label>{{ t('Source du certificat') }}<select v-model="getOperatorChangePlanForm(preview.id).certificateSource"><option value="existing-acme">{{ t('ACME existant') }}</option><option value="new-acme">{{ t('Nouvel ACME') }}</option></select></label>
-                <label>{{ t('Méthode de challenge') }}<select v-model="getOperatorChangePlanForm(preview.id).challengeMethod"><option value="http-01">HTTP-01</option><option value="dns-01">DNS-01</option></select></label>
+                <label>{{ t('Source du certificat') }}<select v-model="getOperatorChangePlanForm(preview.id).certificateSource"><option value="" disabled>{{ t('Sélectionner une source') }}</option><option value="existing-acme">{{ t('ACME existant') }}</option><option value="new-acme">{{ t('Nouvel ACME') }}</option></select></label>
+                <label>{{ t('Méthode de challenge') }}<select v-model="getOperatorChangePlanForm(preview.id).challengeMethod"><option value="" disabled>{{ t('Sélectionner une méthode') }}</option><option value="http-01">HTTP-01</option><option value="dns-01">DNS-01</option></select></label>
               </template>
               <template v-else>
                 <label>{{ t('Fichier de route SWAG') }}<input v-model="getOperatorChangePlanForm(preview.id).routeFile" placeholder="app.subdomain.conf" /></label>
