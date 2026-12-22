@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { collectGithubReleaseVersion, HisVersionCollectorError } from './version-collector.js'
+import { collectGithubReleaseVersion, collectOciRegistryVersion, HisVersionCollectorError } from './version-collector.js'
 
 function response(payload: unknown, status = 200, contentType = 'application/json') {
   return new Response(JSON.stringify(payload), { status, headers: { 'content-type': contentType } })
@@ -67,5 +67,73 @@ describe('HIS GitHub release version collector', () => {
     await expect(collectGithubReleaseVersion({
       repository: 'acme/proxui', allowedRepositories: ['acme/proxui'], maxAgeSeconds: 3600, timeoutMs: 20000,
     })).rejects.toMatchObject({ code: 'not_allowed' })
+  })
+})
+
+describe('HIS OCI registry version collector', () => {
+  it('fetches one allowlisted registry manifest and prefers the OCI version annotation', async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
+      schemaVersion: 2,
+      annotations: { 'org.opencontainers.image.version': '3.2.1' },
+    }), {
+      status: 200,
+      headers: { 'content-type': 'application/vnd.oci.image.manifest.v1+json', 'docker-content-digest': 'sha256:' + 'a'.repeat(64) },
+    }))
+    const result = await collectOciRegistryVersion({
+      sourceId: 'ghcr.io/acme/paperless:latest',
+      allowedRegistryHosts: ['ghcr.io'],
+      maxAgeSeconds: 3600,
+      now: new Date('2026-12-22T10:00:00.000Z'),
+      fetcher,
+    })
+    expect(result).toEqual({
+      value: '3.2.1', source: 'container-image',
+      observedAt: '2026-12-22T10:00:00.000Z', maxAgeSeconds: 3600,
+    })
+    expect(String(fetcher.mock.calls[0]?.[0])).toBe('https://ghcr.io/v2/acme/paperless/manifests/latest')
+    expect(fetcher.mock.calls[0]?.[1]).toMatchObject({ method: 'GET', redirect: 'error' })
+  })
+
+  it('uses the immutable manifest digest when no SemVer annotation or tag exists', async () => {
+    const digest = 'sha256:' + 'b'.repeat(64)
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({ schemaVersion: 2 }), {
+      headers: { 'content-type': 'application/json', 'docker-content-digest': digest },
+    }))
+    const result = await collectOciRegistryVersion({
+      sourceId: 'ghcr.io/acme/paperless:latest', allowedRegistryHosts: ['ghcr.io'],
+      maxAgeSeconds: 3600, fetcher,
+    })
+    expect(result.value).toBe(digest)
+  })
+
+  it('rejects non-allowlisted hosts, path traversal and oversized/invalid manifests', async () => {
+    const fetcher = vi.fn<typeof fetch>()
+    await expect(collectOciRegistryVersion({
+      sourceId: 'evil.example/acme/image:latest', allowedRegistryHosts: ['ghcr.io'], maxAgeSeconds: 3600, fetcher,
+    })).rejects.toMatchObject({ code: 'not_allowed' })
+    for (const sourceId of ['ghcr.io/acme/../image:latest', 'https://ghcr.io/acme/image:latest', 'ghcr.io/acme/image?x=1']) {
+      await expect(collectOciRegistryVersion({ sourceId, allowedRegistryHosts: ['ghcr.io'], maxAgeSeconds: 3600, fetcher }))
+        .rejects.toMatchObject({ code: 'not_allowed' })
+    }
+    expect(fetcher).not.toHaveBeenCalled()
+    await expect(collectOciRegistryVersion({
+      sourceId: 'ghcr.io/acme/image:latest', allowedRegistryHosts: ['ghcr.io'], maxAgeSeconds: 3600,
+      fetcher: vi.fn<typeof fetch>().mockResolvedValue(new Response('x'.repeat(70 * 1024), {
+        headers: { 'content-type': 'application/json' },
+      })),
+    })).rejects.toMatchObject({ code: 'too_large' })
+  })
+
+  it('does not follow redirects and fails closed on registry authentication errors', async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, {
+      status: 302, headers: { location: 'https://attacker.example/manifest' },
+    }))
+    await expect(collectOciRegistryVersion({
+      sourceId: 'ghcr.io/acme/image:latest', allowedRegistryHosts: ['ghcr.io'], maxAgeSeconds: 3600, fetcher,
+    })).rejects.toMatchObject({ code: 'unavailable' })
+    const unauthorized = vi.fn<typeof fetch>().mockResolvedValue(response({}, 401))
+    await expect(collectOciRegistryVersion({
+      sourceId: 'ghcr.io/acme/image:latest', allowedRegistryHosts: ['ghcr.io'], maxAgeSeconds: 3600, fetcher: unauthorized,
+    })).rejects.toMatchObject({ code: 'unavailable' })
   })
 })
