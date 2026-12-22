@@ -601,6 +601,8 @@ const english: Record<string, string> = {
   'La profondeur visible est inférieure à la politique.': 'Visible backup depth is below policy.',
   'La profondeur ne peut pas être validée selon une politique configurée.': 'Backup depth cannot be validated against a configured policy.',
   'Aucun écart détecté dans les métadonnées évaluées.': 'No discrepancy detected in the assessed metadata.',
+  'La source a changé ou n’est plus disponible. Rechargez les archives et recréez la prévisualisation.': 'The source changed or is no longer available. Reload the backups and recreate the preview.',
+  'Les archives ou la politique ont changé depuis cette prévisualisation. Rechargez les archives et recréez le dossier.': 'The backups or policy changed since this preview. Reload the backups and recreate the review document.',
   'Politique de rétention': 'Retention policy',
   'La politique de rétention est désactivée.': 'The retention policy is disabled.',
   'La politique de rétention contient des seuils invalides.': 'The retention policy contains invalid thresholds.',
