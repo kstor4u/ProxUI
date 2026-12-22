@@ -3,7 +3,7 @@ import { api } from './api'
 export type ApplicationDeploymentPlan = {
   _id: string
   planDigest: string
-  status: 'preview' | 'blocked' | 'invalidated' | 'expired'
+  status: 'preview' | 'blocked' | 'invalidated' | 'expired' | 'approved'
   staleReasons: string[]
   expiresAt: string
   createdAt: string
