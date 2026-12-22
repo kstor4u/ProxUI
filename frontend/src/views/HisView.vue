@@ -1131,6 +1131,44 @@ onUnmounted(() => {
             <button class="text-button" :disabled="operatorChangeReviewSaving[preview.id]" @click="reviewOperatorChangePreview(preview, 'rejected')">{{ t('Rejeter') }}</button>
           </div>
           <small v-if="operatorChangeReviewErrors[preview.id]" class="status-error">{{ operatorChangeReviewErrors[preview.id] }}</small>
+          <div v-if="operatorChangeReviews[preview.id]?.decision === 'accepted_for_planning'" class="operator-change-plan-draft">
+            <h4>{{ t('Brouillon de plan de correction') }}</h4>
+            <template v-if="!operatorChangePlanDraftByPreview[preview.id]">
+              <template v-if="preview.kind === 'dns-record-review'">
+                <label>{{ t('Nom DNS') }}<input v-model="getOperatorChangePlanForm(preview.id).recordName" :placeholder="t('app.example.com')" /></label>
+                <label>{{ t('Type DNS') }}<select v-model="getOperatorChangePlanForm(preview.id).recordType"><option value="A">A</option><option value="AAAA">AAAA</option><option value="CNAME">CNAME</option></select></label>
+                <label>{{ t('Cible confirmée') }}<input v-model="getOperatorChangePlanForm(preview.id).targetValue" :placeholder="t('Adresse IP ou nom DNS confirmé')" /></label>
+                <label>{{ t('TTL en secondes') }}<input v-model="getOperatorChangePlanForm(preview.id).ttlSeconds" type="number" min="60" max="86400" /></label>
+              </template>
+              <template v-else-if="preview.kind === 'tls-san-review'">
+                <label>{{ t('Nom DNS') }}<input v-model="getOperatorChangePlanForm(preview.id).hostname" :placeholder="t('app.example.com')" /></label>
+                <label>{{ t('SAN attendus, séparés par des virgules') }}<input v-model="getOperatorChangePlanForm(preview.id).expectedSans" :placeholder="t('app.example.com, autre.example.com')" /></label>
+                <label>{{ t('Source du certificat') }}<select v-model="getOperatorChangePlanForm(preview.id).certificateSource"><option value="existing-acme">{{ t('ACME existant') }}</option><option value="new-acme">{{ t('Nouvel ACME') }}</option></select></label>
+                <label>{{ t('Méthode de challenge') }}<select v-model="getOperatorChangePlanForm(preview.id).challengeMethod"><option value="http-01">HTTP-01</option><option value="dns-01">DNS-01</option></select></label>
+              </template>
+              <template v-else>
+                <label>{{ t('Fichier de route SWAG') }}<input v-model="getOperatorChangePlanForm(preview.id).routeFile" placeholder="app.subdomain.conf" /></label>
+                <label>{{ t('Service déclaré') }}<input v-model="getOperatorChangePlanForm(preview.id).serviceId" /></label>
+                <label>{{ t('Hôte upstream') }}<input v-model="getOperatorChangePlanForm(preview.id).upstreamHost" /></label>
+                <label>{{ t('Port upstream') }}<input v-model="getOperatorChangePlanForm(preview.id).upstreamPort" type="number" min="1" max="65535" /></label>
+              </template>
+              <button class="text-button" :disabled="operatorChangePlanSaving[preview.id]" @click="createOperatorChangePlanDraft(preview)">{{ operatorChangePlanSaving[preview.id] ? t('Création…') : t('Créer un brouillon non exécutable') }}</button>
+              <small v-if="operatorChangePlanErrors[preview.id]" class="status-error">{{ operatorChangePlanErrors[preview.id] }}</small>
+            </template>
+            <div v-else class="operator-change-plan-summary">
+              <span class="status-chip" :class="operatorChangePlanDraftByPreview[preview.id].status === 'approved-for-manual-review' ? 'status-succeeded' : operatorChangePlanDraftByPreview[preview.id].status === 'rejected' ? 'status-failed' : 'status-queued'">{{ t(operatorChangePlanDraftByPreview[preview.id].status === 'approved-for-manual-review' ? 'Validé pour revue manuelle' : operatorChangePlanDraftByPreview[preview.id].status === 'rejected' ? 'Brouillon rejeté' : 'Brouillon à examiner') }}</span>
+              <p><strong>{{ t('Digest') }} :</strong> <code>{{ operatorChangePlanDraftByPreview[preview.id].planDigest.slice(0, 16) }}…</code></p>
+              <p><strong>{{ t('Préconditions') }}</strong></p><ol><li v-for="item in operatorChangePlanDraftByPreview[preview.id].preconditions" :key="item">{{ t(item) }}</li></ol>
+              <p><strong>{{ t('Impacts') }}</strong></p><ol><li v-for="item in operatorChangePlanDraftByPreview[preview.id].impacts" :key="item">{{ t(item) }}</li></ol>
+              <p><strong>{{ t('Retour arrière') }} :</strong> {{ t(operatorChangePlanDraftByPreview[preview.id].rollback) }}</p>
+              <small class="muted">{{ t('Revue manuelle uniquement. Aucune exécution, mutation ou action agent n’est autorisée.') }}</small>
+              <div v-if="operatorChangePlanDraftByPreview[preview.id].status === 'draft'" class="operator-change-review-actions">
+                <button class="text-button" :disabled="operatorChangePlanDecisionSaving[operatorChangePlanDraftByPreview[preview.id]._id]" @click="decideOperatorChangePlanDraft(operatorChangePlanDraftByPreview[preview.id], 'approve-for-manual-review')">{{ t('Valider pour revue manuelle') }}</button>
+                <button class="text-button" :disabled="operatorChangePlanDecisionSaving[operatorChangePlanDraftByPreview[preview.id]._id]" @click="decideOperatorChangePlanDraft(operatorChangePlanDraftByPreview[preview.id], 'reject')">{{ t('Rejeter le brouillon') }}</button>
+              </div>
+              <small v-if="operatorChangePlanDecisionErrors[operatorChangePlanDraftByPreview[preview.id]._id]" class="status-error">{{ operatorChangePlanDecisionErrors[operatorChangePlanDraftByPreview[preview.id]._id] }}</small>
+            </div>
+          </div>
         </div>
       </details>
     </div>
@@ -1626,6 +1664,10 @@ onUnmounted(() => {
 .operator-finding-actions { display:grid; justify-items:end; gap:.25rem; flex:0 0 auto; }
 .operator-review-status { display:grid; justify-items:end; gap:.15rem; }
 .operator-change-review-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:.45rem; }
+.operator-change-plan-draft { display:grid; gap:.65rem; margin-top:.75rem; padding:.75rem; border:1px solid var(--border); border-radius:12px; }
+.operator-change-plan-draft label { display:grid; gap:.25rem; font-size:.85rem; }
+.operator-change-plan-draft input,.operator-change-plan-draft select { width:100%; min-width:0; }
+.operator-change-plan-summary { display:grid; gap:.5rem; }
 .operator-review-status small { font-size:.72rem; white-space:nowrap; }
 .operator-finding-list small { font-size:.8rem; }
 .operator-proposals { display:grid; gap:.55rem; border-top:1px solid var(--surface-border); padding-top:.8rem; }
