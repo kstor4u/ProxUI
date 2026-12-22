@@ -10,6 +10,7 @@ import {
   createApplicationDeploymentPreviewBatch,
   type ApplicationDeploymentBatchPreviewResult,
   approveApplicationDeploymentPlan,
+  revokeApplicationDeploymentPlanApproval,
   listApplicationDeploymentPlanEvents,
   type ApplicationDeploymentPlanEvent,
   downloadApplicationDeploymentPlanExport,
@@ -41,6 +42,7 @@ const guestId = ref(100)
 const batchGuestIds = ref('')
 const batchResults = ref<ApplicationDeploymentBatchPreviewResult[]>([])
 const approvalConfirmation = ref('')
+const revocationConfirmation = ref('')
 
 async function loadNodes(serverIdValue: string) {
   nodeOptions.value = []
@@ -176,6 +178,25 @@ async function approveSelected() {
   }
 }
 
+async function revokeSelected() {
+  if (!selected.value) return
+  error.value = ''
+  try {
+    const result = await revokeApplicationDeploymentPlanApproval({
+      planId: selected.value._id, expectedPlanDigest: selected.value.planDigest, confirmation: revocationConfirmation.value,
+    })
+    selected.value = result.plan
+    timeline.value = await listApplicationDeploymentPlanEvents(result.plan._id)
+    revocationConfirmation.value = ''
+    await load()
+  } catch (cause) {
+    error.value = apiError(cause, t('La révocation a échoué.'))
+    await load()
+    const refreshed = plans.value.find((item) => item._id === selected.value?._id)
+    if (refreshed) await openPlan(refreshed)
+  }
+}
+
 async function download(format: 'json' | 'markdown') {
   if (!selected.value) return
   error.value = ''
@@ -270,7 +291,8 @@ onMounted(async () => { await Promise.all([load(), loadOptions()]) })
       <p v-if="detailLoading" class="muted" role="status">{{ t('Chargement…') }}</p>
       <template v-else>
         <p><strong>{{ statusLabel(selected.status) }}</strong> · {{ t('Expire le') }} {{ new Date(selected.expiresAt).toLocaleString() }}</p>
-        <p v-if="selected.status === 'approved' && selected.approvedAt" class="muted">{{ t('Approuvé le') }} {{ new Date(selected.approvedAt).toLocaleString() }} · {{ t('Empreinte approuvée') }} {{ selected.approvedDigest }}</p>
+        <p v-if="selected.approvedAt" class="muted">{{ t('Approuvé le') }} {{ new Date(selected.approvedAt).toLocaleString() }} · {{ t('Empreinte approuvée') }} {{ selected.approvedDigest }}</p>
+        <p v-if="selected.revokedAt" class="muted">{{ t('Approbation révoquée le') }} {{ new Date(selected.revokedAt).toLocaleString() }} · {{ t('Empreinte révoquée') }} {{ selected.revokedDigest }}</p>
         <p class="muted">{{ t('Empreinte du plan') }}: {{ selected.planDigest }}</p>
         <section v-if="auth.user?.role === 'admin' && selected.status === 'preview' && selected.preview.readyForReview" class="approval-panel">
           <h3>{{ t('Approbation administrateur') }}</h3>
@@ -279,6 +301,14 @@ onMounted(async () => { await Promise.all([load(), loadOptions()]) })
             <input v-model="approvalConfirmation" autocomplete="off" spellcheck="false" />
           </label>
           <button class="primary-button" type="button" :disabled="approvalConfirmation !== 'APPROVE ' + selected.planDigest" @click="approveSelected">{{ t('Revalider et approuver') }}</button>
+        </section>
+        <section v-if="auth.user?.role === 'admin' && selected.status === 'approved'" class="approval-panel revocation-panel">
+          <h3>{{ t('Révoquer l’approbation') }}</h3>
+          <p class="muted">{{ t('L’approbation ne lance aucune installation. La révocation ferme cette autorisation de revue avant toute évolution future.') }}</p>
+          <label>{{ t('Saisir la confirmation exacte') }}: <strong>REVOKE {{ selected.planDigest }}</strong>
+            <input v-model="revocationConfirmation" autocomplete="off" spellcheck="false" />
+          </label>
+          <button class="text-button" type="button" :disabled="revocationConfirmation !== 'REVOKE ' + selected.planDigest" @click="revokeSelected">{{ t('Révoquer l’approbation') }}</button>
         </section>
         <section class="state-comparison">
           <h3>{{ t('État souhaité / état observé') }}</h3>
