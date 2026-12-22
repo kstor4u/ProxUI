@@ -198,6 +198,35 @@ class DispatcherTests(unittest.TestCase):
         }
         dispatch._validate_result(result, "swag")
 
+    def test_accepts_bounded_unreferenced_certificate_inventory(self):
+        result = {
+            "schemaVersion": 1, "serviceId": "swag", "operation": "status",
+            "guestId": 101, "state": "running", "components": [],
+            "observedAt": "2026-12-21T00:00:00+00:00",
+            "routeInventory": {
+                "status": "partial", "domains": [], "certificates": [],
+                "unreferencedCertificatesStatus": "complete",
+                "unreferencedCertificates": [{
+                    "name": "orphan.example.net", "expiresAt": "2027-06-21T00:00:00+00:00",
+                    "state": "valid", "domains": ["orphan.example.net"],
+                }],
+            },
+        }
+        dispatch._validate_result(result, "swag")
+
+    def test_rejects_unpaired_unreferenced_certificate_fields(self):
+        result = {
+            "schemaVersion": 1, "serviceId": "swag", "operation": "status",
+            "guestId": 101, "state": "running", "components": [],
+            "observedAt": "2026-12-21T00:00:00+00:00",
+            "routeInventory": {
+                "status": "partial", "domains": [], "certificates": [],
+                "unreferencedCertificatesStatus": "complete",
+            },
+        }
+        with self.assertRaisesRegex(dispatch.DispatchError, "wrapper_route_inventory_invalid"):
+            dispatch._validate_result(result, "swag")
+
     def test_rejects_unknown_swag_route_service_mapping(self):
         result = {
             "schemaVersion": 1, "serviceId": "swag", "operation": "status",
