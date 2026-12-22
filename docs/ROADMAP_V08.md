@@ -18,8 +18,8 @@ Faire évoluer ProxUI d'un tableau de bord d'inventaire et de diagnostics vers u
 
 **But :** réunir les signaux utiles de Proxmox et HIS dans une file d'attention lisible et exploitable, sans créer une seconde source de vérité.
 
-- [ ] A1 — Définir un contrat d'événement d'attention versionné : source, catégorie, sévérité, cible exacte, première/dernière observation, fraîcheur, état de couverture, fingerprint et lien vers la preuve source.
-- [ ] A2 — Construire un agrégateur pur et déterministe qui regroupe les événements équivalents, conserve les inconnues et évite les doublons entre sondes.
+- [x] A1 — Définir un contrat d'événement d'attention versionné : source, catégorie, sévérité, cible exacte, première/dernière observation, fraîcheur, état de couverture, fingerprint et lien vers la preuve source.
+- [x] A2 — Construire un agrégateur pur et déterministe qui regroupe les événements équivalents, conserve les inconnues et évite les doublons entre sondes.
 - [ ] A3 — Persister les événements owner-scoped avec index adaptés, idempotence et rétention bornée ; les mises à jour ne doivent pas effacer la provenance initiale.
 - [ ] A4 — Ajouter les décisions d'acquittement/réouverture administrateur, liées à la version de l'événement et auditées ; un acquittement ne signifie jamais résolution.
 - [ ] A5 — Exposer une API paginée et filtrable, avec contrôles d'accès, compteurs cohérents et limites strictes.
