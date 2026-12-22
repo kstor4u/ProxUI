@@ -67,3 +67,20 @@ export async function createApplicationDeploymentPreview(input: {
   )
   return response.data
 }
+
+export async function approveApplicationDeploymentPlan(input: {
+  planId: string
+  expectedPlanDigest: string
+  confirmation: string
+  parameters?: Record<string, unknown>
+}) {
+  const response = await api.post<{ plan: ApplicationDeploymentPlan; executionAvailable: false }>(
+    '/catalog/deployments/' + encodeURIComponent(input.planId) + '/approve',
+    {
+      expectedPlanDigest: input.expectedPlanDigest,
+      confirmation: input.confirmation,
+      parameters: input.parameters ?? {},
+    },
+  )
+  return response.data
+}
