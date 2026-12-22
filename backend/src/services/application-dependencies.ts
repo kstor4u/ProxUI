@@ -1,0 +1,122 @@
+export type ApplicationDependencyDefinition = { appId: string; versionConstraint: string }
+export type ApplicationDependencyNode = { appId: string; version: string; dependencies: ApplicationDependencyDefinition[] }
+export type ApplicationDependencyResolutionStatus = 'resolved' | 'missing' | 'version_conflict' | 'cycle' | 'unsupported'
+
+function parseVersion(value: string): [number, number, number] | null {
+  const match = /^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$/.exec(value)
+  if (!match) return null
+  return [Number(match[1]), Number(match[2]), Number(match[3])]
+}
+
+function compareVersion(a: [number, number, number], b: [number, number, number]): number {
+  for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i]! < b[i]! ? -1 : 1
+  return 0
+}
+
+function satisfies(version: [number, number, number], constraint: string): boolean | 'unsupported' {
+  if (constraint === '*') return true
+  const operator = /^(\\^|~|>=|<=|>|<)?(.+)$/.exec(constraint)
+  if (!operator) return 'unsupported'
+  const expected = parseVersion(operator[2]!)
+  if (!expected) return 'unsupported'
+  const comparison = compareVersion(version, expected)
+  switch (operator[1] ?? '=') {
+    case '=': return comparison === 0
+    case '>': return comparison > 0
+    case '>=': return comparison >= 0
+    case '<': return comparison < 0
+    case '<=': return comparison <= 0
+    case '^': {
+      if (comparison < 0) return false
+      const upper: [number, number, number] = expected[0] > 0
+        ? [expected[0] + 1, 0, 0]
+        : expected[1] > 0 ? [0, expected[1] + 1, 0] : [0, 0, expected[2] + 1]
+      return compareVersion(version, upper) < 0
+    }
+    case '~': return comparison >= 0 && version[0] === expected[0] && version[1] === expected[1]
+    default: return 'unsupported'
+  }
+}
+
+/** Resolve one immutable catalog snapshot into a deterministic dependency-first order. */
+export function resolveApplicationDependencies(input: {
+  catalog: ApplicationDependencyNode[]
+  root: { appId: string; version: string }
+}) {
+  const catalog = new Map<string, ApplicationDependencyNode[]>()
+  for (const entry of input.catalog) {
+    const versions = catalog.get(entry.appId) ?? []
+    versions.push(entry)
+    catalog.set(entry.appId, versions)
+  }
+  for (const versions of catalog.values()) {
+    versions.sort((a, b) => {
+      const left = parseVersion(a.version)
+      const right = parseVersion(b.version)
+      return left && right ? compareVersion(right, left) : b.version.localeCompare(a.version)
+    })
+  }
+
+  const rootCandidates = catalog.get(input.root.appId) ?? []
+  const root = rootCandidates.find((entry) => entry.version === input.root.version)
+  if (!root) return { status: 'missing' as const, order: [], selected: {}, issue: { appId: input.root.appId, version: input.root.version } }
+
+  const selected = new Map<string, string>()
+  const visiting: string[] = []
+  const visited = new Set<string>()
+  const order: string[] = []
+  let issue: { appId: string; version?: string; dependency?: string } | undefined
+  let status: ApplicationDependencyResolutionStatus = 'resolved'
+
+  const visit = (entry: ApplicationDependencyNode): boolean => {
+    const existingVersion = selected.get(entry.appId)
+    if (existingVersion && existingVersion !== entry.version) {
+      status = 'version_conflict'
+      issue = { appId: entry.appId, version: entry.version }
+      return false
+    }
+    if (visiting.includes(entry.appId)) {
+      status = 'cycle'
+      issue = { appId: entry.appId, dependency: [...visiting, entry.appId].join(' -> ') }
+      return false
+    }
+    const key = entry.appId + '@' + entry.version
+    if (visited.has(key)) return true
+    selected.set(entry.appId, entry.version)
+    visiting.push(entry.appId)
+    for (const dependency of [...entry.dependencies].sort((a, b) => a.appId.localeCompare(b.appId))) {
+      const candidates = catalog.get(dependency.appId)
+      if (!candidates?.length) {
+        status = 'missing'
+        issue = { appId: dependency.appId, dependency: entry.appId }
+        return false
+      }
+      let unsupported = false
+      const match = candidates.find((candidate) => {
+        const parsed = parseVersion(candidate.version)
+        if (!parsed) { unsupported = true; return false }
+        const result = satisfies(parsed, dependency.versionConstraint)
+        if (result === 'unsupported') { unsupported = true; return false }
+        return result
+      })
+      if (!match) {
+        status = unsupported ? 'unsupported' : 'version_conflict'
+        issue = { appId: dependency.appId, dependency: entry.appId, version: dependency.versionConstraint }
+        return false
+      }
+      if (!visit(match)) return false
+    }
+    visiting.pop()
+    visited.add(key)
+    order.push(key)
+    return true
+  }
+
+  visit(root)
+  return {
+    status,
+    order: status === 'resolved' ? order : [],
+    selected: status === 'resolved' ? Object.fromEntries([...selected.entries()].sort(([a], [b]) => a.localeCompare(b))) : {},
+    issue,
+  }
+}
