@@ -9,9 +9,7 @@ export type HisRouteGuestMappingInput = {
 
 export type HisRouteGuestMapping = {
   status: 'unassigned' | 'matched' | 'ambiguous' | 'absent' | 'unknown'
-  guests: HisRouteGuestMappingInput['service'] extends infer _T
-    ? Array<{ serverId: string; serverName: string; node: string; type: 'ct' | 'vm'; vmid: number }>
-    : never
+  guests: Array<{ serverId: string; serverName: string; node: string; type: 'ct' | 'vm'; vmid: number }>
 }
 
 /** Resolve a SWAG route owner only when the complete Proxmox inventory proves one exact guest. */
