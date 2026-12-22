@@ -4,7 +4,7 @@ import { z } from 'zod'
 const digest = z.string().regex(/^[a-f0-9]{64}$/)
 const adapterIdentitySchema = z.object({
   adapterId: z.string().min(1).max(96).regex(/^[a-z0-9][a-z0-9.-]{0,95}$/),
-  adapterVersion: z.string().max(128).regex(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$/),
+  adapterVersion: z.string().max(128).regex(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/),
 }).strict()
 
 const targetSchema = z.object({
