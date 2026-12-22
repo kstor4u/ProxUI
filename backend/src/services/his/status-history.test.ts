@@ -5,8 +5,8 @@ vi.mock('../../models/HisStatusObservation.js', () => ({
   HisStatusObservation: { find, findOne, findOneAndUpdate },
 }))
 
-import { listHisStatusObservations, recordHisStatusObservation } from './status-history'
-import type { HisAgentJob } from './client'
+import { listHisStatusObservations, recordHisStatusObservation } from './status-history.js'
+import type { HisAgentJob } from './client.js'
 
 const ownerId = '507f1f77bcf86cd799439011'
 const job: HisAgentJob = {
