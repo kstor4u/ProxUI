@@ -235,7 +235,7 @@ onMounted(async () => { await Promise.all([load(), loadOptions()]) })
       <div v-if="batchResults.length" class="batch-results">
         <h3>{{ t('Résultats du lot') }}</h3>
         <ul><li v-for="result in batchResults" :key="result.index">
-          <strong>{{ t('Cible') }} {{ result.index + 1 }}:</strong> {{ result.status }}
+          <strong>{{ t('Cible') }} {{ result.guestId ?? result.index + 1 }} · {{ result.node ?? '' }}:</strong> {{ result.status }}
           <span v-if="result.planStatus"> · {{ statusLabel(result.planStatus) }}</span>
           <small v-if="result.blockers?.length"> · {{ t('Bloqueurs') }}: {{ result.blockers.join(', ') }}</small>
           <small v-if="result.unknowns?.length"> · {{ t('Inconnus') }}: {{ result.unknowns.join(', ') }}</small>
