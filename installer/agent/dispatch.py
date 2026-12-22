@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 MAX_REQUEST_BYTES = 4096
-MAX_RESPONSE_BYTES = 16384
+MAX_RESPONSE_BYTES = 20 * 1024
 PROCESS_TIMEOUT_SECONDS = 12
 SERVICE_TIMEOUT_SECONDS = {"docker-apps": 70, "swag": 60}
 
