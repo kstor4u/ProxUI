@@ -13,7 +13,7 @@ export interface ProxmoxVersion {
   repoid: string
 }
 
-export interface ProxmoxNodeStatus { cpu?: number; uptime?: number; memory?: { used?: number; total?: number; free?: number } }
+export interface ProxmoxNodeStatus { cpu?: number; uptime?: number; cpuinfo?: { model?: string; sockets?: number; cores?: number; cpus?: number }; memory?: { used?: number; total?: number; free?: number } }
 export interface ProxmoxStorage { storage: string; type?: string; content?: string; active?: number; enabled?: number; used?: number; total?: number; avail?: number }
 export interface ProxmoxNetworkInterface { iface: string; type?: string; active?: boolean | number; autostart?: boolean | number; bridge_ports?: string; address?: string; netmask?: string; gateway?: string; cidr?: string; comments?: string; method?: string; method6?: string; vlan_id?: number; vlan_raw_device?: string }
 export type ProxmoxRrdTimeframe = 'hour' | 'day' | 'week' | 'month' | 'year'
