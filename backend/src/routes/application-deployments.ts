@@ -78,7 +78,8 @@ applicationDeploymentsRouter.post('/batch-preview', asyncHandler(async (req, res
         allowedCidrs: env.PROXMOX_ALLOWED_CIDRS,
       })
       return {
-        index, status: result.reused ? 'reused' as const : 'created' as const, planId: String(result.plan?._id),
+        index, guestId: item.guestId, node: item.node,
+        status: result.reused ? 'reused' as const : 'created' as const, planId: String(result.plan?._id),
         planStatus: result.plan?.status, planDigest: result.plan?.planDigest,
         reused: result.reused, blockers: result.preview.blockers, unknowns: result.preview.unknowns,
       }
