@@ -194,7 +194,7 @@ const statusHistoryError = ref('')
 const operatorReviews = ref<Record<string, HisOperatorReview>>({})
 const operatorReviewSaving = ref<Record<string, boolean>>({})
 const operatorReviewErrors = ref<Record<string, string>>({})
-const operatorFindings = computed(() => buildHisOperatorFindings(statusJobs.value, backupCoverageResults.value, backupCoverageErrors.value))
+const operatorFindings = computed(() => buildHisOperatorFindings(statusJobs.value, backupCoverageResults.value, backupCoverageErrors.value, Date.now(), statusHistory.value))
 const operatorProposals = computed(() => buildHisOperatorProposals(operatorFindings.value))
 const hasOperatorObservations = computed(() => Object.values(statusJobs.value).some((job) => job.status === 'succeeded' || job.status === 'failed') || Object.values(backupCoverageResults.value).some((targets) => targets.length > 0) || Object.values(backupCoverageErrors.value).some(Boolean))
 const operatorSeverityCounts = computed(() => ({
