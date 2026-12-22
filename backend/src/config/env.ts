@@ -44,6 +44,29 @@ const catalogTrustKeysSchema = z.string().default('{}').transform((value, contex
   return result.data
 })
 
+const hisPreprodRunnerTrustKeysSchema = z.string().default('{}').transform((value, context) => {
+  let parsed: unknown
+  try { parsed = JSON.parse(value) } catch {
+    context.addIssue({ code: z.ZodIssueCode.custom, message: 'HIS_PREPROD_RUNNER_TRUST_KEYS_JSON must be valid JSON.' })
+    return {}
+  }
+  const result = z.record(z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/), z.string().min(1).max(4096)).safeParse(parsed)
+  if (!result.success) {
+    context.addIssue({ code: z.ZodIssueCode.custom, message: 'HIS_PREPROD_RUNNER_TRUST_KEYS_JSON must map runner key IDs to Ed25519 public keys.' })
+    return {}
+  }
+  for (const publicKeyPem of Object.values(result.data)) {
+    try {
+      if (createPublicKey(publicKeyPem).asymmetricKeyType !== 'ed25519') {
+        context.addIssue({ code: z.ZodIssueCode.custom, message: 'HIS pre-production runner keys must use Ed25519.' })
+      }
+    } catch {
+      context.addIssue({ code: z.ZodIssueCode.custom, message: 'HIS pre-production runner trust key is invalid.' })
+    }
+  }
+  return result.data
+})
+
 const versionSourceAllowlistSchema = z.string().default('{}').transform((value, context) => {
   let parsed: unknown
   try { parsed = JSON.parse(value) } catch {
@@ -98,6 +121,7 @@ const envSchema = z.object({
   TELEGRAM_BOT_TOKEN: z.string().default('').refine((value) => !value || /^[0-9]{6,}:[A-Za-z0-9_-]{20,}$/.test(value), 'TELEGRAM_BOT_TOKEN is invalid.'),
   TELEGRAM_USER_MAP: telegramUserMapSchema,
   PROXUI_CATALOG_TRUST_KEYS_JSON: catalogTrustKeysSchema,
+  HIS_PREPROD_RUNNER_TRUST_KEYS_JSON: hisPreprodRunnerTrustKeysSchema,
   HIS_VERSION_SOURCE_ALLOWLIST_JSON: versionSourceAllowlistSchema,
   PROXMOX_ALLOWED_CIDRS: z.string().default('').transform((value) =>
     value.split(',').map((cidr) => cidr.trim()).filter(Boolean),
