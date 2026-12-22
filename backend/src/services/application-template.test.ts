@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applicationDeploymentTemplateInputSchema, buildApplicationDeploymentTemplate } from './application-template.js'
+import { applicationDeploymentTemplateInputSchema, buildApplicationDeploymentTemplate, validateApplicationTemplateParameters } from './application-template.js'
 
 const input = () => ({
   schemaVersion: 1,
@@ -52,6 +52,34 @@ describe('declarative application template DSL', () => {
     const duplicate = input()
     duplicate.parameters.push({ key: 'PAPERLESS_URL', type: 'string', required: false, description: 'Duplicate' })
     expect(applicationDeploymentTemplateInputSchema.safeParse(duplicate).success).toBe(false)
+  })
+
+
+  it('validates typed values and keeps secret material outside the template payload', () => {
+    const spec = applicationDeploymentTemplateInputSchema.parse(input())
+    const values = validateApplicationTemplateParameters(spec, {
+      PAPERLESS_URL: 'https://paperless.example.test',
+      PAPERLESS_SECRET_KEY: { secretRef: 'vault.paperless.secret-key' },
+      PAPERLESS_PORT: 8080,
+    })
+    expect(values.values.PAPERLESS_SECRET_KEY).toEqual({ secretRef: 'vault.paperless.secret-key' })
+    expect(values.secretKeys).toEqual(['PAPERLESS_SECRET_KEY'])
+  })
+
+  it('rejects raw secret values, unknown keys, missing required values and invalid bounds', () => {
+    const spec = applicationDeploymentTemplateInputSchema.parse(input())
+    expect(() => validateApplicationTemplateParameters(spec, {
+      PAPERLESS_URL: 'https://paperless.example.test', PAPERLESS_SECRET_KEY: 'plaintext',
+    })).toThrow()
+    expect(() => validateApplicationTemplateParameters(spec, {
+      PAPERLESS_URL: 'https://paperless.example.test', PAPERLESS_SECRET_KEY: { secretRef: 'vault.key' }, UNKNOWN: true,
+    })).toThrow()
+    expect(() => validateApplicationTemplateParameters(spec, {
+      PAPERLESS_SECRET_KEY: { secretRef: 'vault.key' },
+    })).toThrow()
+    expect(() => validateApplicationTemplateParameters(spec, {
+      PAPERLESS_URL: 'https://paperless.example.test', PAPERLESS_SECRET_KEY: { secretRef: 'vault.key' }, PAPERLESS_PORT: 70000,
+    })).toThrow()
   })
 
   it('rejects duplicate host ports and undersized resource profiles', () => {
