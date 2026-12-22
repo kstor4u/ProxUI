@@ -1,0 +1,84 @@
+# ProxUI V0.9 — Catalogue d'applications et déploiement déclaratif
+
+## Intention
+
+Faire passer ProxUI du pilotage d'infrastructure et de la préparation des opérations à un catalogue de services exploitable : fiches d'applications, compatibilité vérifiable, modèles déclaratifs, paramètres validés, dépendances et prévisualisations de déploiement. V0.9 ne doit pas devenir un panneau d'exécution de commandes arbitraires. Le moteur HIS reste une source d'installation locale ; ProxUI orchestre des contrats explicites et des agents à capacités bornées.
+
+## Principes non négociables
+
+1. Chaque application possède un identifiant stable, une version de schéma, un propriétaire de définition et une provenance vérifiable.
+2. Les paramètres sont déclarés par schéma typé et validés côté serveur ; aucun champ ne peut injecter une commande, un chemin arbitraire ou une URL libre.
+3. Les dépendances sont explicites, acycliques, résolues avant planification et liées à une version de catalogue.
+4. La compatibilité Proxmox/guest/architecture/stockage/réseau est affichée comme compatible, incompatible, unknown ou unsupported.
+5. Chaque déploiement produit d'abord une prévisualisation déterministe : cible exacte, ressources, réseau, stockage, ports, dépendances, sauvegarde, risques et rollback.
+6. Les plans sont owner-scoped, digestés, idempotents, expirables, revalidés avant approbation et audités.
+7. Le catalogue peut être consulté par les utilisateurs ; seules les opérations de gestion sont administrateur et auditées.
+8. Aucun template ne peut exécuter un shell libre ou recevoir un script distant arbitraire.
+9. L'exécution reste désactivée tant que les gates de préproduction, revue sécurité et GO humain ne sont pas satisfaits.
+
+## V0.9-A — Catalogue de services
+
+- [ ] A1 — Définir un contrat versionné d'application : identité, éditeur, licence, catégories, versions, architectures, guests supportés, ressources minimales/recommandées et liens documentaires.
+- [ ] A2 — Ajouter un stockage du catalogue avec provenance, signature/digest, statut de confiance et historique de versions.
+- [ ] A3 — Construire recherche, filtres, fiches et favoris sans exposer de secrets ni de paramètres d'exécution.
+- [ ] A4 — Ajouter des règles de compatibilité explicites pour versions Proxmox, types de guests, architecture, stockage et réseau.
+- [ ] A5 — Synchroniser les métadonnées depuis des sources allowlistées, avec cache, fraîcheur et validation stricte ; aucune URL utilisateur arbitraire.
+- [ ] A6 — Gérer les extensions locales privées séparément du catalogue public et sans les promouvoir automatiquement comme fiables.
+
+**Sortie A :** les utilisateurs peuvent découvrir des applications et comprendre leur compatibilité et leur provenance, sans déclencher d'installation.
+
+## V0.9-B — Modèles déclaratifs
+
+- [ ] B1 — Définir un DSL déclaratif limité : ressources VM/CT, disques, interfaces, bridges, VLAN, ports et volumes.
+- [ ] B2 — Valider les paramètres avec JSON Schema/Zod, limites strictes, valeurs par défaut explicites et masquage des secrets.
+- [ ] B3 — Résoudre les dépendances en graphe acyclique, détecter cycles, dépendances manquantes et conflits de versions.
+- [ ] B4 — Ajouter les profils de ressources (minimal, recommandé, personnalisé) et estimer CPU/RAM/disque/stockage.
+- [ ] B5 — Gérer les secrets via références chiffrées et injection à l'exécution seulement ; jamais dans les plans, logs ou exports.
+- [ ] B6 — Ajouter des tests de fuzzing/validation des paramètres, du graphe et des limites de ressources.
+
+**Sortie B :** une définition d'application décrit ce qui doit exister, sans embarquer de commandes arbitraires.
+
+## V0.9-C — Prévisualisation de déploiement
+
+- [ ] C1 — Produire un plan déterministe lié à un snapshot d'inventaire, au digest du catalogue et à la version du modèle.
+- [ ] C2 — Vérifier capacité, quotas, stockage, bridges/VLAN, conflits d'ID, ports, DNS/TLS et dépendances.
+- [ ] C3 — Afficher les effets exacts, les risques, les préconditions, les sauvegardes requises et les étapes de rollback.
+- [ ] C4 — Invalider le plan si inventaire, politique, modèle, paramètres ou catalogue changent.
+- [ ] C5 — Ajouter une approbation admin compare-and-set, avec confirmation explicite des effets et audit.
+- [ ] C6 — Exporter un dossier de plan JSON/Markdown expurgé et versionné.
+
+**Sortie C :** un déploiement peut être compris, comparé, révisé et approuvé, mais n'est pas encore exécuté à distance.
+
+## V0.9-D — Adaptateurs d'installation bornés
+
+- [ ] D1 — Définir des capacités d'adaptateur déclaratives et versionnées : prepare, inspect, apply, verify, rollback.
+- [ ] D2 — Construire un adaptateur HIS status/plan-only et comparer son catalogue local au catalogue ProxUI.
+- [ ] D3 — Définir un protocole d'agent signé, cible-lié, à allowlist de capacités et sans shell distant.
+- [ ] D4 — Exiger idempotence, reçu signé, postconditions, limites de temps/volume, reprise explicite et anti-rejeu.
+- [ ] D5 — Conserver un mode simulation et une préproduction jetable ; aucun adaptateur mutateur activé par défaut.
+- [ ] D6 — Documenter la révocation, la rotation des identités, le retour arrière et la procédure d'arrêt d'urgence.
+
+**Sortie D :** les contrats d'adaptateur sont testés et simulables ; l'exécution reste fermée par défaut.
+
+## V0.9-E — Expérience opérateur
+
+- [ ] E1 — Créer un assistant de déploiement en étapes : application, version, cible, ressources, réseau, stockage, secrets et revue.
+- [ ] E2 — Présenter côte à côte état actuel, état désiré, différences et preuves de compatibilité.
+- [ ] E3 — Ajouter une vue de dépendances et un ordre de déploiement lisible.
+- [ ] E4 — Suivre les jobs et reçus avec timeline, événements d'attention et état final vérifié.
+- [ ] E5 — Ajouter une vue multi-cibles et une planification par lots, avec limites de concurrence et arrêt sur erreur.
+- [ ] E6 — Fournir un historique d'audit et des exports de diagnostic pour chaque déploiement.
+
+## Critères de sortie V0.9
+
+- Catalogue versionné, provenance et compatibilité vérifiables.
+- Modèles déclaratifs sans exécution de shell arbitraire.
+- Prévisualisations exactes, digestées, invalidables et owner-scoped.
+- Paramètres et secrets validés, isolés et expurgés.
+- Adaptateurs bornés testés en simulation et préproduction.
+- CI verte et revue sécurité documentée.
+- Aucun déploiement distant mutateur activé sans GO humain explicite.
+
+## Dépendances
+
+La V0.9 s'appuie sur les contrats V0.8 : centre d'attention, preuves de sauvegarde, dérive de versions, plans digestés, readiness, dossier opérationnel et tests de cycle de vie de l'agent. Les éléments V0.9-A à V0.9-C peuvent être développés avant l'ouverture de l'exécution, mais V0.9-D reste bloqué sur les gates de sécurité.
