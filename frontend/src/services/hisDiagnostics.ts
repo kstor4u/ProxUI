@@ -241,13 +241,14 @@ export type HisOperatorChangePreview = {
 }
 
 export function buildHisOperatorChangePreviews(findings: HisOperatorFinding[]): HisOperatorChangePreview[] {
-  return findings.flatMap((finding) => {
+  const previews: HisOperatorChangePreview[] = []
+  for (const finding of findings) {
     if (finding.id.startsWith('route-dns:') && finding.severity === 'warning') {
-      return [{
+      previews.push({
         id: `change-preview:${finding.id}`,
         findingId: finding.id,
         serviceId: finding.serviceId,
-        kind: 'dns-record-review' as const,
+        kind: 'dns-record-review',
         title: 'Préparer une revue d’enregistrement DNS',
         evidence: finding.detail ?? 'Le résolveur de l’hôte Proxmox ne retourne aucun résultat.',
         requiredInputs: [
@@ -260,15 +261,14 @@ export function buildHisOperatorChangePreviews(findings: HisOperatorFinding[]): 
           'Vérifier qu’aucun enregistrement concurrent ou split-horizon n’explique l’écart.',
           'Faire valider toute modification par un administrateur hors de ProxUI.',
         ],
-        executionAvailable: false as const,
-      }]
-    }
-    if (finding.id.startsWith('route-cert:')) {
-      return [{
+        executionAvailable: false,
+      })
+    } else if (finding.id.startsWith('route-cert:')) {
+      previews.push({
         id: `change-preview:${finding.id}`,
         findingId: finding.id,
         serviceId: finding.serviceId,
-        kind: 'tls-san-review' as const,
+        kind: 'tls-san-review',
         title: 'Préparer une revue de couverture TLS',
         evidence: finding.detail ?? finding.message,
         requiredInputs: [
@@ -281,15 +281,14 @@ export function buildHisOperatorChangePreviews(findings: HisOperatorFinding[]): 
           'Vérifier que le challenge ACME est joignable avant tout renouvellement.',
           'Ne jamais remplacer, supprimer ou recharger un certificat automatiquement.',
         ],
-        executionAvailable: false as const,
-      }]
-    }
-    if (finding.id.startsWith('route-owner:')) {
-      return [{
+        executionAvailable: false,
+      })
+    } else if (finding.id.startsWith('route-owner:')) {
+      previews.push({
         id: `change-preview:${finding.id}`,
         findingId: finding.id,
         serviceId: finding.serviceId,
-        kind: 'route-owner-review' as const,
+        kind: 'route-owner-review',
         title: 'Préparer une revue de destination applicative',
         evidence: finding.detail ?? finding.message,
         requiredInputs: [
@@ -302,11 +301,12 @@ export function buildHisOperatorChangePreviews(findings: HisOperatorFinding[]): 
           'Vérifier les dépendances et les règles d’accès avant toute modification.',
           'Exiger une approbation explicite et un plan de retour arrière documenté.',
         ],
-        executionAvailable: false as const,
-      }]
+        executionAvailable: false,
+      })
     }
-    return []
-  }).slice(0, 12)
+    if (previews.length >= 12) break
+  }
+  return previews
 }
 
 export type HisOperatorReviewSnapshot = Pick<HisOperatorFinding, 'severity' | 'serviceId' | 'message' | 'detail' | 'recommendation'> & {
