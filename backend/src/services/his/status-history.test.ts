@@ -76,6 +76,15 @@ describe('HIS status observation history', () => {
     expect(update.$setOnInsert).not.toHaveProperty('certificates')
   })
 
+  it('recovers from concurrent duplicate status observation inserts', async () => {
+    const row = { jobId: job.jobId }
+    findOneAndUpdate.mockReturnValueOnce({ lean: () => Promise.reject({ code: 11000 }) })
+    findOne.mockReturnValueOnce({ lean: () => Promise.resolve(row) })
+    await expect(recordHisStatusObservation(ownerId, job)).resolves.toBe(row)
+    expect(findOneAndUpdate).toHaveBeenCalledTimes(1)
+    expect(findOne).toHaveBeenCalledWith({ ownerId, jobId: job.jobId })
+  })
+
   it('lists only the owner and selected service with a bounded limit', async () => {
     const rows = [{ jobId: job.jobId }]
     const lean = vi.fn().mockResolvedValue(rows)
