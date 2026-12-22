@@ -10,6 +10,7 @@ export const hisOperatorChangeReviewInputSchema = z.object({
   kind: z.enum(['dns-record-review', 'tls-san-review', 'route-owner-review']),
   decision: z.enum(['needs_evidence', 'accepted_for_planning', 'rejected']),
   evidence: z.string().min(1).max(256),
+  sourceJobId: z.string().uuid(),
 }).strict()
 
 export async function listHisOperatorChangeReviews(ownerId: string) {
@@ -31,7 +32,8 @@ export async function saveHisOperatorChangeReview(input: {
     .sort({ observedAt: -1 }).lean()
   const observedAt = observation?.observedAt instanceof Date
     ? observation.observedAt : new Date(observation?.observedAt ?? Number.NaN)
-  if (!observation?.routeSnapshotDigest || !/^[a-f0-9]{64}$/.test(observation.routeSnapshotDigest)
+  if (observation?.jobId !== parsed.data.sourceJobId
+    || !observation?.routeSnapshotDigest || !/^[a-f0-9]{64}$/.test(observation.routeSnapshotDigest)
     || !Number.isFinite(observedAt.getTime()) || Date.now() < observedAt.getTime()
     || Date.now() - observedAt.getTime() > 5 * 60 * 1000) {
     throw new Error('Fresh SWAG route, DNS and TLS observations are required before review')
