@@ -52,6 +52,17 @@ describe('HIS GitHub release version collector', () => {
     })).rejects.toMatchObject({ code: 'unavailable' })
   })
 
+  it('rejects redirects and malformed repository identifiers without following them', async () => {
+    const redirectFetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 302, headers: { location: 'https://attacker.example/latest' } }))
+    await expect(collectGithubReleaseVersion({ repository: 'acme/proxui', allowedRepositories: ['acme/proxui'], maxAgeSeconds: 3600, fetcher: redirectFetcher }))
+      .rejects.toMatchObject({ code: 'unavailable' })
+    for (const repository of ['../other/repo', 'acme/repo?x=1', 'https://github.com/acme/repo', 'acme\\repo', 'a'.repeat(300)]) {
+      const fetcher = vi.fn<typeof fetch>()
+      await expect(collectGithubReleaseVersion({ repository, allowedRepositories: [repository], maxAgeSeconds: 3600, fetcher }))
+        .rejects.toMatchObject({ code: 'not_allowed' })
+      expect(fetcher).not.toHaveBeenCalled()
+    }
+  })
   it('rejects unbounded timeouts and freshness windows', async () => {
     await expect(collectGithubReleaseVersion({
       repository: 'acme/proxui', allowedRepositories: ['acme/proxui'], maxAgeSeconds: 3600, timeoutMs: 20000,
