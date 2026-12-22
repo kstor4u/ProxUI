@@ -38,7 +38,7 @@ export const hisOperatorChangePlanDraftInputSchema = z.object({
 }).strict()
 
 export class HisOperatorChangePlanDraftError extends Error {
-  constructor(readonly code: 'invalid' | 'not_found' | 'not_accepted' | 'conflict', message: string) {
+  constructor(readonly code: 'invalid' | 'not_found' | 'not_accepted' | 'conflict' | 'expired', message: string) {
     super(message)
     this.name = 'HisOperatorChangePlanDraftError'
   }
@@ -128,4 +128,43 @@ export async function createHisOperatorChangePlanDraft(input: {
     if (existing?.planDigest === planDigest) return existing
     throw new HisOperatorChangePlanDraftError('conflict', 'Concurrent plan draft conflict or idempotency mismatch')
   }
+}
+
+
+export const hisOperatorChangePlanDecisionSchema = z.object({
+  planDigest: z.string().regex(/^[a-f0-9]{64}$/),
+  decision: z.enum(['approve-for-manual-review', 'reject']),
+  acknowledgeImpacts: z.literal(true),
+}).strict()
+
+export async function decideHisOperatorChangePlanDraft(input: {
+  ownerId: string
+  actorId: string
+  draftId: string
+  decision: unknown
+}) {
+  if (![input.ownerId, input.actorId, input.draftId].every(Types.ObjectId.isValid)) {
+    throw new HisOperatorChangePlanDraftError('invalid', 'Invalid change plan decision identity')
+  }
+  const parsed = hisOperatorChangePlanDecisionSchema.safeParse(input.decision)
+  if (!parsed.success) throw new HisOperatorChangePlanDraftError('invalid', 'Invalid change plan decision')
+  const now = new Date()
+  const status = parsed.data.decision === 'approve-for-manual-review'
+    ? 'approved-for-manual-review' : 'rejected'
+  const updated = await HisOperatorChangePlanDraft.findOneAndUpdate({
+    _id: new Types.ObjectId(input.draftId),
+    ownerId: input.ownerId,
+    planDigest: parsed.data.planDigest,
+    status: 'draft',
+    expiresAt: { $gt: now },
+  }, {
+    $set: { status, reviewedBy: input.actorId, reviewedAt: now },
+  }, { new: true, runValidators: true })
+    .select('previewId findingId serviceId kind idempotencyKey planDigest proposal preconditions impacts rollback status executionAvailable expiresAt createdAt reviewedBy reviewedAt')
+    .lean()
+  if (updated) return updated
+  const existing = await HisOperatorChangePlanDraft.findOne({ _id: new Types.ObjectId(input.draftId), ownerId: input.ownerId }).lean()
+  if (!existing) throw new HisOperatorChangePlanDraftError('not_found', 'Change plan draft not found')
+  if (existing.expiresAt <= now) throw new HisOperatorChangePlanDraftError('expired', 'Change plan draft expired')
+  throw new HisOperatorChangePlanDraftError('conflict', 'Digest mismatch or change plan draft already reviewed')
 }
