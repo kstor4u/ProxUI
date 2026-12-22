@@ -132,5 +132,6 @@ La V0.7 reprend les meilleures idées de ces projets sans dupliquer leurs périm
   - [x] D3b — Signale la couverture SAN d'une route uniquement si le fichier de site inclut la configuration TLS SWAG et qu'un seul certificat allowlisté est identifié ; sinon état inconnu.
   - [ ] D4 — Mutations réseau séparées, prévisualisées et soumises à approbation explicite.
 - [ ] **V0.7-E — Assistant opérateur :** diagnostic read-only et propositions de plans, approbation humaine obligatoire via le workflow existant.
+  - [x] E1 — Agrégation locale des dernières sondes, certificats, routes et archives avec recommandations non mutatrices ; supervision continue et plans d'action restent à construire.
 
 **Priorité :** catalogue, puis supervision, puis sauvegarde/restauration, puis accès réseau, enfin assistant opérateur. La V0.7 ne réactive pas par elle-même l'exécution distante mutante. PDM/PegaProx restent les références d'administration avancée des hyperviseurs ; ProxUI se concentre sur la coordination entre infrastructure, services HIS et exploitation.
