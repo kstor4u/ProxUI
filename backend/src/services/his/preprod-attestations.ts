@@ -50,6 +50,8 @@ export async function submitHisAgentPreprodAttestation(input: {
   if (![input.ownerId, input.actorId, input.target.serverId].every(Types.ObjectId.isValid)
     || !/^[A-Za-z0-9._:-]{1,128}$/.test(input.instanceId)
     || input.target.instanceId !== input.instanceId
+    || !['qemu', 'lxc'].includes(input.target.guestType)
+    || !Number.isSafeInteger(input.target.guestId) || input.target.guestId < 100 || input.target.guestId > 999999999
     || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.runId)
     || !/^[0-9]+\.[0-9]+(?:\.[0-9]+)?$/.test(input.proxmoxVersion)
     || !/^[0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9.-]+)?$/.test(input.agentVersion)
