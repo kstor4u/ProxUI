@@ -4,6 +4,7 @@ import { Types } from 'mongoose'
 import { z } from 'zod'
 import { HisOperatorChangePlanDraft } from '../../models/HisOperatorChangePlanDraft.js'
 import { HisOperatorChangeReview } from '../../models/HisOperatorChangeReview.js'
+import { hisServices } from './catalog.js'
 
 const hostname = z.string().min(1).max(253).regex(/^(?=.{1,253}$)(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)(?:\.(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?))*$/)
 const dnsValue = z.string().min(1).max(253).refine((value) => isIP(value) !== 0 || hostname.safeParse(value).success, 'Invalid DNS target')
@@ -26,9 +27,13 @@ const tlsProposal = z.object({
   if (!value.expectedSans.includes(value.hostname)) ctx.addIssue({ code: 'custom', path: ['expectedSans'], message: 'Expected SANs must include the target hostname' })
 })
 const routeProposal = z.object({
-  routeFile: z.string().min(1).max(128).regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]*\.subdomain\.conf$/),
-  serviceId: z.string().min(1).max(64).regex(/^[a-z0-9][a-z0-9-]*$/),
-  upstreamHost: z.string().min(1).max(253).regex(/^(?:(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)(?:\.(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?))*|(?:\d{1,3}\.){3}\d{1,3})$/),
+  routeFile: z.string().min(1).max(128).regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]*\\.subdomain\\.conf$/),
+  serviceId: z.string().min(1).max(64).regex(/^[a-z0-9][a-z0-9-]*$/)
+    .refine((serviceId) => hisServices.some((service) => service.id === serviceId), 'Unknown HIS service'),
+  upstreamHost: z.string().min(1).max(253).refine((value) => {
+    if (/^(?:\\d{1,3}\\.){3}\\d{1,3}$/.test(value)) return isIP(value) === 4
+    return hostname.safeParse(value).success
+  }, 'Invalid upstream host'),
   upstreamPort: z.number().int().min(1).max(65535),
 }).strict()
 
@@ -82,7 +87,7 @@ export async function listHisOperatorChangePlanDrafts(ownerId: string) {
   if (!Types.ObjectId.isValid(ownerId)) throw new Error('Invalid change plan draft owner')
   return HisOperatorChangePlanDraft.find({ ownerId })
     .select('previewId findingId serviceId kind idempotencyKey planDigest proposal preconditions impacts rollback status executionAvailable expiresAt createdAt')
-    .sort({ createdAt: -1 }).lean()
+    .sort({ createdAt: -1 }).limit(100).lean()
 }
 
 export async function createHisOperatorChangePlanDraft(input: {
@@ -101,6 +106,11 @@ export async function createHisOperatorChangePlanDraft(input: {
   const proposalSchema = review.kind === 'dns-record-review' ? dnsProposal : review.kind === 'tls-san-review' ? tlsProposal : routeProposal
   const proposal = proposalSchema.safeParse(parsed.data.proposal)
   if (!proposal.success) throw new HisOperatorChangePlanDraftError('invalid', 'Proposal does not match the reviewed change type')
+  const findingHostname = review.findingId.split(':').at(-1)?.toLowerCase()
+  const proposalHostname = 'recordName' in proposal.data ? proposal.data.recordName : 'hostname' in proposal.data ? proposal.data.hostname : undefined
+  if (proposalHostname !== undefined && proposalHostname.toLowerCase() !== findingHostname) {
+    throw new HisOperatorChangePlanDraftError('invalid', 'Proposal hostname must match the reviewed finding')
+  }
   const details = planDetails(review.kind)
   const stable = {
     previewId: input.previewId, findingId: review.findingId, serviceId: review.serviceId,

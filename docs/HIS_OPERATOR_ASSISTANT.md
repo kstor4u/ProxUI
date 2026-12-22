@@ -80,3 +80,7 @@ Ces brouillons ne sont pas des plans d'opération HIS exécutables : ils ne modi
 Un administrateur peut ensuite enregistrer une décision liée au digest exact du brouillon, en confirmant explicitement la prise en compte des impacts. Les décisions possibles sont l'acceptation pour revue manuelle ou le rejet. La transition est atomique, owner-scoped et refusée si le brouillon a expiré, si son digest ne correspond plus ou s'il a déjà été examiné. Chaque décision est auditée.
 
 `approved-for-manual-review` signifie uniquement que le dossier a été examiné pour une éventuelle intervention manuelle hors ProxUI. Ce statut ne vaut pas approbation d'une opération Proxmox, ne débloque aucune fonction d'exécution et ne donne aucun ordre à SWAG, DNS, ACME ou à un agent. `executionAvailable` reste toujours `false`.
+
+### Export du dossier de revue manuelle
+
+L'interface peut copier un dossier Markdown contenant le digest, la proposition explicite, les préconditions, les impacts et le retour arrière. Les valeurs sont normalisées pour éviter qu'un champ injecté ne crée de nouvelles lignes ou sections. Le document rappelle l'absence d'exécution et n'inclut ni commande, ni secret, ni action automatique.

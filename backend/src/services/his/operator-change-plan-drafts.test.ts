@@ -31,7 +31,7 @@ const acceptedReview = {
 }
 
 function queryResult(value: unknown) {
-  return { select: vi.fn().mockReturnThis(), sort: vi.fn().mockReturnThis(), lean: vi.fn().mockResolvedValue(value) }
+  return { select: vi.fn().mockReturnThis(), sort: vi.fn().mockReturnThis(), limit: vi.fn().mockReturnThis(), lean: vi.fn().mockResolvedValue(value) }
 }
 
 describe('HIS operator change plan drafts', () => {
@@ -72,6 +72,10 @@ describe('HIS operator change plan drafts', () => {
     await expect(createHisOperatorChangePlanDraft({
       ownerId, actorId, previewId, request: { ...request, proposal: { ...request.proposal, targetValue: 'not an address' } },
     })).rejects.toMatchObject({ code: 'invalid' })
+    await expect(createHisOperatorChangePlanDraft({
+      ownerId, actorId, previewId,
+      request: { ...request, proposal: { ...request.proposal, recordName: 'other.example.com' } },
+    })).rejects.toMatchObject({ code: 'invalid' })
   })
 
   it('validates TLS SAN and safe SWAG route filenames', async () => {
@@ -89,6 +93,20 @@ describe('HIS operator change plan drafts', () => {
       request: { idempotencyKey: 'route-review-01', proposal: {
         routeFile: '../evil.subdomain.conf', serviceId: 'docker',
         upstreamHost: '192.0.2.20', upstreamPort: 8080,
+      } },
+    })).rejects.toMatchObject({ code: 'invalid' })
+    await expect(createHisOperatorChangePlanDraft({
+      ownerId, actorId, previewId,
+      request: { idempotencyKey: 'route-review-02', proposal: {
+        routeFile: 'app.subdomain.conf', serviceId: 'unknown-service',
+        upstreamHost: '192.0.2.20', upstreamPort: 8080,
+      } },
+    })).rejects.toMatchObject({ code: 'invalid' })
+    await expect(createHisOperatorChangePlanDraft({
+      ownerId, actorId, previewId,
+      request: { idempotencyKey: 'route-review-03', proposal: {
+        routeFile: 'app.subdomain.conf', serviceId: 'docker',
+        upstreamHost: '999.999.999.999', upstreamPort: 8080,
       } },
     })).rejects.toMatchObject({ code: 'invalid' })
   })
@@ -141,6 +159,7 @@ describe('HIS operator change plan drafts', () => {
     findDrafts.mockReturnValue(query)
     await expect(listHisOperatorChangePlanDrafts(ownerId)).resolves.toBe(rows)
     expect(findDrafts).toHaveBeenCalledWith({ ownerId })
+    expect(query.limit).toHaveBeenCalledWith(100)
     await expect(listHisOperatorChangePlanDrafts('invalid')).rejects.toThrow('Invalid change plan draft owner')
   })
 })
