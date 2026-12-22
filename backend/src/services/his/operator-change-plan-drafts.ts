@@ -107,8 +107,8 @@ export async function createHisOperatorChangePlanDraft(input: {
   const proposal = proposalSchema.safeParse(parsed.data.proposal)
   if (!proposal.success) throw new HisOperatorChangePlanDraftError('invalid', 'Proposal does not match the reviewed change type')
   const findingHostname = review.findingId.split(':').at(-1)?.toLowerCase()
-  if ((review.kind === 'dns-record-review' && proposal.data.recordName.toLowerCase() !== findingHostname)
-    || (review.kind === 'tls-san-review' && proposal.data.hostname.toLowerCase() !== findingHostname)) {
+  const proposalHostname = 'recordName' in proposal.data ? proposal.data.recordName : 'hostname' in proposal.data ? proposal.data.hostname : undefined
+  if (proposalHostname !== undefined && proposalHostname.toLowerCase() !== findingHostname) {
     throw new HisOperatorChangePlanDraftError('invalid', 'Proposal hostname must match the reviewed finding')
   }
   const details = planDetails(review.kind)
