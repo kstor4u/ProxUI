@@ -100,5 +100,5 @@ export function buildHisBackupEvidenceExport(input: {
     ...document.limitations.map((limitation) => `- ${limitation}`),
     '',
   ]
-  return { json: document, markdown: lines.join('\\n') }
+  return { json: document, markdown: lines.join('\n') }
 }
