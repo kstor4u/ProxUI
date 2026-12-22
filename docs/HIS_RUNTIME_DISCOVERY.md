@@ -40,3 +40,10 @@ Le registre conserve la version observée et accepte une provenance explicite : 
 - Pas de commande arbitraire, de shell distant, d'installation ou de mutation.
 - Les résultats inconnus/ambigus sont affichés comme tels, sans sélection automatique.
 - La CI ne remplace pas une validation sur Proxmox jetable.
+
+
+## Correspondance route → invité Proxmox
+
+Les routes SWAG attribuées à un service sont rapprochées de l'inventaire Proxmox owner-scoped. Une identité n'est affichée comme certaine que si la couverture globale de l'inventaire est complète, que le service possède exactement une correspondance et que son état est `present`. Plusieurs correspondances restent ambiguës ; une couverture partielle ou indisponible reste inconnue ; un service explicitement absent n'est signalé absent que si l'inventaire est complet. Les routes sans propriétaire identifié restent non attribuées.
+
+Cette projection ne choisit jamais arbitrairement un invité et ne modifie ni le catalogue ni l'inventaire.
