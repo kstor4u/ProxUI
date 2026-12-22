@@ -44,7 +44,16 @@ export function resolveApplicationDependencies(input: {
   root: { appId: string; version: string }
 }) {
   const catalog = new Map<string, ApplicationDependencyNode[]>()
+  const definitionKeys = new Set<string>()
   for (const entry of input.catalog) {
+    if (!/^[a-z0-9][a-z0-9.-]{0,95}$/.test(entry.appId) || !parseVersion(entry.version)) {
+      return { status: 'unsupported' as const, order: [], selected: {}, issue: { appId: entry.appId, version: entry.version } }
+    }
+    const definitionKey = entry.appId + '@' + entry.version
+    if (definitionKeys.has(definitionKey)) {
+      return { status: 'unsupported' as const, order: [], selected: {}, issue: { appId: entry.appId, version: entry.version } }
+    }
+    definitionKeys.add(definitionKey)
     const versions = catalog.get(entry.appId) ?? []
     versions.push(entry)
     catalog.set(entry.appId, versions)
