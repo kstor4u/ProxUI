@@ -23,6 +23,7 @@ const detailLoading = ref(false)
 const error = ref('')
 const creating = ref(false)
 const templateId = ref('')
+const appVersion = ref('')
 const serverId = ref('')
 const nodeName = ref('')
 const guestId = ref(100)
@@ -56,7 +57,7 @@ async function createPreview() {
   creating.value = true
   error.value = ''
   try {
-    const result = await createApplicationDeploymentPreview({ templateId: templateId.value.trim(), serverId: serverId.value.trim(), node: nodeName.value.trim(), guestId: guestId.value })
+    const result = await createApplicationDeploymentPreview({ templateId: templateId.value.trim(), appVersion: appVersion.value.trim(), serverId: serverId.value.trim(), node: nodeName.value.trim(), guestId: guestId.value })
     await load()
     await openPlan(result.plan)
   } catch (cause) { error.value = apiError(cause, t('Impossible de créer cette prévisualisation.')) }
@@ -99,6 +100,7 @@ onMounted(load)
       <p class="muted">{{ t('Seuls le template et la cible sont transmis. ProxUI collecte lui-même les données Proxmox en lecture seule. Les informations inconnues bloquent la revue.') }}</p>
       <form class="preview-form" @submit.prevent="createPreview">
         <label>{{ t('Identifiant du template') }}<input v-model.trim="templateId" required maxlength="96" autocomplete="off" /></label>
+        <label>{{ t('Version exacte') }}<input v-model.trim="appVersion" required maxlength="128" placeholder="1.2.3" autocomplete="off" /></label>
         <label>{{ t('Identifiant du serveur Proxmox') }}<input v-model.trim="serverId" required minlength="24" maxlength="24" autocomplete="off" /></label>
         <label>{{ t('Nœud Proxmox') }}<input v-model.trim="nodeName" required maxlength="64" autocomplete="off" /></label>
         <label>{{ t('ID VM/CT cible') }}<input v-model.number="guestId" type="number" min="100" max="999999999" step="1" required /></label>
