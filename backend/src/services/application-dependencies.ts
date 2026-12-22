@@ -102,7 +102,7 @@ export function resolveApplicationDependencies(input: {
     for (const dependency of [...entry.dependencies].sort((a, b) => String(a?.appId).localeCompare(String(b?.appId)))) {
       if (!dependency || !/^[a-z0-9][a-z0-9.-]{0,95}$/.test(dependency.appId)
         || typeof dependency.versionConstraint !== 'string'
-        || !/^(?:\*|(?:\^|~|>=|<=|>|<)?(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*))$/.test(dependency.versionConstraint)) {
+        || (dependency.versionConstraint !== '*' && !parseVersion(dependency.versionConstraint.replace(/^(?:\^|~|>=|<=|>|<)/, '')))) {
         status = 'unsupported'
         issue = { appId: entry.appId, dependency: String(dependency?.appId ?? 'invalid') }
         return false
