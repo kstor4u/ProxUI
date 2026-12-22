@@ -256,7 +256,8 @@ export async function createLiveApplicationDeploymentPreview(input: {
       guestType: template.spec.guestType,
       guestId: input.guestId,
       storageIds: storageClasses?.map((storage) => storage.id),
-      storageInventoryComplete: storageResult.value !== undefined && storageClasses !== undefined,
+      storageInventoryComplete: storageResult.value !== undefined && storageClasses !== undefined
+        && storageClasses.length === storageResult.value.filter((item) => item.active === 1 && item.enabled !== 0).length,
       policy: (template.spec as ApplicationTemplateSpec).backupPolicy,
       now: input.now ?? new Date(),
     })
