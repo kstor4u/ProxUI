@@ -58,6 +58,8 @@ describe('HIS disposable pre-production attestation gate', () => {
     const input = validInput()
     await expect(submitHisAgentPreprodAttestation({ ...input, runnerSignature: 'A'.repeat(86) }))
       .rejects.toMatchObject({ code: 'invalid' })
+    await expect(submitHisAgentPreprodAttestation({ ...input, checks: input.checks.map((check, index) => index === 0 ? { ...check, evidenceDigest: 'e'.repeat(64) } : check) }))
+      .rejects.toMatchObject({ code: 'invalid' })
     await expect(submitHisAgentPreprodAttestation({ ...input, runnerKeyId: 'unknown-runner' }))
       .rejects.toMatchObject({ code: 'not_found' })
     expect(mocks.keyFindOne).not.toHaveBeenCalled()
