@@ -704,6 +704,20 @@ async function copyBackupRestoreRunbook(preview: HisBackupRestorePreview) {
     backupRestoreRunbookErrors.value[preview.id] = t('Impossible de copier le dossier de restauration.')
   }
 }
+function backupAssessmentStatusLabel(status: string) {
+  const labels: Record<string, string> = locale.value === 'en' ? {
+    matched: 'Match', mismatch: 'Mismatch', unknown: 'Unknown', valid: 'Valid', missing: 'Missing',
+    invalid: 'Invalid', compatible: 'Compatible', incompatible: 'Incompatible',
+    'within-policy': 'Within policy', 'beyond-policy': 'Beyond policy',
+    'policy-unconfigured': 'Policy not configured', 'meets-policy': 'Meets policy', 'below-policy': 'Below policy',
+  } : {
+    matched: 'Correspondance', mismatch: 'Incohérence', unknown: 'Inconnu', valid: 'Valide', missing: 'Manquant',
+    invalid: 'Invalide', compatible: 'Compatible', incompatible: 'Incompatible',
+    'within-policy': 'Conforme', 'beyond-policy': 'Hors seuil',
+    'policy-unconfigured': 'Politique non configurée', 'meets-policy': 'Seuil atteint', 'below-policy': 'Insuffisant',
+  }
+  return labels[status] ?? status
+}
 function backupTargetSummary(target: HisBackupTargetResult) {
   if (target.error || !target.backups.length) return ''
   const timestamps = target.backups.map((archive) => archive.ctime).filter((value): value is number => Number.isFinite(value) && (value as number) > 0)
@@ -1366,13 +1380,13 @@ onUnmounted(() => {
                   <p v-if="backupRestoreRunbookErrors[[service.id, target.serverId, target.node, target.type, target.vmid, archive.volid].join(':')]" class="status-error" role="status">{{ backupRestoreRunbookErrors[[service.id, target.serverId, target.node, target.type, target.vmid, archive.volid].join(':')] }}</p>
                   <p>{{ t('Source exacte') }} : {{ target.serverId }} · {{ target.node }} · {{ target.type.toUpperCase() }} {{ target.vmid }}</p>
                   <p>{{ t('Archive') }} : {{ archive.volid }}</p>
-                  <p><strong>{{ t('Complétude des métadonnées') }} :</strong> {{ backupRestorePreviews[[service.id, target.serverId, target.node, target.type, target.vmid, archive.volid].join(':')].metadataAssessment.status }}</p>
-                  <ul><li v-for="check in backupRestorePreviews[[service.id, target.serverId, target.node, target.type, target.vmid, archive.volid].join(':')].metadataAssessment.checks" :key="check.field">{{ check.field }} : {{ check.status }} — {{ t(check.detail) }}</li></ul>
-                  <p><strong>{{ t('Correspondance identité source') }} :</strong> {{ backupRestorePreviews[[service.id, target.serverId, target.node, target.type, target.vmid, archive.volid].join(':')].sourceIdentityAssessment.status }}</p>
-                  <p><strong>{{ t('Profondeur de sauvegarde') }} :</strong> {{ backupRestorePreviews[[service.id, target.serverId, target.node, target.type, target.vmid, archive.volid].join(':')].depthAssessment.status }} · {{ t(backupRestorePreviews[[service.id, target.serverId, target.node, target.type, target.vmid, archive.volid].join(':')].depthAssessment.detail) }}</p>
-                  <p><strong>{{ t('Fraîcheur selon la rétention') }} :</strong> {{ backupRestorePreviews[[service.id, target.serverId, target.node, target.type, target.vmid, archive.volid].join(':')].freshnessAssessment.status }} · {{ t(backupRestorePreviews[[service.id, target.serverId, target.node, target.type, target.vmid, archive.volid].join(':')].freshnessAssessment.detail) }}</p>
-                  <p><strong>{{ t('Compatibilité du format') }} :</strong> {{ backupRestorePreviews[[service.id, target.serverId, target.node, target.type, target.vmid, archive.volid].join(':')].formatAssessment.status }} · {{ t(backupRestorePreviews[[service.id, target.serverId, target.node, target.type, target.vmid, archive.volid].join(':')].formatAssessment.detail) }}</p>
-                  <ul><li v-for="check in backupRestorePreviews[[service.id, target.serverId, target.node, target.type, target.vmid, archive.volid].join(':')].sourceIdentityAssessment.checks" :key="check.field">{{ check.field }} : {{ check.status }} — {{ t(check.detail) }}</li></ul>
+                  <p><strong>{{ t('Complétude des métadonnées') }} :</strong> {{ backupAssessmentStatusLabel(backupRestorePreviews[[service.id, target.serverId, target.node, target.type, target.vmid, archive.volid].join(':')].metadataAssessment.status) }}</p>
+                  <ul><li v-for="check in backupRestorePreviews[[service.id, target.serverId, target.node, target.type, target.vmid, archive.volid].join(':')].metadataAssessment.checks" :key="check.field">{{ check.field }} : {{ backupAssessmentStatusLabel(check.status) }} — {{ t(check.detail) }}</li></ul>
+                  <p><strong>{{ t('Correspondance identité source') }} :</strong> {{ backupAssessmentStatusLabel(backupRestorePreviews[[service.id, target.serverId, target.node, target.type, target.vmid, archive.volid].join(':')].sourceIdentityAssessment.status) }}</p>
+                  <p><strong>{{ t('Profondeur de sauvegarde') }} :</strong> {{ backupAssessmentStatusLabel(backupRestorePreviews[[service.id, target.serverId, target.node, target.type, target.vmid, archive.volid].join(':')].depthAssessment.status) }} · {{ t(backupRestorePreviews[[service.id, target.serverId, target.node, target.type, target.vmid, archive.volid].join(':')].depthAssessment.detail) }}</p>
+                  <p><strong>{{ t('Fraîcheur selon la rétention') }} :</strong> {{ backupAssessmentStatusLabel(backupRestorePreviews[[service.id, target.serverId, target.node, target.type, target.vmid, archive.volid].join(':')].freshnessAssessment.status) }} · {{ t(backupRestorePreviews[[service.id, target.serverId, target.node, target.type, target.vmid, archive.volid].join(':')].freshnessAssessment.detail) }}</p>
+                  <p><strong>{{ t('Compatibilité du format') }} :</strong> {{ backupAssessmentStatusLabel(backupRestorePreviews[[service.id, target.serverId, target.node, target.type, target.vmid, archive.volid].join(':')].formatAssessment.status) }} · {{ t(backupRestorePreviews[[service.id, target.serverId, target.node, target.type, target.vmid, archive.volid].join(':')].formatAssessment.detail) }}</p>
+                  <ul><li v-for="check in backupRestorePreviews[[service.id, target.serverId, target.node, target.type, target.vmid, archive.volid].join(':')].sourceIdentityAssessment.checks" :key="check.field">{{ check.field }} : {{ backupAssessmentStatusLabel(check.status) }} — {{ t(check.detail) }}</li></ul>
                   <p>{{ t('Périmètre applicatif déclaré') }}</p>
                   <ul><li v-for="item in service.backupScope" :key="item">{{ t(item) }}</li></ul>
                   <p>{{ t('Précautions') }}</p>
