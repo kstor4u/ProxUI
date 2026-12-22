@@ -148,12 +148,12 @@ export async function expireApplicationDeploymentPlans(ownerId: string, now: Dat
     throw new Error('Invalid deployment plan expiry query')
   }
   const expired = await ApplicationDeploymentPlan.find({
-    ownerId, status: { $in: ['preview', 'blocked'] }, expiresAt: { $lte: now },
+    ownerId, status: { $in: ['preview', 'blocked', 'approved'] }, expiresAt: { $lte: now },
   }).select('_id planDigest').sort({ expiresAt: 1, _id: 1 }).limit(limit).lean()
   let changed = 0
   for (const plan of expired) {
     const update = await ApplicationDeploymentPlan.updateOne(
-      { _id: plan._id, ownerId, status: { $in: ['preview', 'blocked'] }, expiresAt: { $lte: now } },
+      { _id: plan._id, ownerId, status: { $in: ['preview', 'blocked', 'approved'] }, expiresAt: { $lte: now } },
       { $set: { status: 'expired', staleReasons: ['expired'] } },
     )
     if (update.modifiedCount === 1) {
