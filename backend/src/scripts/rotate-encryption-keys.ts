@@ -71,6 +71,17 @@ async function rotate() {
   }
 
   if (serverConflicts || secretConflicts) throw new Error('Concurrent credential updates detected; rerun after inspecting the instance.')
+
+  const expectedPrefix = env.PROXOS_ENCRYPTION_ACTIVE_KEY_ID + ':'
+  const verifyServers = ServerConnection.find({}).select('+encryptedTokenSecret').cursor()
+  for await (const server of verifyServers) {
+    if (!server.encryptedTokenSecret.startsWith(expectedPrefix)) throw new Error('A Proxmox credential was not encrypted with the active key.')
+  }
+  const verifySecrets = ApplicationSecret.find({}).select('+ciphertext').cursor()
+  for await (const secret of verifySecrets) {
+    if (!secret.ciphertext.startsWith(expectedPrefix)) throw new Error('An application secret was not encrypted with the active key.')
+  }
+
   process.stdout.write(JSON.stringify({ serversScanned, serversRotated, applicationSecretsScanned: secretsScanned, applicationSecretsRotated: secretsRotated }) + '\n')
 }
 
