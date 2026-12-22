@@ -6,6 +6,7 @@ import { apiError } from '../services/api'
 import {
   getApplicationDeploymentPlan,
   listApplicationDeploymentPlans,
+  createApplicationDeploymentPreview,
   downloadApplicationDeploymentPlanExport,
   type ApplicationDeploymentPlan,
 } from '../services/applicationDeployments'
@@ -20,6 +21,11 @@ const selected = ref<ApplicationDeploymentPlan | null>(null)
 const loading = ref(false)
 const detailLoading = ref(false)
 const error = ref('')
+const creating = ref(false)
+const templateId = ref('')
+const serverId = ref('')
+const nodeName = ref('')
+const guestId = ref(100)
 
 async function load() {
   loading.value = true
@@ -44,6 +50,17 @@ async function openPlan(plan: ApplicationDeploymentPlan) {
 
 function statusLabel(status: ApplicationDeploymentPlan['status']) {
   return t(({ preview: 'Prévisualisation fraîche', blocked: 'Bloquée', invalidated: 'Invalidée', expired: 'Expirée' })[status])
+}
+
+async function createPreview() {
+  creating.value = true
+  error.value = ''
+  try {
+    const result = await createApplicationDeploymentPreview({ templateId: templateId.value.trim(), serverId: serverId.value.trim(), node: nodeName.value.trim(), guestId: guestId.value })
+    await load()
+    await openPlan(result.plan)
+  } catch (cause) { error.value = apiError(cause, t('Impossible de créer cette prévisualisation.')) }
+  finally { creating.value = false }
 }
 
 async function download(format: 'json' | 'markdown') {
@@ -77,6 +94,17 @@ onMounted(load)
 
     <p v-if="error" class="notice error-notice" role="alert">{{ error }}</p>
 
+    <section class="panel preview-request">
+      <div class="section-heading"><div><p class="eyebrow">{{ t('NOUVELLE PRÉVISUALISATION') }}</p><h2>{{ t('Évaluer un déploiement') }}</h2></div></div>
+      <p class="muted">{{ t('Seuls le template et la cible sont transmis. ProxUI collecte lui-même les données Proxmox en lecture seule. Les informations inconnues bloquent la revue.') }}</p>
+      <form class="preview-form" @submit.prevent="createPreview">
+        <label>{{ t('Identifiant du template') }}<input v-model.trim="templateId" required maxlength="96" autocomplete="off" /></label>
+        <label>{{ t('Identifiant du serveur Proxmox') }}<input v-model.trim="serverId" required minlength="24" maxlength="24" autocomplete="off" /></label>
+        <label>{{ t('Nœud Proxmox') }}<input v-model.trim="nodeName" required maxlength="64" autocomplete="off" /></label>
+        <label>{{ t('ID VM/CT cible') }}<input v-model.number="guestId" type="number" min="100" max="999999999" step="1" required /></label>
+        <button class="primary-button" type="submit" :disabled="creating">{{ t(creating ? 'Collecte en cours…' : 'Créer la prévisualisation') }}</button>
+      </form>
+    </section>
     <section class="panel">
       <div class="section-heading">
         <div><p class="eyebrow">{{ t('PRÉVISUALISATIONS') }}</p><h2>{{ plans.length }}</h2></div>
@@ -127,6 +155,9 @@ onMounted(load)
 </template>
 
 <style scoped>
+.preview-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:.8rem;align-items:end}
+.preview-form label{display:grid;gap:.35rem}
+.preview-form input{width:100%;min-width:0;padding:.65rem;border:1px solid var(--surface-border);border-radius:.5rem;background:var(--surface-ground);color:var(--text-color)}
 .plan-list{display:grid}
 .plan-row{display:flex;justify-content:space-between;align-items:center;gap:1rem;width:100%;padding:.9rem 0;text-align:left;border:0;border-bottom:1px solid var(--surface-border);background:transparent;color:var(--text-color);cursor:pointer}
 .plan-row span:first-child{display:grid;gap:.3rem}
