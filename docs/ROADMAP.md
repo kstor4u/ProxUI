@@ -156,6 +156,7 @@ La V0.7 reprend les meilleures idées de ces projets sans dupliquer leurs périm
   - [ ] D2d — Associe chaque route à un certificat unique à partir des SAN DNS normalisés ; distingue association certaine, ambiguïté, incohérence et données insuffisantes.
   - [x] D2b — Inventorie en lecture seule les certificats Let’s Encrypt présents mais non référencés par les routes Nginx, avec expiration, SAN bornés et état de couverture explicite.
   - [ ] D3 — Détection des incohérences DNS/route/certificat sans modification automatique.
+  - [ ] D3d — Produit des constats déterministes DNS/route/invité/TLS ; les échecs prouvés sont séparés des preuves inconnues et aucune correction n’est appliquée.
   - [x] D3c — Résolution DNS bornée des routes SWAG via le résolveur de l'hôte Proxmox ; seules les catégories resolved/unresolved/unknown sont exposées, jamais les adresses IP.
   - [x] D3a — Expose les noms DNS SAN des certificats SWAG et leur expiration, avec listes bornées ; aucune correspondance n'est déclarée certaine sans association explicite.
   - [x] D3b — Signale la couverture SAN d'une route uniquement si le fichier de site inclut la configuration TLS SWAG et qu'un seul certificat allowlisté est identifié ; sinon état inconnu.
