@@ -72,22 +72,29 @@ async function evaluateLiveBackupPolicy(input: {
   const receipts = await HisBackupVerification.find({
     ownerId: input.ownerId,
     snapshotDigest: { $in: archiveDigests },
-    method: 'proxmox-verify',
+    method: { $in: ['proxmox-verify', 'application-check', 'restore-test'] },
     expiresAt: { $gt: input.now },
   }).select('snapshotDigest status evidenceLevel observedAt evidenceDigest').lean()
   const cutoff = input.now.getTime() - input.policy.maxAgeDays * 24 * 60 * 60 * 1000
-  const freshVerified = receipts.filter((receipt) =>
-    receipt.status === 'verified' && receipt.evidenceLevel === 'integrity-verified'
+  const latestBySnapshot = new Map<string, typeof receipts[number]>()
+  for (const receipt of receipts) {
+    const current = latestBySnapshot.get(receipt.snapshotDigest)
+    if (!current || receipt.observedAt.getTime() > current.observedAt.getTime()) latestBySnapshot.set(receipt.snapshotDigest, receipt)
+  }
+  const latestReceipts = [...latestBySnapshot.values()]
+  const freshVerified = latestReceipts.filter((receipt) =>
+    receipt.status === 'verified'
+    && ['integrity-verified', 'application-consistent', 'restore-tested'].includes(receipt.evidenceLevel)
     && receipt.observedAt.getTime() >= cutoff,
   )
-  const failed = receipts.some((receipt) => receipt.status === 'failed' || receipt.evidenceLevel === 'failed')
+  const failed = latestReceipts.some((receipt) => receipt.status === 'failed' || receipt.evidenceLevel === 'failed')
   const status = freshVerified.length >= input.policy.minimumArchives ? 'compliant' as const
-    : failed || receipts.some((receipt) => receipt.status === 'verified' && receipt.observedAt.getTime() < cutoff)
+    : failed || latestReceipts.some((receipt) => receipt.status === 'verified' && receipt.observedAt.getTime() < cutoff)
       ? 'non_compliant' as const : 'unknown' as const
   const digest = createHash('sha256').update(JSON.stringify({
     policy: input.policy,
     archiveDigests,
-    receipts: receipts.map((receipt) => ({
+    receipts: latestReceipts.map((receipt) => ({
       snapshotDigest: receipt.snapshotDigest, status: receipt.status,
       evidenceLevel: receipt.evidenceLevel, observedAt: receipt.observedAt.toISOString(),
       evidenceDigest: receipt.evidenceDigest,
