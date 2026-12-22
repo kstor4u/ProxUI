@@ -35,16 +35,19 @@ describe('HIS operator review records', () => {
     const rows = [{ findingId: finding.findingId }]
     const lean = vi.fn().mockResolvedValue(rows)
     const sort = vi.fn().mockReturnValue({ lean })
-    find.mockReturnValue({ sort })
+    const select = vi.fn().mockReturnValue({ sort })
+    find.mockReturnValue({ select })
     await expect(listHisOperatorReviews(ownerId)).resolves.toBe(rows)
     expect(find).toHaveBeenCalledWith({ ownerId })
+    expect(select).toHaveBeenCalledWith('findingId severity serviceId message detail recommendation reviewedAt')
     expect(sort).toHaveBeenCalledWith({ reviewedAt: -1 })
   })
 
   it('upserts an acknowledgement scoped to owner and finding', async () => {
     const row = { ...finding, ownerId, actorId }
     const lean = vi.fn().mockResolvedValue(row)
-    findOneAndUpdate.mockReturnValue({ lean })
+    const select = vi.fn().mockReturnValue({ lean })
+    findOneAndUpdate.mockReturnValue({ select })
     await expect(acknowledgeHisOperatorFinding({ ownerId, actorId, finding })).resolves.toBe(row)
     expect(findOneAndUpdate).toHaveBeenCalledWith(
       { ownerId, findingId: finding.findingId },
@@ -56,8 +59,8 @@ describe('HIS operator review records', () => {
   it('retries an acknowledgement update after a concurrent unique-index insert', async () => {
     const row = { ...finding, ownerId, actorId }
     findOneAndUpdate
-      .mockReturnValueOnce({ lean: () => Promise.reject({ code: 11000 }) })
-      .mockReturnValueOnce({ lean: () => Promise.resolve(row) })
+      .mockReturnValueOnce({ select: () => ({ lean: () => Promise.reject({ code: 11000 }) }) })
+      .mockReturnValueOnce({ select: () => ({ lean: () => Promise.resolve(row) }) })
     await expect(acknowledgeHisOperatorFinding({ ownerId, actorId, finding })).resolves.toBe(row)
     expect(findOneAndUpdate).toHaveBeenCalledTimes(2)
     expect(findOneAndUpdate).toHaveBeenLastCalledWith(
