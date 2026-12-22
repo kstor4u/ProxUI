@@ -297,6 +297,10 @@ onMounted(async () => { await Promise.all([load(), loadOptions()]) })
           </ol>
           <p v-else class="muted">{{ t('Aucun événement enregistré.') }}</p>
         </section>
+        <section v-if="selected.preview.dependencyOrder.length" class="dependency-order">
+          <h3>{{ t('Ordre de résolution des dépendances') }}</h3>
+          <ol><li v-for="dependency in selected.preview.dependencyOrder" :key="dependency">{{ dependency }}</li></ol>
+        </section>
         <div class="check-list">
           <div v-for="check in selected.preview.checks" :key="check.code" class="check-row">
             <strong>{{ check.code }}</strong>
@@ -338,6 +342,8 @@ onMounted(async () => { await Promise.all([load(), loadOptions()]) })
 .approval-panel label{display:grid;gap:.35rem}
 .approval-panel input{padding:.65rem;border:1px solid var(--surface-border);border-radius:.5rem;background:var(--surface-ground);color:var(--text-color);font-family:monospace}
 .export-actions{display:flex;flex-wrap:wrap;gap:.6rem;margin:.75rem 0}
+.dependency-order{margin:1rem 0}
+.dependency-order ol{display:grid;gap:.35rem;padding-left:1.4rem}
 .state-comparison{margin:1rem 0}
 .state-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:.65rem}
 .state-grid article{display:grid;gap:.3rem;padding:.75rem;border:1px solid var(--surface-border);border-radius:.5rem}
