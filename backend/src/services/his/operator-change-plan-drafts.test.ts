@@ -46,6 +46,7 @@ describe('HIS operator change plan drafts', () => {
     vi.clearAllMocks()
     findLatestSwagObservation.mockReturnValue(latestSwagObservation({ observedAt: acceptedReview.reviewedAt }))
     findReview.mockReturnValue({ lean: () => Promise.resolve(acceptedReview) })
+    findOne.mockReturnValue({ lean: () => Promise.resolve({ previewId, ownerId }) })
   })
 
   it('validates idempotency keys and rejects unexpected request fields', () => {
