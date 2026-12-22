@@ -42,7 +42,7 @@ export async function saveHisOperatorChangeReview(input: {
   try {
     return await HisOperatorChangeReview.findOneAndUpdate(
       filter, update, { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true },
-    ).select('previewId findingId serviceId kind decision evidence reviewedAt').lean()
+    ).select('previewId findingId serviceId kind decision evidence routeSnapshotDigest reviewedAt').lean()
   } catch (error) {
     if ((error as { code?: number }).code !== 11000) throw error
     return HisOperatorChangeReview.findOneAndUpdate(filter, update, { new: true, runValidators: true })
