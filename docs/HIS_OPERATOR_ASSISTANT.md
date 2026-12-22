@@ -63,3 +63,14 @@ Les administrateurs peuvent enregistrer une décision owner-scoped sur chaque pr
 - `rejected` : la proposition est rejetée.
 
 La décision conserve l'identité de la prévisualisation, le constat source, le service, le type, une courte preuve et l'identité de l'administrateur. Elle est auditée. `accepted_for_planning` n'est ni une approbation d'opération, ni un ordre de mutation, ni une autorisation d'exécution. Aucun agent, DNS, certificat, fichier Nginx ou invité n'est contacté ou modifié par ces routes.
+
+## Brouillons de plans de correction déterministes
+
+Une prévisualisation dont la décision administrateur est `accepted_for_planning` peut servir de base à un brouillon structuré. La création exige une proposition explicite, typée selon le sujet :
+- DNS : nom d'enregistrement, type A/AAAA/CNAME, cible fournie par l'administrateur et TTL borné ;
+- TLS : nom d'hôte, SAN attendus, source de certificat et méthode de challenge ;
+- route : nom de fichier SWAG limité à un basename `*.subdomain.conf`, service déclaré, upstream et port.
+
+Le serveur valide strictement la proposition, vérifie la décision acceptée du même propriétaire, calcule un SHA-256 stable, enregistre les préconditions, impacts et une procédure de retour arrière. Une clé d'idempotence ne peut pas être réutilisée avec une proposition différente. Les brouillons expirent après sept jours.
+
+Ces brouillons ne sont pas des plans d'opération HIS exécutables : ils ne modifient aucun DNS, certificat ou fichier, ne contactent aucun agent, ne lancent aucune commande et ne déclenchent aucun rechargement. Ils n'autorisent pas non plus une approbation ou un GO d'exécution. Toute action future devra faire l'objet d'une étape distincte de revue, de validation de cible et de sécurité.
