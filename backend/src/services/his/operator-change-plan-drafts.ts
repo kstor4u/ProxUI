@@ -115,14 +115,17 @@ export async function createHisOperatorChangePlanDraft(input: {
     planDigest, status: 'draft', expiresAt,
   } }
   try {
-    return await HisOperatorChangePlanDraft.findOneAndUpdate(filter, update, {
+    const saved = await HisOperatorChangePlanDraft.findOneAndUpdate(filter, update, {
       upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true,
     }).select('previewId findingId serviceId kind idempotencyKey planDigest proposal preconditions impacts rollback status executionAvailable expiresAt createdAt').lean()
+    if (saved?.planDigest !== planDigest) throw new HisOperatorChangePlanDraftError('conflict', 'Idempotency key already used for a different proposal')
+    return saved
   } catch (error) {
+    if (error instanceof HisOperatorChangePlanDraftError) throw error
     if ((error as { code?: number }).code !== 11000) throw error
     const existing = await HisOperatorChangePlanDraft.findOne(filter)
       .select('previewId findingId serviceId kind idempotencyKey planDigest proposal preconditions impacts rollback status executionAvailable expiresAt createdAt').lean()
-    if (existing) return existing
-    throw new HisOperatorChangePlanDraftError('conflict', 'Concurrent plan draft conflict')
+    if (existing?.planDigest === planDigest) return existing
+    throw new HisOperatorChangePlanDraftError('conflict', 'Concurrent plan draft conflict or idempotency mismatch')
   }
 }
