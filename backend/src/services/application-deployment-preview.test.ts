@@ -105,6 +105,16 @@ describe('application deployment preview', () => {
     expect(second.planDigest).not.toBe(first.planDigest)
   })
 
+  it('binds normalized runtime parameter digests into the plan fingerprint', () => {
+    const value = input()
+    value.parameterDigest = '1'.repeat(64)
+    const first = buildApplicationDeploymentPreview(value)
+    expect(first.parameterDigest).toBe('1'.repeat(64))
+    value.parameterDigest = '2'.repeat(64)
+    const second = buildApplicationDeploymentPreview(value)
+    expect(second.planDigest).not.toBe(first.planDigest)
+  })
+
   it('rejects malformed backup policy digests', () => {
     const value = input()
     value.backupPolicyDigest = 'not-a-digest'
