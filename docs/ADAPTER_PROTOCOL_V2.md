@@ -25,7 +25,7 @@ A receipt contains:
 - `effectState`: `not_started`, `verified_complete` or `ambiguous`
 - At most 32 postconditions, each with a bounded identifier, `passed`/`failed`/`unknown` status and optional SHA-256 evidence digest
 
-Verification rejects stale/future receipts, mismatched request/nonce/adapter/target/digest and invalid signatures. The caller must consume the receipt ID atomically in persistent storage; duplicate receipt IDs are rejected. The default maximum receipt age is five minutes (hard maximum 24 hours).
+Verification rejects stale/future receipts, mismatched request/nonce/adapter/target/digest and invalid signatures. The originating request must already exist in the owner-scoped replay store, and the receipt observation time must fall inside that request's validity window. The caller consumes the receipt ID atomically in persistent storage; duplicate receipt IDs are rejected. The default maximum receipt age is five minutes (hard maximum 24 hours).
 
 ## Common constraints
 
