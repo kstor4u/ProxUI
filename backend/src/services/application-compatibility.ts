@@ -24,7 +24,7 @@ export type ApplicationCompatibilityInput = {
 }
 
 function parseVersion(value: string) {
-  const match = /^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$/.exec(value)
+  const match = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.exec(value)
   if (!match) return null
   return match.slice(1).map(Number)
 }
