@@ -2,6 +2,7 @@ import type { HisRouteConsistencyFinding } from './hisRouteConsistency'
 
 export type HisRouteDiagnosticFreshness = 'fresh' | 'stale' | 'invalid'
 export type HisRouteDiagnosticConclusion = 'aligned' | 'review_required' | 'inconsistent' | 'insufficient_evidence'
+export type HisRouteDiagnosticEvidenceGap = 'dns-unknown' | 'guest-mapping-unknown' | 'guest-mapping-ambiguous' | 'guest-mapping-unassigned' | 'certificate-coverage-unknown' | 'certificate-mapping-unknown' | 'certificate-mapping-ambiguous' | 'proxmox-inventory-partial' | 'proxmox-inventory-unavailable' | 'certificate-inventory-partial' | 'certificate-inventory-unavailable'
 export type HisRouteDiagnosticEvidence = {
   dns: 'resolved' | 'unresolved' | 'unknown'
   guestMapping: 'matched' | 'ambiguous' | 'absent' | 'unknown' | 'unassigned'
@@ -36,7 +37,24 @@ export type HisRouteDiagnosticReport = {
   inventorySnapshotDigest?: string
   findings: HisRouteConsistencyFinding[]
   evidence: HisRouteDiagnosticEvidence
+  evidenceGaps: HisRouteDiagnosticEvidenceGap[]
   evidenceLimits: string[]
+}
+
+export function findHisRouteDiagnosticEvidenceGaps(evidence: HisRouteDiagnosticEvidence): HisRouteDiagnosticEvidenceGap[] {
+  const gaps: HisRouteDiagnosticEvidenceGap[] = []
+  if (evidence.dns === 'unknown') gaps.push('dns-unknown')
+  if (evidence.guestMapping === 'unknown') gaps.push('guest-mapping-unknown')
+  else if (evidence.guestMapping === 'ambiguous') gaps.push('guest-mapping-ambiguous')
+  else if (evidence.guestMapping === 'unassigned') gaps.push('guest-mapping-unassigned')
+  if (evidence.certificateCoverage === 'unknown') gaps.push('certificate-coverage-unknown')
+  if (evidence.certificateMapping === 'unknown') gaps.push('certificate-mapping-unknown')
+  else if (evidence.certificateMapping === 'ambiguous') gaps.push('certificate-mapping-ambiguous')
+  if (evidence.proxmoxInventory === 'partial') gaps.push('proxmox-inventory-partial')
+  else if (evidence.proxmoxInventory === 'unavailable') gaps.push('proxmox-inventory-unavailable')
+  if (evidence.certificateInventory === 'partial') gaps.push('certificate-inventory-partial')
+  else if (evidence.certificateInventory === 'unavailable') gaps.push('certificate-inventory-unavailable')
+  return gaps
 }
 
 /** Builds a deterministic report. Freshness thresholds are supplied by the caller, never guessed here. */
@@ -55,11 +73,12 @@ export function buildHisRouteDiagnosticReport(input: HisRouteDiagnosticReportInp
     ? 'invalid'
     : ageMs! > input.maxAgeMs ? 'stale' : 'fresh'
 
+  const evidenceGaps = findHisRouteDiagnosticEvidenceGaps(input.evidence)
   let conclusion: HisRouteDiagnosticConclusion = 'insufficient_evidence'
   if (freshness === 'fresh') {
     if (input.findings.some((finding) => finding.severity === 'error')) conclusion = 'inconsistent'
     else if (input.findings.some((finding) => finding.severity === 'warning')) conclusion = 'review_required'
-    else if (input.findings.length === 0) conclusion = 'aligned'
+    else if (input.findings.length === 0 && evidenceGaps.length === 0) conclusion = 'aligned'
   }
 
   return {
@@ -74,6 +93,7 @@ export function buildHisRouteDiagnosticReport(input: HisRouteDiagnosticReportInp
     ...(input.inventorySnapshotDigest ? { inventorySnapshotDigest: input.inventorySnapshotDigest } : {}),
     findings: input.findings.map((finding) => ({ ...finding })),
     evidence: { ...input.evidence },
+    evidenceGaps,
     evidenceLimits: [...(input.evidenceLimits ?? [])],
   }
 }
@@ -122,6 +142,10 @@ export function buildHisRouteDiagnosticMarkdown(report: HisRouteDiagnosticReport
     `| Association certificat | ${report.evidence.certificateMapping} |`,
     `| Inventaire Proxmox | ${report.evidence.proxmoxInventory} |`,
     `| Inventaire certificats | ${report.evidence.certificateInventory} |`,
+    '',
+    '## Preuves manquantes ou à confirmer',
+    '',
+    ...(report.evidenceGaps.length ? report.evidenceGaps.map((gap) => `- ${gap}`) : ['- Aucune lacune détectée dans les états fournis.']),
     '',
     '## Constats',
     '',
