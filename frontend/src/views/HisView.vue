@@ -661,7 +661,7 @@ async function loadServiceBackupCoverage(service: HisService) {
         const response = await api.get<{ backups: HisBackupArchive[] }>(path)
         return { key, label, serverId: target.serverId, node: target.node, type: target.type, vmid: target.vmid, backups: response.data.backups ?? [] }
       } catch (error) {
-        return { key, label, backups: [], error: apiError(error, 'Archives indisponibles.') }
+        return { key, label, serverId: target.serverId, node: target.node, type: target.type, vmid: target.vmid, backups: [], error: apiError(error, 'Archives indisponibles.') }
       }
     }))
     backupCoverageResults.value[service.id] = results
