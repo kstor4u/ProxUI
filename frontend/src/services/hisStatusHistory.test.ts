@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildHisStatusTransitions } from './hisStatusHistory.js'
+import { buildHisStatusTransitions } from './hisStatusHistory'
 
 describe('HIS status history transitions', () => {
   it('detects service state changes and component-only changes per guest', () => {
