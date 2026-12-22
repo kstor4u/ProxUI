@@ -45,7 +45,7 @@ function validateChecks(checks: PreprodCheck[]) {
 export async function submitHisAgentPreprodAttestation(input: {
   ownerId: string; actorId: string; instanceId: string; runId: string; target: SignedAdapterTarget
   agentVersion: string; protocolVersion: 1; proxmoxVersion: string
-  checks: PreprodCheck[]; bundleDigest: string
+  checks: PreprodCheck[]; keyFingerprint: string; bundleDigest: string
 }) {
   if (![input.ownerId, input.actorId, input.target.serverId].every(Types.ObjectId.isValid)
     || !/^[A-Za-z0-9._:-]{1,128}$/.test(input.instanceId)
