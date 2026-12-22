@@ -55,6 +55,16 @@ export const applicationCatalogEntryInputSchema = z.object({
   if (entry.dependencies.some((dependency) => dependency.appId === entry.appId)) {
     ctx.addIssue({ code: 'custom', path: ['dependencies'], message: 'An application cannot depend on itself' })
   }
+  const locatorPatterns = {
+    'his-manifest': /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/,
+    'github-release': /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}\/[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/,
+    'oci-image': /^[a-z0-9.-]+\/[a-z0-9._/-]+(?::[A-Za-z0-9._-]+)?$/,
+    'apt-package': /^[a-z0-9][a-z0-9+.-]{0,127}$/,
+    local: /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/,
+  }
+  if (!locatorPatterns[entry.source.kind].test(entry.source.locator) || entry.source.locator.includes('..')) {
+    ctx.addIssue({ code: 'custom', path: ['source', 'locator'], message: 'Source locator does not match the selected source kind.' })
+  }
   if (new Set(entry.dependencies.map((dependency) => dependency.appId)).size !== entry.dependencies.length) {
     ctx.addIssue({ code: 'custom', path: ['dependencies'], message: 'Duplicate dependencies are not allowed' })
   }
