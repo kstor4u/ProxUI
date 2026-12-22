@@ -9,6 +9,8 @@ const planExportSchema = z.object({
   expiresAt: z.union([z.string().datetime(), z.date()]),
   approvedAt: z.union([z.string().datetime(), z.date()]).nullable().optional(),
   approvedDigest: z.string().regex(/^[a-f0-9]{64}$/).nullable().optional(),
+  revokedAt: z.union([z.string().datetime(), z.date()]).nullable().optional(),
+  revokedDigest: z.string().regex(/^[a-f0-9]{64}$/).nullable().optional(),
   preview: z.object({
     schemaVersion: z.literal(1),
     template: z.object({
@@ -79,6 +81,8 @@ export function renderApplicationDeploymentPlanExport(input: unknown, format: Ap
       expiresAt: dateValue(plan.expiresAt),
       approvedAt: plan.approvedAt ? dateValue(plan.approvedAt) : null,
       approvedDigest: plan.approvedDigest ?? null,
+      revokedAt: plan.revokedAt ? dateValue(plan.revokedAt) : null,
+      revokedDigest: plan.revokedDigest ?? null,
     },
     application: plan.preview.template,
     target: plan.preview.target,
