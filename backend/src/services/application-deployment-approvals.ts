@@ -37,7 +37,7 @@ export async function approveApplicationDeploymentPlan(input: {
     throw new ApplicationDeploymentApprovalError('conflict', 'Deployment plan is no longer reviewable.')
   }
 
-  let live
+  let live: Awaited<ReturnType<typeof createLiveApplicationDeploymentPreview>>
   try {
     live = await createLiveApplicationDeploymentPreview({
       ownerId: input.ownerId,
