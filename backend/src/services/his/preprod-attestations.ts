@@ -1,0 +1,138 @@
+import { createHash } from 'node:crypto'
+import { Types } from 'mongoose'
+import { HisAgentPreprodAttestation } from '../../models/HisAgentPreprodAttestation.js'
+import { HisAdapterTrustKey } from '../../models/HisAdapterTrustKey.js'
+import type { SignedAdapterTarget } from '../application-adapter-signatures.js'
+
+export const HIS_AGENT_PREPROD_REQUIRED_CHECKS = [
+  'mtls-client-auth', 'uri-san-binding', 'exact-target-binding', 'signed-request-validation',
+  'request-expiry', 'request-replay-rejection', 'signed-receipt-validation', 'receipt-expiry',
+  'receipt-replay-rejection', 'postcondition-validation', 'persistent-queue-restart',
+  'worker-quota-limits', 'audit-log', 'key-rotation', 'revocation-deny-first', 'emergency-stop',
+] as const
+
+export class HisAgentPreprodError extends Error {
+  constructor(public readonly code: 'invalid' | 'not_found' | 'conflict' | 'blocked', message: string) {
+    super(message)
+    this.name = 'HisAgentPreprodError'
+  }
+}
+
+type PreprodCheck = { id: string; status: 'passed' | 'failed'; evidenceDigest: string }
+
+function digestAttestation(input: {
+  ownerId: string; instanceId: string; runId: string; target: SignedAdapterTarget
+  agentVersion: string; protocolVersion: 1; proxmoxVersion: string
+  checks: PreprodCheck[]; bundleDigest: string
+}) {
+  const canonical = {
+    ownerId: input.ownerId, instanceId: input.instanceId, runId: input.runId,
+    target: input.target, agentVersion: input.agentVersion, protocolVersion: input.protocolVersion,
+    proxmoxVersion: input.proxmoxVersion, checks: [...input.checks].sort((a, b) => a.id.localeCompare(b.id)),
+    bundleDigest: input.bundleDigest,
+  }
+  return createHash('sha256').update(JSON.stringify(canonical), 'utf8').digest('hex')
+}
+
+function validateChecks(checks: PreprodCheck[]) {
+  if (!Array.isArray(checks) || checks.length !== HIS_AGENT_PREPROD_REQUIRED_CHECKS.length) return false
+  const ids = checks.map((check) => check.id)
+  return new Set(ids).size === ids.length
+    && HIS_AGENT_PREPROD_REQUIRED_CHECKS.every((id) => ids.includes(id))
+    && checks.every((check) => ['passed', 'failed'].includes(check.status) && /^[a-f0-9]{64}$/.test(check.evidenceDigest))
+}
+
+export async function submitHisAgentPreprodAttestation(input: {
+  ownerId: string; actorId: string; instanceId: string; runId: string; target: SignedAdapterTarget
+  agentVersion: string; protocolVersion: 1; proxmoxVersion: string
+  checks: PreprodCheck[]; bundleDigest: string
+}) {
+  if (![input.ownerId, input.actorId, input.target.serverId].every(Types.ObjectId.isValid)
+    || !/^[A-Za-z0-9._:-]{1,128}$/.test(input.instanceId)
+    || input.target.instanceId !== input.instanceId
+    || !/^[0-9a-f-]{36}$/.test(input.runId)
+    || !/^[0-9]+\.[0-9]+(?:\.[0-9]+)?$/.test(input.proxmoxVersion)
+    || !/^[0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9.-]+)?$/.test(input.agentVersion)
+    || input.protocolVersion !== 1
+    || !/^[a-f0-9]{64}$/.test(input.bundleDigest)
+    || !validateChecks(input.checks)) {
+    throw new HisAgentPreprodError('invalid', 'Disposable pre-production attestation is invalid or incomplete.')
+  }
+  const attestationDigest = digestAttestation(input)
+  try {
+    return await HisAgentPreprodAttestation.create({
+      ...input, environmentType: 'disposable', attestationDigest, status: 'submitted', submittedBy: input.actorId,
+    })
+  } catch (error) {
+    if ((error as { code?: number }).code === 11000) throw new HisAgentPreprodError('conflict', 'Pre-production run ID already exists for this adapter.')
+    throw error
+  }
+}
+
+export async function approveHisAgentPreprodAttestation(input: {
+  ownerId: string; actorId: string; instanceId: string; runId: string
+  attestationDigest: string; confirmation: string; now?: Date
+}) {
+  const now = input.now ?? new Date()
+  if (![input.ownerId, input.actorId].every(Types.ObjectId.isValid)
+    || !/^[0-9a-f-]{36}$/.test(input.runId)
+    || !/^[A-Za-z0-9._:-]{1,128}$/.test(input.instanceId)
+    || !/^[a-f0-9]{64}$/.test(input.attestationDigest)
+    || input.confirmation !== 'APPROVE ' + input.attestationDigest) {
+    throw new HisAgentPreprodError('invalid', 'Exact pre-production attestation approval confirmation is required.')
+  }
+  const submitted = await HisAgentPreprodAttestation.findOne({
+    ownerId: input.ownerId, instanceId: input.instanceId, runId: input.runId,
+    attestationDigest: input.attestationDigest, status: 'submitted',
+  }).lean()
+  if (!submitted) throw new HisAgentPreprodError('not_found', 'Submitted pre-production attestation not found.')
+  if (!validateChecks(submitted.checks as PreprodCheck[]) || submitted.checks.some((check) => check.status !== 'passed')) {
+    throw new HisAgentPreprodError('blocked', 'Every required disposable pre-production check must pass before approval.')
+  }
+  const approved = await HisAgentPreprodAttestation.findOneAndUpdate({
+    ownerId: input.ownerId, instanceId: input.instanceId, runId: input.runId,
+    attestationDigest: input.attestationDigest, status: 'submitted',
+  }, {
+    $set: { status: 'approved', reviewedBy: input.actorId, reviewedAt: now, expiresAt: new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000) },
+  }, { new: true, runValidators: true }).select('-ownerId -submittedBy -reviewedBy -revokedBy').lean()
+  if (!approved) throw new HisAgentPreprodError('conflict', 'Pre-production attestation changed before approval.')
+  return approved
+}
+
+export async function revokeHisAgentPreprodAttestation(input: {
+  ownerId: string; actorId: string; instanceId: string; runId: string
+  attestationDigest: string; confirmation: string; now?: Date
+}) {
+  const now = input.now ?? new Date()
+  if (![input.ownerId, input.actorId].every(Types.ObjectId.isValid)
+    || !/^[0-9a-f-]{36}$/.test(input.runId)
+    || !/^[A-Za-z0-9._:-]{1,128}$/.test(input.instanceId)
+    || !/^[a-f0-9]{64}$/.test(input.attestationDigest)
+    || input.confirmation !== 'REVOKE ' + input.attestationDigest) {
+    throw new HisAgentPreprodError('invalid', 'Exact pre-production attestation revocation confirmation is required.')
+  }
+  const revoked = await HisAgentPreprodAttestation.findOneAndUpdate({
+    ownerId: input.ownerId, instanceId: input.instanceId, runId: input.runId,
+    attestationDigest: input.attestationDigest, status: 'approved',
+  }, {
+    $set: { status: 'revoked', revokedBy: input.actorId, revokedAt: now },
+  }, { new: true, runValidators: true }).select('-ownerId -submittedBy -reviewedBy -revokedBy').lean()
+  if (!revoked) throw new HisAgentPreprodError('conflict', 'Approved pre-production attestation is missing or changed.')
+  // Revoke keys immediately; trust lookup also requires a currently approved attestation.
+  await HisAdapterTrustKey.updateMany({
+    ownerId: input.ownerId, instanceId: input.instanceId, status: { $in: ['pending', 'active'] },
+  }, { $set: { status: 'revoked', revokedBy: input.actorId, revokedAt: now } }, { runValidators: true })
+  return revoked
+}
+
+export async function assertHisAgentPreprodGate(input: {
+  ownerId: string; instanceId: string; target: SignedAdapterTarget; now?: Date
+}) {
+  const now = input.now ?? new Date()
+  const attestation = await HisAgentPreprodAttestation.findOne({
+    ownerId: input.ownerId, instanceId: input.instanceId, target: input.target,
+    status: 'approved', expiresAt: { $gt: now },
+  }).select('_id attestationDigest expiresAt').lean()
+  if (!attestation) throw new HisAgentPreprodError('blocked', 'An approved, unexpired disposable pre-production attestation is required for this exact adapter target.')
+  return attestation
+}
