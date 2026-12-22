@@ -23,7 +23,7 @@ This document defines the remaining integration and release work after the V0.9 
 
 ### Operator experience
 - [ ] Complete the wizard's resource/network/storage editing and final review; application/version, Proxmox target, typed parameters and opaque secret references are implemented.
-- [x] Show compatibility evidence, blockers, unknowns, effects and rollback plan; a richer current-vs-desired diff remains.
+- [x] Show current-vs-desired architecture, CPU, memory, disk, network, guest-ID and backup-policy state alongside compatibility evidence, blockers, unknowns, effects and rollback plan.
 - [x] Add append-only timeline events for preview creation, invalidation, expiry and approval; review/reconciliation events remain.
 - [x] Add JSON/Markdown export links and audited approval decisions; broaden audit references to all plan transitions.
 - [ ] Add accessible empty/loading/error states and mobile layouts.
