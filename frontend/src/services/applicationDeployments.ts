@@ -43,6 +43,7 @@ export type ApplicationDeploymentPlan = {
     expiresAt: string
     readyForReview: boolean
     checks: Array<{ code: string; state: 'passed' | 'blocked' | 'unknown'; summary: string }>
+    dependencyOrder: string[]
     blockers: string[]
     unknowns: string[]
     effects: string[]
