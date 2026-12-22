@@ -103,3 +103,40 @@ export async function listApplicationDeploymentPlanEvents(planId: string, limit 
   )
   return response.data.events
 }
+
+export type ApplicationDeploymentBatchPreviewResult = {
+  index: number
+  status: 'created' | 'reused' | 'failed'
+  planId?: string
+  planStatus?: ApplicationDeploymentPlan['status']
+  planDigest?: string
+  reused?: boolean
+  blockers?: string[]
+  unknowns?: string[]
+  error?: string
+}
+
+export async function createApplicationDeploymentPreviewBatch(input: {
+  templateId: string
+  appVersion: string
+  serverId: string
+  node: string
+  guestIds: number[]
+  parameters?: Record<string, unknown>
+}) {
+  const response = await api.post<{ results: ApplicationDeploymentBatchPreviewResult[]; total: number; created: number; reused: number }>(
+    '/catalog/deployments/batch-preview',
+    {
+      items: input.guestIds.map((guestId) => ({
+        templateId: input.templateId,
+        appVersion: input.appVersion,
+        serverId: input.serverId,
+        node: input.node,
+        guestId,
+        parameters: input.parameters ?? {},
+        idempotencyKey: crypto.randomUUID(),
+      })),
+    },
+  )
+  return response.data
+}
