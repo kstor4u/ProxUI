@@ -9,13 +9,18 @@ async function rotate() {
   if (decryptSecret(encryptSecret(probe)) !== probe) throw new Error('Active encryption key self-test failed.')
 
   await mongoose.connect(env.MONGODB_URI)
+  let serversScanned = 0
   let serversRotated = 0
+  let serverConflicts = 0
+  let secretsScanned = 0
   let secretsRotated = 0
+  let secretConflicts = 0
 
   const servers = ServerConnection.find({})
     .select('+encryptedTokenSecret +encryptionIv +encryptionAuthTag')
     .cursor()
   for await (const server of servers) {
+    serversScanned += 1
     const original = {
       ciphertext: server.encryptedTokenSecret,
       iv: server.encryptionIv,
@@ -35,12 +40,14 @@ async function rotate() {
       },
     })
     if (result.modifiedCount === 1) serversRotated += 1
+    else serverConflicts += 1
   }
 
   const secrets = ApplicationSecret.find({})
     .select('+ciphertext +iv +authTag')
     .cursor()
   for await (const secret of secrets) {
+    secretsScanned += 1
     const original = {
       ciphertext: secret.ciphertext,
       iv: secret.iv,
@@ -60,6 +67,7 @@ async function rotate() {
       },
     })
     if (result.modifiedCount === 1) secretsRotated += 1
+    else secretConflicts += 1
   }
 
   process.stdout.write(JSON.stringify({ serversRotated, applicationSecretsRotated: secretsRotated }) + '\n')
