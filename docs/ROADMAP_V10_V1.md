@@ -43,13 +43,13 @@ This document defines the remaining integration and release work after the V0.9 
 - [ ] Verify MongoDB indexes, startup migrations, readiness/liveness behavior and recovery after database interruption.
 - [ ] Exercise backup creation, restore, integrity verification and documented recovery objectives.
 - [ ] Validate bounded concurrency, timeouts, retries, idempotency and behavior during partial Proxmox/agent outages.
-- [ ] Publish operator runbooks for install, upgrade, backup/restore, credential rotation, incident response and rollback.
+- [x] Publish operator runbooks for install, upgrade, backup/restore, credential rotation, incident response and rollback.
 
 ### Release engineering
-- [ ] All CI jobs green on the exact release commit: frontend, backend, host-agent, HIS-agent, dependency audit and container/Compose validation.
+- [x] Add an exact-commit CI gate to the tag release workflow; green status is still required on the release commit before publishing.
 - [ ] Add end-to-end coverage for login, owner isolation, catalog trust, preview creation, stale invalidation, approval CAS and exports.
-- [ ] Run dependency, container and secret-scanning audits; resolve or explicitly document accepted findings.
-- [ ] Produce an SBOM, checksums, immutable image digests and a signed, annotated Git tag.
+- [ ] Run dependency, container and secret-scanning audits; resolve or explicitly document accepted findings (dependency audit is in CI; container and secret scanning still need explicit coverage).
+- [x] Produce source SBOM, SHA-256 checksums, immutable backend/frontend image digests and keyless Cosign signatures. A separately signed annotated Git tag remains a release-owner step.
 - [ ] Publish changelog, supported versions, configuration reference and known limitations.
 - [ ] Perform a release-candidate installation and smoke test before publishing V1.0.
 
