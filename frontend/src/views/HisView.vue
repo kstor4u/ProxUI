@@ -110,6 +110,10 @@ type HisOperatorChangePlanDraft = {
   kind: 'dns-record-review' | 'tls-san-review' | 'route-owner-review'
   idempotencyKey: string
   planDigest: string
+  sourceJobId?: string
+  routeSnapshotDigest?: string
+  sourceObservedAt?: string
+  sourceReviewedAt?: string
   proposal: Record<string, string | number | string[]>
   preconditions: string[]
   impacts: string[]
@@ -892,8 +896,10 @@ async function copyOperatorChangePlanRunbook(draft: HisOperatorChangePlanDraft) 
     const review = operatorChangeReviews.value[draft.previewId]
     await navigator.clipboard.writeText(buildHisOperatorChangePlanRunbook({
       ...draft,
-      sourceJobId: review?.sourceJobId ?? 'Non disponible',
-      routeSnapshotDigest: review?.routeSnapshotDigest ?? 'Non disponible',
+      sourceJobId: draft.sourceJobId ?? 'Non disponible',
+      routeSnapshotDigest: draft.routeSnapshotDigest ?? 'Non disponible',
+      sourceObservedAt: draft.sourceObservedAt,
+      sourceReviewedAt: draft.sourceReviewedAt,
       staleReason: draft.staleReason,
       staleAt: draft.staleAt,
     }))
