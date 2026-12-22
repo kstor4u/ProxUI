@@ -6,7 +6,7 @@ export interface HisOperatorChangePlanRunbookDraft {
   planDigest: string
   sourceJobId: string
   routeSnapshotDigest: string
-  staleReason?: 'observation-missing' | 'observation-stale' | 'review-missing' | 'snapshot-changed'
+  staleReason?: 'observation-missing' | 'observation-stale' | 'observation-superseded' | 'review-missing' | 'snapshot-changed'
   proposal: Record<string, string | number | string[]>
   preconditions: string[]
   impacts: string[]
@@ -20,6 +20,7 @@ function staleReasonLabel(reason: HisOperatorChangePlanRunbookDraft['staleReason
   switch (reason) {
     case 'observation-missing': return 'aucune observation SWAG disponible'
     case 'observation-stale': return 'observation SWAG périmée ou horodatage invalide'
+    case 'observation-superseded': return 'une nouvelle sonde SWAG est arrivée après la revue'
     case 'review-missing': return 'empreinte de revue manquante'
     case 'snapshot-changed': return 'empreinte SWAG différente de celle de la revue'
     default: return 'cause précise non enregistrée'
