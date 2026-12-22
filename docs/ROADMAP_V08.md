@@ -35,7 +35,7 @@ Faire évoluer ProxUI d'un tableau de bord d'inventaire et de diagnostics vers u
 - [x] B1 — Définir un modèle de preuve de sauvegarde : archive exacte, stockage, taille, date, format, identité source, méthode de vérification, résultat, source et fraîcheur.
 - [x] B2 — Distinguer les états `present`, `metadata-valid`, `integrity-verified`, `application-consistent`, `restore-tested`, `unknown` et `failed` sans promotion implicite entre niveaux.
 - [ ] B3 — Ajouter une sonde de vérification en lecture seule fondée uniquement sur une primitive Proxmox documentée et disponible ; si l'environnement ne fournit pas de preuve fiable, rester `unknown`.
-- [ ] B4 — Lier les preuves à l'empreinte exacte de l'archive et refuser leur réutilisation si taille, date, stockage ou identité changent.
+- [x] B4 — Lier les preuves à l'empreinte exacte de l'archive et refuser leur réutilisation si taille, date, stockage ou identité changent.
 - [ ] B5 — Étendre la prévisualisation de restauration avec les conflits d'ID, capacité, stockage cible, réseau, dépendances et précautions ; ne pas lancer la restauration.
 - [ ] B6 — Produire un dossier de preuve Markdown/JSON versionné, neutralisé et exportable.
 - [ ] B7 — Tester les archives absentes, altérées, partielles, dupliquées, périmées et les erreurs API.
