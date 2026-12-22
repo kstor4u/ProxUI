@@ -1,4 +1,4 @@
-export type HisVersionSource = 'his-installer' | 'package-manager' | 'container-image' | 'service-probe'
+export type HisVersionSource = 'his-installer' | 'package-manager' | 'container-image' | 'service-probe' | 'github-release'
 export interface HisVersionEvidence {
   value: string
   source: HisVersionSource
