@@ -30,13 +30,15 @@ Faire évoluer ProxUI d'un tableau de bord d'inventaire et de diagnostics vers u
 
 ## V0.8-B — Sauvegardes vérifiables
 
+État : modèle, niveaux de preuve, empreinte d'archive et preview de restauration livrés. La collecte d'une preuve d'intégrité effective reste ouverte : aucune primitive fiable n'est supposée pour une archive vzdump standard sans backend PBS adapté.
+
 **But :** ne plus confondre présence d'une archive, intégrité de son contenu et preuve de restaurabilité.
 
-- [ ] B1 — Définir un modèle de preuve de sauvegarde : archive exacte, stockage, taille, date, format, identité source, méthode de vérification, résultat, source et fraîcheur.
-- [ ] B2 — Distinguer les états `present`, `metadata-valid`, `integrity-verified`, `application-consistent`, `restore-tested`, `unknown` et `failed` sans promotion implicite entre niveaux.
+- [x] B1 — Définir un modèle de preuve de sauvegarde : archive exacte, stockage, taille, date, format, identité source, méthode de vérification, résultat, source et fraîcheur.
+- [x] B2 — Distinguer les états `present`, `metadata-valid`, `integrity-verified`, `application-consistent`, `restore-tested`, `unknown` et `failed` sans promotion implicite entre niveaux.
 - [ ] B3 — Ajouter une sonde de vérification en lecture seule fondée uniquement sur une primitive Proxmox documentée et disponible ; si l'environnement ne fournit pas de preuve fiable, rester `unknown`.
-- [ ] B4 — Lier les preuves à l'empreinte exacte de l'archive et refuser leur réutilisation si taille, date, stockage ou identité changent.
-- [ ] B5 — Étendre la prévisualisation de restauration avec les conflits d'ID, capacité, stockage cible, réseau, dépendances et précautions ; ne pas lancer la restauration.
+- [x] B4 — Lier les preuves à l'empreinte exacte de l'archive et refuser leur réutilisation si taille, date, stockage ou identité changent.
+- [x] B5 — Étendre la prévisualisation de restauration avec les conflits d'ID, capacité, stockage cible, réseau, dépendances et précautions ; ne pas lancer la restauration.
 - [ ] B6 — Produire un dossier de preuve Markdown/JSON versionné, neutralisé et exportable.
 - [ ] B7 — Tester les archives absentes, altérées, partielles, dupliquées, périmées et les erreurs API.
 
@@ -44,11 +46,13 @@ Faire évoluer ProxUI d'un tableau de bord d'inventaire et de diagnostics vers u
 
 ## V0.8-C — Versions et maintenance
 
+État : politique de sources allowlistées, collecteur GitHub Releases et classification des états de drift livrés. L'interface de provenance et les plans de maintenance digestés restent à construire.
+
 **But :** rendre les écarts de versions visibles et préparer les maintenances sans exécuter de mise à jour.
 
 - [x] C1 — Définir les sources de versions autorisées (métadonnées HIS, dépôts de paquets allowlistés, registres d'images configurés) et leur politique de confiance.
-- [ ] C2 — Ajouter des collecteurs read-only avec délais, tailles, formats et domaines strictement bornés ; aucune URL fournie par un utilisateur ne devient une cible de collecte.
-- [ ] C3 — Normaliser les versions et distinguer `current`, `update_available`, `ahead`, `unsupported`, `stale`, `unknown` et `source_error`.
+- [x] C2 — Ajouter des collecteurs read-only avec délais, tailles, formats et domaines strictement bornés ; aucune URL fournie par un utilisateur ne devient une cible de collecte.
+- [x] C3 — Normaliser les versions et distinguer `current`, `update_available`, `ahead`, `unsupported`, `stale`, `unknown` et `source_error`.
 - [ ] C4 — Afficher la provenance, l'âge, la source et la politique de comparaison pour chaque version.
 - [ ] C5 — Construire un plan de maintenance déterministe : cible exacte, version source/cible, préconditions, dépendances, risques, sauvegarde requise, stratégie de retour arrière et digest.
 - [ ] C6 — Lier approbation et invalidation au digest et à la fraîcheur des observations ; toute modification de version, d'inventaire ou de politique invalide le plan.
