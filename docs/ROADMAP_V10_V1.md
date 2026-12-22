@@ -49,7 +49,7 @@ This document defines the remaining integration and release work after the V0.9 
 - [ ] All CI jobs green on the exact release commit: frontend, backend, host-agent, HIS-agent, dependency audit and container/Compose validation.
 - [ ] Add end-to-end coverage for login, owner isolation, catalog trust, preview creation, stale invalidation, approval CAS and exports.
 - [ ] Run dependency, container and secret-scanning audits; resolve or explicitly document accepted findings.
-- [ ] Produce an SBOM, checksums, immutable image digests and a signed, annotated Git tag.
+- [ ] Protect and sign the Git release tag; the tag-triggered release workflow now builds multi-arch GHCR images, signs immutable image digests with keyless cosign, and publishes a source SBOM plus checksums.
 - [ ] Publish changelog, supported versions, configuration reference and known limitations.
 - [ ] Perform a release-candidate installation and smoke test before publishing V1.0.
 
