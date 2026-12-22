@@ -22,7 +22,7 @@ const hisAdapterTrustKeySchema = new Schema({
 }, { timestamps: true, versionKey: false, minimize: false, strict: 'throw' })
 
 hisAdapterTrustKeySchema.index({ ownerId: 1, keyId: 1 }, { unique: true })
-hisAdapterTrustKeySchema.index({ ownerId: 1, instanceId: 1, status: 1 })
+hisAdapterTrustKeySchema.index({ ownerId: 1, instanceId: 1, status: 1 }, { unique: true, partialFilterExpression: { status: 'active' } })
 
 export type HisAdapterTrustKeyDocument = InferSchemaType<typeof hisAdapterTrustKeySchema>
 export const HisAdapterTrustKey = models.HisAdapterTrustKey
