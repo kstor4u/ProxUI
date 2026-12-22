@@ -32,3 +32,18 @@ export async function getApplicationDeploymentPlan(planId: string) {
   const response = await api.get<{ plan: ApplicationDeploymentPlan }>('/catalog/deployments/' + encodeURIComponent(planId))
   return response.data.plan
 }
+
+export async function downloadApplicationDeploymentPlanExport(planId: string, format: 'json' | 'markdown') {
+  const response = await api.get<Blob>('/catalog/deployments/' + encodeURIComponent(planId) + '/export', {
+    params: { format },
+    responseType: 'blob',
+  })
+  const url = URL.createObjectURL(response.data)
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = 'proxui-plan-' + planId + (format === 'json' ? '.json' : '.md')
+  document.body.appendChild(anchor)
+  anchor.click()
+  anchor.remove()
+  URL.revokeObjectURL(url)
+}
