@@ -2,7 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
-import { apiError } from '../services/api'
+import { api, apiError } from '../services/api'
 import { listApplicationCatalogEntries, type ApplicationCatalogEntry, type ApplicationCatalogTrust } from '../services/applicationCatalog'
 import { useI18n } from '../i18n'
 import LocaleSwitcher from '../components/LocaleSwitcher.vue'
@@ -11,6 +11,7 @@ const { t } = useI18n()
 const router = useRouter()
 const auth = useAuthStore()
 const entries = ref<ApplicationCatalogEntry[]>([])
+const templates = ref<Array<{ templateId: string; appId: string; appVersion: string; specDigest: string; trustState: 'unverified' | 'trusted' | 'rejected' }>>([])
 const total = ref(0)
 const search = ref('')
 const category = ref('')
@@ -31,11 +32,23 @@ async function load() {
       trustState: trustState.value || undefined, limit, offset: offset.value,
     })
     entries.value = result.entries
+    const templateResult = await api.get<{ templates: typeof templates.value }>('/catalog/templates', { params: { limit: 100, offset: 0 } })
+    templates.value = templateResult.data.templates
     total.value = result.total
     if (selected.value) selected.value = entries.value.find((entry) => entry.appId === selected.value?.appId && entry.version === selected.value?.version) ?? null
   } catch (cause) {
     error.value = apiError(cause, t('Impossible de charger le catalogue applicatif.'))
   } finally { loading.value = false }
+}
+async function decideTemplateTrust(template: typeof templates.value[number], decision: 'trust' | 'reject') {
+  error.value = ''
+  try {
+    const response = await api.post<{ template: typeof template }>(
+      '/catalog/templates/' + encodeURIComponent(template.templateId) + '/' + encodeURIComponent(template.appVersion) + '/trust',
+      { decision, specDigest: template.specDigest },
+    )
+    templates.value = templates.value.map((item) => item.templateId === template.templateId && item.appVersion === template.appVersion ? response.data.template : item)
+  } catch (cause) { error.value = apiError(cause, t('Impossible de modifier la confiance du template.')) }
 }
 function reset() {
   search.value = ''
@@ -72,6 +85,21 @@ onMounted(load)
 
     <p v-if="error" class="notice error-notice" role="alert">{{ error }}</p>
 
+    <section v-if="auth.user?.role === 'admin'" class="panel template-trust-panel">
+      <div class="section-heading"><div><p class="eyebrow">{{ t('TEMPLATES DE DÉPLOIEMENT') }}</p><h2>{{ t('Validation des modèles') }}</h2></div></div>
+      <p class="muted">{{ t('La validation est une décision explicite de confiance liée à l’empreinte exacte du template. Elle n’autorise pas l’exécution.') }}</p>
+      <div v-if="templates.length" class="template-trust-list">
+        <div v-for="template in templates" :key="template.templateId + '@' + template.appVersion" class="template-trust-row">
+          <span><strong>{{ template.appId }} · {{ template.templateId }}</strong><small>v{{ template.appVersion }} · {{ template.specDigest.slice(0, 16) }}…</small></span>
+          <span class="trust-state" :class="'trust-' + template.trustState">{{ t(template.trustState) }}</span>
+          <span class="template-trust-actions">
+            <button class="text-button" type="button" :disabled="template.trustState === 'trusted'" @click="decideTemplateTrust(template, 'trust')">{{ t('Faire confiance') }}</button>
+            <button class="text-button" type="button" :disabled="template.trustState === 'rejected'" @click="decideTemplateTrust(template, 'reject')">{{ t('Rejeter') }}</button>
+          </span>
+        </div>
+      </div>
+      <p v-else class="muted">{{ t('Aucun template enregistré.') }}</p>
+    </section>
     <section class="panel">
       <div class="section-heading">
         <div><p class="eyebrow">{{ t('DÉCOUVERTE') }}</p><h2>{{ total }} {{ t('application(s)') }}</h2></div>
@@ -141,6 +169,11 @@ onMounted(load)
 </template>
 
 <style scoped>
+.template-trust-list{display:grid;gap:.5rem}
+.template-trust-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.75rem;padding:.75rem 0;border-bottom:1px solid var(--surface-border)}
+.template-trust-row>span:first-child{display:grid;gap:.25rem}
+.template-trust-row small{color:var(--text-color-secondary);overflow-wrap:anywhere}
+.template-trust-actions{display:flex;gap:.5rem}
 .catalog-filters{display:flex;flex-wrap:wrap;align-items:end;gap:.8rem;margin:1rem 0}
 .catalog-filters label{display:grid;gap:.35rem;color:var(--text-color-secondary);font-size:.85rem}
 .catalog-filters input,.catalog-filters select{min-width:150px;padding:.55rem .7rem;border:1px solid var(--surface-border);border-radius:8px;background:var(--surface-card);color:var(--text-color)}
