@@ -59,7 +59,7 @@
 
 ## Statut de sortie
 
-<badge color="success">V0.9 plan-only complète</badge>
+**V0.9 plan-only complète**
 
 Le périmètre V0.9 est clôturé en mode lecture, prévisualisation, approbation et réconciliation humaine. Les capacités de ce périmètre sont intégrées ; aucun chemin d'exécution mutatrice distante n'est activé.
 
