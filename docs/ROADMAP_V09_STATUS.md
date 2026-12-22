@@ -10,7 +10,7 @@
 | A2 Provenance, signatures et confiance | Livré | #173, #179 |
 | A3 Découverte et interface catalogue | Livré | #158, #174 |
 | A4 Compatibilité Proxmox/guest/architecture/stockage/réseau | Livré | #157 |
-| A5 Synchronisation de sources allowlistées, cache et fraîcheur | Partiel | #204 livre les politiques owner-scoped, le cache MongoDB, la fraîcheur et la synchronisation GitHub Releases allowlistée ; les autres collecteurs restent à implémenter. UI dédiée en PR #205. |
+| A5 Synchronisation de sources allowlistées, cache et fraîcheur | Partiel | #204 et #205 livrent les politiques owner-scoped, le cache MongoDB, la fraîcheur, l'API et l'UI de synchronisation GitHub Releases allowlistée ; les autres collecteurs restent à implémenter. |
 | A6 Extensions locales privées | À compléter | Séparation et promotion contrôlée à formaliser. |
 
 ## Modèles déclaratifs (B)
@@ -30,7 +30,7 @@
 |---|---|---|
 | C1 Plan digesté lié au catalogue et à l'inventaire | Livré | #175 |
 | C2 Vérifications de capacité et volumes | Partiel | Capacité/volumes couverts (#175, #182) ; ports, DNS/TLS et quotas restent à consolider. |
-| C3 État désiré, effets, risques et revue | En cours | Prévisualisation et historique disponibles (#175, #192, #196) ; PR #206 détaille les effets, limites DNS/TLS/quota et les frontières de rollback. |
+| C3 État désiré, effets, risques et revue | Livré (preview only) | #175, #192, #196 et #206 détaillent effets, limites DNS/TLS/quota, preuves, sauvegardes et frontières de rollback ; aucune mutation n'est activée. |
 | C4 Invalidation sur changement des preuves/politiques | Livré | #183, #194 |
 | C5 Approbation admin revalidée compare-and-set | En cours | PR #198 ouverte ; ne pas compter comme intégrée avant fusion. |
 | C6 Export JSON/Markdown expurgé | Livré | #193 |
@@ -50,11 +50,11 @@
 
 | Élément | État | Livraison |
 |---|---|---|
-| E1 Assistant de déploiement complet | En cours | PR #198 apporte le formulaire de prévisualisation et les validations ; CI encore en cours à la date de cette matrice. |
-| E2 Comparaison état actuel / désiré | Partiel | Vue de comparaison dans PR #198 ; fusion et vérification encore requises. |
-| E3 Vue et ordre des dépendances | Livré | Ordre de résolution exposé par #175 et #198 (la partie UI de #198 reste en attente). |
+| E1 Assistant de déploiement complet | En cours | PR #198 apporte le formulaire de prévisualisation et les validations ; CI verte sur le SHA courant ; PR #198 reste ouverte et nécessite une réconciliation de branche avant fusion. |
+| E2 Comparaison état actuel / désiré | Partiel | Vue de comparaison dans PR #198 ; CI verte sur le SHA courant ; PR #198 reste ouverte et nécessite une réconciliation de branche avant fusion. |
+| E3 Vue et ordre des dépendances | Livré | Ordre de résolution exposé par #175 et #198 (la partie UI de #198 reste en attente de fusion). |
 | E4 Timeline de cycle de vie | Livré | #191, #196 |
-| E5 Déploiement multi-cibles avec limites de concurrence | Partiel | Prévisualisation par lots jusqu'à 10 cibles dans PR #198 ; orchestration/arrêt sur erreur à compléter et CI en cours. |
+| E5 Déploiement multi-cibles avec limites de concurrence | Partiel | Prévisualisation par lots jusqu'à 10 cibles dans PR #198 ; orchestration/arrêt sur erreur à compléter et PR #198 nécessite une réconciliation de branche avant fusion. |
 | E6 Historique et dossier de diagnostic | Livré | #191, #193 |
 
 ## Conclusion
