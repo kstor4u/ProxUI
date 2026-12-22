@@ -17,6 +17,8 @@ export function buildHisBackupRestoreRunbook(preview: HisBackupRestorePreview): 
     `- Invité : ${safe(preview.target.type.toUpperCase())} ${safe(preview.target.vmid)}`,
     `- Archive : ${safe(preview.archive.volid)}`,
     `- VMID des métadonnées : ${safe(preview.archive.vmid)}`,
+    `- Instantané de revue : ${safe(preview.sourceSnapshot.retentionPolicy?.updatedAt ?? 'Horodatage de politique indisponible')}`,
+    `- Nombre d’archives observé : ${safe(preview.sourceSnapshot.archiveCount)}`,
     '',
     '## Synthèse des preuves',
     `- Évaluation globale : ${safe(preview.evidenceAssessment.status)}`,
