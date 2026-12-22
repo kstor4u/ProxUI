@@ -34,7 +34,10 @@ class SwagStatusTests(unittest.TestCase):
         self.assertEqual(result["routeInventory"]["status"], "complete")
         self.assertEqual(result["routeInventory"]["domains"], ["app.example.com", "www.example.com"])
         self.assertEqual(result["routeInventory"]["certificates"][0]["name"], "example.com")
-        self.assertEqual(result["routeInventory"]["certificates"][0]["domains"], ["app.example.com", "www.example.com"])\n        self.assertEqual(result["routeInventory"]["unreferencedCertificatesStatus"], "complete")\n        self.assertEqual(result["routeInventory"]["unreferencedCertificates"][0]["name"], "orphan.example.net")\n        self.assertEqual(result["routeInventory"]["unreferencedCertificates"][0]["domains"], ["orphan.example.net"])
+        self.assertEqual(result["routeInventory"]["certificates"][0]["domains"], ["app.example.com", "www.example.com"])
+        self.assertEqual(result["routeInventory"]["unreferencedCertificatesStatus"], "complete")
+        self.assertEqual(result["routeInventory"]["unreferencedCertificates"][0]["name"], "orphan.example.net")
+        self.assertEqual(result["routeInventory"]["unreferencedCertificates"][0]["domains"], ["orphan.example.net"])
         self.assertEqual(result["routeInventory"]["routes"][0]["certificateCoverage"], "covered")
         self.assertEqual(result["routeInventory"]["routes"][0]["dnsStatus"], "resolved")
         self.assertEqual(run_mock.call_args_list[1].args[0], [
