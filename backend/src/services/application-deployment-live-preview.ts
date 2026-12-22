@@ -248,6 +248,19 @@ export async function createLiveApplicationDeploymentPreview(input: {
       ? 'rejected'
       : template.trustState === 'trusted' && catalogEntry.trustState === 'trusted' ? 'trusted' : 'unverified'
 
+    const backupPolicyEvaluation = await evaluateLiveBackupPolicy({
+      client,
+      ownerId: input.ownerId,
+      serverId: String(connection._id),
+      node: input.node,
+      guestType: template.spec.guestType,
+      guestId: input.guestId,
+      storageIds: storageClasses?.map((storage) => storage.id),
+      storageInventoryComplete: storageResult.value !== undefined && storageClasses !== undefined,
+      policy: (template.spec as ApplicationTemplateSpec).backupPolicy,
+      now: input.now ?? new Date(),
+    })
+
     const inventoryFacts = {
       serverId: String(connection._id), node: input.node, proxmoxVersion: versionResult.value?.version,
       maxCpu: targetNode.maxcpu, architecture, availableVcpu, availableMemoryMiB, storageClasses, bridges,
@@ -285,7 +298,8 @@ export async function createLiveApplicationDeploymentPreview(input: {
       },
       target: { guestId: input.guestId },
       dependencyCatalog,
-      backupPolicyStatus: (template.spec as ApplicationTemplateSpec).backupPolicy?.required === false ? 'not_required' : 'unknown',
+      backupPolicyStatus: backupPolicyEvaluation.status,
+      backupPolicyDigest: backupPolicyEvaluation.digest,
       parameterDigest,
       now: input.now,
     })
