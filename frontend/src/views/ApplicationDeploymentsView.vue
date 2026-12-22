@@ -115,11 +115,11 @@ async function openPlan(plan: ApplicationDeploymentPlan) {
 }
 
 function eventLabel(type: ApplicationDeploymentPlanEvent['type']) {
-  return t(({ 'preview.created': 'Prévisualisation créée', 'preview.reused': 'Prévisualisation réutilisée', 'preview.invalidated': 'Prévisualisation invalidée', 'preview.expired': 'Prévisualisation expirée', 'preview.approved': 'Prévisualisation approuvée' })[type])
+  return t(({ 'preview.created': 'Prévisualisation créée', 'preview.reused': 'Prévisualisation réutilisée', 'preview.invalidated': 'Prévisualisation invalidée', 'preview.expired': 'Prévisualisation expirée', 'preview.approved': 'Prévisualisation approuvée', 'preview.revoked': 'Approbation révoquée' })[type])
 }
 
 function statusLabel(status: ApplicationDeploymentPlan['status']) {
-  return t(({ preview: 'Prévisualisation fraîche', blocked: 'Bloquée', invalidated: 'Invalidée', expired: 'Expirée', approved: 'Approuvée' })[status])
+  return t(({ preview: 'Prévisualisation fraîche', blocked: 'Bloquée', invalidated: 'Invalidée', expired: 'Expirée', approved: 'Approuvée', revoked: 'Approbation révoquée' })[status])
 }
 
 async function createPreview() {
