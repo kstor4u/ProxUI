@@ -71,7 +71,7 @@ const parameter = z.object({
   }
 })
 
-const hostname = z.string().min(3).max(253).regex(/^(?=.{3,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$/i)
+const hostname = z.string().min(3).max(253).regex(/^(?=.{3,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i)
 
 const dnsRequirement = z.object({
   hostname,
@@ -80,7 +80,7 @@ const dnsRequirement = z.object({
 }).strict().superRefine((value, ctx) => {
   if (value.recordType === 'A') {
     const octets = value.target.split('.')
-    if (octets.length !== 4 || octets.some((part) => !/^(0|[1-9]\\d{0,2})$/.test(part) || Number(part) > 255)) {
+    if (octets.length !== 4 || octets.some((part) => !/^(0|[1-9]\d{0,2})$/.test(part) || Number(part) > 255)) {
       ctx.addIssue({ code: 'custom', path: ['target'], message: 'A record target must be an IPv4 address' })
     }
   } else if (value.recordType === 'AAAA') {
