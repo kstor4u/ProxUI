@@ -6,6 +6,12 @@ const resourceProfileSchema = new Schema({
   diskGiB: { type: Number, required: true, min: 1, max: 1048576 },
 }, { _id: false })
 
+const catalogSignatureSchema = new Schema({
+  keyId: { type: String, required: true, maxlength: 64, match: /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/ },
+  signature: { type: String, required: true, maxlength: 88 },
+  signedAt: { type: String, required: true, maxlength: 64 },
+}, { _id: false })
+
 const applicationCatalogEntrySchema = new Schema({
   ownerId: { type: Schema.Types.ObjectId, required: true, immutable: true },
   createdBy: { type: Schema.Types.ObjectId, required: true, immutable: true },
@@ -39,6 +45,7 @@ const applicationCatalogEntrySchema = new Schema({
     digest: { type: String, required: true, match: /^[a-f0-9]{64}$/ },
   },
   definitionDigest: { type: String, required: true, match: /^[a-f0-9]{64}$/, immutable: true },
+  signature: { type: catalogSignatureSchema, required: false },
   trustState: { type: String, enum: ['unverified', 'trusted', 'rejected'], required: true, default: 'unverified' },
   executionAvailable: { type: Boolean, required: true, default: false, immutable: true },
 }, { timestamps: true, versionKey: false, minimize: false })
