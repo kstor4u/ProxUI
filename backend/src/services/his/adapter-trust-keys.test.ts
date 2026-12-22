@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { generateKeyPairSync } from 'node:crypto'
 
-const mocks = vi.hoisted(() => ({ create: vi.fn(), find: vi.fn(), findOne: vi.fn(), findOneAndUpdate: vi.fn() }))
+const mocks = vi.hoisted(() => ({ create: vi.fn(), find: vi.fn(), findOne: vi.fn(), findOneAndUpdate: vi.fn(), updateMany: vi.fn() }))
 vi.mock('../../models/HisAdapterTrustKey.js', () => ({
-  HisAdapterTrustKey: { create: mocks.create, find: mocks.find, findOne: mocks.findOne, findOneAndUpdate: mocks.findOneAndUpdate },
+  HisAdapterTrustKey: { create: mocks.create, find: mocks.find, findOne: mocks.findOne, findOneAndUpdate: mocks.findOneAndUpdate, updateMany: mocks.updateMany },
 }))
 
 import {
-  activateHisAdapterTrustKey, getActiveHisAdapterPublicKey, listHisAdapterTrustKeys,
+  activateHisAdapterTrustKey, emergencyRevokeHisAdapterInstance, getActiveHisAdapterPublicKey, listHisAdapterTrustKeys,
   parseHisAdapterEd25519PublicKey, registerHisAdapterTrustKey, revokeHisAdapterTrustKey,
 } from './adapter-trust-keys.js'
 
@@ -61,6 +61,22 @@ describe('HIS adapter trust key lifecycle', () => {
       ownerId, actorId, keyId: 'proxui-a', expectedFingerprint: fingerprint,
       confirmation: 'REVOKE ' + fingerprint, now,
     })).resolves.toMatchObject({ status: 'revoked' })
+  })
+
+  it('emergency stop revokes all pending and active keys for one instance atomically', async () => {
+    await expect(emergencyRevokeHisAdapterInstance({
+      ownerId, actorId, instanceId: 'proxui-1', confirmation: 'STOP wrong', now,
+    })).rejects.toMatchObject({ code: 'invalid' })
+    expect(mocks.updateMany).not.toHaveBeenCalled()
+    mocks.updateMany.mockResolvedValue({ modifiedCount: 2 })
+    await expect(emergencyRevokeHisAdapterInstance({
+      ownerId, actorId, instanceId: 'proxui-1', confirmation: 'STOP proxui-1', now,
+    })).resolves.toMatchObject({ instanceId: 'proxui-1', revokedCount: 2, stoppedAt: now })
+    expect(mocks.updateMany).toHaveBeenCalledWith(
+      { ownerId, instanceId: 'proxui-1', status: { $in: ['pending', 'active'] } },
+      { $set: { status: 'revoked', revokedBy: actorId, revokedAt: now } },
+      { runValidators: true },
+    )
   })
 
   it('resolves only active unexpired keys for the exact target and does not cache them', async () => {
