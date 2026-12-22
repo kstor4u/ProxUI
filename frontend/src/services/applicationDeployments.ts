@@ -50,6 +50,7 @@ export async function downloadApplicationDeploymentPlanExport(planId: string, fo
 
 export async function createApplicationDeploymentPreview(input: {
   templateId: string
+  appVersion: string
   serverId: string
   node: string
   guestId: number
