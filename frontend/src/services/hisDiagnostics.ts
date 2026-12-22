@@ -95,3 +95,68 @@ export function buildHisOperatorFindings(
 
   return findings.sort((a, b) => severityRank[a.severity] - severityRank[b.severity] || a.id.localeCompare(b.id)).slice(0, 30)
 }
+
+
+export type HisOperatorProposal = {
+  id: string
+  priority: HisDiagnosticSeverity
+  title: string
+  summary: string
+  findingIds: string[]
+  reviewSteps: string[]
+  reviewRequired: true
+  executionAvailable: false
+}
+
+export function buildHisOperatorProposals(findings: HisOperatorFinding[]): HisOperatorProposal[] {
+  return findings.slice(0, 8).map((finding) => {
+    if (finding.id.startsWith('certificate:')) {
+      return {
+        id: `review:${finding.id}`, priority: finding.severity,
+        title: 'Revue du certificat TLS',
+        summary: 'Confirmer le certificat, son échéance et son association aux routes concernées.',
+        findingIds: [finding.id],
+        reviewSteps: ['Examiner les métadonnées et les SAN observés.', 'Vérifier le renouvellement ACME et ses journaux.', 'Confirmer manuellement les routes réellement servies par ce certificat.'],
+        reviewRequired: true, executionAvailable: false,
+      }
+    }
+    if (finding.id.startsWith('route-cert:') || finding.id.startsWith('route-owner:')) {
+      return {
+        id: `review:${finding.id}`, priority: finding.severity,
+        title: 'Revue d’une route applicative',
+        summary: 'Vérifier la correspondance entre le domaine, le certificat et le service propriétaire.',
+        findingIds: [finding.id],
+        reviewSteps: ['Identifier le fichier de site Nginx concerné.', 'Comparer le domaine avec les SAN du certificat observé.', 'Confirmer le service et la cible réseau avant toute proposition de changement.'],
+        reviewRequired: true, executionAvailable: false,
+      }
+    }
+    if (finding.id.startsWith('backup-')) {
+      return {
+        id: `review:${finding.id}`, priority: finding.severity,
+        title: 'Revue de la couverture de sauvegarde',
+        summary: 'Confirmer la cible Proxmox exacte et vérifier les archives disponibles et leur rétention.',
+        findingIds: [finding.id],
+        reviewSteps: ['Confirmer serverId, nœud, type et VMID de la cible.', 'Vérifier les droits de lecture et le stockage de sauvegarde.', 'Contrôler la politique de rétention et la cohérence applicative séparément.'],
+        reviewRequired: true, executionAvailable: false,
+      }
+    }
+    if (finding.id.startsWith('state:') || finding.id.startsWith('probe:')) {
+      return {
+        id: `review:${finding.id}`, priority: finding.severity,
+        title: 'Revue de santé du service',
+        summary: 'Établir si le problème vient du service, de ses dépendances ou de la sonde.',
+        findingIds: [finding.id],
+        reviewSteps: ['Relire la dernière observation et son horodatage.', 'Examiner les dépendances et journaux depuis les interfaces habituelles.', 'Relancer une sonde en lecture seule après vérification.'],
+        reviewRequired: true, executionAvailable: false,
+      }
+    }
+    return {
+      id: `review:${finding.id}`, priority: finding.severity,
+      title: 'Revue de configuration HIS',
+      summary: finding.recommendation,
+      findingIds: [finding.id],
+      reviewSteps: ['Vérifier la source et la fraîcheur de l’observation.', 'Confirmer le périmètre concerné avec l’administrateur.', 'Documenter la décision avant toute modification.'],
+      reviewRequired: true, executionAvailable: false,
+    }
+  })
+}
