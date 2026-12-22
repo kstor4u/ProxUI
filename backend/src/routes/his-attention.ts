@@ -50,7 +50,7 @@ async function decide(req: Request, res: Response, decision: 'acknowledge' | 're
       : await reopenHisAttentionEvent(req.session.userId, req.params.eventId, expected)
     await recordAuditEvent(req, {
       action: decision === 'acknowledge' ? 'his.attention.acknowledge' : 'his.attention.reopen',
-      targetType: 'his-attention-event',
+      targetType: 'attention-event',
       targetId: req.params.eventId,
       targetLabel: 'Événement d’attention opérateur',
       details: { decision, expectedLastObservedAt: parsed.data.expectedLastObservedAt },
