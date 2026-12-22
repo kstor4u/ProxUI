@@ -18,6 +18,7 @@ import { findDuplicateHisRuntimeInstances, resolveHisRuntimeState } from '../ser
 import { listHisReconciliationRecords, recordHisReconciliationDecision } from '../services/his/reconciliation-records.js'
 import { reconcilePersistedSignedAdapterReceipt } from '../services/his/signed-receipt-reconciliation.js'
 import { activateHisAdapterTrustKey, emergencyRevokeHisAdapterInstance, listHisAdapterTrustKeys, registerHisAdapterTrustKey, revokeHisAdapterTrustKey, HisAdapterTrustKeyError } from '../services/his/adapter-trust-keys.js'
+import { HIS_AGENT_PREPROD_REQUIRED_CHECKS, HisAgentPreprodError, approveHisAgentPreprodAttestation, listHisAgentPreprodAttestations, rejectHisAgentPreprodAttestation, revokeHisAgentPreprodAttestation, submitHisAgentPreprodAttestation } from '../services/his/preprod-attestations.js'
 import { acknowledgeHisOperatorFinding, hisOperatorReviewInputSchema, listHisOperatorReviews } from '../services/his/operator-reviews.js'
 import { hisOperatorChangeReviewInputSchema, listHisOperatorChangeReviews, saveHisOperatorChangeReview } from '../services/his/operator-change-reviews.js'
 import { createHisOperatorChangePlanDraft, decideHisOperatorChangePlanDraft, HisOperatorChangePlanDraftError, listHisOperatorChangePlanDrafts } from '../services/his/operator-change-plan-drafts.js'
@@ -699,6 +700,7 @@ hisRouter.post('/adapter-trust-keys/:keyId/activate', requireAdmin, asyncHandler
     res.json({ key })
   } catch (error) {
     if (error instanceof HisAdapterTrustKeyError) { res.status(error.code === 'invalid' ? 400 : error.code === 'conflict' ? 409 : 422).json({ error: error.message }); return }
+    if (error instanceof HisAgentPreprodError) { res.status(error.code === 'invalid' ? 400 : 422).json({ error: error.message }); return }
     throw error
   }
 }))
@@ -728,6 +730,81 @@ hisRouter.post('/adapter-trust-keys/:keyId/revoke', requireAdmin, asyncHandler(a
     res.json({ key })
   } catch (error) {
     if (error instanceof HisAdapterTrustKeyError) { res.status(error.code === 'invalid' ? 400 : error.code === 'conflict' ? 409 : 422).json({ error: error.message }); return }
+    throw error
+  }
+}))
+hisRouter.get('/preprod-attestations', requireAdmin, asyncHandler(async (req, res) => {
+  if (!req.session.userId) { res.status(401).json({ error: 'Authentification requise.' }); return }
+  const attestations = await listHisAgentPreprodAttestations(req.session.userId)
+  res.setHeader('Cache-Control', 'no-store')
+  res.json({ attestations })
+}))
+
+hisRouter.post('/preprod-attestations', requireAdmin, asyncHandler(async (req, res) => {
+  if (!req.session.userId) { res.status(401).json({ error: 'Authentification requise.' }); return }
+  const parsed = z.object({
+    instanceId: z.string().regex(/^[A-Za-z0-9._:-]{1,128}$/),
+    runId: z.string().uuid(),
+    target: z.object({ serverId: z.string().regex(/^[a-f0-9]{24}$/), guestType: z.enum(['qemu', 'lxc']), guestId: z.number().int().min(100).max(999999999), instanceId: z.string().regex(/^[A-Za-z0-9._:-]{1,128}$/) }).strict(),
+    agentVersion: z.string().regex(/^[0-9]+\\.[0-9]+\\.[0-9]+(?:[-+][A-Za-z0-9.-]+)?$/),
+    protocolVersion: z.literal(1),
+    proxmoxVersion: z.string().regex(/^[0-9]+\\.[0-9]+(?:\\.[0-9]+)?$/),
+    checks: z.array(z.object({ id: z.enum(HIS_AGENT_PREPROD_REQUIRED_CHECKS), status: z.enum(['passed', 'failed']), evidenceDigest: z.string().regex(/^[a-f0-9]{64}$/) }).strict()).length(HIS_AGENT_PREPROD_REQUIRED_CHECKS.length),
+    keyFingerprint: z.string().regex(/^[a-f0-9]{64}$/),
+    bundleDigest: z.string().regex(/^[a-f0-9]{64}$/),
+  }).strict().safeParse(req.body)
+  if (!parsed.success) { res.status(400).json({ error: 'Dossier de préproduction invalide ou incomplet.' }); return }
+  try {
+    const attestation = await submitHisAgentPreprodAttestation({ ownerId: req.session.userId, actorId: req.session.userId, ...parsed.data })
+    await recordAuditEvent(req, { action: 'his.adapter.preprod.submit', targetType: 'service', targetId: parsed.data.instanceId, targetLabel: parsed.data.instanceId, details: { runId: parsed.data.runId, attestationDigest: attestation.attestationDigest, status: attestation.status } })
+    res.setHeader('Cache-Control', 'no-store')
+    res.status(201).json({ attestation: { runId: attestation.runId, attestationDigest: attestation.attestationDigest, status: attestation.status, checks: attestation.checks } })
+  } catch (error) {
+    if (error instanceof HisAgentPreprodError) { res.status(error.code === 'invalid' ? 400 : error.code === 'conflict' ? 409 : 422).json({ error: error.message }); return }
+    throw error
+  }
+}))
+
+hisRouter.post('/preprod-attestations/:runId/approve', requireAdmin, asyncHandler(async (req, res) => {
+  if (!req.session.userId) { res.status(401).json({ error: 'Authentification requise.' }); return }
+  const parsed = z.object({ instanceId: z.string().regex(/^[A-Za-z0-9._:-]{1,128}$/), attestationDigest: z.string().regex(/^[a-f0-9]{64}$/), confirmation: z.string().min(1).max(80) }).strict().safeParse(req.body)
+  if (!parsed.success) { res.status(400).json({ error: 'Confirmation de préproduction invalide.' }); return }
+  try {
+    const attestation = await approveHisAgentPreprodAttestation({ ownerId: req.session.userId, actorId: req.session.userId, runId: req.params.runId, ...parsed.data })
+    await recordAuditEvent(req, { action: 'his.adapter.preprod.approve', targetType: 'service', targetId: parsed.data.instanceId, targetLabel: parsed.data.instanceId, details: { runId: req.params.runId, attestationDigest: parsed.data.attestationDigest, expiresAt: attestation.expiresAt } })
+    res.setHeader('Cache-Control', 'no-store')
+    res.json({ attestation })
+  } catch (error) {
+    if (error instanceof HisAgentPreprodError) { res.status(error.code === 'invalid' ? 400 : error.code === 'not_found' ? 404 : error.code === 'blocked' ? 422 : 409).json({ error: error.message }); return }
+    throw error
+  }
+}))
+
+hisRouter.post('/preprod-attestations/:runId/reject', requireAdmin, asyncHandler(async (req, res) => {
+  if (!req.session.userId) { res.status(401).json({ error: 'Authentification requise.' }); return }
+  const parsed = z.object({ instanceId: z.string().regex(/^[A-Za-z0-9._:-]{1,128}$/), attestationDigest: z.string().regex(/^[a-f0-9]{64}$/), confirmation: z.string().min(1).max(80) }).strict().safeParse(req.body)
+  if (!parsed.success) { res.status(400).json({ error: 'Confirmation de rejet invalide.' }); return }
+  try {
+    const attestation = await rejectHisAgentPreprodAttestation({ ownerId: req.session.userId, actorId: req.session.userId, runId: req.params.runId, ...parsed.data })
+    await recordAuditEvent(req, { action: 'his.adapter.preprod.reject', targetType: 'service', targetId: parsed.data.instanceId, targetLabel: parsed.data.instanceId, details: { runId: req.params.runId, attestationDigest: parsed.data.attestationDigest, status: attestation.status } })
+    res.setHeader('Cache-Control', 'no-store')
+    res.json({ attestation })
+  } catch (error) {
+    if (error instanceof HisAgentPreprodError) { res.status(error.code === 'invalid' ? 400 : error.code === 'not_found' ? 404 : error.code === 'blocked' ? 422 : 409).json({ error: error.message }); return }
+    throw error
+  }
+}))
+hisRouter.post('/preprod-attestations/:runId/revoke', requireAdmin, asyncHandler(async (req, res) => {
+  if (!req.session.userId) { res.status(401).json({ error: 'Authentification requise.' }); return }
+  const parsed = z.object({ instanceId: z.string().regex(/^[A-Za-z0-9._:-]{1,128}$/), attestationDigest: z.string().regex(/^[a-f0-9]{64}$/), confirmation: z.string().min(1).max(80) }).strict().safeParse(req.body)
+  if (!parsed.success) { res.status(400).json({ error: 'Confirmation de révocation invalide.' }); return }
+  try {
+    const attestation = await revokeHisAgentPreprodAttestation({ ownerId: req.session.userId, actorId: req.session.userId, runId: req.params.runId, ...parsed.data })
+    await recordAuditEvent(req, { action: 'his.adapter.preprod.revoke', targetType: 'service', targetId: parsed.data.instanceId, targetLabel: parsed.data.instanceId, details: { runId: req.params.runId, attestationDigest: parsed.data.attestationDigest, status: attestation.status } })
+    res.setHeader('Cache-Control', 'no-store')
+    res.json({ attestation })
+  } catch (error) {
+    if (error instanceof HisAgentPreprodError) { res.status(error.code === 'invalid' ? 400 : error.code === 'not_found' ? 404 : error.code === 'blocked' ? 422 : 409).json({ error: error.message }); return }
     throw error
   }
 }))
