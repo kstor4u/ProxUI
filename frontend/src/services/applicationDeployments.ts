@@ -10,6 +10,11 @@ export type ApplicationDeploymentPlan = {
   preview: {
     template: { templateId: string; appId: string; version: string; digest: string }
     target: { serverId: string; node: string; guestType: 'qemu' | 'lxc'; guestId: number }
+    inventoryDigest: string
+    catalogDigest: string
+    policyDigest: string
+    parameterDigest: string
+    planDigest: string
     generatedAt: string
     expiresAt: string
     readyForReview: boolean
