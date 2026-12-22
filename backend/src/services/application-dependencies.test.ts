@@ -51,4 +51,24 @@ describe('application dependency resolver', () => {
     const result = resolveApplicationDependencies({ catalog: catalog(), root: { appId: 'missing', version: '1.0.0' } })
     expect(result).toMatchObject({ status: 'missing', order: [], selected: {} })
   })
+
+  it('rejects duplicate or malformed catalog definitions instead of selecting by input order', () => {
+    const duplicate = catalog()
+    duplicate.push({ appId: 'postgres', version: '16.2.0', dependencies: [] })
+    expect(resolveApplicationDependencies({ catalog: duplicate, root: { appId: 'paperless', version: '2.0.0' } }))
+      .toMatchObject({ status: 'unsupported', order: [], selected: {} })
+
+    const malformed = catalog()
+    malformed.push({ appId: 'not valid', version: '1.0.0', dependencies: [] })
+    expect(resolveApplicationDependencies({ catalog: malformed, root: { appId: 'paperless', version: '2.0.0' } }))
+      .toMatchObject({ status: 'unsupported', order: [], selected: {} })
+  })
+
+  it('produces the same order when independent catalog entries are permuted', () => {
+    const entries = catalog()
+    const expected = resolveApplicationDependencies({ catalog: entries, root: { appId: 'paperless', version: '2.0.0' } })
+    const reversed = resolveApplicationDependencies({ catalog: [...entries].reverse(), root: { appId: 'paperless', version: '2.0.0' } })
+    expect(reversed).toEqual(expected)
+  })
+
 })
