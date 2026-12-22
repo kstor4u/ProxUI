@@ -117,7 +117,7 @@ export async function createLiveApplicationDeploymentPreview(input: {
       }),
     ])
 
-    const guestInventoryComplete = guestInventory.every((item) => item.complete)
+    const guestInventoryComplete = safeNodes.length === nodes.length && guestInventory.every((item) => item.complete)
     const existingGuestIds = guestInventoryComplete ? guestInventory.flatMap((item) => item.ids).sort((a, b) => a - b) : undefined
     const nodeGuests = guestInventory[safeNodes.findIndex((item) => item.node === input.node)]
     const allocated = nodeGuests?.complete && nodeGuests.allocatedVcpu.every((value) => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0)
