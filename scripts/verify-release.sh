@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+  echo "Usage: $0 <release-directory> <tag>" >&2
+  exit 2
+}
+
+[[ $# -eq 2 ]] || usage
+release_dir="$1"
+tag="$2"
+[[ -d "$release_dir" ]] || usage
+[[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.-]+)?$ ]] || usage
+command -v cosign >/dev/null 2>&1 || { echo "cosign is required." >&2; exit 1; }
+command -v sha256sum >/dev/null 2>&1 || { echo "sha256sum is required." >&2; exit 1; }
+
+archive="ProxUI-${tag}.tar.gz"
+sbom="proxui-source-sbom.cdx.json"
+identity="https://github.com/kstor4u/ProxUI/.github/workflows/release.yml@refs/tags/${tag}"
+issuer="https://token.actions.githubusercontent.com"
+
+for file in "$archive" "$sbom" IMAGE_DIGESTS.txt SHA256SUMS SHA256SUMS.sig SHA256SUMS.pem "$sbom.sig" "$sbom.pem" "$archive.sig" "$archive.pem"; do
+  [[ -s "$release_dir/$file" ]] || { echo "Missing release artifact: $file" >&2; exit 1; }
+done
+
+cosign verify-blob \
+  --signature "$release_dir/SHA256SUMS.sig" \
+  --certificate "$release_dir/SHA256SUMS.pem" \
+  --certificate-identity "$identity" \
+  --certificate-oidc-issuer "$issuer" \
+  "$release_dir/SHA256SUMS"
+
+(
+  cd "$release_dir"
+  sha256sum --check SHA256SUMS
+)
+
+cosign verify-blob \
+  --signature "$release_dir/$sbom.sig" \
+  --certificate "$release_dir/$sbom.pem" \
+  --certificate-identity "$identity" \
+  --certificate-oidc-issuer "$issuer" \
+  "$release_dir/$sbom"
+
+cosign verify-blob \
+  --signature "$release_dir/$archive.sig" \
+  --certificate "$release_dir/$archive.pem" \
+  --certificate-identity "$identity" \
+  --certificate-oidc-issuer "$issuer" \
+  "$release_dir/$archive"
+
+backend_ref="$(awk -F= '$1 == "backend" { print $2 }' "$release_dir/IMAGE_DIGESTS.txt")"
+frontend_ref="$(awk -F= '$1 == "frontend" { print $2 }' "$release_dir/IMAGE_DIGESTS.txt")"
+[[ "$backend_ref" =~ ^ghcr\.io/kstor4u/proxui-backend@sha256:[a-f0-9]{64}$ ]] || { echo "Invalid backend image digest reference." >&2; exit 1; }
+[[ "$frontend_ref" =~ ^ghcr\.io/kstor4u/proxui-frontend@sha256:[a-f0-9]{64}$ ]] || { echo "Invalid frontend image digest reference." >&2; exit 1; }
+
+cosign verify --certificate-identity "$identity" --certificate-oidc-issuer "$issuer" "$backend_ref" >/dev/null
+cosign verify --certificate-identity "$identity" --certificate-oidc-issuer "$issuer" "$frontend_ref" >/dev/null
+
+echo "Release $tag: checksums, source artifacts, signatures and immutable image digests verified."
