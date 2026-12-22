@@ -27,6 +27,7 @@ const appVersion = ref('')
 const serverId = ref('')
 const nodeName = ref('')
 const guestId = ref(100)
+const parametersJson = ref('{}')
 
 async function load() {
   loading.value = true
@@ -57,7 +58,13 @@ async function createPreview() {
   creating.value = true
   error.value = ''
   try {
-    const result = await createApplicationDeploymentPreview({ templateId: templateId.value.trim(), appVersion: appVersion.value.trim(), serverId: serverId.value.trim(), node: nodeName.value.trim(), guestId: guestId.value })
+    let parameters: Record<string, unknown>
+    try {
+      const parsed = JSON.parse(parametersJson.value || '{}') as unknown
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('invalid')
+      parameters = parsed as Record<string, unknown>
+    } catch { error.value = t('Les paramètres doivent être un objet JSON valide.'); return }
+    const result = await createApplicationDeploymentPreview({ templateId: templateId.value.trim(), appVersion: appVersion.value.trim(), serverId: serverId.value.trim(), node: nodeName.value.trim(), guestId: guestId.value, parameters })
     await load()
     await openPlan(result.plan)
   } catch (cause) { error.value = apiError(cause, t('Impossible de créer cette prévisualisation.')) }
@@ -104,6 +111,7 @@ onMounted(load)
         <label>{{ t('Identifiant du serveur Proxmox') }}<input v-model.trim="serverId" required minlength="24" maxlength="24" autocomplete="off" /></label>
         <label>{{ t('Nœud Proxmox') }}<input v-model.trim="nodeName" required maxlength="64" autocomplete="off" /></label>
         <label>{{ t('ID VM/CT cible') }}<input v-model.number="guestId" type="number" min="100" max="999999999" step="1" required /></label>
+        <label class="parameter-json">{{ t('Paramètres du template (JSON)') }}<textarea v-model="parametersJson" rows="4" spellcheck="false" placeholder="{}" /></label>
         <button class="primary-button" type="submit" :disabled="creating">{{ t(creating ? 'Collecte en cours…' : 'Créer la prévisualisation') }}</button>
       </form>
     </section>
@@ -158,7 +166,7 @@ onMounted(load)
 
 <style scoped>
 .preview-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:.8rem;align-items:end}
-.preview-form label{display:grid;gap:.35rem}
+.preview-form label{display:grid;gap:.35rem}\n.preview-form .parameter-json{grid-column:1/-1}\n.preview-form textarea{width:100%;padding:.65rem;border:1px solid var(--surface-border);border-radius:.5rem;background:var(--surface-ground);color:var(--text-color);font-family:monospace}
 .preview-form input{width:100%;min-width:0;padding:.65rem;border:1px solid var(--surface-border);border-radius:.5rem;background:var(--surface-ground);color:var(--text-color)}
 .plan-list{display:grid}
 .plan-row{display:flex;justify-content:space-between;align-items:center;gap:1rem;width:100%;padding:.9rem 0;text-align:left;border:0;border-bottom:1px solid var(--surface-border);background:transparent;color:var(--text-color);cursor:pointer}
