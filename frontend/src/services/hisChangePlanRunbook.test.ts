@@ -29,11 +29,11 @@ describe('HIS operator change plan runbook', () => {
   it('escapes newlines and markdown table separators from proposal values', () => {
     const runbook = buildHisOperatorChangePlanRunbook({
       previewId: 'p', findingId: 'f', serviceId: 'swag', kind: 'route-owner-review',
-      planDigest: 'b'.repeat(64), proposal: { upstreamHost: 'host.example.com|Injected\\ntext' },
+      planDigest: 'b'.repeat(64), proposal: { upstreamHost: 'host.example.com|Injected\ntext' },
       preconditions: [], impacts: [], rollback: 'Rollback', status: 'draft',
       executionAvailable: false, expiresAt: '2026-12-29T00:00:00.000Z',
     })
     expect(runbook).toContain('host.example.com\\|Injected text')
-    expect(runbook).not.toContain('\\ntext')
+    expect(runbook).not.toContain('\ntext')
   })
 })
