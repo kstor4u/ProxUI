@@ -87,7 +87,7 @@ export async function listHisOperatorChangePlanDrafts(ownerId: string) {
   if (!Types.ObjectId.isValid(ownerId)) throw new Error('Invalid change plan draft owner')
   return HisOperatorChangePlanDraft.find({ ownerId })
     .select('previewId findingId serviceId kind idempotencyKey planDigest proposal preconditions impacts rollback status executionAvailable expiresAt createdAt')
-    .sort({ createdAt: -1 }).lean()
+    .sort({ createdAt: -1 }).limit(100).lean()
 }
 
 export async function createHisOperatorChangePlanDraft(input: {
