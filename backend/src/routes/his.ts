@@ -700,6 +700,7 @@ hisRouter.post('/adapter-trust-keys/:keyId/activate', requireAdmin, asyncHandler
     res.json({ key })
   } catch (error) {
     if (error instanceof HisAdapterTrustKeyError) { res.status(error.code === 'invalid' ? 400 : error.code === 'conflict' ? 409 : 422).json({ error: error.message }); return }
+    if (error instanceof HisAgentPreprodError) { res.status(error.code === 'invalid' ? 400 : 422).json({ error: error.message }); return }
     throw error
   }
 }))
