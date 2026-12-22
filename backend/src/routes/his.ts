@@ -15,6 +15,7 @@ import { reconcileHisInventory } from '../services/his/inventory.js'
 import { findDuplicateHisRuntimeInstances, resolveHisRuntimeState } from '../services/his/runtime.js'
 import { listHisReconciliationRecords, recordHisReconciliationDecision } from '../services/his/reconciliation-records.js'
 import { acknowledgeHisOperatorFinding, hisOperatorReviewInputSchema, listHisOperatorReviews } from '../services/his/operator-reviews.js'
+import { hisOperatorChangeReviewInputSchema, listHisOperatorChangeReviews, saveHisOperatorChangeReview } from '../services/his/operator-change-reviews.js'
 import { listHisStatusObservations, recordHisStatusObservation } from '../services/his/status-history.js'
 import { hisBackupPolicyInputSchema, listHisBackupPolicies, saveHisBackupPolicy } from '../services/his/backup-policies.js'
 import { approveHisOperationPlan, cancelHisOperationPlan, createHisOperationPlan, getHisOperationPlan, HisOrchestrationError, rejectHisOperationPlan, requestHisPlanExecution } from '../services/his/orchestration.js'
@@ -465,6 +466,40 @@ hisRouter.put('/backup-policies/:serviceId', requireAdmin, asyncHandler(async (r
   })
   res.setHeader('Cache-Control', 'no-store')
   res.json({ policy: saved })
+}))
+
+hisRouter.get('/operator-change-reviews', asyncHandler(async (req, res) => {
+  const ownerId = req.session.userId
+  if (!ownerId) {
+    res.status(401).json({ error: 'Authentification requise.' })
+    return
+  }
+  const reviews = await listHisOperatorChangeReviews(ownerId)
+  res.setHeader('Cache-Control', 'no-store')
+  res.json({ reviews })
+}))
+
+hisRouter.post('/operator-change-reviews', requireAdmin, asyncHandler(async (req, res) => {
+  const ownerId = req.session.userId
+  if (!ownerId) {
+    res.status(401).json({ error: 'Authentification requise.' })
+    return
+  }
+  const parsed = hisOperatorChangeReviewInputSchema.safeParse(req.body)
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Décision de prévisualisation opérateur invalide.' })
+    return
+  }
+  const review = await saveHisOperatorChangeReview({ ownerId, actorId: ownerId, review: parsed.data })
+  await recordAuditEvent(req, {
+    action: 'his.operator.change.review',
+    targetType: 'service',
+    targetId: parsed.data.serviceId,
+    targetLabel: parsed.data.previewId.slice(0, 254),
+    details: { kind: parsed.data.kind, decision: parsed.data.decision },
+  })
+  res.setHeader('Cache-Control', 'no-store')
+  res.status(200).json({ review })
 }))
 
 hisRouter.get('/operator-reviews', asyncHandler(async (req, res) => {
