@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { api, apiError } from '../services/api'
@@ -27,8 +27,20 @@ const templateSelection = ref('')
 const servers = ref<Array<{ id: string; name: string }>>([])
 const serverId = ref('')
 const nodeName = ref('')
+const nodeOptions = ref<string[]>([])
 const guestId = ref(100)
 const parametersJson = ref('{}')
+
+async function loadNodes(serverIdValue: string) {
+  nodeOptions.value = []
+  nodeName.value = ''
+  if (!serverIdValue) return
+  try {
+    const response = await api.get<{ nodes: Array<{ node: string }> }>('/proxmox/servers/' + encodeURIComponent(serverIdValue) + '/infrastructure')
+    nodeOptions.value = response.data.nodes.map((item) => item.node).filter((value) => /^[A-Za-z0-9._-]{1,64}$/.test(value))
+    if (nodeOptions.value.length) nodeName.value = nodeOptions.value[0]!
+  } catch (cause) { error.value = apiError(cause, t('Impossible de charger les nœuds Proxmox.')) }
+}
 
 async function loadOptions() {
   try {
@@ -97,6 +109,7 @@ async function download(format: 'json' | 'markdown') {
 async function logout() {
   try { await auth.logout() } finally { await router.replace('/login') }
 }
+watch(serverId, (value) => { void loadNodes(value) })
 onMounted(async () => { await Promise.all([load(), loadOptions()]) })
 </script>
 
@@ -124,7 +137,7 @@ onMounted(async () => { await Promise.all([load(), loadOptions()]) })
       <form class="preview-form" @submit.prevent="createPreview">
         <label>{{ t('Template et version') }}<select v-model="templateSelection" required><option v-for="template in templates" :key="template.templateId + '@' + template.appVersion" :value="template.templateId + '@' + template.appVersion">{{ template.appId }} · {{ template.templateId }} · {{ template.appVersion }} · {{ t(template.trustState) }}</option></select></label>
         <label>{{ t('Serveur Proxmox') }}<select v-model="serverId" required><option v-for="server in servers" :key="server.id" :value="server.id">{{ server.name }}</option></select></label>
-        <label>{{ t('Nœud Proxmox') }}<input v-model.trim="nodeName" required maxlength="64" autocomplete="off" /></label>
+        <label>{{ t('Nœud Proxmox') }}<select v-model="nodeName" required><option v-for="node in nodeOptions" :key="node" :value="node">{{ node }}</option></select></label>
         <label>{{ t('ID VM/CT cible') }}<input v-model.number="guestId" type="number" min="100" max="999999999" step="1" required /></label>
         <label class="parameter-json">{{ t('Paramètres du template (JSON)') }}<textarea v-model="parametersJson" rows="4" spellcheck="false" placeholder="{}" /></label>
         <button class="primary-button" type="submit" :disabled="creating">{{ t(creating ? 'Collecte en cours…' : 'Créer la prévisualisation') }}</button>
