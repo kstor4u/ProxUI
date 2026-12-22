@@ -16,6 +16,7 @@ applicationDeploymentsRouter.use(requireAuth)
 const createPreviewSchema = z.object({
   idempotencyKey: z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/),
   templateId: z.string().regex(/^[a-z0-9][a-z0-9.-]{0,95}$/),
+  appVersion: z.string().regex(/^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$/),
   serverId: z.string().regex(/^[a-f0-9]{24}$/),
   node: z.string().regex(/^[A-Za-z0-9._-]{1,64}$/),
   guestId: z.number().int().min(100).max(999999999),
