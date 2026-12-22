@@ -14,7 +14,7 @@ export interface HisOperatorChangePlanRunbookDraft {
 }
 
 function safe(value: string): string {
-  return value.replace(/[\\r\\n]+/g, ' ').replace(/\\|/g, '\\|').slice(0, 1000)
+  return value.replace(/[\r\n]+/g, ' ').replace(/\|/g, '\\|').slice(0, 1000)
 }
 
 export function buildHisOperatorChangePlanRunbook(draft: HisOperatorChangePlanRunbookDraft): string {
@@ -52,5 +52,5 @@ export function buildHisOperatorChangePlanRunbook(draft: HisOperatorChangePlanRu
     '- Toute modification doit être effectuée manuellement hors ProxUI selon les procédures d’exploitation approuvées.',
     '- Aucune action automatique DNS, TLS, SWAG, Proxmox ou agent n’est incluse.',
     '',
-  ].join('\\n')
+  ].join('\n')
 }
