@@ -16,6 +16,7 @@ import { findDuplicateHisRuntimeInstances, resolveHisRuntimeState } from '../ser
 import { listHisReconciliationRecords, recordHisReconciliationDecision } from '../services/his/reconciliation-records.js'
 import { acknowledgeHisOperatorFinding, hisOperatorReviewInputSchema, listHisOperatorReviews } from '../services/his/operator-reviews.js'
 import { hisOperatorChangeReviewInputSchema, listHisOperatorChangeReviews, saveHisOperatorChangeReview } from '../services/his/operator-change-reviews.js'
+import { createHisOperatorChangePlanDraft, decideHisOperatorChangePlanDraft, HisOperatorChangePlanDraftError, listHisOperatorChangePlanDrafts } from '../services/his/operator-change-plan-drafts.js'
 import { listHisStatusObservations, recordHisStatusObservation } from '../services/his/status-history.js'
 import { hisBackupPolicyInputSchema, listHisBackupPolicies, saveHisBackupPolicy } from '../services/his/backup-policies.js'
 import { approveHisOperationPlan, cancelHisOperationPlan, createHisOperationPlan, getHisOperationPlan, HisOrchestrationError, rejectHisOperationPlan, requestHisPlanExecution } from '../services/his/orchestration.js'
@@ -500,6 +501,79 @@ hisRouter.post('/operator-change-reviews', requireAdmin, asyncHandler(async (req
   })
   res.setHeader('Cache-Control', 'no-store')
   res.status(200).json({ review })
+}))
+
+hisRouter.get('/operator-change-plan-drafts', asyncHandler(async (req, res) => {
+  const ownerId = req.session.userId
+  if (!ownerId) { res.status(401).json({ error: 'Authentification requise.' }); return }
+  const drafts = await listHisOperatorChangePlanDrafts(ownerId)
+  res.setHeader('Cache-Control', 'no-store')
+  res.json({ drafts })
+}))
+
+hisRouter.post('/operator-change-plan-drafts', requireAdmin, asyncHandler(async (req, res) => {
+  const ownerId = req.session.userId
+  if (!ownerId) { res.status(401).json({ error: 'Authentification requise.' }); return }
+  const parsed = z.object({
+    previewId: z.string().min(1).max(320).regex(/^[A-Za-z0-9:._*|\\/-]+$/),
+    idempotencyKey: z.string().min(8).max(128).regex(/^[A-Za-z0-9._:-]+$/),
+    proposal: z.unknown(),
+  }).strict().safeParse(req.body)
+  if (!parsed.success) { res.status(400).json({ error: 'Brouillon de plan de correction invalide.' }); return }
+  try {
+    const draft = await createHisOperatorChangePlanDraft({
+      ownerId, actorId: ownerId, previewId: parsed.data.previewId,
+      request: { idempotencyKey: parsed.data.idempotencyKey, proposal: parsed.data.proposal },
+    })
+    await recordAuditEvent(req, {
+      action: 'his.operator.change.plan.draft',
+      targetType: 'service',
+      targetId: draft.serviceId,
+      targetLabel: draft.previewId.slice(0, 254),
+      details: { kind: draft.kind, planDigest: draft.planDigest },
+    })
+    res.setHeader('Cache-Control', 'no-store')
+    res.status(201).json({ draft })
+  } catch (error) {
+    if (error instanceof HisOperatorChangePlanDraftError) {
+      const status = error.code === 'not_found' ? 404 : error.code === 'not_accepted' ? 409 : error.code === 'conflict' ? 409 : 400
+      res.status(status).json({ error: error.message })
+      return
+    }
+    throw error
+  }
+}))
+
+hisRouter.post('/operator-change-plan-drafts/:draftId/decision', requireAdmin, asyncHandler(async (req, res) => {
+  const ownerId = req.session.userId
+  if (!ownerId) { res.status(401).json({ error: 'Authentification requise.' }); return }
+  const parsed = z.object({
+    planDigest: z.string().regex(/^[a-f0-9]{64}$/),
+    decision: z.enum(['approve-for-manual-review', 'reject']),
+    acknowledgeImpacts: z.literal(true),
+  }).strict().safeParse(req.body)
+  if (!parsed.success) { res.status(400).json({ error: 'Décision de plan de correction invalide.' }); return }
+  try {
+    const draft = await decideHisOperatorChangePlanDraft({
+      ownerId, actorId: ownerId, draftId: req.params.draftId, decision: parsed.data,
+    })
+    await recordAuditEvent(req, {
+      action: 'his.operator.change.plan.decision',
+      targetType: 'service',
+      targetId: draft.serviceId,
+      targetLabel: draft.previewId.slice(0, 254),
+      details: { decision: parsed.data.decision, planDigest: draft.planDigest },
+    })
+    res.setHeader('Cache-Control', 'no-store')
+    res.json({ draft, executionAvailable: false })
+  } catch (error) {
+    if (error instanceof HisOperatorChangePlanDraftError) {
+      const status = error.code === 'not_found' ? 404 : error.code === 'expired' ? 410 : error.code === 'conflict' ? 409 : 400
+      res.status(status).json({ error: error.message })
+      return
+    }
+    throw error
+  }
 }))
 
 hisRouter.get('/operator-reviews', asyncHandler(async (req, res) => {

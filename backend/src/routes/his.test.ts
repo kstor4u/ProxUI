@@ -8,6 +8,7 @@ import { submitHisSwagPreflight } from '../services/his/client.js'
 import { listHisReconciliationRecords, recordHisReconciliationDecision } from '../services/his/reconciliation-records.js'
 import { acknowledgeHisOperatorFinding, listHisOperatorReviews } from '../services/his/operator-reviews.js'
 import { listHisOperatorChangeReviews, saveHisOperatorChangeReview } from '../services/his/operator-change-reviews.js'
+import { createHisOperatorChangePlanDraft, decideHisOperatorChangePlanDraft, HisOperatorChangePlanDraftError, listHisOperatorChangePlanDrafts } from '../services/his/operator-change-plan-drafts.js'
 import { listHisStatusObservations } from '../services/his/status-history.js'
 import { listHisBackupPolicies, saveHisBackupPolicy } from '../services/his/backup-policies.js'
 import { apiRouter } from './index.js'
@@ -53,6 +54,15 @@ vi.mock('../services/his/operator-change-reviews.js', () => ({
   listHisOperatorChangeReviews: vi.fn(),
   saveHisOperatorChangeReview: vi.fn(),
   hisOperatorChangeReviewInputSchema: { safeParse: (value: unknown) => ({ success: true, data: value }) },
+}))
+
+vi.mock('../services/his/operator-change-plan-drafts.js', () => ({
+  createHisOperatorChangePlanDraft: vi.fn(),
+  decideHisOperatorChangePlanDraft: vi.fn(),
+  listHisOperatorChangePlanDrafts: vi.fn(),
+  HisOperatorChangePlanDraftError: class HisOperatorChangePlanDraftError extends Error {
+    constructor(readonly code: string, message: string) { super(message) }
+  },
 }))
 
 vi.mock('../services/his/operator-reviews.js', () => ({
@@ -203,6 +213,63 @@ describe('HIS routes', () => {
     }))
     await vi.waitFor(() => expect(response.status).toHaveBeenCalledWith(200))
     expect(response.json).toHaveBeenCalledWith({ review })
+  })
+
+  it('lists operator change plan drafts scoped to the current owner', async () => {
+    vi.clearAllMocks()
+    const ownerId = '507f1f77bcf86cd799439011'
+    const drafts = [{ previewId: 'change-preview:route-dns:app.example.com', executionAvailable: false }]
+    vi.mocked(listHisOperatorChangePlanDrafts).mockResolvedValue(drafts as never)
+    const route = hisRouter.stack.find((layer) => layer.route?.path === '/operator-change-plan-drafts' && (layer.route as unknown as { methods?: Record<string, boolean> }).methods?.get)
+    const response = { setHeader: vi.fn(), json: vi.fn() }
+    await route?.route?.stack[0]?.handle({ session: { userId: ownerId } } as never, response as never, vi.fn())
+    expect(listHisOperatorChangePlanDrafts).toHaveBeenCalledWith(ownerId)
+    expect(response.json).toHaveBeenCalledWith({ drafts })
+  })
+
+  it('creates and audits a non-executable change plan draft for administrators', async () => {
+    vi.clearAllMocks()
+    const ownerId = '507f1f77bcf86cd799439011'
+    const body = {
+      previewId: 'change-preview:route-dns:app.example.com',
+      idempotencyKey: 'dns-review-0001',
+      proposal: { recordName: 'app.example.com', recordType: 'A', targetValue: '192.0.2.10', ttlSeconds: 300 },
+    }
+    const draft = { ...body, serviceId: 'swag', kind: 'dns-record-review', planDigest: 'a'.repeat(64), executionAvailable: false }
+    vi.mocked(createHisOperatorChangePlanDraft).mockResolvedValue(draft as never)
+    const route = hisRouter.stack.find((layer) => layer.route?.path === '/operator-change-plan-drafts' && (layer.route as unknown as { methods?: Record<string, boolean> }).methods?.post)
+    const response = { setHeader: vi.fn(), status: vi.fn().mockReturnThis(), json: vi.fn() }
+    await route?.route?.stack[1]?.handle(
+      { session: { userId: ownerId }, body } as never, response as never, vi.fn(),
+    )
+    expect(createHisOperatorChangePlanDraft).toHaveBeenCalledWith({
+      ownerId, actorId: ownerId, previewId: body.previewId,
+      request: { idempotencyKey: body.idempotencyKey, proposal: body.proposal },
+    })
+    expect(recordAuditEvent).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+      action: 'his.operator.change.plan.draft', targetId: 'swag',
+    }))
+    await vi.waitFor(() => expect(response.status).toHaveBeenCalledWith(201))
+    expect(response.json).toHaveBeenCalledWith({ draft })
+  })
+
+  it('audits a digest-bound manual review decision and keeps execution disabled', async () => {
+    vi.clearAllMocks()
+    const ownerId = '507f1f77bcf86cd799439011'
+    const draftId = '507f1f77bcf86cd799439013'
+    const body = { planDigest: 'a'.repeat(64), decision: 'approve-for-manual-review', acknowledgeImpacts: true }
+    const draft = { serviceId: 'swag', previewId: 'change-preview:route-dns:app.example.com', planDigest: body.planDigest, executionAvailable: false }
+    vi.mocked(decideHisOperatorChangePlanDraft).mockResolvedValue(draft as never)
+    const route = hisRouter.stack.find((layer) => layer.route?.path === '/operator-change-plan-drafts/:draftId/decision' && (layer.route as unknown as { methods?: Record<string, boolean> }).methods?.post)
+    const response = { setHeader: vi.fn(), json: vi.fn() }
+    await route?.route?.stack[1]?.handle(
+      { session: { userId: ownerId }, params: { draftId }, body } as never, response as never, vi.fn(),
+    )
+    expect(decideHisOperatorChangePlanDraft).toHaveBeenCalledWith({ ownerId, actorId: ownerId, draftId, decision: body })
+    expect(recordAuditEvent).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+      action: 'his.operator.change.plan.decision', targetId: 'swag',
+    }))
+    await vi.waitFor(() => expect(response.json).toHaveBeenCalledWith({ draft, executionAvailable: false }))
   })
 
   it('returns operator review history scoped to the current owner', async () => {
