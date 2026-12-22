@@ -9,13 +9,162 @@ permissions:
   contents: write
   packages: write
   id-token: write
+  actions: read
 
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
+  ci-gate:
+    name: Require green CI on the exact release commit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Wait for tagged-commit CI
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 60); do
+            payload="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&per_page=20")"
+            mapfile -t runs < <(jq -r '.workflow_runs[] | select(.event == "push") | [.status, (.conclusion // "")] | @tsv' <<< "$payload")
+            if (("${#runs[@]}" > 0)); then
+              pending=0
+              failed=0
+              for row in "${runs[@]}"; do
+                IFS=
+    name: Build, attest and publish release images
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@v3
+
+      - name: Backend image metadata
+        id: backend-meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/proxui-backend
+          tags: |
+            type=ref,event=tag
+            type=raw,value=latest,enable=${{ !contains(github.ref_name, '-') }}
+
+      - name: Build and push backend
+        id: backend
+        uses: docker/build-push-action@v6
+        with:
+          context: ./backend
+          file: ./backend/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.backend-meta.outputs.tags }}
+          labels: ${{ steps.backend-meta.outputs.labels }}
+          sbom: true
+          provenance: mode=max
+
+      - name: Frontend image metadata
+        id: frontend-meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/proxui-frontend
+          tags: |
+            type=ref,event=tag
+            type=raw,value=latest,enable=${{ !contains(github.ref_name, '-') }}
+
+      - name: Build and push frontend
+        id: frontend
+        uses: docker/build-push-action@v6
+        with:
+          context: ./frontend
+          file: ./frontend/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.frontend-meta.outputs.tags }}
+          labels: ${{ steps.frontend-meta.outputs.labels }}
+          sbom: true
+          provenance: mode=max
+
+      - name: Sign immutable image digests
+        env:
+          BACKEND_DIGEST: ${{ steps.backend.outputs.digest }}
+          FRONTEND_DIGEST: ${{ steps.frontend.outputs.digest }}
+        run: |
+          cosign sign --yes "ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/proxui-backend@${BACKEND_DIGEST}"
+          cosign sign --yes "ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/proxui-frontend@${FRONTEND_DIGEST}"
+
+      - name: Generate source SBOM
+        uses: anchore/sbom-action@v0
+        with:
+          path: .
+          format: cyclonedx-json
+          output-file: proxui-source-sbom.cdx.json
+          upload-artifact: false
+
+      - name: Create source archive and checksums
+        env:
+          BACKEND_DIGEST: ${{ steps.backend.outputs.digest }}
+          FRONTEND_DIGEST: ${{ steps.frontend.outputs.digest }}
+        run: |
+          printf 'backend=ghcr.io/%s/proxui-backend@%s\n' "${GITHUB_REPOSITORY_OWNER,,}" "$BACKEND_DIGEST" > IMAGE_DIGESTS.txt
+          printf 'frontend=ghcr.io/%s/proxui-frontend@%s\n' "${GITHUB_REPOSITORY_OWNER,,}" "$FRONTEND_DIGEST" >> IMAGE_DIGESTS.txt
+          git archive --format=tar.gz --prefix=ProxUI-${GITHUB_REF_NAME}/ HEAD > "ProxUI-${GITHUB_REF_NAME}.tar.gz"
+          sha256sum "ProxUI-${GITHUB_REF_NAME}.tar.gz" proxui-source-sbom.cdx.json IMAGE_DIGESTS.txt > SHA256SUMS
+          cosign sign-blob --yes --output-signature SHA256SUMS.sig --output-certificate SHA256SUMS.pem SHA256SUMS
+          cosign sign-blob --yes --output-signature proxui-source-sbom.cdx.json.sig --output-certificate proxui-source-sbom.cdx.json.pem proxui-source-sbom.cdx.json
+          cosign sign-blob --yes --output-signature "ProxUI-${GITHUB_REF_NAME}.tar.gz.sig" --output-certificate "ProxUI-${GITHUB_REF_NAME}.tar.gz.pem" "ProxUI-${GITHUB_REF_NAME}.tar.gz"
+
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            ProxUI-${{ github.ref_name }}.tar.gz
+            proxui-source-sbom.cdx.json
+            SHA256SUMS
+            IMAGE_DIGESTS.txt
+            SHA256SUMS.sig
+            SHA256SUMS.pem
+            proxui-source-sbom.cdx.json.sig
+            proxui-source-sbom.cdx.json.pem
+            ProxUI-${{ github.ref_name }}.tar.gz.sig
+            ProxUI-${{ github.ref_name }}.tar.gz.pem
+\t' read -r status conclusion <<< "$row"
+                if [[ "$status" != "completed" ]]; then pending=1; fi
+                if [[ "$status" == "completed" && "$conclusion" != "success" ]]; then failed=1; fi
+              done
+              if (( failed )); then
+                echo "CI failed on the exact release commit."
+                exit 1
+              fi
+              if (( ! pending )); then
+                echo "All tagged-commit CI runs completed successfully."
+                exit 0
+              fi
+            fi
+            sleep 30
+          done
+          echo "Timed out waiting for tagged-commit CI."
+          exit 1
+
   publish:
+    needs: ci-gate
     name: Build, attest and publish release images
     runs-on: ubuntu-latest
     steps:
