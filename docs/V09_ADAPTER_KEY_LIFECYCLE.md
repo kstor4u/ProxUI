@@ -21,6 +21,17 @@ This is an operational control specification for the non-mutating adapter protoc
 
 Never rotate by replacing key material under an existing key ID. Never permit two active keys for one adapter instance. Never accept a key ID supplied by an untrusted request as a trust anchor.
 
+## ProxUI trust registry API
+
+The admin API exposes the lifecycle without returning private key material:
+
+- `POST /api/his/adapter-trust-keys`: enroll a PEM Ed25519 public key as pending, bound to one owner, instance and exact target.
+- `POST /api/his/adapter-trust-keys/:keyId/activate`: activate only with the exact `ACTIVATE <fingerprint>` confirmation.
+- `POST /api/his/adapter-trust-keys/:keyId/revoke`: revoke only with the exact `REVOKE <fingerprint>` confirmation.
+- `POST /api/his/adapter-trust-keys/instance/:instanceId/emergency-stop`: atomically revoke every pending/active key for that instance with `STOP <instanceId>`.
+
+The registry enforces at most one active key per adapter instance and resolves trust from MongoDB for every verification. Emergency stop revokes ProxUI trust immediately; it does not stop the remote systemd process or alter the host firewall, which remain separate incident-response steps.
+
 ## Revocation
 
 - Revocation is a deny-first state transition. The verifier must consult current server-side key status for every signed request and receipt; cached trust must not outlive the configured revocation propagation bound.
