@@ -7,6 +7,8 @@ import { requireAdmin } from '../middleware/require-admin.js'
 import { asyncHandler } from '../middleware/async-handler.js'
 import { ServerConnection } from '../models/ServerConnection.js'
 import { ProxmoxTask } from '../models/ProxmoxTask.js'
+import { HisBackupVerification } from '../models/HisBackupVerification.js'
+import { buildHisBackupEvidenceExport } from '../services/his/backup-evidence-export.js'
 import { decryptSecret } from '../services/security/crypto.js'
 import { ProxmoxApiError, ProxmoxClient, type ProxmoxGuestType } from '../services/proxmox/client.js'
 import { recordAuditEvent } from '../services/audit/record.js'
@@ -17,6 +19,13 @@ proxmoxBackupsRouter.use(requireAuth)
 const guestTypeSchema = z.enum(['qemu', 'lxc'])
 const storageSchema = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/)
 const createSchema = z.object({ storage: storageSchema }).strict()
+const evidenceExportSchema = z.object({
+  node: z.string().regex(/^[A-Za-z0-9._-]{1,64}$/),
+  storage: storageSchema,
+  volid: z.string().min(1).max(512),
+  format: z.enum(['json', 'markdown']).default('json'),
+}).strict()
+
 const restoreSchema = z.object({
   archive: z.string().min(1).max(512),
   targetVmid: z.number().int().min(100).max(999999999),
@@ -83,6 +92,32 @@ proxmoxBackupsRouter.get('/servers/:id/guests/:node/:type/:vmid/backups', asyncH
     const status = error && typeof error === 'object' && 'status' in error ? Number(error.status) : 502
     res.status(status).json({ error: error instanceof Error ? error.message : 'Sauvegardes indisponibles.' })
   }
+}))
+
+
+/** Owner-scoped, allowlisted export of existing verification receipts; this route performs no Proxmox call. */
+proxmoxBackupsRouter.get('/servers/:id/backup-evidence/export', asyncHandler(async (req, res) => {
+  if (!isValidObjectId(req.params.id)) { res.status(400).json({ error: 'Identifiant serveur invalide.' }); return }
+  const parsed = evidenceExportSchema.safeParse(req.query)
+  if (!parsed.success) { res.status(400).json({ error: 'Périmètre d’export invalide.' }); return }
+  const { node, storage, volid, format } = parsed.data
+  const records = await HisBackupVerification.find({
+    ownerId: req.session.userId,
+    'archive.serverId': req.params.id,
+    'archive.node': node,
+    'archive.storage': storage,
+    'archive.volid': volid,
+  }).select('snapshotDigest archive method status evidenceLevel observedAt evidenceDigest expiresAt')
+    .sort({ observedAt: 1, evidenceDigest: 1 }).limit(100).lean()
+  const dossier = buildHisBackupEvidenceExport({
+    serverId: req.params.id, node, storage, volid, records,
+  })
+  res.setHeader('Cache-Control', 'no-store')
+  if (format === 'markdown') {
+    res.type('text/markdown; charset=utf-8').send(dossier.markdown)
+    return
+  }
+  res.json(dossier.json)
 }))
 
 async function registerBackupTask(
