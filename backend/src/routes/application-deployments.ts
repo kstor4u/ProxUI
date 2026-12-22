@@ -3,6 +3,8 @@ import { z } from 'zod'
 import { requireAuth } from '../middleware/require-auth.js'
 import { asyncHandler } from '../middleware/async-handler.js'
 import { renderApplicationDeploymentPlanExport } from '../services/application-deployment-plan-export.js'
+import { env } from '../config/env.js'
+import { createLiveApplicationDeploymentPreview, LiveDeploymentPreviewError } from '../services/application-deployment-live-preview.js'
 import {
   getApplicationDeploymentPlan,
   listApplicationDeploymentPlans,
@@ -10,6 +12,36 @@ import {
 
 export const applicationDeploymentsRouter = Router()
 applicationDeploymentsRouter.use(requireAuth)
+
+const createPreviewSchema = z.object({
+  idempotencyKey: z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/),
+  templateId: z.string().regex(/^[a-z0-9][a-z0-9.-]{0,95}$/),
+  serverId: z.string().regex(/^[a-f0-9]{24}$/),
+  node: z.string().regex(/^[A-Za-z0-9._-]{1,64}$/),
+  guestId: z.number().int().min(100).max(999999999),
+}).strict()
+
+applicationDeploymentsRouter.post('/preview', asyncHandler(async (req, res) => {
+  if (!req.session.userId) { res.status(401).json({ error: 'Authentification requise.' }); return }
+  const parsed = createPreviewSchema.safeParse(req.body)
+  if (!parsed.success) { res.status(400).json({ error: 'Paramètres de prévisualisation invalides.' }); return }
+  try {
+    const result = await createLiveApplicationDeploymentPreview({
+      ...parsed.data,
+      ownerId: req.session.userId,
+      actorId: req.session.userId,
+      allowedCidrs: env.PROXMOX_ALLOWED_CIDRS,
+    })
+    res.setHeader('Cache-Control', 'no-store')
+    res.status(result.reused ? 200 : 201).json({ plan: result.plan, preview: result.preview, reused: result.reused })
+  } catch (error) {
+    if (error instanceof LiveDeploymentPreviewError) {
+      res.status(error.code === 'invalid' ? 400 : error.code === 'not_found' ? 404 : 502).json({ error: error.message })
+      return
+    }
+    throw error
+  }
+}))
 
 const listSchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(20),
