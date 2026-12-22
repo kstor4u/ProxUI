@@ -19,6 +19,7 @@ import { buildHisRouteCertificateMapping } from '../services/hisRouteCertificate
 import { buildHisRouteConsistencyFindings } from '../services/hisRouteConsistency'
 import { buildHisRouteDiagnosticJson, buildHisRouteDiagnosticMarkdown, buildHisRouteDiagnosticReport } from '../services/hisRouteDiagnosticReport'
 import { useAuthStore } from '../stores/auth'
+import HisVersionSourcesPanel from '../components/HisVersionSourcesPanel.vue'
 
 const { t, locale } = useI18n()
 type HisMode = 'prompt' | 'keep' | 'run' | 'cleanup' | 'remove' | 'skip'
@@ -1262,6 +1263,7 @@ onUnmounted(() => {
     {{ executionMessage }}
   </p>
   <p v-else class="notice" role="status">{{ statusMessage }} Les opérations d’installation, reconfiguration et suppression restent désactivées.</p>
+  <HisVersionSourcesPanel />
   <p v-if="error" class="notice error-notice" role="alert">{{ error }}</p>
   <section class="panel his-status-history">
     <div class="section-heading">
