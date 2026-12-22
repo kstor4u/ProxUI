@@ -47,3 +47,19 @@ export async function downloadApplicationDeploymentPlanExport(planId: string, fo
   anchor.remove()
   URL.revokeObjectURL(url)
 }
+
+export type ApplicationDeploymentPlanEvent = {
+  _id: string
+  type: 'preview.created' | 'preview.reused' | 'preview.invalidated' | 'preview.expired'
+  planDigest: string
+  staleReasons: string[]
+  occurredAt: string
+}
+
+export async function listApplicationDeploymentPlanEvents(planId: string, limit = 50) {
+  const response = await api.get<{ events: ApplicationDeploymentPlanEvent[] }>(
+    '/catalog/deployments/' + encodeURIComponent(planId) + '/events',
+    { params: { limit } },
+  )
+  return response.data.events
+}
