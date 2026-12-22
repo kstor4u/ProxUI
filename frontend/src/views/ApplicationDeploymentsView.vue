@@ -268,6 +268,20 @@ onMounted(async () => { await Promise.all([load(), loadOptions()]) })
           </label>
           <button class="primary-button" type="button" :disabled="approvalConfirmation !== 'APPROVE ' + selected.planDigest" @click="approveSelected">{{ t('Revalider et approuver') }}</button>
         </section>
+        <section class="state-comparison">
+          <h3>{{ t('État souhaité / état observé') }}</h3>
+          <div class="state-grid">
+            <article><strong>{{ t("Architecture") }}</strong><span>{{ selected.preview.desired.architecture }} → {{ selected.preview.observed.architecture ?? t("Inconnue") }}</span></article>
+            <article><strong>{{ t("CPU") }}</strong><span>{{ selected.preview.desired.resources.minimum.vcpu }} vCPU minimum / {{ selected.preview.desired.resources.recommended.vcpu }} recommandés → {{ selected.preview.observed.availableVcpu ?? t("Inconnu") }} disponibles</span></article>
+            <article><strong>{{ t("Mémoire") }}</strong><span>{{ selected.preview.desired.resources.minimum.memoryMiB }} MiB minimum → {{ selected.preview.observed.availableMemoryMiB ?? t("Inconnue") }} MiB libres</span></article>
+            <article><strong>{{ t("Disque") }}</strong><span>{{ selected.preview.desired.disk.storageClass }} · {{ selected.preview.desired.disk.sizeGiB }} GiB</span><small v-for="storage in selected.preview.observed.storageClasses ?? []" :key="storage.id">{{ storage.id }} · {{ storage.availableGiB }} GiB {{ t("disponibles") }}</small></article>
+            <article><strong>{{ t("Réseau") }}</strong><span>{{ selected.preview.desired.network.bridge }}<span v-if="selected.preview.desired.network.vlanTag"> · VLAN {{ selected.preview.desired.network.vlanTag }}</span></span><small v-for="bridge in selected.preview.observed.bridges ?? []" :key="bridge.name">{{ bridge.name }} · VLAN-aware: {{ bridge.vlanAware === undefined ? t("Inconnu") : bridge.vlanAware ? t("Oui") : t("Non") }}</small></article>
+            <article><strong>{{ t("ID invité") }}</strong><span>{{ selected.preview.observed.guestIdAvailable === null ? t("Disponibilité inconnue") : selected.preview.observed.guestIdAvailable ? t("Disponible") : t("Déjà utilisé") }}</span></article>
+            <article><strong>{{ t("Sauvegardes") }}</strong><span>{{ t(selected.preview.observed.backupPolicyStatus) }}</span></article>
+          </div>
+          <div v-if="selected.preview.desired.ports.length" class="desired-list"><strong>{{ t("Ports déclarés") }}</strong><span v-for="port in selected.preview.desired.ports" :key="port.name">{{ port.name }} · {{ port.protocol }} {{ port.guestPort }}<span v-if="port.hostPort"> → {{ port.hostPort }}</span></span></div>
+          <div v-if="selected.preview.desired.volumes.length" class="desired-list"><strong>{{ t("Volumes déclarés") }}</strong><span v-for="volume in selected.preview.desired.volumes" :key="volume.name">{{ volume.name }} · {{ volume.storageClass }} · {{ volume.sizeGiB }} GiB · {{ volume.mountPath }}</span></div>
+        </section>
         <div class="export-actions">
           <button class="text-button" type="button" @click="download('json')">{{ t('Exporter JSON') }}</button>
           <button class="text-button" type="button" @click="download('markdown')">{{ t('Exporter Markdown') }}</button>
@@ -324,6 +338,11 @@ onMounted(async () => { await Promise.all([load(), loadOptions()]) })
 .approval-panel label{display:grid;gap:.35rem}
 .approval-panel input{padding:.65rem;border:1px solid var(--surface-border);border-radius:.5rem;background:var(--surface-ground);color:var(--text-color);font-family:monospace}
 .export-actions{display:flex;flex-wrap:wrap;gap:.6rem;margin:.75rem 0}
+.state-comparison{margin:1rem 0}
+.state-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:.65rem}
+.state-grid article{display:grid;gap:.3rem;padding:.75rem;border:1px solid var(--surface-border);border-radius:.5rem}
+.state-grid small,.desired-list span{color:var(--text-color-secondary);overflow-wrap:anywhere}
+.desired-list{display:grid;gap:.3rem;margin-top:.75rem}
 .timeline-section{margin:1rem 0}
 .timeline-list{display:grid;gap:.6rem;padding-left:1.3rem}
 .timeline-list li{display:grid;gap:.2rem}
