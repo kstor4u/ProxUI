@@ -5,7 +5,7 @@ export type HisBackupRestorePreviewInput = {
   restoreNotes: string[]
   target: { serverId: string; node: string; type: 'qemu' | 'lxc'; vmid: number }
   archive: { volid: string; ctime?: number; size?: number; vmid?: number; format?: string }
-  retentionPolicy?: { maxAgeDays: number; minimumArchives: number }
+  retentionPolicy?: { enabled?: boolean; maxAgeDays: number; minimumArchives: number }
   archiveCount?: number
 }
 
@@ -22,14 +22,15 @@ export type HisBackupRestorePreview = {
     status: 'complete' | 'incomplete' | 'invalid'
     checks: Array<{ field: 'ctime' | 'size'; status: 'valid' | 'missing' | 'invalid'; detail: string }>
   }
+  policyAssessment: { status: 'valid' | 'disabled' | 'unconfigured' | 'invalid'; checks: Array<{ field: 'maxAgeDays' | 'minimumArchives' | 'enabled'; status: 'valid' | 'disabled' | 'missing' | 'invalid'; detail: string }> }
   depthAssessment: {
-    status: 'meets-policy' | 'below-policy' | 'policy-unconfigured' | 'unknown'
+    status: 'meets-policy' | 'below-policy' | 'policy-unconfigured' | 'policy-disabled' | 'invalid-policy' | 'unknown'
     archiveCount?: number
     minimumArchives?: number
     detail: string
   }
   freshnessAssessment: {
-    status: 'within-policy' | 'beyond-policy' | 'unknown' | 'policy-unconfigured'
+    status: 'within-policy' | 'beyond-policy' | 'unknown' | 'policy-unconfigured' | 'policy-disabled' | 'invalid-policy'
     ageDays?: number
     maxAgeDays?: number
     detail: string
@@ -61,28 +62,52 @@ export function buildHisBackupRestorePreview(input: HisBackupRestorePreviewInput
         ? { field: 'size', status: 'valid', detail: 'Taille présente et strictement positive.' }
         : { field: 'size', status: 'invalid', detail: 'Taille invalide ou non positive.' },
   ]
-  const depthStatus = input.archiveCount === undefined || !Number.isSafeInteger(input.archiveCount) || input.archiveCount < 0
-    ? 'unknown' : input.retentionPolicy === undefined ? 'policy-unconfigured'
-      : input.archiveCount >= input.retentionPolicy.minimumArchives ? 'meets-policy' : 'below-policy'
+  const policyChecks: HisBackupRestorePreview['policyAssessment']['checks'] = input.retentionPolicy === undefined
+    ? [{ field: 'enabled', status: 'missing', detail: 'Aucune politique de rétention n’est configurée.' }]
+    : [
+      input.retentionPolicy.enabled === false
+        ? { field: 'enabled', status: 'disabled', detail: 'La politique de rétention est désactivée.' }
+        : { field: 'enabled', status: 'valid', detail: 'La politique de rétention est activée.' },
+      Number.isSafeInteger(input.retentionPolicy.maxAgeDays) && input.retentionPolicy.maxAgeDays > 0
+        ? { field: 'maxAgeDays', status: 'valid', detail: 'Le seuil maximal d’âge est un entier strictement positif.' }
+        : { field: 'maxAgeDays', status: 'invalid', detail: 'Le seuil maximal d’âge doit être un entier strictement positif.' },
+      Number.isSafeInteger(input.retentionPolicy.minimumArchives) && input.retentionPolicy.minimumArchives > 0
+        ? { field: 'minimumArchives', status: 'valid', detail: 'Le minimum d’archives est un entier strictement positif.' }
+        : { field: 'minimumArchives', status: 'invalid', detail: 'Le minimum d’archives doit être un entier strictement positif.' },
+    ]
+  const policyStatus = input.retentionPolicy === undefined ? 'unconfigured'
+    : input.retentionPolicy.enabled === false ? 'disabled'
+      : policyChecks.some((check) => check.status === 'invalid') ? 'invalid' : 'valid'
+  const policyUsable = policyStatus === 'valid'
+  const depthStatus = policyStatus === 'unconfigured' ? 'policy-unconfigured'
+    : policyStatus === 'disabled' ? 'policy-disabled'
+      : policyStatus === 'invalid' ? 'invalid-policy'
+        : input.archiveCount === undefined || !Number.isSafeInteger(input.archiveCount) || input.archiveCount < 0
+          ? 'unknown'
+          : input.archiveCount >= input.retentionPolicy!.minimumArchives ? 'meets-policy' : 'below-policy'
   const depthDetail = depthStatus === 'meets-policy'
     ? 'Le nombre d’archives visibles atteint le minimum configuré.'
     : depthStatus === 'below-policy'
       ? 'Le nombre d’archives visibles est inférieur au minimum configuré.'
-      : depthStatus === 'policy-unconfigured'
-        ? 'Aucun minimum d’archives configuré pour ce service.'
-        : 'Le nombre d’archives visibles ne peut pas être évalué.'
+      : depthStatus === 'policy-unconfigured' ? 'Aucun minimum d’archives configuré pour ce service.'
+        : depthStatus === 'policy-disabled' ? 'La politique de rétention est désactivée.'
+          : depthStatus === 'invalid-policy' ? 'La politique de rétention contient des seuils invalides.'
+            : 'Le nombre d’archives visibles ne peut pas être évalué.'
   const ageDays = input.archive.ctime !== undefined && Number.isFinite(input.archive.ctime) && input.archive.ctime > 0
     ? Math.floor((Date.now() / 1000 - input.archive.ctime) / 86400) : undefined
-  const freshnessStatus = ageDays === undefined || ageDays < 0 ? 'unknown'
-    : input.retentionPolicy === undefined ? 'policy-unconfigured'
-      : ageDays <= input.retentionPolicy.maxAgeDays ? 'within-policy' : 'beyond-policy'
+  const freshnessStatus = policyStatus === 'unconfigured' ? 'policy-unconfigured'
+    : policyStatus === 'disabled' ? 'policy-disabled'
+      : policyStatus === 'invalid' ? 'invalid-policy'
+        : ageDays === undefined || ageDays < 0 ? 'unknown'
+          : ageDays <= input.retentionPolicy!.maxAgeDays ? 'within-policy' : 'beyond-policy'
   const freshnessDetail = freshnessStatus === 'within-policy'
     ? 'L’âge de l’archive respecte le seuil de rétention configuré.'
     : freshnessStatus === 'beyond-policy'
       ? 'L’archive dépasse l’âge maximal configuré pour les sauvegardes.'
-      : freshnessStatus === 'policy-unconfigured'
-        ? 'Aucun seuil de rétention configuré pour ce service.'
-        : 'L’âge de l’archive ne peut pas être évalué à partir des métadonnées.'
+      : freshnessStatus === 'policy-unconfigured' ? 'Aucun seuil de rétention configuré pour ce service.'
+        : freshnessStatus === 'policy-disabled' ? 'La politique de rétention est désactivée.'
+          : freshnessStatus === 'invalid-policy' ? 'La politique de rétention contient des seuils invalides.'
+            : 'L’âge de l’archive ne peut pas être évalué à partir des métadonnées.'
   const archiveIdentity = input.archive.volid.match(/vzdump-(qemu|lxc)-(\d+)(?:-|\.|$)/i)
   const archiveGuestType = archiveIdentity?.[1]?.toLowerCase()
   const archiveVmid = archiveIdentity ? Number(archiveIdentity[2]) : undefined
@@ -120,8 +145,8 @@ export function buildHisBackupRestorePreview(input: HisBackupRestorePreviewInput
   if (identityStatus !== 'matched') evidenceReasons.push(identityStatus === 'mismatch' ? 'L’identité de l’archive ne correspond pas à la source.' : 'L’identité de l’archive reste à confirmer.')
   if (formatStatus !== 'compatible') evidenceReasons.push(formatStatus === 'incompatible' ? 'Le format est incompatible avec le type d’invité.' : 'Le format de l’archive reste à confirmer.')
   if (metadataStatus !== 'complete') evidenceReasons.push(metadataStatus === 'invalid' ? 'Les métadonnées date/taille sont invalides.' : 'Les métadonnées date/taille sont incomplètes.')
-  if (freshnessStatus !== 'within-policy') evidenceReasons.push(freshnessStatus === 'beyond-policy' ? 'La fraîcheur dépasse la politique configurée.' : 'La fraîcheur ne peut pas être validée selon une politique configurée.')
-  if (depthStatus !== 'meets-policy') evidenceReasons.push(depthStatus === 'below-policy' ? 'La profondeur visible est inférieure à la politique.' : 'La profondeur ne peut pas être validée selon une politique configurée.')
+  if (freshnessStatus !== 'within-policy') evidenceReasons.push(freshnessStatus === 'beyond-policy' ? 'La fraîcheur dépasse la politique configurée.' : freshnessStatus === 'invalid-policy' ? 'La politique de rétention est invalide.' : freshnessStatus === 'policy-disabled' ? 'La politique de rétention est désactivée.' : freshnessStatus === 'policy-unconfigured' ? 'La politique de rétention n’est pas configurée.' : 'La fraîcheur ne peut pas être validée selon une politique configurée.')
+  if (depthStatus !== 'meets-policy') evidenceReasons.push(depthStatus === 'below-policy' ? 'La profondeur visible est inférieure à la politique.' : depthStatus === 'invalid-policy' ? 'La politique de rétention est invalide.' : depthStatus === 'policy-disabled' ? 'La politique de rétention est désactivée.' : depthStatus === 'policy-unconfigured' ? 'La politique de rétention n’est pas configurée.' : 'La profondeur ne peut pas être validée selon une politique configurée.')
   const inconsistent = identityStatus === 'mismatch' || formatStatus === 'incompatible' || metadataStatus === 'invalid' || freshnessStatus === 'beyond-policy' || depthStatus === 'below-policy'
   const evidenceStatus = inconsistent ? 'inconsistent'
     : evidenceReasons.length ? 'review-required' : 'metadata-aligned'
@@ -135,6 +160,7 @@ export function buildHisBackupRestorePreview(input: HisBackupRestorePreviewInput
     restoreNotes: [...input.restoreNotes],
     metadataAssessment: { status: metadataStatus, checks: metadataChecks },
     sourceIdentityAssessment: { status: identityStatus, checks: identityChecks },
+    policyAssessment: { status: policyStatus, checks: policyChecks },
     depthAssessment: { status: depthStatus, ...(input.archiveCount !== undefined ? { archiveCount: input.archiveCount } : {}), ...(input.retentionPolicy ? { minimumArchives: input.retentionPolicy.minimumArchives } : {}), detail: depthDetail },
     freshnessAssessment: { status: freshnessStatus, ...(ageDays !== undefined ? { ageDays } : {}), ...(input.retentionPolicy ? { maxAgeDays: input.retentionPolicy.maxAgeDays } : {}), detail: freshnessDetail },
     formatAssessment: { status: formatStatus, ...(normalizedFormat ? { format: normalizedFormat } : {}), detail: formatDetail },
