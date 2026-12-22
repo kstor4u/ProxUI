@@ -31,10 +31,10 @@ const deploymentPreviewSchema = z.object({
       minimum: z.object({ vcpu: z.number().int().positive(), memoryMiB: z.number().int().positive(), diskGiB: z.number().int().positive() }).strict(),
       recommended: z.object({ vcpu: z.number().int().positive(), memoryMiB: z.number().int().positive(), diskGiB: z.number().int().positive() }).strict(),
     }).strict(),
-    disk: z.object({ storageClass: z.string().max(64), sizeGiB: z.number().positive() }).strict(),
+    disk: z.object({ storageClass: z.string().max(96), sizeGiB: z.number().int().positive() }).strict(),
     network: z.object({ bridge: z.string().max(64), vlanTag: z.number().int().min(1).max(4094).optional(), firewall: z.boolean() }).strict(),
-    ports: z.array(z.object({ name: z.string().max(64), protocol: z.enum(['tcp', 'udp']), guestPort: z.number().int().min(1).max(65535), hostPort: z.number().int().min(1).max(65535).optional() }).strict()).max(100),
-    volumes: z.array(z.object({ name: z.string().max(64), storageClass: z.string().max(64), sizeGiB: z.number().positive(), mountPath: z.string().max(240) }).strict()).max(100),
+    ports: z.array(z.object({ name: z.string().max(48), protocol: z.enum(['tcp', 'udp']), guestPort: z.number().int().min(1).max(65535), hostPort: z.number().int().min(1).max(65535).optional() }).strict()).max(64),
+    volumes: z.array(z.object({ name: z.string().max(48), storageClass: z.string().max(96), sizeGiB: z.number().int().positive(), mountPath: z.string().max(256) }).strict()).max(32),
     backupPolicy: z.object({ required: z.boolean(), maxAgeDays: z.number().int().min(1).max(365).optional(), minimumArchives: z.number().int().min(1).max(100).optional() }).strict().nullable(),
   }).strict(),
   observed: z.object({
