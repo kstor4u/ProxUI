@@ -53,7 +53,7 @@ export function resolveApplicationDependencies(input: {
   for (const entry of input.catalog) {
     if (!entry || !/^[a-z0-9][a-z0-9.-]{0,95}$/.test(entry.appId) || !parseVersion(entry.version)
       || !Array.isArray(entry.dependencies)) {
-      return { status: 'unsupported' as const, order: [], selected: {}, issue: { appId: entry.appId, version: entry.version } }
+      return { status: 'unsupported' as const, order: [], selected: {}, issue: { appId: typeof entry?.appId === 'string' ? entry.appId : '', version: typeof entry?.version === 'string' ? entry.version : undefined } }
     }
     const definitionKey = entry.appId + '@' + entry.version
     if (definitionKeys.has(definitionKey)) {
