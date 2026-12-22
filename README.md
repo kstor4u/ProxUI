@@ -65,7 +65,7 @@ ProxUI is a French-first web application for managing a Proxmox VE homelab throu
 - The HIS agent accepts only mTLS-authenticated, bounded status requests and dispatches fixed local probes; it does not expose a remote shell or arbitrary command interface.
 - HIS and host-network agents remain optional and disabled until their dedicated pre-production validation gates pass.
 
-Read `docs/SECURITY.md`, `docs/ARCHITECTURE.md`, `docs/CONFIGURATION_REFERENCE_V1.md`, `docs/PRODUCTION_RUNBOOK_V1.md`, `docs/RELEASE_CHECKLIST_V1.md` and `installer/docs/HIS_AGENT_PREPROD_VALIDATION.md` before deployment.
+Read `docs/SECURITY.md`, `docs/ARCHITECTURE.md`, `docs/CONFIGURATION_REFERENCE_V1.md`, `docs/PRODUCTION_RUNBOOK_V1.md`, `docs/RELEASE_CHECKLIST_V1.md`, `docs/ADAPTER_PROTOCOL_V2.md` and `installer/docs/HIS_AGENT_PREPROD_VALIDATION.md` before deployment.
 
 ## Development
 
