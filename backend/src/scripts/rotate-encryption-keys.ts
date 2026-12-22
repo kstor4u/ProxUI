@@ -70,7 +70,8 @@ async function rotate() {
     else secretConflicts += 1
   }
 
-  process.stdout.write(JSON.stringify({ serversRotated, applicationSecretsRotated: secretsRotated }) + '\n')
+  if (serverConflicts || secretConflicts) throw new Error('Concurrent credential updates detected; rerun after inspecting the instance.')
+  process.stdout.write(JSON.stringify({ serversScanned, serversRotated, applicationSecretsScanned: secretsScanned, applicationSecretsRotated: secretsRotated }) + '\n')
 }
 
 try {
