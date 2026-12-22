@@ -140,3 +140,10 @@ export async function assertHisAgentPreprodGate(input: {
   if (!attestation) throw new HisAgentPreprodError('blocked', 'An approved, unexpired disposable pre-production attestation is required for this exact adapter target.')
   return attestation
 }
+
+export async function listHisAgentPreprodAttestations(ownerId: string) {
+  if (!Types.ObjectId.isValid(ownerId)) throw new HisAgentPreprodError('invalid', 'Invalid pre-production attestation owner.')
+  return HisAgentPreprodAttestation.find({ ownerId })
+    .select('-ownerId -submittedBy -reviewedBy -revokedBy')
+    .sort({ createdAt: -1 }).limit(100).lean()
+}
