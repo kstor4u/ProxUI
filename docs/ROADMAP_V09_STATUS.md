@@ -10,7 +10,7 @@
 | A2 Provenance, signatures et confiance | Livré | #173, #179 |
 | A3 Découverte et interface catalogue | Livré | #158, #174 |
 | A4 Compatibilité Proxmox/guest/architecture/stockage/réseau | Livré | #157 |
-| A5 Synchronisation de sources allowlistées, cache et fraîcheur | Partiel | #204 et #205 livrent les politiques owner-scoped, le cache MongoDB, la fraîcheur, l'API et l'UI de synchronisation GitHub Releases allowlistée ; les autres collecteurs restent à implémenter. |
+| A5 Synchronisation de sources allowlistées, cache et fraîcheur | En cours | #204/#205 livrent GitHub Releases ; PR #221 ajoute le collecteur OCI public allowlisté, son cache et l'UI. APT et sondes restent à implémenter. |
 | A6 Extensions locales privées | Livré (contrat) | #210 formalise les extensions owner-scoped, les identifiants locaux, la promotion Ed25519 et les règles d'import/export data-only. |
 
 ## Modèles déclaratifs (B)
@@ -40,7 +40,7 @@
 | Élément | État | Livraison |
 |---|---|---|
 | D1 Contrat de capacités déclaratives HIS plan-only | Livré | #185 |
-| D2 Adaptateur HIS status/plan-only | Partiel | Contrat plan-only livré (#185) ; comparaison complète catalogue local/ProxUI à terminer. |
+| D2 Adaptateur HIS status/plan-only | Livré (lecture seule) | Contrat plan-only #185 et comparaison owner-scoped des catalogues, compatibilité, dépendances et confiance #217/#219/#220. |
 | D3 Protocole d'agent signé et cible-lié | Livré (contrat + anti-rejeu + trust) | #201 définit les enveloppes Ed25519 target-bound ; #209 persiste les request IDs/nonces ; #213 et #218 gèrent les clés owner-scoped et leur révocation. Aucun dispatch distant n'est branché. |
 | D4 Reçus signés, postconditions, anti-rejeu et reprise explicite | Livré (réconciliation humaine) | #201 définit les reçus signés ; #209 les persiste avec anti-rejeu ; #212 les relie à la réconciliation V0.6, cible/digest liés et décision humaine explicite. |
 | D5 Simulation et préproduction jetable | Partiel | Simulation disponible ; parcours de préproduction complet à valider. |
@@ -61,7 +61,8 @@
 
 La V0.9 n'est pas encore déclarable terminée. Les principaux bloqueurs de sortie sont :
 - compléter les collecteurs de versions non-GitHub et les contrôles DNS/TLS/quota ;
-- fusionner l'API de comparaison catalogue HIS/ProxUI (PR #220) ;
+- valider et fusionner le collecteur OCI de la PR #221, puis compléter les sources APT/sondes ;
+- finaliser les contrôles DNS/TLS/quota ;
 - achever la validation de préproduction jetable et tester le parcours d'arrêt d'urgence complet, y compris arrêt du service et firewall.
 
 L'exécution mutatrice distante reste explicitement désactivée.
