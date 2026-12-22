@@ -42,7 +42,7 @@ export type ApplicationDeploymentPreviewInput = {
     architecture?: string
     availableVcpu?: number
     availableMemoryMiB?: number
-    storageClasses?: Array<{ id: string; availableGiB: number }>
+    storageClasses?: Array<{ id: string; type?: string; availableGiB: number }>
     bridges?: Array<{ name: string; vlanAware?: boolean }>
     existingGuestIds?: number[]
     usedHostPorts?: string[]
@@ -93,7 +93,7 @@ export function buildApplicationDeploymentPreview(input: ApplicationDeploymentPr
       proxmoxVersion: inventory.proxmoxVersion,
       architecture: inventory.architecture,
       guestType: spec.guestType,
-      availableStorageTypes: inventory.storageClasses?.map((item) => item.id),
+      availableStorageTypes: inventory.storageClasses?.map((item) => item.type ?? item.id),
       availableBridges: inventory.bridges?.map((item) => item.name),
     },
   })
