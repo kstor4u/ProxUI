@@ -3,7 +3,7 @@ import { api } from './api'
 export type ApplicationDeploymentPlan = {
   _id: string
   planDigest: string
-  status: 'preview' | 'blocked' | 'invalidated' | 'expired' | 'approved'
+  status: 'preview' | 'blocked' | 'invalidated' | 'expired' | 'approved' | 'revoked'
   staleReasons: string[]
   expiresAt: string
   createdAt: string
@@ -110,7 +110,7 @@ export async function approveApplicationDeploymentPlan(input: {
 
 export type ApplicationDeploymentPlanEvent = {
   _id: string
-  type: 'preview.created' | 'preview.reused' | 'preview.invalidated' | 'preview.expired' | 'preview.approved'
+  type: 'preview.created' | 'preview.reused' | 'preview.invalidated' | 'preview.expired' | 'preview.approved' | 'preview.revoked'
   planDigest: string
   staleReasons: string[]
   occurredAt: string
