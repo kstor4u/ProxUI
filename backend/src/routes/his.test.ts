@@ -144,8 +144,8 @@ describe('HIS routes', () => {
     expect(acknowledgeHisOperatorFinding).toHaveBeenCalledWith({ ownerId, actorId: ownerId, finding })
     expect(recordAuditEvent).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
       action: 'his.operator.review',
-      targetId: finding.findingId,
-      targetLabel: finding.serviceId,
+      targetId: finding.serviceId,
+      targetLabel: finding.findingId,
     }))
     expect(response.status).toHaveBeenCalledWith(200)
     expect(response.json).toHaveBeenCalledWith({ review })
