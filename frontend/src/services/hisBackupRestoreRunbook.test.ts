@@ -31,7 +31,7 @@ describe('HIS backup restore runbook', () => {
       serviceId: 'docker',
       serviceName: 'Docker |\n## Injected heading',
       backupScope: ['Volumes |\n- Injected item'],
-      restoreNotes: ['Note\n## Injected section'],
+      restoreNotes: ['Note\n## Injected section <script>alert(1)</script>'],
       target: { serverId: 'srv-1', node: 'pve1', type: 'qemu', vmid: 103 },
       archive: { volid: 'backup/custom-backup-volume' },
     })
