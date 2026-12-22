@@ -556,6 +556,8 @@ const english: Record<string, string> = {
   'Vérifier la source et la fraîcheur de l’observation.': 'Check the source and freshness of the observation.',
   'Confirmer le périmètre concerné avec l’administrateur.': 'Confirm the affected scope with the administrator.',
   'Documenter la décision avant toute modification.': 'Document the decision before any change.',
+  'Observation trop ancienne pour être considérée comme actuelle.': 'Observation is too old to be considered current.',
+  'Relancer une sonde en lecture seule avant de décider d’une intervention.': 'Run a read-only probe again before deciding on an intervention.',
   'PRÉFÉRENCES': 'PREFERENCES',
   'Couverture à vérifier': 'Coverage needs review',
   'Certificat non couvrant': 'Certificate does not cover route',

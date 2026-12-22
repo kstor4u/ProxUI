@@ -59,6 +59,19 @@ describe('HIS operator diagnostics', () => {
     expect(findings[0].severity).toBe('warning')
   })
 
+  it('flags stale observations using a shorter freshness window for SWAG', () => {
+    const now = Date.parse('2026-12-22T01:00:00.000Z')
+    const findings = buildHisOperatorFindings({
+      swag: { status: 'succeeded', result: { result: { state: 'running', observedAt: '2026-12-22T00:50:00.000Z' } } },
+      docker: { status: 'succeeded', result: { result: { state: 'running', observedAt: '2026-12-22T00:30:00.000Z' } } },
+      monitor: { status: 'succeeded', result: { result: { state: 'running', observedAt: '2026-12-22T00:55:00.000Z' } } },
+    }, {}, {}, now)
+    expect(findings.map((finding) => finding.id)).toEqual(['freshness:docker', 'freshness:swag'])
+    expect(findings.every((finding) => finding.severity === 'warning')).toBe(true)
+    const proposals = buildHisOperatorProposals(findings)
+    expect(proposals.every((proposal) => proposal.title === 'Revue de santé du service')).toBe(true)
+  })
+
   it('turns findings into bounded review-only proposals with no execution capability', () => {
     const findings = buildHisOperatorFindings({
       swag: { status: 'succeeded', result: { result: {
