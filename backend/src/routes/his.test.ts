@@ -147,7 +147,7 @@ describe('HIS routes', () => {
       targetId: finding.serviceId,
       targetLabel: finding.findingId,
     }))
-    expect(response.status).toHaveBeenCalledWith(200)
+    await vi.waitFor(() => expect(response.status).toHaveBeenCalledWith(200))
     expect(response.json).toHaveBeenCalledWith({ review })
   })
 
