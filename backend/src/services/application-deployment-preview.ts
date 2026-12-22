@@ -1,0 +1,241 @@
+import { createHash } from 'node:crypto'
+import { evaluateApplicationCompatibility } from './application-compatibility.js'
+import { resolveApplicationDependencies, type ApplicationDependencyNode } from './application-dependencies.js'
+
+type CheckState = 'passed' | 'blocked' | 'unknown'
+type PreviewCheck = { code: string; state: CheckState; summary: string }
+
+export type ApplicationDeploymentPreviewInput = {
+  template: {
+    templateId: string
+    appId: string
+    appVersion: string
+    specDigest: string
+    spec: {
+      guestType: 'qemu' | 'lxc'
+      architecture: 'amd64' | 'arm64'
+      resources: { minimum: { vcpu: number; memoryMiB: number; diskGiB: number }; recommended: { vcpu: number; memoryMiB: number; diskGiB: number } }
+      disk: { storageClass: string; sizeGiB: number }
+      network: { bridge: string; vlanTag?: number; firewall: boolean }
+      ports: Array<{ protocol: 'tcp' | 'udp'; hostPort?: number; guestPort: number }>
+      volumes: Array<{ storageClass: string; sizeGiB: number; mountPath: string }>
+      dependencies: Array<{ appId: string; versionConstraint: string }>
+    }
+  }
+  catalog: {
+    definitionDigest: string
+    trustState: 'unverified' | 'trusted' | 'rejected'
+    architectures: string[]
+    guestTypes: string[]
+    compatibility: {
+      minProxmoxVersion?: string
+      maxProxmoxVersionExclusive?: string
+      requiredStorageTypes?: string[]
+      requiredBridges?: string[]
+    }
+  }
+  inventory: {
+    snapshotDigest: string
+    serverId: string
+    node: string
+    proxmoxVersion?: string
+    architecture?: string
+    availableVcpu?: number
+    availableMemoryMiB?: number
+    storageClasses?: Array<{ id: string; availableGiB: number }>
+    bridges?: Array<{ name: string; vlanAware?: boolean }>
+    existingGuestIds?: number[]
+    usedHostPorts?: string[]
+  }
+  target: { guestId: number }
+  dependencyCatalog?: ApplicationDependencyNode[]
+  backupPolicyStatus?: 'compliant' | 'not_required' | 'non_compliant' | 'unknown'
+  now?: Date
+}
+
+function addCompatibilityChecks(checks: PreviewCheck[], status: 'compatible' | 'incompatible' | 'unknown' | 'unsupported') {
+  checks.push({
+    code: 'compatibility',
+    state: status === 'compatible' ? 'passed' : status === 'unknown' ? 'unknown' : 'blocked',
+    summary: status === 'compatible' ? 'Catalog compatibility requirements are satisfied.'
+      : status === 'unknown' ? 'Compatibility cannot be confirmed from the available inventory.'
+        : 'Catalog compatibility requirements are not satisfied or unsupported.',
+  })
+}
+
+/** Create a deterministic deployment preview. It never schedules a job or invokes a Proxmox API. */
+export function buildApplicationDeploymentPreview(input: ApplicationDeploymentPreviewInput) {
+  const { template, catalog, inventory, target } = input
+  const spec = template.spec
+  if (![template.specDigest, catalog.definitionDigest, inventory.snapshotDigest].every((value) => /^[a-f0-9]{64}$/.test(value))) {
+    throw new Error('Invalid deployment preview digest')
+  }
+  if (!inventory.serverId || !inventory.node) throw new Error('Invalid deployment preview target')
+
+  const checks: PreviewCheck[] = []
+
+  checks.push({
+    code: 'catalog-trust',
+    state: catalog.trustState === 'trusted' ? 'passed' : catalog.trustState === 'rejected' ? 'blocked' : 'unknown',
+    summary: catalog.trustState === 'trusted' ? 'Catalog definition is trusted.'
+      : catalog.trustState === 'rejected' ? 'Catalog definition has been rejected.'
+        : 'Catalog definition has not been verified.',
+  })
+
+  const compatibility = evaluateApplicationCompatibility({
+    requirements: {
+      ...catalog.compatibility,
+      architectures: catalog.architectures,
+      guestTypes: catalog.guestTypes,
+    },
+    environment: {
+      proxmoxVersion: inventory.proxmoxVersion,
+      architecture: inventory.architecture,
+      guestType: spec.guestType,
+      availableStorageTypes: inventory.storageClasses?.map((item) => item.id),
+      availableBridges: inventory.bridges?.map((item) => item.name),
+    },
+  })
+  addCompatibilityChecks(checks, compatibility.status)
+
+  checks.push({
+    code: 'guest-id',
+    state: !Number.isSafeInteger(target.guestId) || target.guestId < 100
+      ? 'blocked'
+      : inventory.existingGuestIds === undefined ? 'unknown'
+        : inventory.existingGuestIds.includes(target.guestId) ? 'blocked' : 'passed',
+    summary: !Number.isSafeInteger(target.guestId) || target.guestId < 100 ? 'Target guest ID is invalid.'
+      : inventory.existingGuestIds === undefined ? 'Existing guest IDs are unknown.'
+        : inventory.existingGuestIds.includes(target.guestId) ? 'Target guest ID already exists.'
+          : 'Target guest ID is available.',
+  })
+
+  checks.push({
+    code: 'cpu',
+    state: inventory.availableVcpu === undefined ? 'unknown'
+      : inventory.availableVcpu >= spec.resources.minimum.vcpu ? 'passed' : 'blocked',
+    summary: inventory.availableVcpu === undefined ? 'Available CPU capacity is unknown.'
+      : inventory.availableVcpu >= spec.resources.minimum.vcpu ? 'Available CPU capacity satisfies the minimum.'
+        : 'Available CPU capacity is below the minimum requirement.',
+  })
+  checks.push({
+    code: 'memory',
+    state: inventory.availableMemoryMiB === undefined ? 'unknown'
+      : inventory.availableMemoryMiB >= spec.resources.minimum.memoryMiB ? 'passed' : 'blocked',
+    summary: inventory.availableMemoryMiB === undefined ? 'Available memory capacity is unknown.'
+      : inventory.availableMemoryMiB >= spec.resources.minimum.memoryMiB ? 'Available memory satisfies the minimum.'
+        : 'Available memory is below the minimum requirement.',
+  })
+
+  const requiredGiB = spec.disk.sizeGiB + spec.volumes.reduce((total, volume) => total + volume.sizeGiB, 0)
+  const storage = inventory.storageClasses?.find((item) => item.id === spec.disk.storageClass)
+  checks.push({
+    code: 'storage',
+    state: inventory.storageClasses === undefined ? 'unknown'
+      : !storage ? 'blocked'
+        : storage.availableGiB >= requiredGiB ? 'passed' : 'blocked',
+    summary: inventory.storageClasses === undefined ? 'Target storage inventory is unknown.'
+      : !storage ? 'Required storage class is unavailable.'
+        : storage.availableGiB >= requiredGiB ? 'Known free storage capacity satisfies disk and volume allocations.'
+          : 'Known free storage capacity is insufficient for disk and volume allocations.',
+  })
+
+  const bridge = inventory.bridges?.find((item) => item.name === spec.network.bridge)
+  checks.push({
+    code: 'network',
+    state: inventory.bridges === undefined ? 'unknown'
+      : !bridge ? 'blocked'
+        : spec.network.vlanTag !== undefined && bridge.vlanAware === undefined ? 'unknown'
+          : spec.network.vlanTag !== undefined && bridge.vlanAware === false ? 'blocked' : 'passed',
+    summary: inventory.bridges === undefined ? 'Target bridge inventory is unknown.'
+      : !bridge ? 'Required network bridge is unavailable.'
+        : spec.network.vlanTag !== undefined && bridge.vlanAware === undefined ? 'VLAN awareness of the target bridge is unknown.'
+          : spec.network.vlanTag !== undefined && bridge.vlanAware === false ? 'Target bridge is not VLAN-aware.'
+            : 'Required network bridge and declared VLAN are supported by inventory.',
+  })
+
+  const hostPorts = spec.ports.filter((port) => port.hostPort !== undefined)
+  checks.push({
+    code: 'ports',
+    state: !hostPorts.length ? 'passed'
+      : inventory.usedHostPorts === undefined ? 'unknown'
+        : hostPorts.some((port) => inventory.usedHostPorts!.includes(port.protocol + ':' + port.hostPort)) ? 'blocked' : 'passed',
+    summary: !hostPorts.length ? 'No host port mappings are requested.'
+      : inventory.usedHostPorts === undefined ? 'Host port usage inventory is unknown.'
+        : hostPorts.some((port) => inventory.usedHostPorts!.includes(port.protocol + ':' + port.hostPort))
+          ? 'One or more requested host ports are already in use.' : 'Requested host ports are available in the recorded inventory.',
+  })
+
+  const dependencyCatalog = input.dependencyCatalog?.map((entry) =>
+    entry.appId === template.appId && entry.version === template.appVersion
+      ? { ...entry, dependencies: spec.dependencies }
+      : entry,
+  )
+  const dependencies = dependencyCatalog
+    ? resolveApplicationDependencies({ catalog: dependencyCatalog, root: { appId: template.appId, version: template.appVersion } })
+    : undefined
+  checks.push({
+    code: 'dependencies',
+    state: !dependencies ? 'unknown' : dependencies.status === 'resolved' ? 'passed' : 'blocked',
+    summary: !dependencies ? 'Dependency catalog snapshot is unavailable.'
+      : dependencies.status === 'resolved' ? 'Application dependencies resolve to a deterministic order.'
+        : 'Application dependencies are missing, conflicting, cyclic or unsupported.',
+  })
+
+  const backupPolicy = input.backupPolicyStatus ?? 'unknown'
+  checks.push({
+    code: 'backup-policy',
+    state: backupPolicy === 'compliant' || backupPolicy === 'not_required' ? 'passed'
+      : backupPolicy === 'non_compliant' ? 'blocked' : 'unknown',
+    summary: backupPolicy === 'compliant' ? 'Required backup policy is satisfied.'
+      : backupPolicy === 'not_required' ? 'No backup policy is required for this application.'
+        : backupPolicy === 'non_compliant' ? 'Required backup policy is not satisfied.'
+          : 'Backup policy compliance is unknown.',
+  })
+
+  const blockers = checks.filter((check) => check.state === 'blocked').map((check) => check.code)
+  const unknowns = checks.filter((check) => check.state === 'unknown').map((check) => check.code)
+  const digestInput = {
+    templateDigest: template.specDigest,
+    catalogDigest: catalog.definitionDigest,
+    inventoryDigest: inventory.snapshotDigest,
+    target: { serverId: inventory.serverId, node: inventory.node, guestId: target.guestId },
+    backupPolicy,
+    dependencyResolution: dependencies ?? null,
+  }
+  const planDigest = createHash('sha256').update(JSON.stringify(digestInput), 'utf8').digest('hex')
+  const now = input.now ?? new Date()
+  if (!Number.isFinite(now.getTime())) throw new Error('Invalid deployment preview timestamp')
+  const expiresAt = new Date(now.getTime() + 5 * 60 * 1000)
+  return {
+    schemaVersion: 1 as const,
+    template: { templateId: template.templateId, appId: template.appId, version: template.appVersion, digest: template.specDigest },
+    target: { serverId: inventory.serverId, node: inventory.node, guestType: spec.guestType, guestId: target.guestId },
+    inventoryDigest: inventory.snapshotDigest,
+    planDigest,
+    generatedAt: now.toISOString(),
+    expiresAt: expiresAt.toISOString(),
+    checks,
+    blockers,
+    unknowns,
+    readyForReview: blockers.length === 0 && unknowns.length === 0,
+    dependencyOrder: dependencies?.status === 'resolved' ? dependencies.order : [],
+    effects: [
+      'Create one Proxmox guest with the declared minimum resources.',
+      'Allocate the declared disk and named data volumes.',
+      'Attach the declared bridge, optional VLAN and firewall setting.',
+      'Declared host port mappings are shown for review; this preview reserves no port.',
+    ],
+    risks: [
+      'This preview does not reserve guest IDs, storage capacity, bridges or host ports.',
+      'Capacity observations can change after the preview is generated.',
+      'Catalog metadata and dependency versions must remain trusted and fresh until approval.',
+    ],
+    rollback: [
+      'No change has been applied by this preview.',
+      'A future implementation must create and verify a backup before any destructive reconfiguration.',
+      'Any future rollback must be tied to the exact created guest and verified backup receipt.',
+    ],
+    executionAvailable: false as const,
+  }
+}
