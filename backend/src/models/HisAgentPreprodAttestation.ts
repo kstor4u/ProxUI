@@ -23,6 +23,8 @@ const hisAgentPreprodAttestationSchema = new Schema({
   checks: { type: [hisAgentPreprodCheckSchema], required: true, immutable: true, validate: (value: unknown[]) => value.length === 16 },
   keyFingerprint: { type: String, required: true, immutable: true, match: /^[a-f0-9]{64}$/ },
   bundleDigest: { type: String, required: true, immutable: true, match: /^[a-f0-9]{64}$/ },
+  runnerKeyId: { type: String, required: true, immutable: true, maxlength: 64, match: /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/ },
+  runnerSignature: { type: String, required: true, immutable: true, match: /^[A-Za-z0-9_-]{86}$/ },
   attestationDigest: { type: String, required: true, immutable: true, match: /^[a-f0-9]{64}$/ },
   submittedBy: { type: Schema.Types.ObjectId, required: true, immutable: true },
   status: { type: String, enum: ['submitted', 'approved', 'rejected', 'revoked'], required: true, default: 'submitted' },
