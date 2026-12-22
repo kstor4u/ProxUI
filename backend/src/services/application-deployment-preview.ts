@@ -20,6 +20,7 @@ export type ApplicationDeploymentPreviewInput = {
       ports: Array<{ protocol: 'tcp' | 'udp'; hostPort?: number; guestPort: number }>
       volumes: Array<{ storageClass: string; sizeGiB: number; mountPath: string }>
       dependencies: Array<{ appId: string; versionConstraint: string }>
+      backupPolicy?: { required: boolean; maxAgeDays?: number; minimumArchives?: number }
     }
   }
   catalog: {
@@ -195,7 +196,7 @@ export function buildApplicationDeploymentPreview(input: ApplicationDeploymentPr
         : 'Application dependencies are missing, conflicting, cyclic or unsupported.',
   })
 
-  const backupPolicy = input.backupPolicyStatus ?? 'unknown'
+  const backupPolicy = input.backupPolicyStatus ?? (spec.backupPolicy?.required === false ? 'not_required' : 'unknown')
   if (input.backupPolicyDigest !== undefined && !/^[a-f0-9]{64}$/.test(input.backupPolicyDigest)) {
     throw new Error('Invalid deployment preview policy digest')
   }
