@@ -60,7 +60,7 @@ describe('application deployment approval', () => {
     expect(livePreview).toHaveBeenCalledWith(expect.objectContaining({
       persist: false, idempotencyKey: stored().idempotencyKey, guestId: 204,
     }))
-    expect(revalidate).toHaveBeenCalledWith(ownerId, planId, expect.objectContaining({ parameterDigest: 'f'.repeat(64) }), now)
+    expect(revalidate).toHaveBeenCalledWith(ownerId, planId, expect.objectContaining({ parameterDigest: 'f'.repeat(64) }), now, actorId)
     expect(findOneAndUpdate).toHaveBeenCalledWith(
       expect.objectContaining({ _id: planId, ownerId, status: 'preview', planDigest: digest, expiresAt: { $gt: now } }),
       { $set: { status: 'approved', approvedBy: actorId, approvedAt: now, approvedDigest: digest } },
