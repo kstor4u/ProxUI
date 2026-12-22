@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { create, findOne, find, updateOne } = vi.hoisted(() => ({
-  create: vi.fn(), findOne: vi.fn(), find: vi.fn(), updateOne: vi.fn(),
+const { create, findOne, find, updateOne, appendEvent } = vi.hoisted(() => ({
+  create: vi.fn(), findOne: vi.fn(), find: vi.fn(), updateOne: vi.fn(), appendEvent: vi.fn(),
 }))
 vi.mock('../models/ApplicationDeploymentPlan.js', () => ({
   ApplicationDeploymentPlan: { create, findOne, find, updateOne },
 }))
+vi.mock('./application-deployment-plan-events.js', () => ({ appendApplicationDeploymentPlanEvent: appendEvent }))
 
 import {
   persistApplicationDeploymentPreview,
