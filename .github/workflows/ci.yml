@@ -28,6 +28,8 @@ jobs:
           go-version: stable
       - name: Lint workflow definitions
         run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+      - name: Validate release verifier shell syntax
+        run: bash -n scripts/verify-release.sh
 
   frontend:
     name: Frontend - install, build and test
