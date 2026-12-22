@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { generateKeyPairSync, randomUUID } from 'node:crypto'
 
-const mocks = vi.hoisted(() => ({ requestCreate: vi.fn(), receiptCreate: vi.fn() }))
-vi.mock('../../models/HisAdapterRequestNonce.js', () => ({ HisAdapterRequestNonce: { create: mocks.requestCreate } }))
+const mocks = vi.hoisted(() => ({ requestCreate: vi.fn(), requestFindOne: vi.fn(), receiptCreate: vi.fn() }))
+vi.mock('../../models/HisAdapterRequestNonce.js', () => ({ HisAdapterRequestNonce: { create: mocks.requestCreate, findOne: mocks.requestFindOne } }))
 vi.mock('../../models/HisAdapterReceipt.js', () => ({ HisAdapterReceipt: { create: mocks.receiptCreate } }))
 
 import { signAdapterPlanRequest, signAdapterReceipt } from '../application-adapter-signatures.js'
@@ -16,6 +16,11 @@ const planDigest = 'a'.repeat(64)
 const adapterId = 'his-local'
 const adapterVersion = '1.2.3'
 const nonce = 'b'.repeat(64)
+const consumedRequest = (requestId: string) => ({
+  ownerId, requestId, adapterId, adapterVersion, nonce, planDigest, target,
+  issuedAt: new Date(now.getTime() - 1000), expiresAt: new Date(now.getTime() + 60000),
+})
+const query = (value: unknown) => ({ lean: vi.fn().mockResolvedValue(value) })
 
 describe('persistent HIS adapter replay store', () => {
   beforeEach(() => vi.clearAllMocks())
@@ -40,6 +45,7 @@ describe('persistent HIS adapter replay store', () => {
   it('persists a signed receipt only after exact request, target and digest verification', async () => {
     mocks.receiptCreate.mockResolvedValue({ receiptId: 'stored' })
     const requestId = randomUUID()
+    mocks.requestFindOne.mockReturnValue(query(consumedRequest(requestId)))
     const receipt = signAdapterReceipt({
       protocolVersion: 2, kind: 'plan-receipt', receiptId: randomUUID(), requestId, nonce,
       observedAt: now.toISOString(), adapterId, adapterVersion, target, planDigest, effectState: 'verified_complete',
@@ -54,8 +60,25 @@ describe('persistent HIS adapter replay store', () => {
     }))
   })
 
+  it('rejects receipts when their originating request was never consumed', async () => {
+    const requestId = randomUUID()
+    const receipt = signAdapterReceipt({
+      protocolVersion: 2, kind: 'plan-receipt', receiptId: randomUUID(), requestId, nonce,
+      observedAt: now.toISOString(), adapterId, adapterVersion, target, planDigest,
+      effectState: 'not_started', postconditions: [],
+    }, privateKey)
+    mocks.requestFindOne.mockReturnValue(query(null))
+    await expect(verifyAndPersistAdapterReceipt({
+      ownerId, receipt, publicKey, expectedTarget: target, expectedRequestId: requestId,
+      expectedNonce: nonce, expectedPlanDigest: planDigest, expectedAdapterId: adapterId,
+      expectedAdapterVersion: adapterVersion, now,
+    })).rejects.toMatchObject({ code: 'invalid' })
+    expect(mocks.receiptCreate).not.toHaveBeenCalled()
+  })
+
   it('rejects duplicate receipts and does not persist target-mismatched receipts', async () => {
     const requestId = randomUUID()
+    mocks.requestFindOne.mockReturnValue(query(consumedRequest(requestId)))
     const receipt = signAdapterReceipt({
       protocolVersion: 2, kind: 'plan-receipt', receiptId: randomUUID(), requestId, nonce,
       observedAt: now.toISOString(), adapterId, adapterVersion, target, planDigest, effectState: 'ambiguous', postconditions: [],
