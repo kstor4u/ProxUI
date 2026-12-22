@@ -33,7 +33,7 @@ export function verifyApplicationCatalogSignature(input: {
   if (!/^[A-Za-z0-9._-]{1,64}$/.test(signature.keyId)
     || !/^[a-f0-9]{64}$/.test(input.entry.definitionDigest)
     || !/^[a-z0-9][a-z0-9.-]{0,95}$/.test(input.entry.appId)
-    || !/^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$/.test(input.entry.version)) {
+    || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(input.entry.version)) {
     return { trustState: 'rejected', reason: 'invalid_signature', keyId: signature.keyId }
   }
   const now = input.now ?? new Date()
@@ -42,7 +42,7 @@ export function verifyApplicationCatalogSignature(input: {
   if (!Number.isFinite(now.getTime()) || !Number.isInteger(maxAgeSeconds) || maxAgeSeconds < 300 || maxAgeSeconds > 31536000) {
     throw new Error('Invalid catalog signature verification policy')
   }
-  if (!Number.isFinite(signedAt)) return { trustState: 'rejected', reason: 'invalid_signature', keyId: signature.keyId }
+  if (signature.signedAt.length > 64 || !Number.isFinite(signedAt)) return { trustState: 'rejected', reason: 'invalid_signature', keyId: signature.keyId }
   if (signedAt > now.getTime()) return { trustState: 'unverified', reason: 'future_signature', keyId: signature.keyId }
   if (now.getTime() - signedAt > maxAgeSeconds * 1000) return { trustState: 'unverified', reason: 'expired', keyId: signature.keyId }
 
@@ -58,6 +58,7 @@ export function verifyApplicationCatalogSignature(input: {
 
   let bytes: Buffer
   try {
+    if (signature.signature.length !== 88) return { trustState: 'rejected', reason: 'invalid_signature', keyId: signature.keyId }
     bytes = Buffer.from(signature.signature, 'base64')
     if (!signature.signature || bytes.length !== 64 || bytes.toString('base64') !== signature.signature) {
       return { trustState: 'rejected', reason: 'invalid_signature', keyId: signature.keyId }
