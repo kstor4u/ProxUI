@@ -1,0 +1,96 @@
+import { Types } from 'mongoose'
+import { ApplicationDeploymentPlan } from '../models/ApplicationDeploymentPlan.js'
+import { createLiveApplicationDeploymentPreview } from './application-deployment-live-preview.js'
+import { revalidateApplicationDeploymentPlan } from './application-deployment-plans.js'
+
+export class ApplicationDeploymentApprovalError extends Error {
+  constructor(public readonly code: 'invalid' | 'not_found' | 'stale' | 'conflict' | 'unavailable', message: string) {
+    super(message)
+    this.name = 'ApplicationDeploymentApprovalError'
+  }
+}
+
+/** Approves only an exact, freshly re-collected plan. This does not execute or dispatch anything. */
+export async function approveApplicationDeploymentPlan(input: {
+  ownerId: string
+  actorId: string
+  planId: string
+  expectedPlanDigest: string
+  confirmation: string
+  parameters?: unknown
+  allowedCidrs: string[]
+  now?: Date
+}) {
+  const now = input.now ?? new Date()
+  if (![input.ownerId, input.actorId, input.planId].every(Types.ObjectId.isValid)
+    || !/^[a-f0-9]{64}$/.test(input.expectedPlanDigest)
+    || input.confirmation !== 'APPROVE ' + input.expectedPlanDigest
+    || !Number.isFinite(now.getTime())) {
+    throw new ApplicationDeploymentApprovalError('invalid', 'Invalid deployment approval confirmation.')
+  }
+
+  const stored = await ApplicationDeploymentPlan.findOne({
+    _id: input.planId, ownerId: input.ownerId,
+  }).lean()
+  if (!stored) throw new ApplicationDeploymentApprovalError('not_found', 'Deployment plan not found.')
+  if (stored.status !== 'preview' || stored.planDigest !== input.expectedPlanDigest) {
+    throw new ApplicationDeploymentApprovalError('conflict', 'Deployment plan is no longer reviewable.')
+  }
+
+  let live: Awaited<ReturnType<typeof createLiveApplicationDeploymentPreview>>
+  try {
+    live = await createLiveApplicationDeploymentPreview({
+      ownerId: input.ownerId,
+      actorId: input.actorId,
+      idempotencyKey: stored.idempotencyKey,
+      templateId: stored.preview.template.templateId,
+      appVersion: stored.preview.template.version,
+      serverId: stored.preview.target.serverId,
+      node: stored.preview.target.node,
+      guestId: stored.preview.target.guestId,
+      parameters: input.parameters ?? {},
+      allowedCidrs: input.allowedCidrs,
+      now,
+      persist: false,
+    })
+  } catch {
+    throw new ApplicationDeploymentApprovalError('unavailable', 'Live target state could not be revalidated; approval was not recorded.')
+  }
+
+  const currentState = {
+    templateDigest: live.freshness.templateDigest,
+    catalogDigest: live.freshness.catalogDigest,
+    inventoryDigest: live.freshness.inventoryDigest,
+    target: live.freshness.target,
+    policyDigest: live.freshness.policyDigest,
+    parameterDigest: live.freshness.parameterDigest,
+  }
+  const revalidated = await revalidateApplicationDeploymentPlan(input.ownerId, input.planId, currentState, now)
+  if (!revalidated || !revalidated.canApprove || live.preview.planDigest !== stored.planDigest || !live.preview.readyForReview) {
+    if (revalidated?.canApprove) {
+      await ApplicationDeploymentPlan.updateOne(
+        { _id: input.planId, ownerId: input.ownerId, status: 'preview', planDigest: stored.planDigest },
+        { $set: { status: 'invalidated', staleReasons: ['plan_digest_changed'] } },
+      )
+    }
+    throw new ApplicationDeploymentApprovalError('stale', 'The preview changed or is no longer ready. Create a new preview before approval.')
+  }
+
+  const approved = await ApplicationDeploymentPlan.findOneAndUpdate({
+    _id: input.planId,
+    ownerId: input.ownerId,
+    status: 'preview',
+    planDigest: input.expectedPlanDigest,
+    expiresAt: { $gt: now },
+  }, {
+    $set: {
+      status: 'approved',
+      approvedBy: input.actorId,
+      approvedAt: now,
+      approvedDigest: input.expectedPlanDigest,
+    },
+  }, { new: true, runValidators: true }).select('-ownerId -createdBy -freshness -approvedBy').lean()
+
+  if (!approved) throw new ApplicationDeploymentApprovalError('conflict', 'Deployment plan changed during approval.')
+  return approved
+}
