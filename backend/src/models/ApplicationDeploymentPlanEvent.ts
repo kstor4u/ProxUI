@@ -6,7 +6,7 @@ const applicationDeploymentPlanEventSchema = new Schema({
   actorId: { type: Schema.Types.ObjectId, default: null, immutable: true },
   type: {
     type: String,
-    enum: ['preview.created', 'preview.reused', 'preview.invalidated', 'preview.expired' | 'preview.approved', 'preview.approved'],
+    enum: ['preview.created', 'preview.reused', 'preview.invalidated', 'preview.expired', 'preview.approved'],
     required: true,
     immutable: true,
   },
