@@ -37,7 +37,7 @@ function dateValue(value: string | Date) {
   return value instanceof Date ? value.toISOString() : value
 }
 function escapeMarkdown(value: string) {
-  return value.replace(/[\\`*_{}[\]()#+.!|>]/g, '\\$&')
+  return value.replace(/\r?\n/g, ' ').split('').map((character) => '\\\\`*_{}[]()#+.!|>'.includes(character) ? '\\\\' + character : character).join('')
 }
 
 /** Exports only the whitelisted preview contract; never owner IDs, freshness bindings or secrets. */
