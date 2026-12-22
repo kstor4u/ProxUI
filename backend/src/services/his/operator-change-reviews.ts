@@ -16,7 +16,7 @@ export const hisOperatorChangeReviewInputSchema = z.object({
 export async function listHisOperatorChangeReviews(ownerId: string) {
   if (!Types.ObjectId.isValid(ownerId)) throw new Error('Invalid operator change review owner')
   return HisOperatorChangeReview.find({ ownerId })
-    .select('previewId findingId serviceId kind decision evidence routeSnapshotDigest reviewedAt')
+    .select('previewId findingId serviceId kind decision evidence sourceJobId routeSnapshotDigest reviewedAt')
     .sort({ reviewedAt: -1 }).lean()
 }
 
@@ -36,7 +36,7 @@ export async function saveHisOperatorChangeReview(input: {
     || !observation?.routeSnapshotDigest || !/^[a-f0-9]{64}$/.test(observation.routeSnapshotDigest)
     || !Number.isFinite(observedAt.getTime()) || Date.now() < observedAt.getTime()
     || Date.now() - observedAt.getTime() > 5 * 60 * 1000) {
-    throw new Error('Fresh SWAG route, DNS and TLS observations are required before review')
+    throw new Error('The SWAG observation changed since this preview or is missing/stale; refresh the preview before review')
   }
   const reviewedAt = new Date()
   const filter = { ownerId: input.ownerId, previewId: parsed.data.previewId }
