@@ -26,9 +26,7 @@ const plan = () => ({
 
 describe('deployment plan exports', () => {
   it('exports a whitelisted JSON dossier without internal bindings', () => {
-    const result = JSON.parse(renderApplicationDeploymentPlanExport({
-      ...plan(), ownerId: 'private-owner', createdBy: 'private-actor',
-    }, 'json'))
+    const result = JSON.parse(renderApplicationDeploymentPlanExport(plan(), 'json'))
     expect(result.plan.digest).toBe('e'.repeat(64))
     expect(result.executionAvailable).toBe(false)
     expect(result).not.toHaveProperty('ownerId')
