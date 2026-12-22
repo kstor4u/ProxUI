@@ -38,6 +38,16 @@ export async function listHisAttentionEvents(ownerId: string, filters: HisAttent
   return { events, total, limit: filters.limit, offset: filters.offset }
 }
 
+export function buildHisAttentionDecisionFilter(
+  ownerId: string,
+  eventId: string,
+  expectedLastObservedAt: Date,
+  nextState: 'acknowledged' | 'active',
+) {
+  const allowedStates = nextState === 'acknowledged' ? ['active', 'unknown'] : ['acknowledged', 'resolved']
+  return { ownerId, _id: eventId, lastObservedAt: expectedLastObservedAt, state: { $in: allowedStates } }
+}
+
 async function decideHisAttentionEvent(
   ownerId: string,
   eventId: string,
@@ -47,9 +57,8 @@ async function decideHisAttentionEvent(
   if (!isValidObjectId(eventId) || !ownerId || !Number.isFinite(expectedLastObservedAt.getTime())) {
     throw new HisAttentionDecisionError('invalid', 'Décision d’attention invalide.')
   }
-  const allowedStates = nextState === 'acknowledged' ? ['active', 'unknown'] : ['acknowledged', 'resolved']
   const event = await HisAttentionEvent.findOneAndUpdate(
-    { ownerId, _id: eventId, lastObservedAt: expectedLastObservedAt, state: { $in: allowedStates } },
+    buildHisAttentionDecisionFilter(ownerId, eventId, expectedLastObservedAt, nextState),
     { $set: { state: nextState } },
     { new: true, runValidators: true },
   ).lean().exec()
