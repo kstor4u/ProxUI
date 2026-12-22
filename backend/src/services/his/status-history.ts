@@ -1,6 +1,27 @@
+import { createHash } from 'node:crypto'
 import { Types } from 'mongoose'
 import { HisStatusObservation } from '../../models/HisStatusObservation.js'
 import type { HisAgentJob, HisStatusServiceId } from './client.js'
+
+function swagRouteSnapshotDigest(inventory: NonNullable<HisAgentJob['result']>['result']['routeInventory']): string {
+  const snapshot = {
+    status: inventory.status,
+    domains: [...inventory.domains].map((domain) => domain.toLowerCase()).sort(),
+    routes: (inventory.routes ?? []).map((route) => ({
+      domain: route.domain.toLowerCase(),
+      serviceId: route.serviceId,
+      certificateCoverage: route.certificateCoverage,
+      dnsStatus: route.dnsStatus,
+    })).sort((a, b) => a.domain.localeCompare(b.domain) || String(a.serviceId).localeCompare(String(b.serviceId))),
+    certificates: inventory.certificates.map((certificate) => ({
+      name: certificate.name.toLowerCase(),
+      expiresAt: certificate.expiresAt,
+      state: certificate.state,
+      domains: [...(certificate.domains ?? [])].map((domain) => domain.toLowerCase()).sort(),
+    })).sort((a, b) => a.name.localeCompare(b.name)),
+  }
+  return createHash('sha256').update(JSON.stringify(snapshot)).digest('hex')
+}
 
 export async function recordHisStatusObservation(ownerId: string, job: HisAgentJob) {
   if (!Types.ObjectId.isValid(ownerId)) throw new Error('Invalid owner id')
@@ -17,6 +38,7 @@ export async function recordHisStatusObservation(ownerId: string, job: HisAgentJ
     observedAt: new Date(result.observedAt),
     ...(inventory ? {
       routeInventoryStatus: inventory.status,
+      routeSnapshotDigest: swagRouteSnapshotDigest(inventory),
       routeCount: inventory.routes?.length ?? inventory.domains.length,
       uncoveredRouteCount: inventory.routes?.filter((route) => route.certificateCoverage === 'not_covered').length ?? 0,
       unknownRouteCount: inventory.routes?.filter((route) => route.certificateCoverage === 'unknown').length ?? 0,
