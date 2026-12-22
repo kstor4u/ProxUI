@@ -39,7 +39,7 @@ Repeat for the frontend image. Obtain the exact digests from the published relea
 
 1. Check out a reviewed release tag and verify its published SHA256SUMS and cosign signatures.
 2. Copy backend/.env.example to backend/.env; keep the file root-owned and mode 0600.
-3. Copy deployment/.env.example to deployment/.env. Set PROXUI_BACKEND_IMAGE and PROXUI_FRONTEND_IMAGE to the immutable digest references from the verified IMAGE_DIGESTS.txt. Authenticate Docker to GHCR before pulling.
+3. Copy deployment/.env.example to deployment/.env. Set PROXUI_BACKEND_IMAGE and PROXUI_FRONTEND_IMAGE to the immutable digest references from the verified IMAGE_DIGESTS.txt, and PROXUI_MONGODB_IMAGE to a reviewed official MongoDB image digest. Authenticate Docker to GHCR before pulling.
 4. Generate independent values for SESSION_SECRET and PROXOS_ENCRYPTION_KEY. Store protected recovery copies offline and outside the ProxUI host.
 5. Set NODE_ENV=production, the exact HTTPS FRONTEND_ORIGIN, the private Compose MONGODB_URI, and the narrowest possible PROXMOX_ALLOWED_CIDRS.
 6. Keep BOOTSTRAP_ADMIN_ENABLED=false except during the protected first-admin setup window. Disable it immediately after creating the administrator.
