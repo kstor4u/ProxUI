@@ -163,3 +163,5 @@ La V0.7 reprend les meilleures idées de ces projets sans dupliquer leurs périm
 - [x] Brouillons de plans de correction DNS/TLS/routes, typés, digestés, idempotents, expirables et strictement non exécutables.
 
 - [x] Décision administrateur liée au digest d'un brouillon : revue manuelle ou rejet, atomique, auditée et sans déverrouillage d'exécution.
+
+- [x] Export Markdown copiable du dossier de revue manuelle, avec digest, proposition, préconditions, impacts et retour arrière.
