@@ -18,7 +18,7 @@ import {
 
 const ownerId = '507f1f77bcf86cd799439011'
 const otherOwnerId = '507f1f77bcf86cd799439012'
-const secretRef = '123e4567-e89b-42d3-a456-426614174000'
+const secretRef = '00000000-0000-4000-8000-000000000001'
 function query(value: unknown) {
   return { select: vi.fn().mockReturnThis(), sort: vi.fn().mockReturnThis(), lean: vi.fn().mockResolvedValue(value) }
 }
