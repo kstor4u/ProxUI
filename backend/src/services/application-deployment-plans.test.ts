@@ -41,7 +41,7 @@ describe('application deployment plans', () => {
     const result = await persistApplicationDeploymentPreview(ownerId, actorId, key, preview(), freshness(), now)
     expect(result.reused).toBe(false)
     expect(create).toHaveBeenCalledWith(expect.objectContaining({
-      ownerId, createdBy: actorId, idempotencyKey: key, status: 'preview', executionAvailable: undefined,
+      ownerId, createdBy: actorId, idempotencyKey: key, status: 'preview', preview: expect.objectContaining({ executionAvailable: false }),
     }))
   })
 
