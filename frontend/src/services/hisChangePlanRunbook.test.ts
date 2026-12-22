@@ -30,11 +30,19 @@ describe('HIS operator change plan runbook', () => {
     expect(runbook).not.toContain('ssh ')
     const staleRunbook = buildHisOperatorChangePlanRunbook({
       previewId: 'stale-preview', findingId: 'f', serviceId: 'swag', kind: 'dns-record-review',
-      planDigest: 'e'.repeat(64), sourceJobId: '33333333-3333-4333-8333-333333333333', routeSnapshotDigest: 'f'.repeat(64),
+      planDigest: 'e'.repeat(64), staleReason: 'snapshot-changed', staleAt: '2026-12-22T08:30:00.000Z', sourceJobId: '33333333-3333-4333-8333-333333333333', routeSnapshotDigest: 'f'.repeat(64),
       proposal: {}, preconditions: [], impacts: [], rollback: 'Rollback', status: 'stale', executionAvailable: false,
       expiresAt: '2026-12-29T00:00:00.000Z',
     })
-    expect(staleRunbook).toContain('Motif d’invalidation : l’observation SWAG est absente, périmée ou son empreinte ne correspond plus')
+    expect(staleRunbook).toContain('Motif d’invalidation : empreinte SWAG différente de celle de la revue')
+    expect(staleRunbook).toContain('Date d’invalidation : 2026-12-22T08:30:00.000Z')
+    const superseded = buildHisOperatorChangePlanRunbook({
+      previewId: 'p', findingId: 'f', serviceId: 'swag', kind: 'dns-record-review', planDigest: '1'.repeat(64),
+      sourceJobId: '44444444-4444-4444-8444-444444444444', routeSnapshotDigest: '2'.repeat(64),
+      staleReason: 'observation-superseded', proposal: {}, preconditions: [], impacts: [], rollback: 'Rollback',
+      status: 'stale', executionAvailable: false, expiresAt: '2026-12-29T00:00:00.000Z',
+    })
+    expect(superseded).toContain('une nouvelle sonde SWAG est arrivée après la revue')
   })
 
   it('escapes newlines and markdown table separators from proposal values', () => {
