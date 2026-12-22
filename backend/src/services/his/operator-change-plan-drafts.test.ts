@@ -27,7 +27,7 @@ const request = {
 }
 const acceptedReview = {
   ownerId, previewId, findingId: 'route-dns:app.example.com', serviceId: 'swag',
-  kind: 'dns-record-review', decision: 'accepted_for_planning',
+  kind: 'dns-record-review', decision: 'accepted_for_planning', reviewedAt: new Date(),
 }
 
 function queryResult(value: unknown) {
@@ -76,6 +76,15 @@ describe('HIS operator change plan drafts', () => {
       ownerId, actorId, previewId,
       request: { ...request, proposal: { ...request.proposal, recordName: 'other.example.com' } },
     })).rejects.toMatchObject({ code: 'invalid' })
+  })
+
+  it('rejects accepted reviews older than 24 hours or dated in the future', async () => {
+    findReview.mockReturnValue({ lean: () => Promise.resolve({ ...acceptedReview, reviewedAt: new Date(Date.now() - 24 * 60 * 60 * 1000 - 1) }) })
+    await expect(createHisOperatorChangePlanDraft({ ownerId, actorId, previewId, request }))
+      .rejects.toMatchObject({ code: 'expired' })
+    findReview.mockReturnValue({ lean: () => Promise.resolve({ ...acceptedReview, reviewedAt: new Date(Date.now() + 60_000) }) })
+    await expect(createHisOperatorChangePlanDraft({ ownerId, actorId, previewId, request }))
+      .rejects.toMatchObject({ code: 'expired' })
   })
 
   it('validates TLS SAN and safe SWAG route filenames', async () => {

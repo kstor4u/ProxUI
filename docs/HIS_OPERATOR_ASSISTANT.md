@@ -84,3 +84,7 @@ Un administrateur peut ensuite enregistrer une décision liée au digest exact d
 ### Export du dossier de revue manuelle
 
 L'interface peut copier un dossier Markdown contenant le digest, la proposition explicite, les préconditions, les impacts et le retour arrière. Les valeurs sont normalisées pour éviter qu'un champ injecté ne crée de nouvelles lignes ou sections. Le document rappelle l'absence d'exécution et n'inclut ni commande, ni secret, ni action automatique.
+
+### Fraîcheur de l'acceptation pour planification
+
+L'acceptation d'une prévisualisation est valable 24 heures au maximum pour créer un brouillon de correction. Une acceptation future, absente ou plus ancienne est refusée : l'administrateur doit actualiser les observations, régénérer la prévisualisation et examiner de nouveau le constat. Cette limite ne remplace pas la vérification des préconditions et ne rend jamais le brouillon exécutable.
