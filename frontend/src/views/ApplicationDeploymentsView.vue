@@ -7,6 +7,8 @@ import {
   getApplicationDeploymentPlan,
   listApplicationDeploymentPlans,
   createApplicationDeploymentPreview,
+  createApplicationDeploymentPreviewBatch,
+  type ApplicationDeploymentBatchPreviewResult,
   approveApplicationDeploymentPlan,
   listApplicationDeploymentPlanEvents,
   type ApplicationDeploymentPlanEvent,
@@ -36,6 +38,8 @@ const serverId = ref('')
 const nodeName = ref('')
 const nodeOptions = ref<string[]>([])
 const guestId = ref(100)
+const batchGuestIds = ref('')
+const batchResults = ref<ApplicationDeploymentBatchPreviewResult[]>([])
 const approvalConfirmation = ref('')
 
 async function loadNodes(serverIdValue: string) {
@@ -120,9 +124,29 @@ async function createPreview() {
     const parameters = collectParameters()
     const separator = templateSelection.value.lastIndexOf('@')
     if (separator <= 0) throw new Error('template-selection')
-    const result = await createApplicationDeploymentPreview({ templateId: templateSelection.value.slice(0, separator), appVersion: templateSelection.value.slice(separator + 1), serverId: serverId.value, node: nodeName.value.trim(), guestId: guestId.value, parameters })
-    await load()
-    await openPlan(result.plan)
+    const templateId = templateSelection.value.slice(0, separator)
+    const appVersion = templateSelection.value.slice(separator + 1)
+    const ids = batchGuestIds.value.trim() ? batchGuestIds.value.split(/[,;\\s]+/).filter(Boolean).map(Number) : []
+    if (ids.length) {
+      if (ids.length > 10 || ids.some((id) => !Number.isSafeInteger(id) || id < 100) || new Set(ids).size !== ids.length) {
+        throw new Error('batch-targets')
+      }
+      const result = await createApplicationDeploymentPreviewBatch({
+        templateId, appVersion, serverId: serverId.value, node: nodeName.value.trim(), guestIds: ids, parameters,
+      })
+      batchResults.value = result.results
+      await load()
+      const firstPlan = result.results.find((item) => item.planId)
+      const selectedPlan = firstPlan ? plans.value.find((item) => item._id === firstPlan.planId) : undefined
+      if (selectedPlan) await openPlan(selectedPlan)
+    } else {
+      batchResults.value = []
+      const result = await createApplicationDeploymentPreview({
+        templateId, appVersion, serverId: serverId.value, node: nodeName.value.trim(), guestId: guestId.value, parameters,
+      })
+      await load()
+      await openPlan(result.plan)
+    }
   } catch (cause) { error.value = apiError(cause, t('Impossible de créer cette prévisualisation.')) }
   finally { creating.value = false }
 }
@@ -182,6 +206,7 @@ onMounted(async () => { await Promise.all([load(), loadOptions()]) })
         <label>{{ t('Serveur Proxmox') }}<select v-model="serverId" required><option v-for="server in servers" :key="server.id" :value="server.id">{{ server.name }}</option></select></label>
         <label>{{ t('Nœud Proxmox') }}<select v-model="nodeName" required><option v-for="node in nodeOptions" :key="node" :value="node">{{ node }}</option></select></label>
         <label>{{ t('ID VM/CT cible') }}<input v-model.number="guestId" type="number" min="100" max="999999999" step="1" required /></label>
+        <label class="batch-targets">{{ t('Plusieurs IDs VM/CT (optionnel, 10 maximum)') }}<input v-model="batchGuestIds" type="text" maxlength="120" placeholder="204, 205, 206" autocomplete="off" /></label>
         <div v-if="selectedTemplate?.spec.parameters.length" class="parameter-fields">
           <h3>{{ t('Paramètres déclarés') }}</h3>
           <label v-for="parameter in selectedTemplate.spec.parameters" :key="parameter.key" class="parameter-field">
@@ -196,6 +221,16 @@ onMounted(async () => { await Promise.all([load(), loadOptions()]) })
         </div>
         <button class="primary-button" type="submit" :disabled="creating">{{ t(creating ? 'Collecte en cours…' : 'Créer la prévisualisation') }}</button>
       </form>
+      <div v-if="batchResults.length" class="batch-results">
+        <h3>{{ t('Résultats du lot') }}</h3>
+        <ul><li v-for="result in batchResults" :key="result.index">
+          <strong>{{ t('Cible') }} {{ result.index + 1 }}:</strong> {{ result.status }}
+          <span v-if="result.planStatus"> · {{ statusLabel(result.planStatus) }}</span>
+          <small v-if="result.blockers?.length"> · {{ t('Bloqueurs') }}: {{ result.blockers.join(', ') }}</small>
+          <small v-if="result.unknowns?.length"> · {{ t('Inconnus') }}: {{ result.unknowns.join(', ') }}</small>
+          <small v-if="result.error"> · {{ result.error }}</small>
+        </li></ul>
+      </div>
     </section>
     <section class="panel">
       <div class="section-heading">
@@ -269,6 +304,9 @@ onMounted(async () => { await Promise.all([load(), loadOptions()]) })
 <style scoped>
 .preview-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:.8rem;align-items:end}
 .preview-form label{display:grid;gap:.35rem}
+.preview-form .batch-targets{grid-column:1/-1}
+.batch-results{margin-top:1rem}
+.batch-results ul{display:grid;gap:.4rem;padding-left:1.2rem}
 .parameter-fields{grid-column:1/-1;display:grid;gap:.65rem}
 .parameter-field{display:grid;gap:.35rem}
 .parameter-field span{display:grid;gap:.2rem}
