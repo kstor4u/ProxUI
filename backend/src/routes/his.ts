@@ -16,6 +16,7 @@ import { findDuplicateHisRuntimeInstances, resolveHisRuntimeState } from '../ser
 import { listHisReconciliationRecords, recordHisReconciliationDecision } from '../services/his/reconciliation-records.js'
 import { acknowledgeHisOperatorFinding, hisOperatorReviewInputSchema, listHisOperatorReviews } from '../services/his/operator-reviews.js'
 import { listHisStatusObservations, recordHisStatusObservation } from '../services/his/status-history.js'
+import { hisBackupPolicyInputSchema, listHisBackupPolicies, saveHisBackupPolicy } from '../services/his/backup-policies.js'
 import { approveHisOperationPlan, cancelHisOperationPlan, createHisOperationPlan, getHisOperationPlan, HisOrchestrationError, rejectHisOperationPlan, requestHisPlanExecution } from '../services/his/orchestration.js'
 import {
   getHisAgentStatus,
@@ -433,6 +434,38 @@ hisRouter.get('/jobs/:jobId', requireAdmin, asyncHandler(async (req, res) => {
   }
 }))
 
+
+hisRouter.get('/backup-policies', asyncHandler(async (req, res) => {
+  const ownerId = req.session.userId
+  if (!ownerId) { res.status(401).json({ error: 'Authentification requise.' }); return }
+  const policies = await listHisBackupPolicies(ownerId)
+  res.setHeader('Cache-Control', 'no-store')
+  res.json({ policies })
+}))
+
+hisRouter.put('/backup-policies/:serviceId', requireAdmin, asyncHandler(async (req, res) => {
+  const ownerId = req.session.userId
+  if (!ownerId) { res.status(401).json({ error: 'Authentification requise.' }); return }
+  const parsed = z.object({
+    enabled: z.boolean(),
+    maxAgeDays: z.number().int().min(1).max(365),
+    minimumArchives: z.number().int().min(1).max(100),
+  }).strict().safeParse(req.body)
+  const policy = parsed.success
+    ? hisBackupPolicyInputSchema.safeParse({ serviceId: req.params.serviceId, ...parsed.data })
+    : parsed
+  if (!policy.success) { res.status(400).json({ error: 'Politique de sauvegarde HIS invalide.' }); return }
+  const saved = await saveHisBackupPolicy({ ownerId, actorId: ownerId, policy: policy.data })
+  await recordAuditEvent(req, {
+    action: 'his.backup.policy',
+    targetType: 'service',
+    targetId: policy.data.serviceId,
+    targetLabel: policy.data.serviceId,
+    details: { enabled: policy.data.enabled, maxAgeDays: policy.data.maxAgeDays, minimumArchives: policy.data.minimumArchives },
+  })
+  res.setHeader('Cache-Control', 'no-store')
+  res.json({ policy: saved })
+}))
 
 hisRouter.get('/operator-reviews', asyncHandler(async (req, res) => {
   const ownerId = req.session.userId

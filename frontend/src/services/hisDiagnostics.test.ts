@@ -78,6 +78,26 @@ describe('HIS operator diagnostics', () => {
     expect(findings.map((finding) => finding.id)).not.toContain('backup-retention-thin:docker:fresh')
   })
 
+  it('uses the owner-configured age and archive-count policy and supports disabling it', () => {
+    const now = Date.parse('2026-12-22T01:00:00.000Z')
+    const results = {
+      docker: [{ key: 'target', label: 'Docker VM 103', backups: [
+        { volid: 'backup/one', ctime: Math.floor((now - 4 * 86_400_000) / 1000) },
+        { volid: 'backup/two', ctime: Math.floor((now - 5 * 86_400_000) / 1000) },
+      ] }],
+    }
+    const strict = buildHisOperatorFindings({}, results, {}, now, [], {
+      docker: { enabled: true, maxAgeDays: 2, minimumArchives: 3 },
+    })
+    expect(strict.map((finding) => finding.id)).toContain('backup-stale:docker:target')
+    expect(strict.map((finding) => finding.id)).toContain('backup-retention-thin:docker:target')
+    const disabled = buildHisOperatorFindings({}, results, {}, now, [], {
+      docker: { enabled: false, maxAgeDays: 1, minimumArchives: 20 },
+    })
+    expect(disabled.some((finding) => finding.id.startsWith('backup-stale:'))).toBe(false)
+    expect(disabled.some((finding) => finding.id.startsWith('backup-retention-thin:'))).toBe(false)
+  })
+
   it('does not interpret missing or future archive timestamps as a fresh backup', () => {
     const now = Date.parse('2026-12-22T01:00:00.000Z')
     const findings = buildHisOperatorFindings({}, {

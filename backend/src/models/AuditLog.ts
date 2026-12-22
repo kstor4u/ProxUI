@@ -22,6 +22,7 @@ export type AuditAction =
   | 'his.status.request'
   | 'his.preflight.request'
   | 'his.operator.review'
+  | 'his.backup.policy'
 
 interface AuditLogRecord {
   actorId?: string
@@ -48,7 +49,7 @@ const auditLogSchema = new Schema<AuditLogRecord>({
       'proxmox.guest.start', 'proxmox.guest.shutdown', 'proxmox.guest.reboot',
       'proxmox.snapshot.create', 'proxmox.snapshot.delete', 'proxmox.snapshot.rollback',
       'proxmox.backup.create', 'proxmox.backup.restore', 'proxmox.guest.create', 'proxmox.guest.config.update',
-      'his.status.request', 'his.preflight.request', 'his.operator.review',
+      'his.status.request', 'his.preflight.request', 'his.operator.review', 'his.backup.policy',
     ],
     required: true,
     index: true,
