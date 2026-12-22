@@ -5,7 +5,8 @@ export type ApplicationDependencyResolutionStatus = 'resolved' | 'missing' | 've
 function parseVersion(value: string): [number, number, number] | null {
   const match = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.exec(value)
   if (!match) return null
-  return [Number(match[1]), Number(match[2]), Number(match[3])]
+  const parts = [Number(match[1]), Number(match[2]), Number(match[3])]
+  return parts.every(Number.isSafeInteger) ? parts as [number, number, number] : null
 }
 
 function compareVersion(a: [number, number, number], b: [number, number, number]): number {
@@ -43,11 +44,16 @@ export function resolveApplicationDependencies(input: {
   catalog: ApplicationDependencyNode[]
   root: { appId: string; version: string }
 }) {
+  if (!Array.isArray(input.catalog) || !input.root
+    || !/^[a-z0-9][a-z0-9.-]{0,95}$/.test(input.root.appId) || !parseVersion(input.root.version)) {
+    return { status: 'unsupported' as const, order: [], selected: {}, issue: { appId: input.root?.appId ?? '' } }
+  }
   const catalog = new Map<string, ApplicationDependencyNode[]>()
   const definitionKeys = new Set<string>()
   for (const entry of input.catalog) {
-    if (!/^[a-z0-9][a-z0-9.-]{0,95}$/.test(entry.appId) || !parseVersion(entry.version)) {
-      return { status: 'unsupported' as const, order: [], selected: {}, issue: { appId: entry.appId, version: entry.version } }
+    if (!entry || !/^[a-z0-9][a-z0-9.-]{0,95}$/.test(entry.appId) || !parseVersion(entry.version)
+      || !Array.isArray(entry.dependencies)) {
+      return { status: 'unsupported' as const, order: [], selected: {}, issue: { appId: typeof entry?.appId === 'string' ? entry.appId : '', version: typeof entry?.version === 'string' ? entry.version : undefined } }
     }
     const definitionKey = entry.appId + '@' + entry.version
     if (definitionKeys.has(definitionKey)) {
@@ -93,7 +99,14 @@ export function resolveApplicationDependencies(input: {
     if (visited.has(key)) return true
     selected.set(entry.appId, entry.version)
     visiting.push(entry.appId)
-    for (const dependency of [...entry.dependencies].sort((a, b) => a.appId.localeCompare(b.appId))) {
+    for (const dependency of [...entry.dependencies].sort((a, b) => String(a?.appId).localeCompare(String(b?.appId)))) {
+      if (!dependency || !/^[a-z0-9][a-z0-9.-]{0,95}$/.test(dependency.appId)
+        || typeof dependency.versionConstraint !== 'string'
+        || (dependency.versionConstraint !== '*' && !parseVersion(dependency.versionConstraint.replace(/^(?:\^|~|>=|<=|>|<)/, '')))) {
+        status = 'unsupported'
+        issue = { appId: entry.appId, dependency: String(dependency?.appId ?? 'invalid') }
+        return false
+      }
       const candidates = catalog.get(dependency.appId)
       if (!candidates?.length) {
         status = 'missing'
