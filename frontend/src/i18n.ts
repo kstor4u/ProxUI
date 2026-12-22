@@ -750,7 +750,6 @@ const english: Record<string, string> = {
   'Correspondance invité inconnue': 'Guest mapping unknown',
   'Certificat associé': 'Associated certificate',
   'Plusieurs certificats possibles': 'Multiple possible certificates',
-  'SAN incohérent avec la couverture TLS': 'SAN does not match TLS coverage',
   'Route sans certificat couvrant': 'Route has no covering certificate',
   'Association certificat inconnue': 'Certificate association unknown',
   'Plusieurs invités possibles': 'Multiple possible guests',
