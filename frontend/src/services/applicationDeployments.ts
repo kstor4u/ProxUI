@@ -9,6 +9,8 @@ export type ApplicationDeploymentPlan = {
   createdAt: string
   approvedAt?: string | null
   approvedDigest?: string | null
+  revokedAt?: string | null
+  revokedDigest?: string | null
   preview: {
     template: { templateId: string; appId: string; version: string; digest: string }
     target: { serverId: string; node: string; guestType: 'qemu' | 'lxc'; guestId: number }
@@ -159,6 +161,18 @@ export async function createApplicationDeploymentPreviewBatch(input: {
         idempotencyKey: crypto.randomUUID(),
       })),
     },
+  )
+  return response.data
+}
+
+export async function revokeApplicationDeploymentPlanApproval(input: {
+  planId: string
+  expectedPlanDigest: string
+  confirmation: string
+}) {
+  const response = await api.post<{ plan: ApplicationDeploymentPlan; executionAvailable: false }>(
+    '/catalog/deployments/' + encodeURIComponent(input.planId) + '/revoke-approval',
+    { expectedPlanDigest: input.expectedPlanDigest, confirmation: input.confirmation },
   )
   return response.data
 }
