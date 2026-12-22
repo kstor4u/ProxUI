@@ -20,6 +20,7 @@ export type ApplicationDeploymentPreviewInput = {
       ports: Array<{ protocol: 'tcp' | 'udp'; hostPort?: number; guestPort: number }>
       volumes: Array<{ storageClass: string; sizeGiB: number; mountPath: string }>
       dependencies: Array<{ appId: string; versionConstraint: string }>
+      backupPolicy?: { required: boolean; maxAgeDays?: number; minimumArchives?: number }
     }
   }
   catalog: {
@@ -42,7 +43,7 @@ export type ApplicationDeploymentPreviewInput = {
     architecture?: string
     availableVcpu?: number
     availableMemoryMiB?: number
-    storageClasses?: Array<{ id: string; availableGiB: number }>
+    storageClasses?: Array<{ id: string; type?: string; availableGiB: number }>
     bridges?: Array<{ name: string; vlanAware?: boolean }>
     existingGuestIds?: number[]
     usedHostPorts?: string[]
@@ -51,6 +52,7 @@ export type ApplicationDeploymentPreviewInput = {
   dependencyCatalog?: ApplicationDependencyNode[]
   backupPolicyStatus?: 'compliant' | 'not_required' | 'non_compliant' | 'unknown'
   backupPolicyDigest?: string
+  parameterDigest?: string
   now?: Date
 }
 
@@ -93,7 +95,7 @@ export function buildApplicationDeploymentPreview(input: ApplicationDeploymentPr
       proxmoxVersion: inventory.proxmoxVersion,
       architecture: inventory.architecture,
       guestType: spec.guestType,
-      availableStorageTypes: inventory.storageClasses?.map((item) => item.id),
+      availableStorageTypes: inventory.storageClasses?.map((item) => item.type ?? item.id),
       availableBridges: inventory.bridges?.map((item) => item.name),
     },
   })
@@ -194,11 +196,13 @@ export function buildApplicationDeploymentPreview(input: ApplicationDeploymentPr
         : 'Application dependencies are missing, conflicting, cyclic or unsupported.',
   })
 
-  const backupPolicy = input.backupPolicyStatus ?? 'unknown'
+  const backupPolicy = input.backupPolicyStatus ?? (spec.backupPolicy?.required === false ? 'not_required' : 'unknown')
   if (input.backupPolicyDigest !== undefined && !/^[a-f0-9]{64}$/.test(input.backupPolicyDigest)) {
     throw new Error('Invalid deployment preview policy digest')
   }
   const policyDigest = input.backupPolicyDigest ?? createHash('sha256').update(JSON.stringify({ backupPolicy }), 'utf8').digest('hex')
+  const parameterDigest = input.parameterDigest ?? createHash('sha256').update('{}', 'utf8').digest('hex')
+  if (!/^[a-f0-9]{64}$/.test(parameterDigest)) throw new Error('Invalid deployment preview parameter digest')
   checks.push({
     code: 'backup-policy',
     state: backupPolicy === 'compliant' || backupPolicy === 'not_required' ? 'passed'
@@ -216,6 +220,7 @@ export function buildApplicationDeploymentPreview(input: ApplicationDeploymentPr
     catalogDigest: catalog.definitionDigest,
     inventoryDigest: inventory.snapshotDigest,
     policyDigest,
+    parameterDigest,
     target: { serverId: inventory.serverId, node: inventory.node, guestId: target.guestId },
     backupPolicy,
     dependencyResolution: dependencies ?? null,
@@ -231,6 +236,7 @@ export function buildApplicationDeploymentPreview(input: ApplicationDeploymentPr
     inventoryDigest: inventory.snapshotDigest,
     catalogDigest: catalog.definitionDigest,
     policyDigest,
+    parameterDigest,
     planDigest,
     generatedAt: now.toISOString(),
     expiresAt: expiresAt.toISOString(),
