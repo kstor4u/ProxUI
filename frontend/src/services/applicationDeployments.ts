@@ -7,6 +7,8 @@ export type ApplicationDeploymentPlan = {
   staleReasons: string[]
   expiresAt: string
   createdAt: string
+  approvedAt?: string | null
+  approvedDigest?: string | null
   preview: {
     template: { templateId: string; appId: string; version: string; digest: string }
     target: { serverId: string; node: string; guestType: 'qemu' | 'lxc'; guestId: number }
