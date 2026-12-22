@@ -73,16 +73,22 @@ async function rotate() {
   if (serverConflicts || secretConflicts) throw new Error('Concurrent credential updates detected; rerun after inspecting the instance.')
 
   const expectedPrefix = env.PROXOS_ENCRYPTION_ACTIVE_KEY_ID + ':'
-  const verifyServers = ServerConnection.find({}).select('+encryptedTokenSecret').cursor()
+  let serversVerified = 0
+  const verifyServers = ServerConnection.find({}).select('+encryptedTokenSecret +encryptionIv +encryptionAuthTag').cursor()
   for await (const server of verifyServers) {
     if (!server.encryptedTokenSecret.startsWith(expectedPrefix)) throw new Error('A Proxmox credential was not encrypted with the active key.')
+    decryptSecret({ ciphertext: server.encryptedTokenSecret, iv: server.encryptionIv, authTag: server.encryptionAuthTag })
+    serversVerified += 1
   }
-  const verifySecrets = ApplicationSecret.find({}).select('+ciphertext').cursor()
+  let secretsVerified = 0
+  const verifySecrets = ApplicationSecret.find({}).select('+ciphertext +iv +authTag').cursor()
   for await (const secret of verifySecrets) {
     if (!secret.ciphertext.startsWith(expectedPrefix)) throw new Error('An application secret was not encrypted with the active key.')
+    decryptSecret({ ciphertext: secret.ciphertext, iv: secret.iv, authTag: secret.authTag })
+    secretsVerified += 1
   }
 
-  process.stdout.write(JSON.stringify({ serversScanned, serversRotated, applicationSecretsScanned: secretsScanned, applicationSecretsRotated: secretsRotated }) + '\n')
+  process.stdout.write(JSON.stringify({ serversScanned, serversRotated, serversVerified, applicationSecretsScanned: secretsScanned, applicationSecretsRotated: secretsRotated, applicationSecretsVerified: secretsVerified }) + '\n')
 }
 
 try {
