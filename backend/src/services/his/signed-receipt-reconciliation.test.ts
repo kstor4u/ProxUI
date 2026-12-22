@@ -10,6 +10,7 @@ import { buildHisReconciliationReceiptFromSignedAdapter } from './signed-receipt
 
 const planTarget = { serverId: '507f1f77bcf86cd799439011', guestType: 'ct' as const, guestId: 114, instanceId: 'proxui-1' }
 const receipt = {
+  protocolVersion: 2 as const,
   adapterId: 'his-local',
   adapterVersion: '1.2.3',
   nonce: 'c'.repeat(64),
