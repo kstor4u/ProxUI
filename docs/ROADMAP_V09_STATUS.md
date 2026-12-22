@@ -41,10 +41,10 @@
 |---|---|---|
 | D1 Contrat de capacités déclaratives HIS plan-only | Livré | #185 |
 | D2 Adaptateur HIS status/plan-only | Partiel | Contrat plan-only livré (#185) ; comparaison complète catalogue local/ProxUI à terminer. |
-| D3 Protocole d'agent signé et cible-lié | Livré (contrat + anti-rejeu) | #201 définit les enveloppes Ed25519 target-bound ; #209 persiste les request IDs et nonces uniques avec expiration. Aucun dispatch distant n'est branché. |
+| D3 Protocole d'agent signé et cible-lié | Livré (contrat + anti-rejeu + trust) | #201 définit les enveloppes Ed25519 target-bound ; #209 persiste les request IDs/nonces ; #213 et #218 gèrent les clés owner-scoped et leur révocation. Aucun dispatch distant n'est branché. |
 | D4 Reçus signés, postconditions, anti-rejeu et reprise explicite | Livré (réconciliation humaine) | #201 définit les reçus signés ; #209 les persiste avec anti-rejeu ; #212 les relie à la réconciliation V0.6, cible/digest liés et décision humaine explicite. |
 | D5 Simulation et préproduction jetable | Partiel | Simulation disponible ; parcours de préproduction complet à valider. |
-| D6 Révocation, rotation, rollback et arrêt d'urgence | Partiel | #203 documente la rotation Ed25519, révocation deny-first, arrêt d'urgence et récupération ; l'automatisation de ces contrôles reste à intégrer et tester. |
+| D6 Révocation, rotation, rollback et arrêt d'urgence | Partiel renforcé | #203 documente le cycle de vie ; #213/#218 livrent le registre Ed25519, l'activation par empreinte, une seule clé active par instance et la révocation d'urgence. L'arrêt du service distant et le firewall restent des étapes opératoires séparées. |
 
 ## Expérience opérateur (E)
 
@@ -61,9 +61,8 @@
 
 La V0.9 n'est pas encore déclarable terminée. Les principaux bloqueurs de sortie sont :
 - compléter les collecteurs de versions non-GitHub et les contrôles DNS/TLS/quota ;
-- intégrer l'API de cycle de vie des clés (PR #216) et vérifier la révocation effective de bout en bout ;
-- terminer la comparaison opérationnelle HIS/ProxUI plan-only (D2) ;
-- achever la validation de préproduction jetable et la preuve d'arrêt d'urgence.
+- fusionner l'API de comparaison catalogue HIS/ProxUI (PR #220) ;
+- achever la validation de préproduction jetable et tester le parcours d'arrêt d'urgence complet, y compris arrêt du service et firewall.
 
 L'exécution mutatrice distante reste explicitement désactivée.
 
