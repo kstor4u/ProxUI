@@ -44,6 +44,25 @@ const catalogTrustKeysSchema = z.string().default('{}').transform((value, contex
   return result.data
 })
 
+const versionSourceAllowlistSchema = z.string().default('{}').transform((value, context) => {
+  let parsed: unknown
+  try { parsed = JSON.parse(value) } catch {
+    context.addIssue({ code: z.ZodIssueCode.custom, message: 'HIS_VERSION_SOURCE_ALLOWLIST_JSON must be valid JSON.' })
+    return { githubRepositories: [], registryHosts: [], aptPackages: [], serviceIds: [] }
+  }
+  const result = z.object({
+    githubRepositories: z.array(z.string().regex(/^[A-Za-z0-9_.-]+\\/[A-Za-z0-9_.-]+$/)).max(500).default([]),
+    registryHosts: z.array(z.string().regex(/^[A-Za-z0-9.-]{1,253}$/)).max(100).default([]),
+    aptPackages: z.array(z.string().regex(/^[a-z0-9][a-z0-9+.-]{0,127}$/)).max(500).default([]),
+    serviceIds: z.array(z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/)).max(500).default([]),
+  }).strict().safeParse(parsed)
+  if (!result.success) {
+    context.addIssue({ code: z.ZodIssueCode.custom, message: 'HIS_VERSION_SOURCE_ALLOWLIST_JSON has an invalid shape or identifier.' })
+    return { githubRepositories: [], registryHosts: [], aptPackages: [], serviceIds: [] }
+  }
+  return result.data
+})
+
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(3000),
@@ -56,7 +75,7 @@ const envSchema = z.object({
   PROXMOX_TEST_ENDPOINT_ENABLED: z.string().default('false').transform((value) => value === 'true'),
   TELEGRAM_BOT_TOKEN: z.string().default('').refine((value) => !value || /^[0-9]{6,}:[A-Za-z0-9_-]{20,}$/.test(value), 'TELEGRAM_BOT_TOKEN is invalid.'),
   TELEGRAM_USER_MAP: telegramUserMapSchema,
-  PROXUI_CATALOG_TRUST_KEYS_JSON: catalogTrustKeysSchema,
+  PROXUI_CATALOG_TRUST_KEYS_JSON: catalogTrustKeysSchema,\n  HIS_VERSION_SOURCE_ALLOWLIST_JSON: versionSourceAllowlistSchema,
   PROXMOX_ALLOWED_CIDRS: z.string().default('').transform((value) =>
     value.split(',').map((cidr) => cidr.trim()).filter(Boolean),
   ).refine((cidrs) => cidrs.every(isValidIpv4Cidr), 'PROXMOX_ALLOWED_CIDRS must contain valid IPv4 CIDR ranges.'),
