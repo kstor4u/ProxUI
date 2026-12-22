@@ -32,7 +32,26 @@ jobs:
               pending=0
               failed=0
               for row in "${runs[@]}"; do
-                IFS=
+                read -r status conclusion <<< "$row"
+                if [[ "$status" != "completed" ]]; then pending=1; fi
+                if [[ "$status" == "completed" && "$conclusion" != "success" ]]; then failed=1; fi
+              done
+              if (( failed )); then
+                echo "CI failed on the exact release commit."
+                exit 1
+              fi
+              if (( ! pending )); then
+                echo "All tagged-commit CI runs completed successfully."
+                exit 0
+              fi
+            fi
+            sleep 30
+          done
+          echo "Timed out waiting for tagged-commit CI."
+          exit 1
+
+  publish:
+    needs: ci-gate
     name: Build, attest and publish release images
     runs-on: ubuntu-latest
     steps:
