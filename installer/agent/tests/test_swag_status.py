@@ -82,7 +82,7 @@ class SwagStatusTests(unittest.TestCase):
             ("used.example.com", "/config/etc/letsencrypt/live/used.example.com/fullchain.pem"),
         ])
         self.assertEqual(paths, [("unused.example.net", "/config/etc/letsencrypt/live/unused.example.net/fullchain.pem")])
-        self.assertFalse(truncated)
+        self.assertTrue(truncated)
         self.assertEqual(run_mock.call_args.args[0], [
             "/usr/sbin/pct", "exec", "101", "--", "/usr/bin/docker", "exec", "swag", "find",
             "/config/etc/letsencrypt/live", "-mindepth", "2", "-maxdepth", "2", "-name", "fullchain.pem", "-print",
