@@ -44,11 +44,12 @@ describe('HIS operator review records', () => {
   })
 
   it('upserts an acknowledgement scoped to owner and finding', async () => {
-    const row = { ...finding, ownerId, actorId }
+    const row = { ...finding, ownerId, reviewedAt: new Date() }
     const lean = vi.fn().mockResolvedValue(row)
     const select = vi.fn().mockReturnValue({ lean })
     findOneAndUpdate.mockReturnValue({ select })
     await expect(acknowledgeHisOperatorFinding({ ownerId, actorId, finding })).resolves.toBe(row)
+    expect(select).toHaveBeenCalledWith('findingId severity serviceId message detail recommendation reviewedAt')
     expect(findOneAndUpdate).toHaveBeenCalledWith(
       { ownerId, findingId: finding.findingId },
       expect.objectContaining({ $set: expect.objectContaining({ ownerId, actorId, findingId: finding.findingId }) }),
