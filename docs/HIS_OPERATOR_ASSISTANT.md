@@ -39,7 +39,7 @@ La vue de couverture résume le nombre d'archives visibles, la date et l'âge de
 
 ## Prévisualisation de restauration HIS
 
-Depuis une archive listée pour une cible exacte, l'interface peut afficher une prévisualisation locale liée à serverId, nœud, type, VMID et volid. Elle reprend le périmètre et les précautions déclarés au catalogue, puis énumère les vérifications à faire avant une restauration. Elle ne vérifie pas l'intégrité de l'archive, ne réserve pas de nouvel ID et n'appelle aucune API de restauration. Le choix de la cible de restauration, les contrôles de cohérence applicative, l'approbation et l'exécution restent des étapes séparées et non disponibles dans cette prévisualisation.
+Depuis une archive listée pour une cible exacte, l'interface peut afficher une prévisualisation locale liée à serverId, nœud, type, VMID et volid. Elle reprend le périmètre et les précautions déclarés au catalogue, puis énumère les vérifications à faire avant une restauration. Elle évalue uniquement la complétude et la plausibilité des métadonnées Proxmox de date et de taille (`complete`, `incomplete`, `invalid`). Cette évaluation ne vérifie ni le contenu ni l'intégrité de l'archive : `integrityVerified` reste toujours `false`. Elle ne vérifie pas l'intégrité de l'archive, ne réserve pas de nouvel ID et n'appelle aucune API de restauration. Le choix de la cible de restauration, les contrôles de cohérence applicative, l'approbation et l'exécution restent des étapes séparées et non disponibles dans cette prévisualisation.
 
 ## Politique de sauvegarde par service
 
