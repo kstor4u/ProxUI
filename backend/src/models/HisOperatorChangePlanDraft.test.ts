@@ -14,7 +14,6 @@ describe('HIS operator change plan draft indexes', () => {
     )
     expect(index?.[1]).toMatchObject({ unique: true })
   })
-})
 
   it('stores the immutable source job, snapshot and review timestamps', () => {
     expect(HisOperatorChangePlanDraft.schema.path('sourceJobId')).toBeDefined()
@@ -22,3 +21,4 @@ describe('HIS operator change plan draft indexes', () => {
     expect(HisOperatorChangePlanDraft.schema.path('sourceObservedAt')).toBeDefined()
     expect(HisOperatorChangePlanDraft.schema.path('sourceReviewedAt')).toBeDefined()
   })
+})
