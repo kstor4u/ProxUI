@@ -56,7 +56,7 @@ const encryptionKeyringSchema = z.string().default('{}').transform((value, conte
     return {}
   }
   for (const encoded of Object.values(result.data)) {
-    if (Buffer.from(encoded, 'base64').length !== 32) {
+    if (!/^[A-Za-z0-9+/]{43}=$/.test(encoded) || Buffer.from(encoded, 'base64').length !== 32 || Buffer.from(encoded, 'base64').toString('base64') !== encoded) {
       context.addIssue({ code: z.ZodIssueCode.custom, message: 'Every encryption key must decode to exactly 32 bytes.' })
     }
   }
@@ -69,7 +69,7 @@ const envSchema = z.object({
   MONGODB_URI: z.string().default('mongodb://localhost:27017/proxos'),
   FRONTEND_ORIGIN: z.string().url().default('http://localhost:5173'),
   SESSION_SECRET: z.string().min(32, 'SESSION_SECRET must contain at least 32 characters.'),
-  PROXOS_ENCRYPTION_KEY: z.string().default('').refine((value) => !value || Buffer.from(value, 'base64').length === 32, 'PROXOS_ENCRYPTION_KEY must decode to 32 bytes.'),
+  PROXOS_ENCRYPTION_KEY: z.string().default('').refine((value) => !value || /^[A-Za-z0-9+/]{43}=$/.test(value) && Buffer.from(value, 'base64').length === 32 && Buffer.from(value, 'base64').toString('base64') === value, 'PROXOS_ENCRYPTION_KEY must decode to 32 bytes.'),
   PROXOS_ENCRYPTION_KEYRING_JSON: encryptionKeyringSchema,
   PROXOS_ENCRYPTION_ACTIVE_KEY_ID: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/).default('legacy'),
   // Rolling sessions are deliberately capped at seven days.
