@@ -6,9 +6,10 @@ vi.mock('../../models/HisStatusObservation.js', () => ({
 }))
 
 import { listHisStatusObservations, recordHisStatusObservation } from './status-history'
+import type { HisAgentJob } from './client'
 
 const ownerId = '507f1f77bcf86cd799439011'
-const job = {
+const job: HisAgentJob = {
   jobId: '4c7f7b10-8f31-4c0d-b5de-6f7a5b1d1b11',
   requestId: 'a1b2c3d4-e5f6-4789-8abc-123456789012',
   serviceId: 'swag',
