@@ -93,7 +93,7 @@ export async function activateHisAdapterTrustKey(input: {
     ownerId: input.ownerId, keyId: input.keyId, fingerprint: input.expectedFingerprint, status: 'pending',
   }).select('instanceId target').lean()
   if (!pending) throw new HisAdapterTrustKeyError('conflict', 'Pending adapter key was not found.')
-  await assertHisAgentPreprodGate({ ownerId: input.ownerId, instanceId: pending.instanceId, target: pending.target, now })
+  await assertHisAgentPreprodGate({ ownerId: input.ownerId, instanceId: pending.instanceId, target: pending.target, keyFingerprint: input.expectedFingerprint, now })
   let key: Awaited<ReturnType<typeof HisAdapterTrustKey.findOneAndUpdate>>
   try {
     key = await HisAdapterTrustKey.findOneAndUpdate({
@@ -149,13 +149,13 @@ export async function getActiveHisAdapterPublicKey(input: {
     || input.target.instanceId !== input.instanceId || !/^[a-z0-9][a-z0-9._-]{0,63}$/.test(input.keyId)) {
     throw new HisAdapterTrustKeyError('invalid', 'Invalid adapter trust lookup.')
   }
-  await assertHisAgentPreprodGate({ ownerId: input.ownerId, instanceId: input.instanceId, target: input.target, now })
   const record = await HisAdapterTrustKey.findOne({
     ownerId: input.ownerId, keyId: input.keyId, instanceId: input.instanceId,
     target: input.target, status: 'active',
     $or: [{ expiresAt: null }, { expiresAt: { $gt: now } }],
   }).select('+publicKeyPem').lean()
   if (!record) throw new HisAdapterTrustKeyError('revoked', 'No active, unexpired key is trusted for this exact adapter target.')
+  await assertHisAgentPreprodGate({ ownerId: input.ownerId, instanceId: input.instanceId, target: input.target, keyFingerprint: record.fingerprint, now })
   return parseHisAdapterEd25519PublicKey(record.publicKeyPem).key
 }
 
