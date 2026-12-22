@@ -44,7 +44,7 @@ describe('declarative application template DSL', () => {
 
   it('rejects secret defaults, unsafe mount paths and duplicate parameter or volume names', () => {
     const secretDefault = input()
-    secretDefault.parameters[1] = { key: 'SECRET', type: 'secret', required: true, description: 'Secret', defaultValue: 'plaintext' }
+    ;(secretDefault.parameters as Array<Record<string, unknown>>)[1] = { key: 'SECRET', type: 'secret', required: true, description: 'Secret', defaultValue: 'plaintext' }
     expect(applicationDeploymentTemplateInputSchema.safeParse(secretDefault).success).toBe(false)
     const unsafePath = input()
     unsafePath.volumes[0]!.mountPath = '/srv/../etc'
