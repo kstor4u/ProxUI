@@ -10,6 +10,7 @@ import { auditRouter } from './audit.js'
 import { hostNetworkRouter } from './host-network.js'
 import { hisRouter } from './his.js'
 import { notificationsRouter } from './notifications.js'
+import { hisAttentionRouter } from './his-attention.js'
 
 export const apiRouter = Router()
 apiRouter.use('/health', healthRouter)
@@ -23,3 +24,4 @@ apiRouter.use('/audit', auditRouter)
 apiRouter.use('/host-network', hostNetworkRouter)
 apiRouter.use('/his', hisRouter)
 apiRouter.use('/notifications', notificationsRouter)
+apiRouter.use('/his/attention', hisAttentionRouter)
