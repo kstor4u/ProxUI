@@ -15,7 +15,7 @@ const nonce = 'b'.repeat(64)
 
 function request() {
   return signAdapterPlanRequest({
-    protocolVersion: 1, kind: 'plan-request', requestId: randomUUID(), nonce,
+    protocolVersion: 2, kind: 'plan-request', requestId: randomUUID(), nonce,
     issuedAt: new Date(now.getTime() - 1000).toISOString(),
     expiresAt: new Date(now.getTime() + 60000).toISOString(), adapterId, adapterVersion, target, planDigest,
   }, privateKey)
@@ -45,13 +45,13 @@ describe('signed HIS adapter contracts', () => {
 
   it('rejects expired, overlong and future-issued requests', () => {
     const expired = signAdapterPlanRequest({
-      protocolVersion: 1, kind: 'plan-request', requestId: randomUUID(), nonce: 'd'.repeat(64),
+      protocolVersion: 2, kind: 'plan-request', requestId: randomUUID(), nonce: 'd'.repeat(64),
       issuedAt: new Date(now.getTime() - 120000).toISOString(),
       expiresAt: new Date(now.getTime() - 1000).toISOString(), adapterId, adapterVersion, target, planDigest,
     }, privateKey)
     expect(() => verifyAdapterPlanRequest(expired, { publicKey, expectedTarget: target, expectedAdapterId: adapterId, expectedAdapterVersion: adapterVersion, now })).toThrow()
     const tooLong = signAdapterPlanRequest({
-      protocolVersion: 1, kind: 'plan-request', requestId: randomUUID(), nonce: 'e'.repeat(64),
+      protocolVersion: 2, kind: 'plan-request', requestId: randomUUID(), nonce: 'e'.repeat(64),
       issuedAt: new Date(now.getTime() - 600000).toISOString(),
       expiresAt: new Date(now.getTime() + 60000).toISOString(), adapterId, adapterVersion, target, planDigest,
     }, privateKey)
@@ -61,7 +61,7 @@ describe('signed HIS adapter contracts', () => {
   it('verifies signed receipts against request, target, digest and atomic replay consumption', async () => {
     const requestId = randomUUID()
     const receipt = signAdapterReceipt({
-      protocolVersion: 1, kind: 'plan-receipt', receiptId: randomUUID(), requestId, nonce,
+      protocolVersion: 2, kind: 'plan-receipt', receiptId: randomUUID(), requestId, nonce,
       observedAt: now.toISOString(), adapterId, adapterVersion, target, planDigest, effectState: 'verified_complete',
       postconditions: [{ id: 'service-ready', status: 'passed', evidenceDigest: 'f'.repeat(64) }],
     }, privateKey)
@@ -81,7 +81,7 @@ describe('signed HIS adapter contracts', () => {
   it('rejects receipts from a different adapter identity or version', async () => {
     const requestId = randomUUID()
     const receipt = signAdapterReceipt({
-      protocolVersion: 1, kind: 'plan-receipt', receiptId: randomUUID(), requestId, nonce,
+      protocolVersion: 2, kind: 'plan-receipt', receiptId: randomUUID(), requestId, nonce,
       observedAt: now.toISOString(), adapterId, adapterVersion, target, planDigest,
       effectState: 'ambiguous', postconditions: [],
     }, privateKey)
@@ -93,7 +93,7 @@ describe('signed HIS adapter contracts', () => {
 
   it('bounds receipt postconditions before signing', () => {
     expect(() => signAdapterReceipt({
-      protocolVersion: 1, kind: 'plan-receipt', receiptId: randomUUID(), requestId: randomUUID(), nonce,
+      protocolVersion: 2, kind: 'plan-receipt', receiptId: randomUUID(), requestId: randomUUID(), nonce,
       observedAt: now.toISOString(), adapterId, adapterVersion, target, planDigest,
       effectState: 'ambiguous',
       postconditions: Array.from({ length: 33 }, (_, index) => ({ id: 'check-' + index, status: 'unknown' })),
@@ -102,7 +102,7 @@ describe('signed HIS adapter contracts', () => {
 
   it('rejects stale receipts and unknown postcondition outcomes', async () => {
     const receipt = signAdapterReceipt({
-      protocolVersion: 1, kind: 'plan-receipt', receiptId: randomUUID(), requestId: randomUUID(), nonce,
+      protocolVersion: 2, kind: 'plan-receipt', receiptId: randomUUID(), requestId: randomUUID(), nonce,
       observedAt: new Date(now.getTime() - 600000).toISOString(), adapterId, adapterVersion, target, planDigest,
       effectState: 'ambiguous', postconditions: [{ id: 'service-ready', status: 'unknown' }],
     }, privateKey)
@@ -111,7 +111,7 @@ describe('signed HIS adapter contracts', () => {
       now, consumeReceiptId: async () => true,
     })).rejects.toThrow(/stale/)
     expect(() => signAdapterReceipt({
-      protocolVersion: 1, kind: 'plan-receipt', receiptId: randomUUID(), requestId: randomUUID(), nonce,
+      protocolVersion: 2, kind: 'plan-receipt', receiptId: randomUUID(), requestId: randomUUID(), nonce,
       observedAt: now.toISOString(), adapterId, adapterVersion, target, planDigest, effectState: 'ambiguous',
       postconditions: [{ id: 'service-ready', status: 'maybe' }],
     }, privateKey)).toThrow()
