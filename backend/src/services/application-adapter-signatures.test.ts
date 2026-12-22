@@ -81,12 +81,12 @@ describe('signed HIS adapter contracts', () => {
   it('rejects receipts from a different adapter identity or version', async () => {
     const requestId = randomUUID()
     const receipt = signAdapterReceipt({
-      protocolVersion: 1, kind: 'plan-receipt', receiptId: randomUUID(), requestId,
+      protocolVersion: 1, kind: 'plan-receipt', receiptId: randomUUID(), requestId, nonce,
       observedAt: now.toISOString(), adapterId, adapterVersion, target, planDigest,
       effectState: 'ambiguous', postconditions: [],
     }, privateKey)
     const consumeReceiptId = async () => true
-    const options = { publicKey, expectedTarget: target, expectedRequestId: requestId, expectedPlanDigest: planDigest, now, consumeReceiptId }
+    const options = { publicKey, expectedTarget: target, expectedRequestId: requestId, expectedNonce: nonce, expectedPlanDigest: planDigest, now, consumeReceiptId }
     await expect(verifyAdapterReceipt(receipt, { ...options, expectedAdapterId: 'other-adapter', expectedAdapterVersion: adapterVersion })).rejects.toThrow()
     await expect(verifyAdapterReceipt(receipt, { ...options, expectedAdapterId: adapterId, expectedAdapterVersion: '2.0.0' })).rejects.toThrow()
   })
@@ -102,7 +102,7 @@ describe('signed HIS adapter contracts', () => {
       now, consumeReceiptId: async () => true,
     })).rejects.toThrow(/stale/)
     expect(() => signAdapterReceipt({
-      protocolVersion: 1, kind: 'plan-receipt', receiptId: randomUUID(), requestId: randomUUID(),
+      protocolVersion: 1, kind: 'plan-receipt', receiptId: randomUUID(), requestId: randomUUID(), nonce,
       observedAt: now.toISOString(), adapterId, adapterVersion, target, planDigest, effectState: 'ambiguous',
       postconditions: [{ id: 'service-ready', status: 'maybe' }],
     }, privateKey)).toThrow()
