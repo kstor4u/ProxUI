@@ -396,6 +396,11 @@ export function assertJobMatches(
   job: HisAgentJob,
   expected: { jobId?: string; requestId?: string; serviceId?: HisStatusServiceId },
 ): HisAgentJob {
+  const parsed = jobSchema.safeParse(job)
+  if (!parsed.success) {
+    throw new HisAgentClientError('response_invalid', 'La réponse de l’agent HIS ne respecte pas le contrat attendu.')
+  }
+  job = parsed.data
   const mismatch =
     (expected.jobId !== undefined && job.jobId !== expected.jobId) ||
     (expected.requestId !== undefined && job.requestId !== expected.requestId) ||
