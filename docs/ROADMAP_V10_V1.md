@@ -15,7 +15,7 @@ This document defines the remaining integration and release work after the V0.9 
 
 ### Adapter and agent boundary
 - [x] Define a signed, versioned, target-bound adapter envelope and strict capability negotiation.
-- [ ] Bind every request and receipt to server ID, guest type, guest ID, adapter ID/version, plan digest and a unique nonce.
+- [x] Bind every request and receipt to server ID, guest type, guest ID, adapter ID/version, plan digest and a unique nonce.
 - [x] Add anti-replay, key rotation, revocation, bounded payloads, deadlines and output limits.
 - [ ] Implement HIS status/inspect/plan-only comparison and simulation; no apply/rollback capability is accepted by the current contract.
 - [ ] Require signed receipts and independently verified postconditions before any future state transition.
