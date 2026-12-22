@@ -1,13 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { findReview, findOneAndUpdate, findOne, findDrafts } = vi.hoisted(() => ({
-  findReview: vi.fn(), findOneAndUpdate: vi.fn(), findOne: vi.fn(), findDrafts: vi.fn(),
+const { findReview, findOneAndUpdate, findOne, findDrafts, findLatestSwagObservation } = vi.hoisted(() => ({
+  findReview: vi.fn(), findOneAndUpdate: vi.fn(), findOne: vi.fn(), findDrafts: vi.fn(), findLatestSwagObservation: vi.fn(),
 }))
 vi.mock('../../models/HisOperatorChangeReview.js', () => ({
   HisOperatorChangeReview: { findOne: findReview },
 }))
 vi.mock('../../models/HisOperatorChangePlanDraft.js', () => ({
   HisOperatorChangePlanDraft: { find: findDrafts, findOneAndUpdate, findOne },
+}))
+vi.mock('../../models/HisStatusObservation.js', () => ({
+  HisStatusObservation: { findOne: findLatestSwagObservation },
 }))
 
 import {
@@ -30,12 +33,21 @@ const acceptedReview = {
   kind: 'dns-record-review', decision: 'accepted_for_planning', reviewedAt: new Date(),
 }
 
+function latestSwagObservation(value: unknown) {
+  return { sort: vi.fn().mockReturnThis(), lean: vi.fn().mockResolvedValue(value) }
+}
+
 function queryResult(value: unknown) {
   return { select: vi.fn().mockReturnThis(), sort: vi.fn().mockReturnThis(), limit: vi.fn().mockReturnThis(), lean: vi.fn().mockResolvedValue(value) }
 }
 
 describe('HIS operator change plan drafts', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    vi.clearAllMocks()
+    findLatestSwagObservation.mockReturnValue(latestSwagObservation({ observedAt: acceptedReview.reviewedAt }))
+    findReview.mockReturnValue({ lean: () => Promise.resolve(acceptedReview) })
+    findOne.mockReturnValue({ lean: () => Promise.resolve({ previewId, ownerId }) })
+  })
 
   it('validates idempotency keys and rejects unexpected request fields', () => {
     expect(hisOperatorChangePlanDraftInputSchema.safeParse(request).success).toBe(true)
@@ -76,6 +88,16 @@ describe('HIS operator change plan drafts', () => {
       ownerId, actorId, previewId,
       request: { ...request, proposal: { ...request.proposal, recordName: 'other.example.com' } },
     })).rejects.toMatchObject({ code: 'invalid' })
+  })
+
+  it('rejects drafts when SWAG observations are newer than the review or older than five minutes', async () => {
+    findReview.mockReturnValue({ lean: () => Promise.resolve(acceptedReview) })
+    findLatestSwagObservation.mockReturnValue(latestSwagObservation({ observedAt: new Date(acceptedReview.reviewedAt.getTime() + 1) }))
+    await expect(createHisOperatorChangePlanDraft({ ownerId, actorId, previewId, request }))
+      .rejects.toMatchObject({ code: 'expired' })
+    findLatestSwagObservation.mockReturnValue(latestSwagObservation({ observedAt: new Date(Date.now() - 5 * 60 * 1000 - 1) }))
+    await expect(createHisOperatorChangePlanDraft({ ownerId, actorId, previewId, request }))
+      .rejects.toMatchObject({ code: 'expired' })
   })
 
   it('rejects accepted reviews older than 24 hours or dated in the future', async () => {
@@ -141,6 +163,16 @@ describe('HIS operator change plan drafts', () => {
       { new: true, runValidators: true },
     )
     expect(result.executionAvailable).toBe(false)
+  })
+
+  it('revalidates SWAG observations before approving a draft for manual review', async () => {
+    const draftId = '507f1f77bcf86cd799439013'
+    findOne.mockReturnValue({ lean: () => Promise.resolve({ _id: draftId, previewId, ownerId }) })
+    findLatestSwagObservation.mockReturnValue(latestSwagObservation({ observedAt: new Date(acceptedReview.reviewedAt.getTime() + 1) }))
+    await expect(decideHisOperatorChangePlanDraft({
+      ownerId, actorId, draftId,
+      decision: { planDigest: 'a'.repeat(64), decision: 'approve-for-manual-review', acknowledgeImpacts: true },
+    })).rejects.toMatchObject({ code: 'expired' })
   })
 
   it('rejects stale digests, repeated decisions and expired drafts', async () => {
