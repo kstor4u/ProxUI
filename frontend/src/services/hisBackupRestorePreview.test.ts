@@ -131,6 +131,58 @@ describe('HIS backup restore preview', () => {
     expect(unconfigured.depthAssessment.status).toBe('policy-unconfigured')
   })
 
+  it('summarizes restore evidence without implying restore readiness or execution', () => {
+    const aligned = buildHisBackupRestorePreview({
+      serviceId: 'docker', serviceName: 'Docker', backupScope: [], restoreNotes: [],
+      target: { serverId: 'srv-1', node: 'pve1', type: 'qemu', vmid: 103 },
+      archive: { volid: 'backup/vzdump-qemu-103.vma.zst', vmid: 103, ctime: Date.now() / 1000 - 86400, size: 1024 },
+      archiveCount: 2, retentionPolicy: { maxAgeDays: 7, minimumArchives: 2 },
+    })
+    expect(aligned.evidenceAssessment.status).toBe('metadata-aligned')
+    expect(aligned.evidenceAssessment.reasons).toEqual([])
+
+    const inconsistent = buildHisBackupRestorePreview({
+      serviceId: 'docker', serviceName: 'Docker', backupScope: [], restoreNotes: [],
+      target: { serverId: 'srv-1', node: 'pve1', type: 'qemu', vmid: 103 },
+      archive: { volid: 'backup/vzdump-lxc-104.tar.zst', vmid: 104, ctime: Date.now() / 1000 - 86400, size: 1024 },
+      archiveCount: 1, retentionPolicy: { maxAgeDays: 7, minimumArchives: 2 },
+    })
+    expect(inconsistent.evidenceAssessment.status).toBe('inconsistent')
+    expect(inconsistent.evidenceAssessment.reasons.length).toBeGreaterThan(0)
+
+    const review = buildHisBackupRestorePreview({
+      serviceId: 'docker', serviceName: 'Docker', backupScope: [], restoreNotes: [],
+      target: { serverId: 'srv-1', node: 'pve1', type: 'qemu', vmid: 103 },
+      archive: { volid: 'custom-backup-volume' },
+    })
+    expect(review.evidenceAssessment.status).toBe('review-required')
+    expect(review.executionAvailable).toBe(false)
+  })
+
+  it('validates retention policy state and threshold values before using them', () => {
+    const disabled = buildHisBackupRestorePreview({
+      serviceId: 'docker', serviceName: 'Docker', backupScope: [], restoreNotes: [],
+      target: { serverId: 'srv-1', node: 'pve1', type: 'qemu', vmid: 103 },
+      archive: { volid: 'backup/vzdump-qemu-103.vma.zst', ctime: Date.now() / 1000 - 86400 },
+      archiveCount: 3, retentionPolicy: { enabled: false, maxAgeDays: 7, minimumArchives: 2 },
+    })
+    expect(disabled.policyAssessment.status).toBe('disabled')
+    expect(disabled.freshnessAssessment.status).toBe('policy-disabled')
+    expect(disabled.depthAssessment.status).toBe('policy-disabled')
+
+    const invalid = buildHisBackupRestorePreview({
+      serviceId: 'docker', serviceName: 'Docker', backupScope: [], restoreNotes: [],
+      target: { serverId: 'srv-1', node: 'pve1', type: 'qemu', vmid: 103 },
+      archive: { volid: 'backup/vzdump-qemu-103.vma.zst', ctime: Date.now() / 1000 - 86400 },
+      archiveCount: 3, retentionPolicy: { enabled: true, maxAgeDays: 0, minimumArchives: -1 },
+    })
+    expect(invalid.policyAssessment.status).toBe('invalid')
+    expect(invalid.freshnessAssessment.status).toBe('invalid-policy')
+    expect(invalid.depthAssessment.status).toBe('invalid-policy')
+    expect(invalid.evidenceAssessment.status).toBe('review-required')
+    expect(invalid.evidenceAssessment.reasons).toContain('La politique de rétention est invalide.')
+  })
+
   it('assesses metadata completeness without claiming archive integrity', () => {
     const complete = buildHisBackupRestorePreview({
       serviceId: 'docker', serviceName: 'Docker', backupScope: [], restoreNotes: [],
