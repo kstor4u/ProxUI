@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+compose_file="$root_dir/deployment/docker-compose.yml"
+backend_env="$root_dir/backend/.env"
+deployment_env="$root_dir/deployment/.env"
+
+cleanup() {
+  status=$?
+  if [[ "$status" -ne 0 ]]; then
+    docker compose --env-file "$deployment_env" -f "$compose_file" logs --no-color backend frontend mongodb || true
+  fi
+  docker compose --env-file "$deployment_env" -f "$compose_file" down -v --remove-orphans || true
+  rm -f "$backend_env" "$deployment_env"
+  exit "$status"
+}
+trap cleanup EXIT
+
+cat > "$backend_env" <<EOF
+NODE_ENV=production
+PORT=3000
+MONGODB_URI=mongodb://mongodb:27017/proxos
+FRONTEND_ORIGIN=http://127.0.0.1:8080
+SESSION_SECRET=$(openssl rand -base64 48)
+BOOTSTRAP_ADMIN_ENABLED=false
+PROXOS_ENCRYPTION_KEY=$(openssl rand -base64 32)
+PROXOS_ENCRYPTION_KEYRING_JSON={}
+PROXOS_ENCRYPTION_ACTIVE_KEY_ID=legacy
+PROXMOX_ALLOWED_CIDRS=127.0.0.1/32
+HIS_PREPROD_RUNNER_TRUST_KEYS_JSON={}
+EOF
+
+cat > "$deployment_env" <<EOF
+PROXUI_MONGODB_IMAGE=mongo:7
+PROXUI_BACKEND_IMAGE=proxos-backend:ci
+PROXUI_FRONTEND_IMAGE=proxos-frontend:ci
+PROXUI_BIND_ADDRESS=127.0.0.1
+EOF
+
+docker compose --env-file "$deployment_env" -f "$compose_file" up -d --no-build
+
+ready=0
+for attempt in $(seq 1 60); do
+  if curl --fail --silent --show-error http://127.0.0.1:8080/api/health/ready > "$root_dir/.compose-readiness.json"; then
+    if jq -e '.status == "ready" and .checks.database == "ready"' "$root_dir/.compose-readiness.json" >/dev/null; then
+      ready=1
+      break
+    fi
+  fi
+  sleep 2
+done
+
+if [[ "$ready" -ne 1 ]]; then
+  echo "ProxUI did not become ready through the frontend reverse proxy." >&2
+  exit 1
+fi
+
+curl --fail --silent --show-error http://127.0.0.1:8080/ | grep -q '<div id="app">'
+curl --fail --silent --show-error http://127.0.0.1:8080/api/health | jq -e '.status == "ok" and .service == "proxos-api"' >/dev/null
+if grep -Eiq 'SESSION_SECRET|PROXOS_ENCRYPTION_KEY|mongodb://' "$root_dir/.compose-readiness.json"; then
+  echo "Readiness endpoint exposed sensitive configuration." >&2
+  exit 1
+fi
+
+echo "Compose runtime smoke passed: frontend, backend liveness and MongoDB readiness."
+rm -f "$root_dir/.compose-readiness.json"
