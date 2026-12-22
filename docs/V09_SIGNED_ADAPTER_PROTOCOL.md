@@ -34,3 +34,7 @@ The signature covers every receipt field except signature. ProxUI must verify th
 ## V0.9 security boundary
 
 Signed request and receipt contracts are validation primitives only. No route, queue worker or adapter may turn them into remote mutation in V0.9. HIS remains status-only / plan-only. Any future mutating adapter requires a separate version, disposable preproduction, independent security review, tested revocation/rotation and an explicit human GO.
+
+## Persistent anti-replay storage
+
+PR #209 adds owner-scoped MongoDB records for request IDs/nonces and signed receipt IDs. Unique indexes enforce atomic one-time consumption; request nonces expire at the signed request expiry, while receipt evidence is retained for 180 days. The stored receipt includes its exact target, request ID, plan digest, effect state, postconditions and signature digest. Persistence errors fail closed. These helpers are not wired to a dispatch route, and their outputs do not trigger reconciliation or mutation.
