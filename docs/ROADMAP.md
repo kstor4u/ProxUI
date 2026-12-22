@@ -152,8 +152,15 @@ La V0.7 reprend les meilleures idées de ces projets sans dupliquer leurs périm
   - [x] D1 — Sonde SWAG read-only : domaines Nginx et dates d'expiration des certificats Let's Encrypt, avec sorties filtrées et bornées.
   - [ ] D2 — Inventaire des certificats génériques, routes par service et correspondance service → invité.
   - [x] D2a — Correspondance prudente des fichiers SWAG HIS connus vers le catalogue ; les sources inconnues ou ambiguës restent non attribuées.
+  - [ ] D2c — Rapproche chaque route attribuée à un service avec l’inventaire Proxmox exact ; une correspondance n’est déclarée certaine qu’avec une couverture complète et un invité unique.
+  - [ ] D2d — Associe chaque route à un certificat unique à partir des SAN DNS normalisés ; distingue association certaine, ambiguïté, incohérence et données insuffisantes.
   - [x] D2b — Inventorie en lecture seule les certificats Let’s Encrypt présents mais non référencés par les routes Nginx, avec expiration, SAN bornés et état de couverture explicite.
   - [ ] D3 — Détection des incohérences DNS/route/certificat sans modification automatique.
+  - [x] D3d — Produit des constats déterministes DNS/route/invité/TLS ; les échecs prouvés sont séparés des preuves inconnues et aucune correction n’est appliquée.
+  - [ ] D3e — Génère un dossier de diagnostic par route avec fraîcheur explicite, provenance, empreinte d’inventaire et export Markdown neutralisé ; aucune correction automatique.
+  - [ ] D3f — Détaille dans le dossier l’état de chaque source DNS, invité, certificat et inventaire afin que les preuves partielles ou inconnues restent visibles ; aucune conclusion n’est inférée d’une couverture incomplète.
+  - [ ] D3g — Dérive explicitement les preuves manquantes/ambiguës et interdit une conclusion « alignée » lorsque la couverture des sources est incomplète.
+  - [ ] D3h — Exporte le dossier de diagnostic dans un format JSON versionné, stable et exploitable par des outils externes, en plus du Markdown.
   - [x] D3c — Résolution DNS bornée des routes SWAG via le résolveur de l'hôte Proxmox ; seules les catégories resolved/unresolved/unknown sont exposées, jamais les adresses IP.
   - [x] D3a — Expose les noms DNS SAN des certificats SWAG et leur expiration, avec listes bornées ; aucune correspondance n'est déclarée certaine sans association explicite.
   - [x] D3b — Signale la couverture SAN d'une route uniquement si le fichier de site inclut la configuration TLS SWAG et qu'un seul certificat allowlisté est identifié ; sinon état inconnu.

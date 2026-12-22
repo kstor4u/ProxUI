@@ -14,6 +14,10 @@ import { buildHisOperatorChangePlanRunbook } from '../services/hisChangePlanRunb
 import { buildHisStatusTransitions } from '../services/hisStatusHistory'
 import { buildHisBackupRestorePreview, isHisBackupRestorePreviewCurrent, isHisBackupRestorePreviewFresh, type HisBackupRestorePreview } from '../services/hisBackupRestorePreview'
 import { buildHisBackupRestoreRunbook } from '../services/hisBackupRestoreRunbook'
+import { buildHisRouteGuestMapping } from '../services/hisRouteGuestMapping'
+import { buildHisRouteCertificateMapping } from '../services/hisRouteCertificateMapping'
+import { buildHisRouteConsistencyFindings } from '../services/hisRouteConsistency'
+import { buildHisRouteDiagnosticJson, buildHisRouteDiagnosticMarkdown, buildHisRouteDiagnosticReport } from '../services/hisRouteDiagnosticReport'
 import { useAuthStore } from '../stores/auth'
 
 const { t, locale } = useI18n()
@@ -252,6 +256,8 @@ const statusJobs = ref<Record<string, HisStatusJob>>({})
 const statusLoading = ref<Record<string, boolean>>({})
 const statusErrors = ref<Record<string, string>>({})
 const statusHistory = ref<HisStatusObservation[]>([])
+const routeDiagnosticCopied = ref<Record<string, boolean>>({})
+const routeDiagnosticErrors = ref<Record<string, string>>({})
 const statusTransitions = computed(() => buildHisStatusTransitions(statusHistory.value))
 const statusHistoryError = ref('')
 const operatorReviews = ref<Record<string, HisOperatorReview>>({})
@@ -681,6 +687,121 @@ const riskLabels: Record<HisService['risk'], string> = {
 }
 function serviceInventory(serviceId: string) {
   return inventory.value?.services.find((item) => item.serviceId === serviceId)
+}
+function routeGuestMappingSummary(serviceId: string | null) {
+  const service = serviceId ? serviceInventory(serviceId) : undefined
+  const mapping = buildHisRouteGuestMapping({
+    serviceId,
+    inventoryCoverage: inventory.value?.coverage ?? 'unavailable',
+    ...(service ? { service } : {}),
+  })
+  if (mapping.status === 'matched') {
+    const guest = mapping.guests[0]
+    return guest ? `${guest.serverName} · ${guest.node} · ${guest.type.toUpperCase()} ${guest.vmid}` : t('Correspondance invité inconnue')
+  }
+  if (mapping.status === 'ambiguous') return t('Plusieurs invités possibles')
+  if (mapping.status === 'absent') return t('Invité absent de l’inventaire')
+  if (mapping.status === 'unassigned') return t('Service de route non attribué')
+  return t('Correspondance invité inconnue')
+}
+function routeCertificateMappingSummary(route: { domain: string; certificateCoverage: 'covered' | 'not_covered' | 'unknown' }, routeInventory: { status: 'complete' | 'partial' | 'unavailable'; certificates: Array<{ name: string; domains?: string[] }> }) {
+  const mapping = buildHisRouteCertificateMapping({
+    domain: route.domain,
+    coverage: route.certificateCoverage,
+    inventoryStatus: routeInventory.status,
+    certificates: routeInventory.certificates,
+  })
+  if (mapping.status === 'matched') return `${t('Certificat associé')} : ${mapping.certificates[0]?.name ?? ''}`
+  if (mapping.status === 'ambiguous') return t('Plusieurs certificats possibles')
+  if (mapping.status === 'not-covered') return t('Route sans certificat couvrant')
+  return t('Association certificat inconnue')
+}
+function routeConsistencySummary(route: { domain: string; serviceId: string | null; dnsStatus: 'resolved' | 'unresolved' | 'unknown'; certificateCoverage: 'covered' | 'not_covered' | 'unknown' }, routeInventory: { status: 'complete' | 'partial' | 'unavailable'; certificates: Array<{ name: string; domains?: string[] }> }) {
+  const guestService = route.serviceId ? serviceInventory(route.serviceId) : undefined
+  const guestMapping = buildHisRouteGuestMapping({
+    serviceId: route.serviceId,
+    inventoryCoverage: inventory.value?.coverage ?? 'unavailable',
+    ...(guestService ? { service: guestService } : {}),
+  })
+  const certificateMapping = buildHisRouteCertificateMapping({
+    domain: route.domain,
+    coverage: route.certificateCoverage,
+    inventoryStatus: routeInventory.status,
+    certificates: routeInventory.certificates,
+  })
+  return buildHisRouteConsistencyFindings({
+    domain: route.domain,
+    serviceId: route.serviceId,
+    dnsStatus: route.dnsStatus,
+    guestMappingStatus: guestMapping.status,
+    certificateCoverage: route.certificateCoverage,
+    certificateMappingStatus: certificateMapping.status,
+  }).map((finding) => t({
+    'dns-unresolved': 'DNS non résolu',
+    'dns-unknown': 'DNS à vérifier',
+    'route-unassigned': 'Route non attribuée',
+    'guest-absent': 'Invité absent',
+    'guest-ambiguous': 'Invités ambigus',
+    'guest-unknown': 'Invité à vérifier',
+    'tls-not-covered': 'Certificat non couvrant',
+    'tls-unknown': 'Couverture TLS à vérifier',
+    'tls-certificate-ambiguous': 'Certificat ambigu',
+    'tls-certificate-unknown': 'Certificat à vérifier',
+  }[finding.code])).join(' · ')
+}
+async function copyRouteDiagnostic(route: { domain: string; serviceId: string | null; dnsStatus: 'resolved' | 'unresolved' | 'unknown'; certificateCoverage: 'covered' | 'not_covered' | 'unknown' }, routeInventory: { status: 'complete' | 'partial' | 'unavailable'; certificates: Array<{ name: string; domains?: string[] }> }, job: HisStatusJob, format: 'markdown' | 'json' = 'markdown') {
+  const observation = job.result?.result
+  if (!observation) return
+  const guestService = route.serviceId ? serviceInventory(route.serviceId) : undefined
+  const guestMapping = buildHisRouteGuestMapping({
+    serviceId: route.serviceId,
+    inventoryCoverage: inventory.value?.coverage ?? 'unavailable',
+    ...(guestService ? { service: guestService } : {}),
+  })
+  const certificateMapping = buildHisRouteCertificateMapping({
+    domain: route.domain,
+    coverage: route.certificateCoverage,
+    inventoryStatus: routeInventory.status,
+    certificates: routeInventory.certificates,
+  })
+  const findings = buildHisRouteConsistencyFindings({
+    domain: route.domain,
+    serviceId: route.serviceId,
+    dnsStatus: route.dnsStatus,
+    guestMappingStatus: guestMapping.status,
+    certificateCoverage: route.certificateCoverage,
+    certificateMappingStatus: certificateMapping.status,
+  })
+  const report = buildHisRouteDiagnosticReport({
+    domain: route.domain,
+    observedAt: observation.observedAt,
+    nowMs: Date.now(),
+    maxAgeMs: 5 * 60_000,
+    sourceJobId: job.jobId,
+    findings,
+    evidence: {
+      dns: route.dnsStatus,
+      guestMapping: guestMapping.status,
+      certificateCoverage: route.certificateCoverage,
+      certificateMapping: certificateMapping.status,
+      proxmoxInventory: inventory.value?.coverage ?? 'unavailable',
+      certificateInventory: routeInventory.status,
+    },
+    evidenceLimits: [
+      'La résolution DNS provient du résolveur de l’hôte Proxmox, pas des réseaux clients.',
+      'Les SAN exposés sont bornés par la sonde ; une absence de correspondance ne prouve pas une absence de certificat.',
+      `Couverture de l’inventaire certificats : ${routeInventory.status}.`,
+      `Couverture de l’inventaire Proxmox : ${inventory.value?.coverage ?? 'unavailable'}.`,
+    ],
+  })
+  const key = `${job.jobId}:${route.domain}:${format}`
+  routeDiagnosticErrors.value[key] = ''
+  try {
+    await navigator.clipboard.writeText(format === 'json' ? buildHisRouteDiagnosticJson(report) : buildHisRouteDiagnosticMarkdown(report))
+    routeDiagnosticCopied.value[key] = true
+  } catch {
+    routeDiagnosticErrors.value[key] = t('Impossible de copier le dossier de diagnostic.')
+  }
 }
 function previewServiceBackupRestore(service: HisService, target: HisBackupTargetResult, archive: HisBackupArchive) {
   const preview = buildHisBackupRestorePreview({
@@ -1487,7 +1608,7 @@ onUnmounted(() => {
               <p v-if="statusJobs[service.id].result!.result.routeInventory!.error" class="muted">{{ t('Détail') }} : {{ statusJobs[service.id].result!.result.routeInventory!.error }}</p>
               <ul v-if="statusJobs[service.id].result!.result.routeInventory!.routes?.length" class="his-route-domain-list">
                 <li v-for="route in statusJobs[service.id].result!.result.routeInventory!.routes" :key="route.domain">
-                  <code>{{ route.domain }}</code><span class="muted">{{ t(route.serviceId ?? 'Non attribué') }}</span><span class="status-chip" :class="'status-' + (route.certificateCoverage === 'covered' ? 'succeeded' : route.certificateCoverage === 'unknown' ? 'queued' : 'failed')">{{ t(route.certificateCoverage === 'covered' ? 'Certificat couvrant' : route.certificateCoverage === 'not_covered' ? 'Certificat non couvrant' : 'Couverture à vérifier') }}</span><span class="status-chip" :class="'status-' + (route.dnsStatus === 'resolved' ? 'succeeded' : route.dnsStatus === 'unresolved' ? 'failed' : 'queued')">{{ t(route.dnsStatus === 'resolved' ? 'DNS résolu' : route.dnsStatus === 'unresolved' ? 'DNS non résolu' : 'DNS inconnu') }}</span>
+                  <code>{{ route.domain }}</code><button class="text-button" @click="copyRouteDiagnostic(route, statusJobs[service.id].result!.result.routeInventory!, statusJobs[service.id]!, 'markdown')">{{ routeDiagnosticCopied[statusJobs[service.id].jobId + ':' + route.domain + ':markdown'] ? t('Diagnostic copié') : t('Copier Markdown') }}</button><button class="text-button" @click="copyRouteDiagnostic(route, statusJobs[service.id].result!.result.routeInventory!, statusJobs[service.id]!, 'json')">{{ routeDiagnosticCopied[statusJobs[service.id].jobId + ':' + route.domain + ':json'] ? t('JSON copié') : t('Copier JSON') }}</button><span v-if="routeDiagnosticErrors[statusJobs[service.id].jobId + ':' + route.domain + ':markdown'] || routeDiagnosticErrors[statusJobs[service.id].jobId + ':' + route.domain + ':json']" class="status-error">{{ t('Impossible de copier le dossier de diagnostic.') }}</span><span class="muted">{{ t(route.serviceId ?? 'Non attribué') }}</span><span class="muted">{{ routeGuestMappingSummary(route.serviceId) }}</span><span class="status-chip" :class="'status-' + (route.certificateCoverage === 'covered' ? 'succeeded' : route.certificateCoverage === 'unknown' ? 'queued' : 'failed')">{{ t(route.certificateCoverage === 'covered' ? 'Certificat couvrant' : route.certificateCoverage === 'not_covered' ? 'Certificat non couvrant' : 'Couverture à vérifier') }}</span><small class="muted">{{ routeCertificateMappingSummary(route, statusJobs[service.id].result!.result.routeInventory!) }}</small><small v-if="routeConsistencySummary(route, statusJobs[service.id].result!.result.routeInventory!)" class="muted">{{ t('Points de vigilance') }} : {{ routeConsistencySummary(route, statusJobs[service.id].result!.result.routeInventory!) }}</small><span class="status-chip" :class="'status-' + (route.dnsStatus === 'resolved' ? 'succeeded' : route.dnsStatus === 'unresolved' ? 'failed' : 'queued')">{{ t(route.dnsStatus === 'resolved' ? 'DNS résolu' : route.dnsStatus === 'unresolved' ? 'DNS non résolu' : 'DNS inconnu') }}</span>
                 </li>
               </ul>
               <ul v-else-if="statusJobs[service.id].result!.result.routeInventory!.domains.length" class="his-route-domain-list">

@@ -47,3 +47,10 @@ Le registre conserve la version observée et accepte une provenance explicite : 
 La sonde SWAG compare les chemins de certificats extraits de `nginx -T` à une liste bornée des fichiers `fullchain.pem` présents sous `/config/etc/letsencrypt/live`. Les chemins sont filtrés par une expression stricte ; seuls le nom du certificat, sa date d'expiration, son état et un maximum de quatre SAN DNS sont retournés. Les chemins de fichiers, clés privées et contenus PEM ne sont jamais exposés.
 
 Les certificats présents mais absents des directives Nginx sont rapportés séparément avec un état `complete`, `partial` ou `unavailable`. Les listes et sorties de commandes sont bornées ; la sonde utilise uniquement des commandes fixes en lecture seule. Cet inventaire ne supprime, ne renouvelle et ne modifie aucun certificat.
+
+
+## Correspondance route → invité Proxmox
+
+Les routes SWAG attribuées à un service sont rapprochées de l'inventaire Proxmox owner-scoped. Une identité n'est affichée comme certaine que si la couverture globale de l'inventaire est complète, que le service possède exactement une correspondance et que son état est `present`. Plusieurs correspondances restent ambiguës ; une couverture partielle ou indisponible reste inconnue ; un service explicitement absent n'est signalé absent que si l'inventaire est complet. Les routes sans propriétaire identifié restent non attribuées.
+
+Cette projection ne choisit jamais arbitrairement un invité et ne modifie ni le catalogue ni l'inventaire.
