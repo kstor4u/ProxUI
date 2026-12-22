@@ -3,7 +3,7 @@ export type ApplicationDependencyNode = { appId: string; version: string; depend
 export type ApplicationDependencyResolutionStatus = 'resolved' | 'missing' | 'version_conflict' | 'cycle' | 'unsupported'
 
 function parseVersion(value: string): [number, number, number] | null {
-  const match = /^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$/.exec(value)
+  const match = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.exec(value)
   if (!match) return null
   return [Number(match[1]), Number(match[2]), Number(match[3])]
 }
@@ -15,7 +15,7 @@ function compareVersion(a: [number, number, number], b: [number, number, number]
 
 function satisfies(version: [number, number, number], constraint: string): boolean | 'unsupported' {
   if (constraint === '*') return true
-  const operator = /^(\\^|~|>=|<=|>|<)?(.+)$/.exec(constraint)
+  const operator = /^(\^|~|>=|<=|>|<)?(.+)$/.exec(constraint)
   if (!operator) return 'unsupported'
   const expected = parseVersion(operator[2]!)
   if (!expected) return 'unsupported'
