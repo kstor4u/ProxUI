@@ -11,7 +11,7 @@ This document defines the remaining integration and release work after the V0.9 
 - [x] Record approver, approval time and approved digest; require the exact digest confirmation phrase (the phrase itself is not persisted).
 - [x] Keep blocked/unknown previews non-approvable; never convert unknown evidence into a pass.
 - [ ] Add a dependency graph visualization; deterministic dependency resolution and typed parameter/secret-reference validation are implemented.
-- [ ] Add multi-target planning UI and stop-on-error semantics; a read-only batch-preview API is implemented with a 10-target cap and concurrency 2.
+- [ ] Expand batch planning to multiple servers/nodes and stop-on-error semantics; the read-only batch UI/API currently handles up to 10 guest IDs on one server/node with concurrency 2.
 
 ### Adapter and agent boundary
 - [ ] Define a signed, versioned, target-bound adapter envelope and strict capability negotiation.
