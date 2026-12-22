@@ -51,6 +51,7 @@ export type ApplicationDeploymentPreviewInput = {
   dependencyCatalog?: ApplicationDependencyNode[]
   backupPolicyStatus?: 'compliant' | 'not_required' | 'non_compliant' | 'unknown'
   backupPolicyDigest?: string
+  parameterDigest?: string
   now?: Date
 }
 
@@ -199,6 +200,8 @@ export function buildApplicationDeploymentPreview(input: ApplicationDeploymentPr
     throw new Error('Invalid deployment preview policy digest')
   }
   const policyDigest = input.backupPolicyDigest ?? createHash('sha256').update(JSON.stringify({ backupPolicy }), 'utf8').digest('hex')
+  const parameterDigest = input.parameterDigest ?? createHash('sha256').update('{}', 'utf8').digest('hex')
+  if (!/^[a-f0-9]{64}$/.test(parameterDigest)) throw new Error('Invalid deployment preview parameter digest')
   checks.push({
     code: 'backup-policy',
     state: backupPolicy === 'compliant' || backupPolicy === 'not_required' ? 'passed'
@@ -216,6 +219,7 @@ export function buildApplicationDeploymentPreview(input: ApplicationDeploymentPr
     catalogDigest: catalog.definitionDigest,
     inventoryDigest: inventory.snapshotDigest,
     policyDigest,
+    parameterDigest,
     target: { serverId: inventory.serverId, node: inventory.node, guestId: target.guestId },
     backupPolicy,
     dependencyResolution: dependencies ?? null,
@@ -231,6 +235,7 @@ export function buildApplicationDeploymentPreview(input: ApplicationDeploymentPr
     inventoryDigest: inventory.snapshotDigest,
     catalogDigest: catalog.definitionDigest,
     policyDigest,
+    parameterDigest,
     planDigest,
     generatedAt: now.toISOString(),
     expiresAt: expiresAt.toISOString(),
