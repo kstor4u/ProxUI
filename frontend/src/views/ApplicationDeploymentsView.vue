@@ -40,6 +40,7 @@ const nodeName = ref('')
 const nodeOptions = ref<string[]>([])
 const guestId = ref(100)
 const batchGuestIds = ref('')
+const batchStopOnError = ref(true)
 const batchResults = ref<ApplicationDeploymentBatchPreviewResult[]>([])
 const approvalConfirmation = ref('')
 const revocationConfirmation = ref('')
@@ -146,7 +147,7 @@ async function createPreview() {
         throw new Error('batch-targets')
       }
       const result = await createApplicationDeploymentPreviewBatch({
-        templateId, appVersion, serverId: serverId.value, targets, parameters,
+        templateId, appVersion, serverId: serverId.value, targets, parameters, stopOnError: batchStopOnError.value,
       })
       batchResults.value = result.results
       await load()
@@ -245,6 +246,7 @@ onMounted(async () => { await Promise.all([load(), loadOptions()]) })
         <label>{{ t('Nœud Proxmox') }}<select v-model="nodeName" required><option v-for="node in nodeOptions" :key="node" :value="node">{{ node }}</option></select></label>
         <label>{{ t('ID VM/CT cible') }}<input v-model.number="guestId" type="number" min="100" max="999999999" step="1" :required="!batchGuestIds.trim()" :disabled="Boolean(batchGuestIds.trim())" /></label>
         <label class="batch-targets">{{ t('Cibles VM/CT (optionnel, 10 maximum; ID ou nœud:ID)') }}<input v-model="batchGuestIds" type="text" maxlength="120" placeholder="204, pve2:205, pve3:206" autocomplete="off" /></label>
+        <label class="batch-stop"><input v-model="batchStopOnError" type="checkbox" /> {{ t('Arrêter le lot au premier échec (les cibles déjà lancées terminent)') }}</label>
         <div v-if="selectedTemplate?.spec.parameters.length" class="parameter-fields">
           <h3>{{ t('Paramètres déclarés') }}</h3>
           <label v-for="parameter in selectedTemplate.spec.parameters" :key="parameter.key" class="parameter-field">
