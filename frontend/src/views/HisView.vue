@@ -115,7 +115,7 @@ type HisOperatorChangePlanDraft = {
   impacts: string[]
   rollback: string
   status: 'draft' | 'approved-for-manual-review' | 'rejected' | 'withdrawn' | 'stale'
-  staleReason?: 'observation-missing' | 'observation-stale' | 'review-missing' | 'snapshot-changed'
+  staleReason?: 'observation-missing' | 'observation-stale' | 'observation-superseded' | 'review-missing' | 'snapshot-changed'
   staleAt?: string
   executionAvailable: false
   expiresAt: string
