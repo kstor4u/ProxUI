@@ -144,6 +144,7 @@ La V0.7 reprend les meilleures idées de ces projets sans dupliquer leurs périm
   - [ ] C3d-g — Produit une synthèse déterministe des preuves de métadonnées (`metadata-aligned`, `review-required`, `inconsistent`) et les motifs à traiter, sans assimiler un statut favorable à une preuve d'intégrité ou de restaurabilité.
   - [ ] C3d-h — Valide l’état d’activation et les seuils de rétention avant toute comparaison ; une politique désactivée ou invalide ne peut pas produire un résultat conforme.
   - [ ] C3d-i — Lie le dossier de revue à un instantané exact de l’archive, du nombre d’archives visibles et de la politique ; refuse l’export si les données locales ont changé depuis la prévisualisation.
+  - [ ] C3d-j — Exige une observation de couverture des sauvegardes âgée de cinq minutes au plus ; refuse l’export si l’observation est absente, future ou périmée.
 - [ ] E5 — Provenance immuable des brouillons : sonde source, empreinte snapshot et horodatages observation/revue liés au digest, revalidés à l'approbation et repris depuis la persistance dans l'export.
   - [x] C4 — Prévisualisation locale, non exécutable et liée à l'archive et à l'identité source exactes, avec périmètre, précautions et contrôles préalables.
   - [ ] C3 — Évaluation de fraîcheur/rétention, cohérence applicative et plan de restauration vérifiable par service.
