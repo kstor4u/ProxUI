@@ -44,7 +44,7 @@ jobs:
             exit 0
           fi
           issue_body="$(gh api "repos/${GH_REPO}/issues/${issue_number}" --jq '.body // ""')"
-          previous_state="$(sed -n 's/.*<!-- proxos-watch-state:\(.*\) -->.*/\1/p' <<< "$issue_body" | tail -n 1)"
+          previous_state="$(grep -o 'proxos-watch-state:[^ ]*' <<< "$issue_body" | tail -n 1 | cut -d: -f2-)"
           if [[ "$state" == "$previous_state" ]]; then
             echo "Aucun changement détecté sur ${BRANCH}."
             exit 0
