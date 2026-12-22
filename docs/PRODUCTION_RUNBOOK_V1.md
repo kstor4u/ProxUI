@@ -108,7 +108,10 @@ A backup is not considered operationally valid until a restore drill succeeds an
 
 - PROXOS_ENCRYPTION_KEY protects encrypted Proxmox credentials and application secrets. Losing it can make stored ciphertext unrecoverable.
 - Keep a protected offline recovery copy. Do not store it in Git, a container image, the MongoDB backup, or the same host as the only database copy.
-- Do not rotate the encryption key by simply replacing the environment value: existing ciphertext would no longer decrypt. A supported re-encryption/rotation procedure must be completed before routine key rotation is considered safe.
+- Rotate encryption keys only with the offline command. First take and verify a database backup. Add both the current legacy key and the new key to PROXOS_ENCRYPTION_KEYRING_JSON, set PROXOS_ENCRYPTION_ACTIVE_KEY_ID to the new key ID, and restart the backend while retaining the old key.
+- Run the rotation command from the backend container: `docker compose exec backend node dist/scripts/rotate-encryption-keys.js`. It re-encrypts Proxmox credentials and application secrets using compare-and-set updates, prints only aggregate counts, and can be safely rerun after partial completion.
+- Verify the reported counts against the stored credential records, then test Proxmox connections and secret-reference validation. Only after successful verification may the old key be removed from the keyring and PROXOS_ENCRYPTION_KEY cleared. Restart and verify again.
+- If rotation fails, keep every old key configured, preserve the database backup and inspect the failure before retrying. Never remove an old key while any stored ciphertext may still reference it.
 - SESSION_SECRET can be rotated to invalidate sessions, but users will need to authenticate again.
 - Revoke compromised Proxmox API tokens at the Proxmox side, then replace the credentials in ProxUI.
 - Revoke HIS agent client certificates through the agent's root-owned allowlist/revocation mechanism. Keep its CA private key offline.
