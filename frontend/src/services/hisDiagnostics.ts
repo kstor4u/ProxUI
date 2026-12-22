@@ -295,6 +295,7 @@ export function buildHisOperatorChangePreviews(findings: HisOperatorFinding[], s
         kind: 'route-owner-review',
         title: 'Préparer une revue de destination applicative',
         evidence: finding.detail ?? finding.message,
+        sourceJobId,
         requiredInputs: [
           'Fichier de configuration de route identifié par l’administrateur.',
           'Service propriétaire confirmé dans le catalogue et l’inventaire runtime.',
