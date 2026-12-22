@@ -80,6 +80,17 @@ describe('application dependency resolver', () => {
     }
   })
 
+  it('produces an identical dependency resolution for every catalog permutation', () => {
+    const entries = catalog()
+    const permutations = (items: ApplicationDependencyNode[]): ApplicationDependencyNode[][] => {
+      if (items.length <= 1) return [items]
+      return items.flatMap((item, index) => permutations([...items.slice(0, index), ...items.slice(index + 1)]).map((rest) => [item, ...rest]))
+    }
+    const expected = resolveApplicationDependencies({ catalog: entries, root: { appId: 'paperless', version: '2.0.0' } })
+    for (const permutation of permutations(entries)) {
+      expect(resolveApplicationDependencies({ catalog: permutation, root: { appId: 'paperless', version: '2.0.0' } })).toEqual(expected)
+    }
+  })
   it('produces the same order when independent catalog entries are permuted', () => {
     const entries = catalog()
     const expected = resolveApplicationDependencies({ catalog: entries, root: { appId: 'paperless', version: '2.0.0' } })
