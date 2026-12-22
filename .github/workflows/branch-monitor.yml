@@ -24,7 +24,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          # shellcheck disable=SC2016
           set -euo pipefail
           BRANCH="main"
           BRANCH_API="main"
@@ -39,7 +38,7 @@ jobs:
           state="${commit_sha}|${run_id}|${run_status}|${conclusion}|${run_sha}"
           issue_number="$(gh issue list --repo "$GH_REPO" --state all --search '"ProxUI main branch monitor" in:title' --json number --jq '.[0].number // empty')"
           if [[ -z "$issue_number" ]]; then
-            body="$(printf '%s\n\n%s\n' 'Suivi automatique de la branche `main` et de son CI.' "<!-- proxos-watch-state:${state} -->")"
+            body="$(printf '%s\n\n%s\n' 'Suivi automatique de la branche main et de son CI.' "<!-- proxos-watch-state:${state} -->")"
             gh api --method POST "repos/${GH_REPO}/issues" -f title="ProxUI main branch monitor" -f body="$body" >/dev/null
             echo "Issue de suivi créée. État initial : ${state}"
             exit 0
