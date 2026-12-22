@@ -1,0 +1,55 @@
+import { describe, expect, it } from 'vitest'
+import { buildApplicationCatalogEntry, applicationCatalogEntryInputSchema } from './application-catalog.js'
+
+const input = () => ({
+  schemaVersion: 1,
+  appId: 'paperless-ngx',
+  version: '2.14.7',
+  displayName: 'Paperless-ngx',
+  publisher: 'Paperless-ngx Project',
+  license: 'GPL-3.0',
+  categories: ['documents', 'productivity'],
+  architectures: ['amd64'],
+  guestTypes: ['lxc', 'qemu'],
+  resources: {
+    minimum: { vcpu: 2, memoryMiB: 2048, diskGiB: 20 },
+    recommended: { vcpu: 4, memoryMiB: 4096, diskGiB: 80 },
+  },
+  dependencies: [{ appId: 'postgresql', versionConstraint: '^16.0' }],
+  documentationUrl: 'https://docs.paperless-ngx.com/',
+  source: { kind: 'github-release', locator: 'paperless-ngx/paperless-ngx', digest: 'a'.repeat(64) },
+})
+
+describe('ProxUI application catalog contract', () => {
+  it('builds a deterministic unverified entry and never enables execution', () => {
+    const first = buildApplicationCatalogEntry(input())
+    const second = buildApplicationCatalogEntry(input())
+    expect(first.definitionDigest).toMatch(/^[a-f0-9]{64}$/)
+    expect(first.definitionDigest).toBe(second.definitionDigest)
+    expect(first.trustState).toBe('unverified')
+    expect(first.executionAvailable).toBe(false)
+  })
+
+  it('rejects unknown fields, non-HTTPS documentation URLs and embedded credentials', () => {
+    expect(applicationCatalogEntryInputSchema.safeParse({ ...input(), command: 'sh -c id' }).success).toBe(false)
+    expect(applicationCatalogEntryInputSchema.safeParse({ ...input(), documentationUrl: 'http://example.com' }).success).toBe(false)
+    expect(applicationCatalogEntryInputSchema.safeParse({ ...input(), documentationUrl: 'https://user:pass@example.com' }).success).toBe(false)
+  })
+
+  it('rejects insufficient resource recommendations, self dependencies and duplicate dependencies', () => {
+    const insufficient = input()
+    insufficient.resources.recommended.memoryMiB = 1024
+    expect(applicationCatalogEntryInputSchema.safeParse(insufficient).success).toBe(false)
+    const self = input()
+    self.dependencies = [{ appId: self.appId, versionConstraint: '*' }]
+    expect(applicationCatalogEntryInputSchema.safeParse(self).success).toBe(false)
+    const duplicate = input()
+    duplicate.dependencies.push({ appId: 'postgresql', versionConstraint: '^16.0' })
+    expect(applicationCatalogEntryInputSchema.safeParse(duplicate).success).toBe(false)
+  })
+
+  it('requires an immutable source digest and bounded identifiers', () => {
+    expect(applicationCatalogEntryInputSchema.safeParse({ ...input(), source: { ...input().source, digest: 'bad' } }).success).toBe(false)
+    expect(applicationCatalogEntryInputSchema.safeParse({ ...input(), appId: '../shell' }).success).toBe(false)
+  })
+})
