@@ -16,6 +16,7 @@ import { discoverEmbeddedHisComponents } from '../services/his/runtime-discovery
 import { reconcileHisInventory } from '../services/his/inventory.js'
 import { findDuplicateHisRuntimeInstances, resolveHisRuntimeState } from '../services/his/runtime.js'
 import { listHisReconciliationRecords, recordHisReconciliationDecision } from '../services/his/reconciliation-records.js'
+import { reconcilePersistedSignedAdapterReceipt } from '../services/his/signed-receipt-reconciliation.js'
 import { acknowledgeHisOperatorFinding, hisOperatorReviewInputSchema, listHisOperatorReviews } from '../services/his/operator-reviews.js'
 import { hisOperatorChangeReviewInputSchema, listHisOperatorChangeReviews, saveHisOperatorChangeReview } from '../services/his/operator-change-reviews.js'
 import { createHisOperatorChangePlanDraft, decideHisOperatorChangePlanDraft, HisOperatorChangePlanDraftError, listHisOperatorChangePlanDrafts } from '../services/his/operator-change-plan-drafts.js'
@@ -266,6 +267,31 @@ hisRouter.post('/plans/:planId/resume', requireAdmin, asyncHandler(async (_req, 
 }))
 
 // Human reconciliation is owner-scoped; only administrators may submit a decision.
+hisRouter.post('/reconciliations/signed-receipt', requireAdmin, asyncHandler(async (req, res) => {
+  if (!req.session.userId) { res.status(401).json({ error: 'Authentification requise.' }); return }
+  const parsed = z.object({
+    planId: z.string().regex(/^[a-f0-9]{24}$/),
+    receiptId: z.string().uuid(),
+    decision: z.enum(['confirm-no-effect', 'confirm-completed', 'keep-ambiguous']),
+  }).strict().safeParse(req.body)
+  if (!parsed.success) { res.status(400).json({ error: 'Paramètres de réconciliation du reçu signé invalides.' }); return }
+  try {
+    const record = await reconcilePersistedSignedAdapterReceipt({ ownerId: req.session.userId, actorId: req.session.userId, ...parsed.data })
+    await recordAuditEvent(req, {
+      action: 'his.operator.reconciliation.signed', targetType: 'service', targetId: parsed.data.planId,
+      targetLabel: 'Réconciliation HIS par reçu signé',
+      details: { receiptId: parsed.data.receiptId, decision: parsed.data.decision, planDigest: record.planDigest },
+    })
+    res.setHeader('Cache-Control', 'no-store')
+    res.status(201).json({ record })
+  } catch (error) {
+    if (error instanceof HisOrchestrationError) {
+      res.status(error.code === 'invalid' ? 400 : error.code === 'not_found' ? 404 : error.code === 'conflict' ? 409 : 422).json({ error: error.message })
+      return
+    }
+    throw error
+  }
+}))
 hisRouter.get('/plans/:planId/reconciliation', asyncHandler(async (req, res) => {
   if (!req.session.userId) { res.status(401).json({ error: 'Authentification requise.' }); return }
   try {
