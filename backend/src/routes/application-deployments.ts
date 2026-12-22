@@ -20,7 +20,9 @@ const createPreviewSchema = z.object({
   serverId: z.string().regex(/^[a-f0-9]{24}$/),
   node: z.string().regex(/^[A-Za-z0-9._-]{1,64}$/),
   guestId: z.number().int().min(100).max(999999999),
-}).strict()
+  parameters: z.record(z.unknown()).optional(),
+}).strict().refine((value) => value.parameters === undefined
+  || (Object.keys(value.parameters).length <= 100 && JSON.stringify(value.parameters).length <= 16384), 'Parameter payload exceeds its bounds')
 
 applicationDeploymentsRouter.post('/preview', asyncHandler(async (req, res) => {
   if (!req.session.userId) { res.status(401).json({ error: 'Authentification requise.' }); return }
