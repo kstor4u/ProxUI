@@ -73,7 +73,7 @@ applicationDeploymentsRouter.post('/batch-preview', asyncHandler(async (req, res
         allowedCidrs: env.PROXMOX_ALLOWED_CIDRS,
       })
       return {
-        index, status: 'created' as const, planId: String(result.plan?._id),
+        index, status: result.reused ? 'reused' as const : 'created' as const, planId: String(result.plan?._id),
         planStatus: result.plan?.status, planDigest: result.plan?.planDigest,
         reused: result.reused, blockers: result.preview.blockers, unknowns: result.preview.unknowns,
       }
@@ -85,7 +85,7 @@ applicationDeploymentsRouter.post('/batch-preview', asyncHandler(async (req, res
     }
   })
   res.setHeader('Cache-Control', 'no-store')
-  res.json({ results, total: results.length, created: results.filter((item) => item.status === 'created').length })
+  res.json({ results, total: results.length, created: results.filter((item) => item.status === 'created').length, reused: results.filter((item) => item.status === 'reused').length })
 }))
 
 applicationDeploymentsRouter.post('/:planId/approve', requireAdmin, asyncHandler(async (req, res) => {
