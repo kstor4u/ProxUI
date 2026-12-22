@@ -59,6 +59,38 @@ describe('HIS operator diagnostics', () => {
     expect(findings[0].severity).toBe('warning')
   })
 
+  it('flags stale backups and shallow retention using Proxmox archive timestamps', () => {
+    const now = Date.parse('2026-12-22T01:00:00.000Z')
+    const findings = buildHisOperatorFindings({}, {
+      docker: [
+        { key: 'fresh', label: 'Docker VM 103', backups: [
+          { volid: 'backup/fresh', ctime: Math.floor((now - 2 * 86_400_000) / 1000), size: 100 },
+          { volid: 'backup/older', ctime: Math.floor((now - 4 * 86_400_000) / 1000), size: 100 },
+        ] },
+        { key: 'stale', label: 'Files VM 104', backups: [
+          { volid: 'backup/stale', ctime: Math.floor((now - 12 * 86_400_000) / 1000), size: 100 },
+        ] },
+      ],
+    }, {}, now)
+    expect(findings.map((finding) => finding.id)).toContain('backup-stale:docker:stale')
+    expect(findings.map((finding) => finding.id)).toContain('backup-retention-thin:docker:stale')
+    expect(findings.map((finding) => finding.id)).not.toContain('backup-stale:docker:fresh')
+    expect(findings.map((finding) => finding.id)).not.toContain('backup-retention-thin:docker:fresh')
+  })
+
+  it('does not interpret missing or future archive timestamps as a fresh backup', () => {
+    const now = Date.parse('2026-12-22T01:00:00.000Z')
+    const findings = buildHisOperatorFindings({}, {
+      swag: [
+        { key: 'unknown', label: 'SWAG CT 101', backups: [{ volid: 'backup/no-date' }] },
+        { key: 'future', label: 'SWAG CT 101', backups: [{ volid: 'backup/future', ctime: Math.floor((now + 86_400_000) / 1000) }] },
+      ],
+    }, {}, now)
+    expect(findings.some((finding) => finding.id === 'backup-date-unknown:swag:unknown')).toBe(true)
+    expect(findings.some((finding) => finding.id === 'backup-date-future:swag:future')).toBe(true)
+    expect(findings.some((finding) => finding.id === 'backup-stale:swag:future')).toBe(false)
+  })
+
   it('considers a finding reviewed only while its snapshot is unchanged', () => {
     const finding = {
       id: 'certificate:example.com',
