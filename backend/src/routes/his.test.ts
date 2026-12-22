@@ -8,7 +8,7 @@ import { submitHisSwagPreflight } from '../services/his/client.js'
 import { listHisReconciliationRecords, recordHisReconciliationDecision } from '../services/his/reconciliation-records.js'
 import { acknowledgeHisOperatorFinding, listHisOperatorReviews } from '../services/his/operator-reviews.js'
 import { listHisOperatorChangeReviews, saveHisOperatorChangeReview } from '../services/his/operator-change-reviews.js'
-import { createHisOperatorChangePlanDraft, HisOperatorChangePlanDraftError, listHisOperatorChangePlanDrafts } from '../services/his/operator-change-plan-drafts.js'
+import { createHisOperatorChangePlanDraft, decideHisOperatorChangePlanDraft, HisOperatorChangePlanDraftError, listHisOperatorChangePlanDrafts } from '../services/his/operator-change-plan-drafts.js'
 import { listHisStatusObservations } from '../services/his/status-history.js'
 import { listHisBackupPolicies, saveHisBackupPolicy } from '../services/his/backup-policies.js'
 import { apiRouter } from './index.js'
@@ -58,6 +58,7 @@ vi.mock('../services/his/operator-change-reviews.js', () => ({
 
 vi.mock('../services/his/operator-change-plan-drafts.js', () => ({
   createHisOperatorChangePlanDraft: vi.fn(),
+  decideHisOperatorChangePlanDraft: vi.fn(),
   listHisOperatorChangePlanDrafts: vi.fn(),
   HisOperatorChangePlanDraftError: class HisOperatorChangePlanDraftError extends Error {
     constructor(readonly code: string, message: string) { super(message) }
@@ -250,6 +251,25 @@ describe('HIS routes', () => {
     }))
     expect(response.status).toHaveBeenCalledWith(201)
     expect(response.json).toHaveBeenCalledWith({ draft })
+  })
+
+  it('audits a digest-bound manual review decision and keeps execution disabled', async () => {
+    vi.clearAllMocks()
+    const ownerId = '507f1f77bcf86cd799439011'
+    const draftId = '507f1f77bcf86cd799439013'
+    const body = { planDigest: 'a'.repeat(64), decision: 'approve-for-manual-review', acknowledgeImpacts: true }
+    const draft = { serviceId: 'swag', previewId: 'change-preview:route-dns:app.example.com', planDigest: body.planDigest, executionAvailable: false }
+    vi.mocked(decideHisOperatorChangePlanDraft).mockResolvedValue(draft as never)
+    const route = hisRouter.stack.find((layer) => layer.route?.path === '/operator-change-plan-drafts/:draftId/decision' && (layer.route as unknown as { methods?: Record<string, boolean> }).methods?.post)
+    const response = { setHeader: vi.fn(), json: vi.fn() }
+    await route?.route?.stack[1]?.handle(
+      { session: { userId: ownerId }, params: { draftId }, body } as never, response as never, vi.fn(),
+    )
+    expect(decideHisOperatorChangePlanDraft).toHaveBeenCalledWith({ ownerId, actorId: ownerId, draftId, decision: body })
+    expect(recordAuditEvent).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+      action: 'his.operator.change.plan.decision', targetId: 'swag',
+    }))
+    expect(response.json).toHaveBeenCalledWith({ draft, executionAvailable: false })
   })
 
   it('returns operator review history scoped to the current owner', async () => {
