@@ -86,3 +86,20 @@ export async function approveApplicationDeploymentPlan(input: {
   )
   return response.data
 }
+
+
+export type ApplicationDeploymentPlanEvent = {
+  _id: string
+  type: 'preview.created' | 'preview.reused' | 'preview.invalidated' | 'preview.expired' | 'preview.approved'
+  planDigest: string
+  staleReasons: string[]
+  occurredAt: string
+}
+
+export async function listApplicationDeploymentPlanEvents(planId: string, limit = 50) {
+  const response = await api.get<{ events: ApplicationDeploymentPlanEvent[] }>(
+    '/catalog/deployments/' + encodeURIComponent(planId) + '/events',
+    { params: { limit } },
+  )
+  return response.data.events
+}
