@@ -684,10 +684,11 @@ function serviceInventory(serviceId: string) {
   return inventory.value?.services.find((item) => item.serviceId === serviceId)
 }
 function routeGuestMappingSummary(serviceId: string | null) {
+  const service = serviceId ? serviceInventory(serviceId) : undefined
   const mapping = buildHisRouteGuestMapping({
     serviceId,
     inventoryCoverage: inventory.value?.coverage ?? 'unavailable',
-    ...(serviceId ? { service: serviceInventory(serviceId) } : {}),
+    ...(service ? { service } : {}),
   })
   if (mapping.status === 'matched') {
     const guest = mapping.guests[0]
