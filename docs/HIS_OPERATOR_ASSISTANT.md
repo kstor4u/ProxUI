@@ -40,3 +40,7 @@ La vue de couverture résume le nombre d'archives visibles, la date et l'âge de
 ## Prévisualisation de restauration HIS
 
 Depuis une archive listée pour une cible exacte, l'interface peut afficher une prévisualisation locale liée à serverId, nœud, type, VMID et volid. Elle reprend le périmètre et les précautions déclarés au catalogue, puis énumère les vérifications à faire avant une restauration. Elle ne vérifie pas l'intégrité de l'archive, ne réserve pas de nouvel ID et n'appelle aucune API de restauration. Le choix de la cible de restauration, les contrôles de cohérence applicative, l'approbation et l'exécution restent des étapes séparées et non disponibles dans cette prévisualisation.
+
+## Politique de sauvegarde par service
+
+Chaque propriétaire peut consulter ses politiques ; leur modification est réservée aux administrateurs et auditée. Une politique définit l'activation des alertes, l'âge maximal attendu (1 à 365 jours) et le nombre minimal d'archives visibles (1 à 100). En l'absence de réglage explicite, l'interface utilise des repères indicatifs de sept jours et deux archives. Les contrôles comparent uniquement les métadonnées de sauvegarde retournées par Proxmox ; ils ne prouvent ni couverture des données applicatives, ni cohérence de base, ni possibilité de restauration. Désactiver les alertes ne masque pas les erreurs d'accès, dates inconnues ou absences de cible.
