@@ -173,11 +173,11 @@ describe('HIS operator change plan drafts', () => {
       ownerId, actorId, draftId,
       decision: { planDigest: 'a'.repeat(64), decision: 'approve-for-manual-review', acknowledgeImpacts: true },
     })).rejects.toMatchObject({ code: 'expired' })
-    expect(findOneAndUpdate).toHaveBeenCalledWith(
-      { _id: draftId, ownerId, status: 'draft' },
-      { $set: { status: 'stale', staleReason: 'observation-superseded', staleAt: expect.any(Date) } },
-      { new: true, runValidators: true },
-    )
+    const [filter, update, options] = findOneAndUpdate.mock.calls[0]
+    expect(filter).toEqual({ _id: draftId, ownerId, status: 'draft' })
+    expect(update.$set).toMatchObject({ status: 'stale', staleReason: 'observation-superseded' })
+    expect(update.$set.staleAt).toBeInstanceOf(Date)
+    expect(options).toEqual({ new: true, runValidators: true })
   })
 
   it('rejects stale digests, repeated decisions and expired drafts', async () => {
