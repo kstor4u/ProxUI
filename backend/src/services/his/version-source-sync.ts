@@ -39,6 +39,12 @@ export async function listHisVersionSourcePolicies(ownerId: string) {
   return HisVersionSourcePolicy.find({ ownerId }).select('-ownerId -actorId').sort({ serviceId: 1, sourceKind: 1, sourceId: 1 }).lean()
 }
 
+export function classifyHisVersionObservationFreshness(observedAt: Date | string, maxAgeSeconds: number, now = new Date()): 'fresh' | 'stale' {
+  const ageMs = now.getTime() - new Date(observedAt).getTime()
+  return Number.isFinite(ageMs) && ageMs >= 0 && Number.isInteger(maxAgeSeconds)
+    && maxAgeSeconds >= 300 && maxAgeSeconds <= 2592000 && ageMs <= maxAgeSeconds * 1000 ? 'fresh' : 'stale'
+}
+
 export async function listHisVersionObservations(ownerId: string, now = new Date()) {
   if (!Types.ObjectId.isValid(ownerId)) throw new HisVersionSourceSyncError('invalid', 'Invalid version source owner.')
   const records = await HisVersionObservation.find({ ownerId }).select('-ownerId').sort({ serviceId: 1, sourceKind: 1, sourceId: 1 }).lean()
