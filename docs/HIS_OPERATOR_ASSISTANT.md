@@ -32,3 +32,7 @@ Les routes de revue ne communiquent ni avec Proxmox ni avec l'agent HIS. Elles n
 ## Historique des sondes
 
 Chaque polling réussi d'une sonde enregistre une observation owner-scoped et dédupliquée par identifiant de tâche. L'historique conserve l'état du service, les composants et un résumé numérique des routes/certificats SWAG. Il ne conserve pas les domaines ni les noms de certificats. La lecture est bornée à 100 éléments par requête ; l'interface affiche les 20 plus récents. L'écriture de l'historique est non bloquante pour le résultat de la sonde.
+
+## Fraîcheur et profondeur des archives
+
+La vue de couverture résume le nombre d'archives visibles, la date et l'âge de la plus récente, ainsi que leur volume cumulé. Le diagnostic signale une archive de plus de sept jours et une profondeur inférieure à deux archives. Ces seuils sont des repères génériques d'alerte, pas une politique de sauvegarde configurée ni une exigence universelle : ils ne prouvent ni l'exécution d'un job, ni la rétention attendue, ni la cohérence applicative. Une date absente ou future est signalée comme métadonnée à vérifier. La validation des données couvertes, des dumps applicatifs et des restaurations reste une vérification distincte.
