@@ -90,6 +90,15 @@ type HisOperatorReview = {
   recommendation: string
   reviewedAt: string
 }
+type HisOperatorChangeReview = {
+  previewId: string
+  findingId: string
+  serviceId: string
+  kind: 'dns-record-review' | 'tls-san-review' | 'route-owner-review'
+  decision: 'needs_evidence' | 'accepted_for_planning' | 'rejected'
+  evidence: string
+  reviewedAt: string
+}
 type HisStatusJob = {
   jobId: string
   requestId: string
@@ -203,6 +212,9 @@ const statusHistoryError = ref('')
 const operatorReviews = ref<Record<string, HisOperatorReview>>({})
 const operatorReviewSaving = ref<Record<string, boolean>>({})
 const operatorReviewErrors = ref<Record<string, string>>({})
+const operatorChangeReviews = ref<Record<string, HisOperatorChangeReview>>({})
+const operatorChangeReviewSaving = ref<Record<string, boolean>>({})
+const operatorChangeReviewErrors = ref<Record<string, string>>({})
 const operatorFindings = computed(() => buildHisOperatorFindings(statusJobs.value, backupCoverageResults.value, backupCoverageErrors.value, Date.now(), statusHistory.value, backupPolicies.value))
 const operatorProposals = computed(() => buildHisOperatorProposals(operatorFindings.value))
 const operatorChangePreviews = computed(() => buildHisOperatorChangePreviews(operatorFindings.value))
@@ -713,7 +725,7 @@ async function loadInventory() {
   }
 }
 async function loadPageData() {
-  await Promise.all([loadServices(), loadInventory(), loadRuntime(), loadOperatorReviews(), loadStatusHistory()])
+  await Promise.all([loadServices(), loadInventory(), loadRuntime(), loadOperatorReviews(), loadOperatorChangeReviews(), loadStatusHistory()])
   await loadBackupPolicies()
 }
 async function loadBackupPolicies() {
@@ -768,6 +780,34 @@ async function loadOperatorReviews() {
     operatorReviews.value = Object.fromEntries(response.data.reviews.map((review) => [review.findingId, review]))
   } catch {
     operatorReviews.value = {}
+  }
+}
+async function loadOperatorChangeReviews() {
+  try {
+    const response = await api.get<{ reviews: HisOperatorChangeReview[] }>('/his/operator-change-reviews')
+    operatorChangeReviews.value = Object.fromEntries(response.data.reviews.map((review) => [review.previewId, review]))
+  } catch {
+    operatorChangeReviews.value = {}
+  }
+}
+async function reviewOperatorChangePreview(preview: { id: string; findingId: string; serviceId: string; kind: HisOperatorChangeReview['kind']; evidence: string }, decision: HisOperatorChangeReview['decision']) {
+  if (auth.user?.role !== 'admin' || operatorChangeReviewSaving.value[preview.id]) return
+  operatorChangeReviewSaving.value[preview.id] = true
+  operatorChangeReviewErrors.value[preview.id] = ''
+  try {
+    const response = await api.post<{ review: HisOperatorChangeReview }>('/his/operator-change-reviews', {
+      previewId: preview.id,
+      findingId: preview.findingId,
+      serviceId: preview.serviceId,
+      kind: preview.kind,
+      decision,
+      evidence: preview.evidence.slice(0, 256),
+    })
+    operatorChangeReviews.value = { ...operatorChangeReviews.value, [preview.id]: response.data.review }
+  } catch (e) {
+    operatorChangeReviewErrors.value[preview.id] = apiError(e, t('Impossible d’enregistrer la décision de prévisualisation.'))
+  } finally {
+    operatorChangeReviewSaving.value[preview.id] = false
   }
 }
 async function acknowledgeOperatorFinding(finding: { id: string; severity: 'critical' | 'warning' | 'info'; serviceId: string; message: string; detail?: string; recommendation: string }) {
@@ -985,6 +1025,18 @@ onUnmounted(() => {
         <p><strong>{{ t('Garde-fous obligatoires') }}</strong></p>
         <ol><li v-for="gate in preview.safetyGates" :key="gate">{{ t(gate) }}</li></ol>
         <small class="muted">{{ t('Aucune exécution disponible. Toute évolution future nécessitera un plan explicite et une approbation humaine.') }}</small>
+        <div class="operator-finding-actions" v-if="auth.user?.role === 'admin'">
+          <span v-if="operatorChangeReviews[preview.id]" class="operator-review-status">
+            <span class="status-chip" :class="'status-' + (operatorChangeReviews[preview.id].decision === 'accepted_for_planning' ? 'succeeded' : operatorChangeReviews[preview.id].decision === 'rejected' ? 'failed' : 'queued')">{{ t(operatorChangeReviews[preview.id].decision === 'accepted_for_planning' ? 'Accepté pour planification' : operatorChangeReviews[preview.id].decision === 'rejected' ? 'Rejeté' : 'Preuves nécessaires') }}</span>
+            <small class="muted">{{ t('Décision enregistrée le') }} {{ formatOperatorReviewDate(operatorChangeReviews[preview.id].reviewedAt) }}</small>
+          </span>
+          <div class="operator-change-review-actions">
+            <button class="text-button" :disabled="operatorChangeReviewSaving[preview.id]" @click="reviewOperatorChangePreview(preview, 'needs_evidence')">{{ t('Demander des preuves') }}</button>
+            <button class="text-button" :disabled="operatorChangeReviewSaving[preview.id]" @click="reviewOperatorChangePreview(preview, 'accepted_for_planning')">{{ t('Accepter pour planification') }}</button>
+            <button class="text-button" :disabled="operatorChangeReviewSaving[preview.id]" @click="reviewOperatorChangePreview(preview, 'rejected')">{{ t('Rejeter') }}</button>
+          </div>
+          <small v-if="operatorChangeReviewErrors[preview.id]" class="status-error">{{ operatorChangeReviewErrors[preview.id] }}</small>
+        </div>
       </details>
     </div>
   </section>
@@ -1478,6 +1530,7 @@ onUnmounted(() => {
 .operator-finding-list li div { display:grid; gap:.2rem; }
 .operator-finding-actions { display:grid; justify-items:end; gap:.25rem; flex:0 0 auto; }
 .operator-review-status { display:grid; justify-items:end; gap:.15rem; }
+.operator-change-review-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:.45rem; }
 .operator-review-status small { font-size:.72rem; white-space:nowrap; }
 .operator-finding-list small { font-size:.8rem; }
 .operator-proposals { display:grid; gap:.55rem; border-top:1px solid var(--surface-border); padding-top:.8rem; }
