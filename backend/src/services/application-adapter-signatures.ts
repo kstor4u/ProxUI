@@ -31,6 +31,7 @@ const signedReceiptBodySchema = z.object({
   kind: z.literal('plan-receipt'),
   receiptId: z.string().uuid(),
   requestId: z.string().uuid(),
+  nonce: z.string().regex(/^[a-f0-9]{64}$/),
   observedAt: z.string().datetime({ offset: true }),
   ...adapterIdentitySchema.shape,
   target: targetSchema,
@@ -112,6 +113,7 @@ export async function verifyAdapterReceipt(input: unknown, options: {
   publicKey: KeyLike
   expectedTarget: SignedAdapterTarget
   expectedRequestId: string
+  expectedNonce: string
   expectedPlanDigest: string
   expectedAdapterId: string
   expectedAdapterVersion: string
@@ -126,7 +128,7 @@ export async function verifyAdapterReceipt(input: unknown, options: {
   const maxAgeMs = options.maxAgeMs ?? 300000
   if (!Number.isFinite(now.getTime()) || !Number.isInteger(maxAgeMs) || maxAgeMs < 1000 || maxAgeMs > 86400000
     || observedAt > now.getTime() + 30000 || now.getTime() - observedAt > maxAgeMs
-    || body.requestId !== options.expectedRequestId || body.planDigest !== options.expectedPlanDigest
+    || body.requestId !== options.expectedRequestId || body.nonce !== options.expectedNonce || body.planDigest !== options.expectedPlanDigest
     || body.adapterId !== options.expectedAdapterId || body.adapterVersion !== options.expectedAdapterVersion
     || !sameTarget(body.target, options.expectedTarget) || !validSignature(body, signature, options.publicKey)) {
     throw new Error('Signed adapter receipt is invalid, stale, or bound to another request or target.')
