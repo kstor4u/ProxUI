@@ -157,8 +157,16 @@ export async function assertHisAgentPreprodGate(input: {
   ownerId: string; instanceId: string; target: SignedAdapterTarget; now?: Date
 }) {
   const now = input.now ?? new Date()
+  if (!Types.ObjectId.isValid(input.ownerId) || !Types.ObjectId.isValid(input.target.serverId)
+    || input.target.instanceId !== input.instanceId || !['qemu', 'lxc'].includes(input.target.guestType)
+    || !Number.isSafeInteger(input.target.guestId) || input.target.guestId < 100 || input.target.guestId > 999999999
+    || !/^[A-Za-z0-9._:-]{1,128}$/.test(input.instanceId) || !Number.isFinite(now.getTime())) {
+    throw new HisAgentPreprodError('invalid', 'Invalid pre-production gate target.')
+  }
   const attestation = await HisAgentPreprodAttestation.findOne({
-    ownerId: input.ownerId, instanceId: input.instanceId, target: input.target,
+    ownerId: input.ownerId, instanceId: input.instanceId,
+    'target.serverId': input.target.serverId, 'target.guestType': input.target.guestType,
+    'target.guestId': input.target.guestId, 'target.instanceId': input.target.instanceId,
     status: 'approved', expiresAt: { $gt: now },
   }).select('_id attestationDigest expiresAt').lean()
   if (!attestation) throw new HisAgentPreprodError('blocked', 'An approved, unexpired disposable pre-production attestation is required for this exact adapter target.')
