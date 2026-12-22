@@ -879,7 +879,12 @@ async function copyOperatorChangePlanRunbook(draft: HisOperatorChangePlanDraft) 
   operatorChangePlanRunbookErrors.value[draft._id] = ''
   operatorChangePlanRunbookCopied.value[draft._id] = false
   try {
-    await navigator.clipboard.writeText(buildHisOperatorChangePlanRunbook(draft))
+    const review = operatorChangeReviews.value[draft.previewId]
+    await navigator.clipboard.writeText(buildHisOperatorChangePlanRunbook({
+      ...draft,
+      sourceJobId: review?.sourceJobId ?? 'Non disponible',
+      routeSnapshotDigest: review?.routeSnapshotDigest ?? 'Non disponible',
+    }))
     operatorChangePlanRunbookCopied.value[draft._id] = true
   } catch {
     operatorChangePlanRunbookErrors.value[draft._id] = t('Impossible de copier le dossier.')

@@ -85,7 +85,7 @@ Un administrateur peut ensuite enregistrer une décision liée au digest exact d
 
 ### Export du dossier de revue manuelle
 
-L'interface peut copier un dossier Markdown contenant le digest, la proposition explicite, les préconditions, les impacts et le retour arrière. Les valeurs sont normalisées pour éviter qu'un champ injecté ne crée de nouvelles lignes ou sections. Le document rappelle l'absence d'exécution et n'inclut ni commande, ni secret, ni action automatique.
+L'interface peut copier un dossier Markdown contenant le digest du plan, l'identifiant exact de la sonde SWAG source et l'empreinte SHA-256 de l'observation revue, ainsi que la proposition explicite, les préconditions, les impacts et le retour arrière. Si les métadonnées de revue ne sont plus disponibles côté interface, l'export l'indique explicitement au lieu de fabriquer une valeur. Les valeurs sont normalisées pour éviter qu'un champ injecté ne crée de nouvelles lignes ou sections. Le document rappelle l'absence d'exécution et n'inclut ni commande, ni secret, ni action automatique.
 
 ### Fraîcheur de l'acceptation pour planification
 
