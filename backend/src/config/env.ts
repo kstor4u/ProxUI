@@ -102,7 +102,7 @@ const envSchema = z.object({
     }
     configuredKeys.legacy ??= value.PROXOS_ENCRYPTION_KEY
   }
-  if (Object.keys(configuredKeys).length && !configuredKeys[value.PROXOS_ENCRYPTION_ACTIVE_KEY_ID]) {
+  if ((Object.keys(configuredKeys).length > 0 || value.NODE_ENV === 'production') && !configuredKeys[value.PROXOS_ENCRYPTION_ACTIVE_KEY_ID]) {
     context.addIssue({ code: z.ZodIssueCode.custom, path: ['PROXOS_ENCRYPTION_ACTIVE_KEY_ID'], message: 'The active encryption key ID must exist in the configured keyring.' })
   }
   if (value.HIS_AGENT_V2_PREFLIGHT_ENABLED) {
