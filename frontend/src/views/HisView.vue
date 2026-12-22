@@ -848,9 +848,9 @@ onUnmounted(() => {
     <ul v-else class="his-status-history-list">
       <li v-for="observation in statusHistory" :key="observation.jobId">
         <div class="his-history-main">
-          <strong>{{ t(observation.serviceId) }} · {{ observation.state }}</strong>
+          <strong>{{ t(observation.serviceId) }} · {{ t(observation.state) }}</strong>
           <small class="muted">{{ formatOperatorReviewDate(observation.observedAt) }} · {{ t(observation.guestId ? 'Invité' : 'Service') }} {{ observation.guestId }}</small>
-          <small v-if="observation.components.length" class="muted">{{ observation.components.map((component) => component.name + ': ' + component.state).join(' · ') }}</small>
+          <small v-if="observation.components.length" class="muted">{{ observation.components.map((component) => component.name + ': ' + t(component.state)).join(' · ') }}</small>
         </div>
         <div v-if="observation.routeInventoryStatus" class="his-history-meta">
           <span>{{ observation.routeCount ?? 0 }} {{ t('routes') }}</span>
