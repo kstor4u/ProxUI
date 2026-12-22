@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildHisBackupRestorePreview, isHisBackupRestorePreviewCurrent } from './hisBackupRestorePreview'
+import { buildHisBackupRestorePreview, isHisBackupRestorePreviewCurrent, isHisBackupRestorePreviewFresh, HIS_BACKUP_REVIEW_MAX_AGE_MS } from './hisBackupRestorePreview'
 
 describe('HIS backup restore preview', () => {
   it('binds the preview to the exact source archive and guest identity', () => {
@@ -197,6 +197,26 @@ describe('HIS backup restore preview', () => {
     expect(isHisBackupRestorePreviewCurrent(preview, { ...input, archive: { ...input.archive, size: 2048 } })).toBe(false)
     expect(isHisBackupRestorePreviewCurrent(preview, { ...input, retentionPolicy: { ...input.retentionPolicy, updatedAt: '2026-12-22T10:00:00.000Z' } })).toBe(false)
     expect(isHisBackupRestorePreviewCurrent(preview, { ...input, retentionPolicy: { ...input.retentionPolicy, maxAgeDays: 14 } })).toBe(false)
+  })
+
+  it('expires restore review evidence when the source observation is absent, future-dated or older than five minutes', () => {
+    const observedAt = '2026-12-22T10:00:00.000Z'
+    const preview = buildHisBackupRestorePreview({
+      serviceId: 'docker', serviceName: 'Docker', backupScope: [], restoreNotes: [],
+      target: { serverId: 'srv-1', node: 'pve1', type: 'qemu', vmid: 103 },
+      archive: { volid: 'backup/vzdump-qemu-103.vma.zst' }, sourceObservedAt: observedAt,
+    })
+    const observedMs = Date.parse(observedAt)
+    expect(isHisBackupRestorePreviewFresh(preview, observedMs + HIS_BACKUP_REVIEW_MAX_AGE_MS)).toBe(true)
+    expect(isHisBackupRestorePreviewFresh(preview, observedMs + HIS_BACKUP_REVIEW_MAX_AGE_MS + 1)).toBe(false)
+    expect(isHisBackupRestorePreviewFresh(preview, observedMs - 1)).toBe(false)
+
+    const missing = buildHisBackupRestorePreview({
+      serviceId: 'docker', serviceName: 'Docker', backupScope: [], restoreNotes: [],
+      target: { serverId: 'srv-1', node: 'pve1', type: 'qemu', vmid: 103 },
+      archive: { volid: 'backup/vzdump-qemu-103.vma.zst' },
+    })
+    expect(isHisBackupRestorePreviewFresh(missing, observedMs)).toBe(false)
   })
 
   it('assesses metadata completeness without claiming archive integrity', () => {
