@@ -209,6 +209,11 @@ export async function decideHisOperatorChangePlanDraft(input: {
       || Date.now() - observedAt.getTime() > 5 * 60 * 1000
       || !latestObservation?.routeSnapshotDigest
       || latestObservation.routeSnapshotDigest !== review?.routeSnapshotDigest) {
+      await HisOperatorChangePlanDraft.findOneAndUpdate(
+        { _id: new Types.ObjectId(input.draftId), ownerId: input.ownerId, status: draft.status },
+        { $set: { status: 'stale' } },
+        { new: true, runValidators: true },
+      )
       throw new HisOperatorChangePlanDraftError('expired', 'SWAG observations changed or became stale; refresh the observation and review the finding again')
     }
   }
