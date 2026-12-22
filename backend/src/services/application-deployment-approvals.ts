@@ -109,7 +109,7 @@ export async function approveApplicationDeploymentPlan(input: {
       approvedAt: now,
       approvedDigest: input.expectedPlanDigest,
     },
-  }, { new: true, runValidators: true }).select('-ownerId -createdBy -freshness -approvedBy -revokedBy').lean()
+  }, { new: true, runValidators: true }).select('-ownerId -createdBy -freshness -idempotencyKey -approvedBy -revokedBy').lean()
 
   if (!approved) throw new ApplicationDeploymentApprovalError('conflict', 'Deployment plan changed during approval.')
   await appendApplicationDeploymentPlanEvent({
@@ -153,7 +153,7 @@ export async function revokeApplicationDeploymentPlanApproval(input: {
       revokedAt: now,
       revokedDigest: input.expectedPlanDigest,
     },
-  }, { new: true, runValidators: true }).select('-ownerId -createdBy -freshness -approvedBy -revokedBy').lean()
+  }, { new: true, runValidators: true }).select('-ownerId -createdBy -freshness -idempotencyKey -approvedBy -revokedBy').lean()
   if (!revoked) throw new ApplicationDeploymentApprovalError('conflict', 'Deployment approval changed during revocation.')
   await appendApplicationDeploymentPlanEvent({
     ownerId: input.ownerId, planId: input.planId, actorId: input.actorId,
