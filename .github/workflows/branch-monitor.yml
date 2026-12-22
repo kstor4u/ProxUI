@@ -63,7 +63,7 @@ jobs:
           else
             ci_message="CI en cours : ${run_status}."
           fi
-          body="$(printf '%s\n\n%s\n' 'Suivi automatique de la branche `main` et de son CI.' "<!-- proxos-watch-state:${state} -->")"
+          body="$(printf '%s\n\n%s\n' 'Suivi automatique de la branche main et de son CI.' "<!-- proxos-watch-state:${state} -->")"
           gh api --method PATCH "repos/${GH_REPO}/issues/${issue_number}" -f body="$body" >/dev/null
           gh api --method POST "repos/${GH_REPO}/issues/${issue_number}/comments" -f body="@kstor4u — ${message} ${ci_message} Commit : https://github.com/${GH_REPO}/commit/${commit_sha}." >/dev/null
           echo "${message} ${ci_message}"
