@@ -1,3 +1,4 @@
+import { assertHisAgentPreprodGate } from './preprod-attestations.js'
 import { createHash, createPublicKey, type KeyLike } from 'node:crypto'
 import { Types } from 'mongoose'
 import { HisAdapterTrustKey } from '../../models/HisAdapterTrustKey.js'
@@ -88,6 +89,12 @@ export async function activateHisAdapterTrustKey(input: {
     || !Number.isFinite(now.getTime())) {
     throw new HisAdapterTrustKeyError('invalid', 'Invalid adapter key activation confirmation.')
   }
+  const pending = await HisAdapterTrustKey.findOne({
+    ownerId: input.ownerId, keyId: input.keyId, fingerprint: input.expectedFingerprint, status: 'pending',
+    $or: [{ expiresAt: null }, { expiresAt: { $gt: now } }],
+  }).select('instanceId target').lean()
+  if (!pending) throw new HisAdapterTrustKeyError('conflict', 'Pending adapter key was not found.')
+  await assertHisAgentPreprodGate({ ownerId: input.ownerId, instanceId: pending.instanceId, target: pending.target, keyFingerprint: input.expectedFingerprint, now })
   let key: Awaited<ReturnType<typeof HisAdapterTrustKey.findOneAndUpdate>>
   try {
     key = await HisAdapterTrustKey.findOneAndUpdate({
@@ -149,6 +156,7 @@ export async function getActiveHisAdapterPublicKey(input: {
     $or: [{ expiresAt: null }, { expiresAt: { $gt: now } }],
   }).select('+publicKeyPem').lean()
   if (!record) throw new HisAdapterTrustKeyError('revoked', 'No active, unexpired key is trusted for this exact adapter target.')
+  await assertHisAgentPreprodGate({ ownerId: input.ownerId, instanceId: input.instanceId, target: input.target, keyFingerprint: record.fingerprint, now })
   return parseHisAdapterEd25519PublicKey(record.publicKeyPem).key
 }
 

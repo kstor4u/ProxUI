@@ -36,12 +36,15 @@ For a first installation, leave `PROXOS_ENCRYPTION_KEYRING_JSON={}` and `PROXOS_
 | `TELEGRAM_USER_MAP` | Maps numeric Telegram IDs to account emails | `{}`; configure together with the bot token |
 | `PROXUI_CATALOG_TRUST_KEYS_JSON` | Ed25519 catalog trust keys | `{}`; unverified catalog entries remain untrusted |
 | `HIS_VERSION_SOURCE_ALLOWLIST_JSON` | Allowlisted HIS version sources | Empty allowlists |
+| `HIS_PREPROD_RUNNER_TRUST_KEYS_JSON` | Ed25519 public keys for trusted disposable HIS evidence runners | `{}`; pre-production attestations are rejected until a trusted runner key is configured |
 | `HIS_AGENT_URL` | HIS status/preflight agent endpoint | Empty/disabled |
 | `HIS_AGENT_ALLOWED_CIDRS` | Permitted agent destination ranges | Empty |
 | `HIS_AGENT_CA_FILE`, `HIS_AGENT_CERT_FILE`, `HIS_AGENT_KEY_FILE` | mTLS trust/client identity files | Empty; required together when the agent URL is configured |
 | `HIS_AGENT_V2_PREFLIGHT_ENABLED` | Enables signed read-only V2 preflight | `false` |
 | `HIS_AGENT_V2_AUDIENCE`, `HIS_AGENT_V2_KEY_ID`, `HIS_AGENT_V2_SIGNING_KEY_FILE` | V2 request identity/signing configuration | Empty; required only when V2 preflight is enabled |
 | `HOST_NETWORK_SOCKET_PATH` | Optional local host-network read-only agent socket | Empty/disabled |
+
+The HIS pre-production runner keyring contains public PEM keys only. Keep the corresponding private keys in a protected disposable validation runner, separate from ProxUI and the Proxmox target. The runner must sign the canonical evidence digest; an administrator cannot substitute an unsigned checklist. See [the HIS pre-production validation procedure](../installer/docs/HIS_AGENT_PREPROD_VALIDATION.md).
 
 ## Compose settings
 

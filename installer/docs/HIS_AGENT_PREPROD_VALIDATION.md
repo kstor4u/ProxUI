@@ -403,3 +403,65 @@ The V2 SQLite operation store includes a bounded concurrency stress test with ei
 - Additional isolated tests cover digest mismatch, nonce replay, expired manifests, cancellation receipts, ambiguous outcomes and the dedicated preflight route's target/replay/cancellation boundaries.
 
 These checks validate deterministic store concurrency and fail-closed recovery. They are not a production load benchmark and do not replace the disposable-Proxmox pre-production matrix in Sections 10–13. Preserve CI run IDs and job conclusions with the release evidence.
+
+
+## 10. ProxUI attestation gate before key activation
+
+The V1.0 pre-production attestation API records the disposable run as evidence. It does not execute the checks or certify the uploaded bundle automatically. An administrator must inspect the evidence bundle and approve its exact digest.
+
+The submitted run must include the exact pending adapter key SHA-256 fingerprint and contain exactly these 16 checks, each with a SHA-256 evidence digest:
+
+- `mtls-client-auth`
+- `uri-san-binding`
+- `exact-target-binding`
+- `signed-request-validation`
+- `request-expiry`
+- `request-replay-rejection`
+- `signed-receipt-validation`
+- `receipt-expiry`
+- `receipt-replay-rejection`
+- `postcondition-validation`
+- `persistent-queue-restart`
+- `worker-quota-limits`
+- `audit-log`
+- `key-rotation`
+- `revocation-deny-first`
+- `emergency-stop`
+
+A run can be submitted with failed checks for review, but it cannot be approved unless every required check is marked passed. Approval is bound to the exact adapter instance, Proxmox server, guest type/ID, agent/protocol version and evidence-bundle digest; it expires after 30 days.
+
+Admin API:
+- `POST /api/his/preprod-attestations` submits a disposable run.
+- `POST /api/his/preprod-attestations/:runId/approve` requires `APPROVE <attestationDigest>`.
+- `POST /api/his/preprod-attestations/:runId/reject` requires `REJECT <attestationDigest>` and permanently records a failed review.
+- `POST /api/his/preprod-attestations/:runId/revoke` requires `REVOKE <attestationDigest>`.
+
+Key activation and signed-request verification are blocked unless an approved, unexpired attestation exists for the exact adapter target. Revoking an attestation also revokes all pending/active trust keys for that instance. This revokes ProxUI trust; it does not stop the remote systemd process or change the host firewall.
+
+
+## 10. Signed pre-production evidence required by ProxUI
+
+The ProxUI approval gate does not accept a browser-generated checklist or an administrator's unsigned assertion as evidence. Configure a separate Ed25519 public-key allowlist in the ProxUI backend:
+
+```dotenv
+HIS_PREPROD_RUNNER_TRUST_KEYS_JSON={"disposable-runner-2026":"-----BEGIN PUBLIC KEY-----..."}
+```
+
+The corresponding private key must remain in a protected CI/pre-production runner environment, separate from the disposable Proxmox host and from the HIS adapter key being tested. Never copy the runner private key into the ProxUI container, Proxmox host, evidence bundle, or Git repository. Keep the public key in the backend configuration only. An empty allowlist rejects every pre-production attestation.
+
+The trusted runner must execute the complete 16-check matrix in this document and produce one SHA-256 digest per check. Each digest must identify the exact immutable evidence artifact for that check. The signed manifest binds:
+
+- owner and ProxUI adapter instance;
+- unique run UUID and exact Proxmox server/guest identity;
+- HIS agent version, protocol version and Proxmox VE version;
+- all 16 fixed check IDs, outcomes and evidence SHA-256 digests;
+- the tested adapter public-key fingerprint and agent bundle SHA-256;
+- the trusted runner key ID.
+
+The backend computes the canonical attestation digest from those fields. The runner signs the 32 digest bytes with Ed25519 and submits the 64-byte signature as unpadded base64url in `runnerSignature`. The API accepts only a runner key ID present in `HIS_PREPROD_RUNNER_TRUST_KEYS_JSON`, a canonical base64url signature, and a valid signature over the exact digest. Changing any target, check result, artifact digest, agent version, key fingerprint or runner identity invalidates the signature.
+
+The canonical digest object uses this property order: `ownerId`, `instanceId`, `runId`, `target` (with `serverId`, `guestType`, `guestId`, `instanceId`), `agentVersion`, `protocolVersion`, `proxmoxVersion`, `checks` (sorted by `id`, each with `id`, `status`, `evidenceDigest`), `keyFingerprint`, `bundleDigest`, `runnerKeyId`. Serialize this object as UTF-8 JSON without whitespace, calculate SHA-256, then sign the raw 32 digest bytes. The signature itself is not part of the digest.
+
+An administrator must still review and approve the exact attestation digest using the `APPROVE <digest>` confirmation. Approval expires after 30 days and is bound to the exact pending adapter key fingerprint and Proxmox target. Activation and every subsequent trust lookup re-check the approved, unexpired attestation. Revoking the attestation revokes pending and active keys for that adapter instance.
+
+This signature establishes provenance from the configured runner; it does not replace review of the underlying evidence artifacts. Preserve the artifacts, their SHA-256 values, runner logs and environment versions for independent review. If the runner key is compromised, remove it from the allowlist and revoke affected adapter trust immediately. The current agent remains status/inspect/plan-only: this gate does not enable apply, rollback or arbitrary shell execution.

@@ -436,6 +436,22 @@ describe('HIS routes', () => {
     await vi.waitFor(() => expect(response.status).toHaveBeenCalledWith(200))
   })
 
+  it('restricts pre-production attestation listing and every decision to administrators', () => {
+    const routes = [
+      ['get', '/preprod-attestations'],
+      ['post', '/preprod-attestations'],
+      ['post', '/preprod-attestations/:runId/approve'],
+      ['post', '/preprod-attestations/:runId/reject'],
+      ['post', '/preprod-attestations/:runId/revoke'],
+    ] as const
+    for (const [method, path] of routes) {
+      const route = hisRouter.stack.find((layer) => layer.route?.path === path
+        && (layer.route as unknown as { methods?: Record<string, boolean> }).methods?.[method])
+      expect(route?.route?.stack[0]?.handle).toBe(requireAdmin)
+      expect(route?.route?.stack).toHaveLength(2)
+    }
+  })
+
   it('mounts the HIS router in the API', () => {
     const mount = apiRouter.stack.find((layer) => layer.regexp?.toString().includes('his'))
     expect(mount).toBeDefined()
