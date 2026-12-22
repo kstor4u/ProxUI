@@ -167,7 +167,11 @@ applicationDeploymentsRouter.get('/:planId/export', asyncHandler(async (req, res
   if (!parsed.success) { res.status(400).json({ error: 'Format d’export invalide.' }); return }
   const plan = await getApplicationDeploymentPlan(req.session.userId, planId.data)
   if (!plan) { res.status(404).json({ error: 'Plan introuvable.' }); return }
-  const content = renderApplicationDeploymentPlanExport({ ...plan, _id: String(plan._id) }, parsed.data.format)
+  const content = renderApplicationDeploymentPlanExport({
+    _id: String(plan._id), planDigest: plan.planDigest, status: plan.status,
+    staleReasons: plan.staleReasons, createdAt: plan.createdAt, expiresAt: plan.expiresAt,
+    approvedAt: plan.approvedAt, approvedDigest: plan.approvedDigest, preview: plan.preview,
+  }, parsed.data.format)
   res.setHeader('Cache-Control', 'no-store')
   res.setHeader('Content-Disposition', `attachment; filename="proxui-plan-${planId.data}.${parsed.data.format === 'json' ? 'json' : 'md'}"`)
   res.type(parsed.data.format === 'json' ? 'application/json' : 'text/markdown').send(content)
