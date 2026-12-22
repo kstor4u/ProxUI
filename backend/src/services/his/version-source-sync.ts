@@ -49,9 +49,7 @@ export async function listHisVersionObservations(ownerId: string, now = new Date
   if (!Types.ObjectId.isValid(ownerId)) throw new HisVersionSourceSyncError('invalid', 'Invalid version source owner.')
   const records = await HisVersionObservation.find({ ownerId }).select('-ownerId').sort({ serviceId: 1, sourceKind: 1, sourceId: 1 }).lean()
   return records.map((record) => {
-    const ageMs = now.getTime() - new Date(record.observedAt).getTime()
-    const fresh = Number.isFinite(ageMs) && ageMs >= 0 && ageMs <= record.maxAgeSeconds * 1000
-    return { ...record, freshness: fresh ? 'fresh' as const : 'stale' as const }
+    return { ...record, freshness: classifyHisVersionObservationFreshness(record.observedAt, record.maxAgeSeconds, now) }
   })
 }
 
