@@ -48,3 +48,9 @@ Chaque propriétaire peut consulter ses politiques ; leur modification est rése
 ## Résolution DNS des routes SWAG
 
 La sonde vérifie au plus douze domaines exacts par observation avec `getent ahosts` sur le résolveur configuré sur l'hôte Proxmox. Les wildcards et les entrées hors quota restent `unknown`. Seul l'état `resolved`, `unresolved` ou `unknown` est retourné ; aucune adresse IP ni sortie brute de getent n'est conservée. Cette preuve décrit uniquement la résolution depuis l'hôte Proxmox : elle ne garantit pas la résolution depuis les clients, les DNS publics ou l'environnement réseau du conteneur SWAG. Une erreur de l'outil ou un délai dépassé reste inconnu, jamais déclaré non résolu.
+
+## Prévisualisations de correction DNS, TLS et routes
+
+Les constats DNS non résolus, couverture TLS incohérente et propriétaire de route inconnu peuvent produire un dossier de prévisualisation. Celui-ci structure les preuves à recueillir, les informations manquantes et les garde-fous avant une éventuelle évolution. Il ne propose aucune adresse IP déduite, ne modifie aucun enregistrement DNS, certificat ou fichier Nginx et ne déclenche aucun renouvellement, rechargement ou redémarrage.
+
+Les données manquantes doivent être fournies et confirmées par un administrateur. Les vérifications depuis le résolveur de l'hôte Proxmox ne remplacent pas les vérifications depuis les clients LAN/WAN ou depuis le conteneur SWAG. Une future action devra passer par un plan déterministe lié à une cible exacte, une revue des préconditions, une approbation humaine explicite et un retour arrière documenté. L'exécution distante reste indisponible.

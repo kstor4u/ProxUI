@@ -153,3 +153,8 @@ La V0.7 reprend les meilleures idées de ces projets sans dupliquer leurs périm
   - [x] E4 — Historise les constats examinés par administrateur, de manière owner-scoped et auditée ; l’accusé de revue n’approuve ni n’exécute une opération.
 
 **Priorité :** catalogue, puis supervision, puis sauvegarde/restauration, puis accès réseau, enfin assistant opérateur. La V0.7 ne réactive pas par elle-même l'exécution distante mutante. PDM/PegaProx restent les références d'administration avancée des hyperviseurs ; ProxUI se concentre sur la coordination entre infrastructure, services HIS et exploitation.
+
+## V0.7-D — Assistant opérateur contrôlé
+
+- [x] Prévisualisations non exécutables DNS/TLS/route, preuves manquantes et garde-fous explicites.
+- [ ] Plans de correction déterministes soumis à approbation humaine.

@@ -9,7 +9,7 @@ import { CanvasRenderer } from 'echarts/renderers'
 import { GraphChart } from 'echarts/charts'
 import { LegendComponent, TooltipComponent } from 'echarts/components'
 import { api, apiError } from '../services/api'
-import { buildHisOperatorFindings, buildHisOperatorProposals, isHisOperatorFindingReviewed } from '../services/hisDiagnostics'
+import { buildHisOperatorChangePreviews, buildHisOperatorFindings, buildHisOperatorProposals, isHisOperatorFindingReviewed } from '../services/hisDiagnostics'
 import { buildHisStatusTransitions } from '../services/hisStatusHistory'
 import { buildHisBackupRestorePreview, type HisBackupRestorePreview } from '../services/hisBackupRestorePreview'
 import { useAuthStore } from '../stores/auth'
@@ -205,6 +205,7 @@ const operatorReviewSaving = ref<Record<string, boolean>>({})
 const operatorReviewErrors = ref<Record<string, string>>({})
 const operatorFindings = computed(() => buildHisOperatorFindings(statusJobs.value, backupCoverageResults.value, backupCoverageErrors.value, Date.now(), statusHistory.value, backupPolicies.value))
 const operatorProposals = computed(() => buildHisOperatorProposals(operatorFindings.value))
+const operatorChangePreviews = computed(() => buildHisOperatorChangePreviews(operatorFindings.value))
 const hasOperatorObservations = computed(() => Object.values(statusJobs.value).some((job) => job.status === 'succeeded' || job.status === 'failed') || Object.values(backupCoverageResults.value).some((targets) => targets.length > 0) || Object.values(backupCoverageErrors.value).some(Boolean))
 const operatorSeverityCounts = computed(() => ({
   critical: operatorFindings.value.filter((finding) => finding.severity === 'critical').length,
@@ -971,6 +972,19 @@ onUnmounted(() => {
         <p>{{ t(proposal.summary) }}</p>
         <ol><li v-for="step in proposal.reviewSteps" :key="step">{{ t(step) }}</li></ol>
         <small class="muted">{{ t('Validation humaine obligatoire avant toute évolution.') }}</small>
+      </details>
+    </div>
+    <div v-if="operatorChangePreviews.length" class="operator-proposals">
+      <h3>{{ t('Prévisualisations de correction') }}</h3>
+      <p class="muted">{{ t('Ces dossiers structurent les preuves et les validations nécessaires. Ils ne modifient ni DNS, ni TLS, ni les routes.') }}</p>
+      <details v-for="preview in operatorChangePreviews" :key="preview.id" class="operator-proposal">
+        <summary><strong>{{ t(preview.title) }}</strong><span class="status-chip status-queued">{{ t('Préparation uniquement') }}</span></summary>
+        <p><strong>{{ t('Preuve observée') }} :</strong> {{ preview.evidence }}</p>
+        <p><strong>{{ t('Informations à confirmer') }}</strong></p>
+        <ol><li v-for="item in preview.requiredInputs" :key="item">{{ t(item) }}</li></ol>
+        <p><strong>{{ t('Garde-fous obligatoires') }}</strong></p>
+        <ol><li v-for="gate in preview.safetyGates" :key="gate">{{ t(gate) }}</li></ol>
+        <small class="muted">{{ t('Aucune exécution disponible. Toute évolution future nécessitera un plan explicite et une approbation humaine.') }}</small>
       </details>
     </div>
   </section>
