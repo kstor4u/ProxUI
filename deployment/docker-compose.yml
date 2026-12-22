@@ -1,6 +1,6 @@
 services:
   mongodb:
-    image: mongo:7
+    image: ${PROXUI_MONGODB_IMAGE:-mongo:7}
     restart: unless-stopped
     init: true
     security_opt:
