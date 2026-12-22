@@ -100,7 +100,6 @@ export function buildHisBackupRestorePreview(input: HisBackupRestorePreviewInput
     unknowns,
     readyForHumanReview: blockers.length === 0 && unknowns.length === 0,
     executionAvailable: false as const,
-    generatedAt: undefined as string | undefined,
     precautions: [
       'This preview does not reserve the target ID or storage capacity.',
       'Archive size is not a guarantee of final restored disk allocation.',
