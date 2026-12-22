@@ -113,11 +113,18 @@ export async function createLiveApplicationDeploymentPreview(input: {
       : undefined
 
     const dependencies = await ApplicationCatalogEntry.find({ ownerId: input.ownerId, trustState: 'trusted' })
-      .select('appId version dependencies')
+      .select('appId version dependencies definitionDigest')
       .lean()
     const dependencyCatalog = dependencies.map((entry) => ({
-      appId: entry.appId, version: entry.version, dependencies: entry.dependencies,
-    }))
+      appId: entry.appId, version: entry.version,
+      dependencies: [...entry.dependencies].sort((a, b) => a.appId.localeCompare(b.appId)),
+    })).sort((a, b) => a.appId.localeCompare(b.appId) || a.version.localeCompare(b.version))
+    const catalogDigest = createHash('sha256').update(JSON.stringify({
+      root: catalogEntry.definitionDigest,
+      dependencies: dependencies.map((entry) => ({
+        appId: entry.appId, version: entry.version, definitionDigest: entry.definitionDigest,
+      })).sort((a, b) => a.appId.localeCompare(b.appId) || a.version.localeCompare(b.version)),
+    }), 'utf8').digest('hex')
     const trustState = template.trustState === 'rejected' || catalogEntry.trustState === 'rejected'
       ? 'rejected'
       : template.trustState === 'trusted' && catalogEntry.trustState === 'trusted' ? 'trusted' : 'unverified'
