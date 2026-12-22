@@ -1,7 +1,7 @@
 import type { HisBackupRestorePreview } from './hisBackupRestorePreview'
 
 function safe(value: unknown): string {
-  return String(value ?? 'Non disponible').replace(/[|\r\n\t]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 500)
+  return String(value ?? 'Non disponible').replace(/[|\r\n\t]/g, ' ').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\s+/g, ' ').trim().slice(0, 500)
 }
 
 export function buildHisBackupRestoreRunbook(preview: HisBackupRestorePreview): string {
