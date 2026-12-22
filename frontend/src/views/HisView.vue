@@ -820,7 +820,7 @@ onUnmounted(() => {
         <span v-if="operatorSeverityCounts.info" class="status-chip">{{ operatorSeverityCounts.info }} {{ t('information(s)') }}</span>
       </div>
     </div>
-    <p class="muted">{{ t('Analyse locale des dernières sondes et consultations d’archives. Ce diagnostic ne lance aucune action et ne remplace pas une supervision continue.') }}</p>
+    <p class="muted">{{ t('Analyse locale des dernières sondes et consultations d’archives. Ce diagnostic ne lance aucune action et ne remplace pas une supervision continue.') }} {{ t('Un constat examiné reste visible tant que la condition détectée persiste.') }}</p>
     <ul v-if="operatorFindings.length" class="operator-finding-list">
       <li v-for="finding in operatorFindings" :key="finding.id" :class="'finding-' + finding.severity">
         <div><strong>{{ t(finding.message) }}</strong><small v-if="finding.detail" class="muted">{{ finding.detail }}</small><small class="muted">{{ t(finding.recommendation) }}</small></div>
