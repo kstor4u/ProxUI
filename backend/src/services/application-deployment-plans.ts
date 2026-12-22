@@ -24,9 +24,33 @@ const deploymentPreviewSchema = z.object({
     guestType: z.enum(['qemu', 'lxc']),
     guestId: z.number().int().min(100).max(999999999),
   }).strict(),
+  desired: z.object({
+    guestType: z.enum(['qemu', 'lxc']),
+    architecture: z.string().min(1).max(32),
+    resources: z.object({
+      minimum: z.object({ vcpu: z.number().int().positive(), memoryMiB: z.number().int().positive(), diskGiB: z.number().int().positive() }).strict(),
+      recommended: z.object({ vcpu: z.number().int().positive(), memoryMiB: z.number().int().positive(), diskGiB: z.number().int().positive() }).strict(),
+    }).strict(),
+    disk: z.object({ storageClass: z.string().max(96), sizeGiB: z.number().int().positive() }).strict(),
+    network: z.object({ bridge: z.string().max(64), vlanTag: z.number().int().min(1).max(4094).optional(), firewall: z.boolean() }).strict(),
+    ports: z.array(z.object({ name: z.string().max(48), protocol: z.enum(['tcp', 'udp']), guestPort: z.number().int().min(1).max(65535), hostPort: z.number().int().min(1).max(65535).optional() }).strict()).max(64),
+    volumes: z.array(z.object({ name: z.string().max(48), storageClass: z.string().max(96), sizeGiB: z.number().int().positive(), mountPath: z.string().max(256) }).strict()).max(32),
+    backupPolicy: z.object({ required: z.boolean(), maxAgeDays: z.number().int().min(1).max(365).optional(), minimumArchives: z.number().int().min(1).max(100).optional() }).strict().nullable(),
+  }).strict(),
+  observed: z.object({
+    proxmoxVersion: z.string().max(64).nullable(),
+    architecture: z.string().max(32).nullable(),
+    availableVcpu: z.number().int().min(0).nullable(),
+    availableMemoryMiB: z.number().int().min(0).nullable(),
+    storageClasses: z.array(z.object({ id: z.string().max(64), type: z.string().max(64).optional(), availableGiB: z.number().min(0) }).strict()).max(20).nullable(),
+    bridges: z.array(z.object({ name: z.string().max(64), vlanAware: z.boolean().optional() }).strict()).max(50).nullable(),
+    guestIdAvailable: z.boolean().nullable(),
+    backupPolicyStatus: z.enum(['compliant', 'non_compliant', 'not_required', 'unknown']),
+  }).strict(),
   inventoryDigest: z.string().regex(digestPattern),
   catalogDigest: z.string().regex(digestPattern),
   policyDigest: z.string().regex(digestPattern),
+  parameterDigest: z.string().regex(digestPattern),
   planDigest: z.string().regex(digestPattern),
   generatedAt: z.string().datetime(),
   expiresAt: z.string().datetime(),
@@ -54,7 +78,7 @@ function assertIdentity(ownerId: string, actorId?: string) {
 }
 
 function assertFreshness(freshness: ApplicationDeploymentPreviewFreshnessInput) {
-  if (![freshness.templateDigest, freshness.catalogDigest, freshness.inventoryDigest, freshness.policyDigest].every((value) => digestPattern.test(value))) {
+  if (![freshness.templateDigest, freshness.catalogDigest, freshness.inventoryDigest, freshness.policyDigest, freshness.parameterDigest].every((value) => digestPattern.test(value))) {
     throw new Error('Invalid deployment plan freshness digest')
   }
   if (!freshness.target.serverId || !freshness.target.node || !Number.isSafeInteger(freshness.target.guestId) || freshness.target.guestId < 100) {
@@ -84,6 +108,7 @@ export async function persistApplicationDeploymentPreview(
     || preview.catalogDigest !== freshness.catalogDigest
     || preview.inventoryDigest !== freshness.inventoryDigest
     || preview.policyDigest !== freshness.policyDigest
+    || preview.parameterDigest !== freshness.parameterDigest
     || preview.target.serverId !== freshness.target.serverId
     || preview.target.node !== freshness.target.node
     || preview.target.guestType !== freshness.target.guestType
@@ -107,10 +132,7 @@ export async function persistApplicationDeploymentPreview(
       staleReasons: [],
       expiresAt: new Date(expiresAt),
     })
-    await appendApplicationDeploymentPlanEvent({
-      ownerId, planId: String(plan._id), actorId,
-      type: 'preview.created', planDigest: preview.planDigest, occurredAt: now,
-    })
+    await appendApplicationDeploymentPlanEvent({ ownerId, planId: String(plan._id), actorId, type: 'preview.created', planDigest: preview.planDigest, occurredAt: now })
     return { plan, reused: false }
   } catch (error) {
     if ((error as { code?: number }).code !== 11000) throw error
@@ -120,17 +142,44 @@ export async function persistApplicationDeploymentPreview(
   }
 }
 
+export async function expireApplicationDeploymentPlans(ownerId: string, now: Date = new Date(), limit = 500) {
+  assertIdentity(ownerId)
+  if (!Number.isInteger(limit) || limit < 1 || limit > 1000 || !Number.isFinite(now.getTime())) {
+    throw new Error('Invalid deployment plan expiry query')
+  }
+  const expired = await ApplicationDeploymentPlan.find({
+    ownerId, status: { $in: ['preview', 'blocked', 'approved'] }, expiresAt: { $lte: now },
+  }).select('_id planDigest').sort({ expiresAt: 1, _id: 1 }).limit(limit).lean()
+  let changed = 0
+  for (const plan of expired) {
+    const update = await ApplicationDeploymentPlan.updateOne(
+      { _id: plan._id, ownerId, status: { $in: ['preview', 'blocked', 'approved'] }, expiresAt: { $lte: now } },
+      { $set: { status: 'expired', staleReasons: ['expired'] } },
+    )
+    if (update.modifiedCount === 1) {
+      changed += 1
+      await appendApplicationDeploymentPlanEvent({
+        ownerId, planId: String(plan._id), type: 'preview.expired',
+        planDigest: plan.planDigest, staleReasons: ['expired'], occurredAt: now,
+      })
+    }
+  }
+  return changed
+}
+
 export async function getApplicationDeploymentPlan(ownerId: string, planId: string) {
   assertIdentity(ownerId)
   if (!Types.ObjectId.isValid(planId)) throw new Error('Invalid deployment plan ID')
-  return ApplicationDeploymentPlan.findOne({ _id: planId, ownerId }).select('-ownerId -createdBy -freshness').lean()
+  await expireApplicationDeploymentPlans(ownerId)
+  return ApplicationDeploymentPlan.findOne({ _id: planId, ownerId }).select('-ownerId -createdBy -freshness -idempotencyKey -approvedBy -revokedBy').lean()
 }
 
 export async function listApplicationDeploymentPlans(ownerId: string, limit = 20) {
   assertIdentity(ownerId)
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error('Invalid deployment plan limit')
+  await expireApplicationDeploymentPlans(ownerId)
   return ApplicationDeploymentPlan.find({ ownerId })
-    .select('-freshness -ownerId -createdBy')
+    .select('-freshness -ownerId -createdBy -idempotencyKey -approvedBy -revokedBy')
     .sort({ createdAt: -1, _id: -1 })
     .limit(limit)
     .lean()
@@ -142,6 +191,7 @@ export async function revalidateApplicationDeploymentPlan(
   planId: string,
   current: ApplicationDeploymentPreviewCurrentState,
   now: Date = new Date(),
+  actorId?: string,
 ) {
   assertIdentity(ownerId)
   if (!Types.ObjectId.isValid(planId)) throw new Error('Invalid deployment plan ID')
@@ -156,10 +206,7 @@ export async function revalidateApplicationDeploymentPlan(
       { $set: { status, staleReasons: result.staleReasons } },
     )
     if (update.modifiedCount === 1) {
-      await appendApplicationDeploymentPlanEvent({
-        ownerId, planId, type: status === 'expired' ? 'preview.expired' : 'preview.invalidated',
-        planDigest: plan.planDigest, staleReasons: result.staleReasons, occurredAt: now,
-      })
+      await appendApplicationDeploymentPlanEvent({ ownerId, planId, type: status === 'expired' ? 'preview.expired' : 'preview.invalidated', actorId, planDigest: plan.planDigest, staleReasons: result.staleReasons, occurredAt: now })
     }
   }
   return { ...result, status: result.canApprove ? 'preview' as const : result.staleReasons.includes('expired') ? 'expired' as const : 'invalidated' as const }
