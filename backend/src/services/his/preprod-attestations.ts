@@ -41,7 +41,7 @@ function verifyTrustedRunnerSignature(input: {
   runnerKeyId: string; runnerSignature: string; attestationDigest: string
 }) {
   const publicKeyPem = env.HIS_PREPROD_RUNNER_TRUST_KEYS_JSON[input.runnerKeyId]
-  if (!publicKeyPem) throw new HisAgentPreprodError('blocked', 'The pre-production runner signing key is no longer trusted.')
+  if (!publicKeyPem) throw new HisAgentPreprodError('not_found', 'The pre-production runner signing key is not trusted.')
   try {
     const signature = Buffer.from(input.runnerSignature, 'base64url')
     const publicKey = createPublicKey(publicKeyPem)
@@ -51,7 +51,7 @@ function verifyTrustedRunnerSignature(input: {
       throw new Error('Invalid runner signature.')
     }
   } catch {
-    throw new HisAgentPreprodError('blocked', 'The signed pre-production evidence is no longer verifiable.')
+    throw new HisAgentPreprodError('invalid', 'The signed pre-production evidence is not verifiable.')
   }
 }
 
@@ -85,15 +85,7 @@ export async function submitHisAgentPreprodAttestation(input: {
     throw new HisAgentPreprodError('invalid', 'Disposable pre-production attestation is invalid or incomplete.')
   }
   const digest = createHisAgentPreprodAttestationDigest(input)
-  try {
-    verifyTrustedRunnerSignature({ runnerKeyId: input.runnerKeyId, runnerSignature: input.runnerSignature, attestationDigest: digest })
-  } catch (error) {
-    if (error instanceof HisAgentPreprodError) {
-      if (error.code === 'blocked') throw new HisAgentPreprodError('not_found', 'Trusted disposable pre-production runner key is not configured.')
-      throw error
-    }
-    throw new HisAgentPreprodError('invalid', 'Disposable pre-production evidence signature is invalid.')
-  }
+  verifyTrustedRunnerSignature({ runnerKeyId: input.runnerKeyId, runnerSignature: input.runnerSignature, attestationDigest: digest })
   const pendingKey = await HisAdapterTrustKey.findOne({
     ownerId: input.ownerId, instanceId: input.instanceId, fingerprint: input.keyFingerprint, status: 'pending',
     'target.serverId': input.target.serverId, 'target.guestType': input.target.guestType,
@@ -140,7 +132,9 @@ export async function approveHisAgentPreprodAttestation(input: {
     keyFingerprint: submitted.keyFingerprint, bundleDigest: submitted.bundleDigest, runnerKeyId: submitted.runnerKeyId,
   })
   if (recomputedDigest !== submitted.attestationDigest) throw new HisAgentPreprodError('blocked', 'Stored pre-production evidence digest does not match its immutable fields.')
-  verifyTrustedRunnerSignature({ runnerKeyId: submitted.runnerKeyId, runnerSignature: submitted.runnerSignature, attestationDigest: recomputedDigest })
+  try {   verifyTrustedRunnerSignature({ runnerKeyId: submitted.runnerKeyId, runnerSignature: submitted.runnerSignature, attestationDigest: recomputedDigest }) } catch {
+    throw new HisAgentPreprodError('blocked', 'Approved pre-production evidence is no longer trusted or verifiable.')
+  }
   if (!validateChecks(submitted.checks as PreprodCheck[]) || submitted.checks.some((check: PreprodCheck) => check.status !== 'passed')) {
     throw new HisAgentPreprodError('blocked', 'Every required disposable pre-production check must pass before approval.')
   }
@@ -227,7 +221,9 @@ export async function assertHisAgentPreprodGate(input: {
     keyFingerprint: attestation.keyFingerprint, bundleDigest: attestation.bundleDigest, runnerKeyId: attestation.runnerKeyId,
   })
   if (recomputedDigest !== attestation.attestationDigest) throw new HisAgentPreprodError('blocked', 'Stored pre-production evidence digest does not match its immutable fields.')
-  verifyTrustedRunnerSignature({ runnerKeyId: attestation.runnerKeyId, runnerSignature: attestation.runnerSignature, attestationDigest: recomputedDigest })
+  try {   verifyTrustedRunnerSignature({ runnerKeyId: attestation.runnerKeyId, runnerSignature: attestation.runnerSignature, attestationDigest: recomputedDigest }) } catch {
+    throw new HisAgentPreprodError('blocked', 'Approved pre-production evidence is no longer trusted or verifiable.')
+  }
   return attestation
 }
 
