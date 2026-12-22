@@ -1,10 +1,13 @@
 import { Router } from 'express'
 import { z } from 'zod'
 import { requireAuth } from '../middleware/require-auth.js'
+import { requireAdmin } from '../middleware/require-admin.js'
 import { asyncHandler } from '../middleware/async-handler.js'
 import { renderApplicationDeploymentPlanExport } from '../services/application-deployment-plan-export.js'
 import { env } from '../config/env.js'
 import { createLiveApplicationDeploymentPreview, LiveDeploymentPreviewError } from '../services/application-deployment-live-preview.js'
+import { approveApplicationDeploymentPlan, ApplicationDeploymentApprovalError } from '../services/application-deployment-approvals.js'
+import { recordAuditEvent } from '../services/audit/record.js'
 import {
   getApplicationDeploymentPlan,
   listApplicationDeploymentPlans,
@@ -40,6 +43,47 @@ applicationDeploymentsRouter.post('/preview', asyncHandler(async (req, res) => {
   } catch (error) {
     if (error instanceof LiveDeploymentPreviewError) {
       res.status(error.code === 'invalid' ? 400 : error.code === 'not_found' ? 404 : 502).json({ error: error.message })
+      return
+    }
+    throw error
+  }
+}))
+
+const approveSchema = z.object({
+  expectedPlanDigest: z.string().regex(/^[a-f0-9]{64}$/),
+  confirmation: z.string().min(1).max(80),
+  parameters: z.record(z.string(), z.unknown()).optional(),
+}).strict().refine((value) => value.parameters === undefined
+  || (Object.keys(value.parameters).length <= 100 && JSON.stringify(value.parameters).length <= 16384), 'Parameter payload exceeds its bounds')
+
+applicationDeploymentsRouter.post('/:planId/approve', requireAdmin, asyncHandler(async (req, res) => {
+  if (!req.session.userId) { res.status(401).json({ error: 'Authentification requise.' }); return }
+  const planId = z.string().regex(/^[a-f0-9]{24}$/).safeParse(req.params.planId)
+  const parsed = approveSchema.safeParse(req.body)
+  if (!planId.success || !parsed.success) { res.status(400).json({ error: 'Confirmation d’approbation invalide.' }); return }
+  try {
+    const plan = await approveApplicationDeploymentPlan({
+      ownerId: req.session.userId,
+      actorId: req.session.userId,
+      planId: planId.data,
+      expectedPlanDigest: parsed.data.expectedPlanDigest,
+      confirmation: parsed.data.confirmation,
+      parameters: parsed.data.parameters ?? {},
+      allowedCidrs: env.PROXMOX_ALLOWED_CIDRS,
+    })
+    await recordAuditEvent(req, {
+      action: 'catalog.deployment.plan.approve',
+      targetType: 'service',
+      targetId: String(plan._id),
+      targetLabel: 'Approbation de prévisualisation',
+      details: { planDigest: plan.planDigest, status: plan.status },
+    })
+    res.setHeader('Cache-Control', 'no-store')
+    res.json({ plan, executionAvailable: false })
+  } catch (error) {
+    if (error instanceof ApplicationDeploymentApprovalError) {
+      res.status(error.code === 'invalid' ? 400 : error.code === 'not_found' ? 404 : error.code === 'conflict' ? 409 : error.code === 'stale' ? 412 : 502)
+        .json({ error: error.message })
       return
     }
     throw error
