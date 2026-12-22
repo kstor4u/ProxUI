@@ -31,7 +31,7 @@ const acceptedReview = {
 }
 
 function queryResult(value: unknown) {
-  return { select: vi.fn().mockReturnThis(), sort: vi.fn().mockReturnThis(), lean: vi.fn().mockResolvedValue(value) }
+  return { select: vi.fn().mockReturnThis(), sort: vi.fn().mockReturnThis(), limit: vi.fn().mockReturnThis(), lean: vi.fn().mockResolvedValue(value) }
 }
 
 describe('HIS operator change plan drafts', () => {
