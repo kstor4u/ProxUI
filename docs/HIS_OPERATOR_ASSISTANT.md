@@ -36,3 +36,7 @@ Chaque polling réussi d'une sonde enregistre une observation owner-scoped et d�
 ## Fraîcheur et profondeur des archives
 
 La vue de couverture résume le nombre d'archives visibles, la date et l'âge de la plus récente, ainsi que leur volume cumulé. Le diagnostic signale une archive de plus de sept jours et une profondeur inférieure à deux archives. Ces seuils sont des repères génériques d'alerte, pas une politique de sauvegarde configurée ni une exigence universelle : ils ne prouvent ni l'exécution d'un job, ni la rétention attendue, ni la cohérence applicative. Une date absente ou future est signalée comme métadonnée à vérifier. La validation des données couvertes, des dumps applicatifs et des restaurations reste une vérification distincte.
+
+## Prévisualisation de restauration HIS
+
+Depuis une archive listée pour une cible exacte, l'interface peut afficher une prévisualisation locale liée à serverId, nœud, type, VMID et volid. Elle reprend le périmètre et les précautions déclarés au catalogue, puis énumère les vérifications à faire avant une restauration. Elle ne vérifie pas l'intégrité de l'archive, ne réserve pas de nouvel ID et n'appelle aucune API de restauration. Le choix de la cible de restauration, les contrôles de cohérence applicative, l'approbation et l'exécution restent des étapes séparées et non disponibles dans cette prévisualisation.
