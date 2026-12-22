@@ -1,4 +1,5 @@
 import 'dotenv/config'
+import { createPublicKey } from 'node:crypto'
 import { z } from 'zod'
 import { isValidIpv4Cidr } from '../services/proxmox/target.js'
 import { validateHisAgentBaseUrl } from '../services/his/target.js'
@@ -19,6 +20,30 @@ const telegramUserMapSchema = z.string().default('{}').transform((value, context
   return result.data
 })
 
+
+const catalogTrustKeysSchema = z.string().default('{}').transform((value, context) => {
+  let parsed: unknown
+  try { parsed = JSON.parse(value) } catch {
+    context.addIssue({ code: z.ZodIssueCode.custom, message: 'PROXUI_CATALOG_TRUST_KEYS_JSON must be valid JSON.' })
+    return {}
+  }
+  const result = z.record(z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/), z.string().min(1).max(4096)).safeParse(parsed)
+  if (!result.success) {
+    context.addIssue({ code: z.ZodIssueCode.custom, message: 'PROXUI_CATALOG_TRUST_KEYS_JSON must map key IDs to Ed25519 public keys.' })
+    return {}
+  }
+  for (const publicKeyPem of Object.values(result.data)) {
+    try {
+      if (createPublicKey(publicKeyPem).asymmetricKeyType !== 'ed25519') {
+        context.addIssue({ code: z.ZodIssueCode.custom, message: 'Catalog trust keys must use Ed25519.' })
+      }
+    } catch {
+      context.addIssue({ code: z.ZodIssueCode.custom, message: 'Catalog trust key is invalid.' })
+    }
+  }
+  return result.data
+})
+
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(3000),
@@ -31,6 +56,7 @@ const envSchema = z.object({
   PROXMOX_TEST_ENDPOINT_ENABLED: z.string().default('false').transform((value) => value === 'true'),
   TELEGRAM_BOT_TOKEN: z.string().default('').refine((value) => !value || /^[0-9]{6,}:[A-Za-z0-9_-]{20,}$/.test(value), 'TELEGRAM_BOT_TOKEN is invalid.'),
   TELEGRAM_USER_MAP: telegramUserMapSchema,
+  PROXUI_CATALOG_TRUST_KEYS_JSON: catalogTrustKeysSchema,
   PROXMOX_ALLOWED_CIDRS: z.string().default('').transform((value) =>
     value.split(',').map((cidr) => cidr.trim()).filter(Boolean),
   ).refine((cidrs) => cidrs.every(isValidIpv4Cidr), 'PROXMOX_ALLOWED_CIDRS must contain valid IPv4 CIDR ranges.'),
