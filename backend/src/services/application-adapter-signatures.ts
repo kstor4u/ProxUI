@@ -2,6 +2,7 @@ import { createHash, sign as cryptoSign, verify as cryptoVerify, type KeyLike } 
 import { z } from 'zod'
 
 const digest = z.string().regex(/^[a-f0-9]{64}$/)
+const MAX_ADAPTER_ENVELOPE_BYTES = 16 * 1024
 const adapterIdentitySchema = z.object({
   adapterId: z.string().min(1).max(96).regex(/^[a-z0-9][a-z0-9.-]{0,95}$/),
   adapterVersion: z.string().max(128).regex(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/),
@@ -56,6 +57,12 @@ function canonical(value: unknown): string {
   return JSON.stringify(value)
 }
 
+function assertEnvelopeSize(value: unknown) {
+  if (Buffer.byteLength(canonical(value), 'utf8') > MAX_ADAPTER_ENVELOPE_BYTES) {
+    throw new Error('Signed adapter envelope exceeds the maximum payload size.')
+  }
+}
+
 function signatureFor(value: unknown, privateKey: KeyLike): string {
   return cryptoSign(null, Buffer.from(canonical(value)), privateKey).toString('base64url')
 }
@@ -75,6 +82,7 @@ function sameTarget(left: SignedAdapterTarget, right: SignedAdapterTarget): bool
 
 export function signAdapterPlanRequest(input: unknown, privateKey: KeyLike) {
   const body = signedPlanBodySchema.parse(input)
+  assertEnvelopeSize(body)
   if (Date.parse(body.expiresAt) <= Date.parse(body.issuedAt)) throw new Error('Plan request expiry must follow its issue time.')
   return signedAdapterPlanRequestSchema.parse({ ...body, signature: signatureFor(body, privateKey) })
 }
@@ -90,6 +98,7 @@ export function verifyAdapterPlanRequest(input: unknown, options: {
 }) {
   const envelope = signedAdapterPlanRequestSchema.parse(input)
   const { signature, ...body } = envelope
+  assertEnvelopeSize(body)
   const now = options.now ?? new Date()
   const issuedAt = Date.parse(body.issuedAt)
   const expiresAt = Date.parse(body.expiresAt)
@@ -105,6 +114,7 @@ export function verifyAdapterPlanRequest(input: unknown, options: {
 
 export function signAdapterReceipt(input: unknown, privateKey: KeyLike): SignedAdapterReceipt {
   const body = signedReceiptBodySchema.parse(input)
+  assertEnvelopeSize(body)
   return signedAdapterReceiptSchema.parse({ ...body, signature: signatureFor(body, privateKey) })
 }
 
@@ -123,6 +133,7 @@ export async function verifyAdapterReceipt(input: unknown, options: {
 }) {
   const receipt = signedAdapterReceiptSchema.parse(input)
   const { signature, ...body } = receipt
+  assertEnvelopeSize(body)
   const now = options.now ?? new Date()
   const observedAt = Date.parse(body.observedAt)
   const maxAgeMs = options.maxAgeMs ?? 300000
