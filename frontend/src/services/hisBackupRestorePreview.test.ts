@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildHisBackupRestorePreview } from './hisBackupRestorePreview'
+import { buildHisBackupRestorePreview, isHisBackupRestorePreviewCurrent } from './hisBackupRestorePreview'
 
 describe('HIS backup restore preview', () => {
   it('binds the preview to the exact source archive and guest identity', () => {
@@ -181,6 +181,22 @@ describe('HIS backup restore preview', () => {
     expect(invalid.depthAssessment.status).toBe('invalid-policy')
     expect(invalid.evidenceAssessment.status).toBe('review-required')
     expect(invalid.evidenceAssessment.reasons).toContain('La politique de rétention est invalide.')
+  })
+
+  it('invalidates a review preview when archive, inventory depth or policy provenance changes', () => {
+    const input = {
+      serviceId: 'docker', serviceName: 'Docker', backupScope: [], restoreNotes: [],
+      target: { serverId: 'srv-1', node: 'pve1', type: 'qemu' as const, vmid: 103 },
+      archive: { volid: 'backup/vzdump-qemu-103.vma.zst', ctime: 1797901200, size: 1024, vmid: 103 },
+      archiveCount: 2,
+      retentionPolicy: { enabled: true, maxAgeDays: 7, minimumArchives: 2, updatedAt: '2026-12-22T09:00:00.000Z' },
+    }
+    const preview = buildHisBackupRestorePreview(input)
+    expect(isHisBackupRestorePreviewCurrent(preview, input)).toBe(true)
+    expect(isHisBackupRestorePreviewCurrent(preview, { ...input, archiveCount: 1 })).toBe(false)
+    expect(isHisBackupRestorePreviewCurrent(preview, { ...input, archive: { ...input.archive, size: 2048 } })).toBe(false)
+    expect(isHisBackupRestorePreviewCurrent(preview, { ...input, retentionPolicy: { ...input.retentionPolicy, updatedAt: '2026-12-22T10:00:00.000Z' } })).toBe(false)
+    expect(isHisBackupRestorePreviewCurrent(preview, { ...input, retentionPolicy: { ...input.retentionPolicy, maxAgeDays: 14 } })).toBe(false)
   })
 
   it('assesses metadata completeness without claiming archive integrity', () => {
