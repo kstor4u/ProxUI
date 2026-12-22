@@ -16,7 +16,7 @@ const targetSchema = z.object({
 }).strict()
 
 const signedPlanBodySchema = z.object({
-  protocolVersion: z.literal(1),
+  protocolVersion: z.literal(2),
   kind: z.literal('plan-request'),
   requestId: z.string().uuid(),
   nonce: z.string().regex(/^[a-f0-9]{64}$/),
@@ -28,7 +28,7 @@ const signedPlanBodySchema = z.object({
 }).strict()
 
 const signedReceiptBodySchema = z.object({
-  protocolVersion: z.literal(1),
+  protocolVersion: z.literal(2),
   kind: z.literal('plan-receipt'),
   receiptId: z.string().uuid(),
   requestId: z.string().uuid(),
