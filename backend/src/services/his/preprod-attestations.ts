@@ -23,13 +23,13 @@ type PreprodCheck = { id: string; status: 'passed' | 'failed'; evidenceDigest: s
 function digestAttestation(input: {
   ownerId: string; instanceId: string; runId: string; target: SignedAdapterTarget
   agentVersion: string; protocolVersion: 1; proxmoxVersion: string
-  checks: PreprodCheck[]; bundleDigest: string
+  checks: PreprodCheck[]; keyFingerprint: string; bundleDigest: string
 }) {
   const canonical = {
     ownerId: input.ownerId, instanceId: input.instanceId, runId: input.runId,
     target: input.target, agentVersion: input.agentVersion, protocolVersion: input.protocolVersion,
     proxmoxVersion: input.proxmoxVersion, checks: [...input.checks].sort((a, b) => a.id.localeCompare(b.id)),
-    bundleDigest: input.bundleDigest,
+    keyFingerprint: input.keyFingerprint, bundleDigest: input.bundleDigest,
   }
   return createHash('sha256').update(JSON.stringify(canonical), 'utf8').digest('hex')
 }
@@ -56,6 +56,7 @@ export async function submitHisAgentPreprodAttestation(input: {
     || !/^[0-9]+\.[0-9]+(?:\.[0-9]+)?$/.test(input.proxmoxVersion)
     || !/^[0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9.-]+)?$/.test(input.agentVersion)
     || input.protocolVersion !== 1
+    || !/^[a-f0-9]{64}$/.test(input.keyFingerprint)
     || !/^[a-f0-9]{64}$/.test(input.bundleDigest)
     || !validateChecks(input.checks)) {
     throw new HisAgentPreprodError('invalid', 'Disposable pre-production attestation is invalid or incomplete.')
@@ -66,7 +67,7 @@ export async function submitHisAgentPreprodAttestation(input: {
       ownerId: input.ownerId, instanceId: input.instanceId, runId: input.runId,
       environmentType: 'disposable', target: input.target, agentVersion: input.agentVersion,
       protocolVersion: input.protocolVersion, proxmoxVersion: input.proxmoxVersion,
-      checks: input.checks, bundleDigest: input.bundleDigest,
+      checks: input.checks, keyFingerprint: input.keyFingerprint, bundleDigest: input.bundleDigest,
       attestationDigest, status: 'submitted', submittedBy: input.actorId,
     })
   } catch (error) {
@@ -154,12 +155,13 @@ export async function revokeHisAgentPreprodAttestation(input: {
 }
 
 export async function assertHisAgentPreprodGate(input: {
-  ownerId: string; instanceId: string; target: SignedAdapterTarget; now?: Date
+  ownerId: string; instanceId: string; target: SignedAdapterTarget; keyFingerprint: string; now?: Date
 }) {
   const now = input.now ?? new Date()
   if (!Types.ObjectId.isValid(input.ownerId) || !Types.ObjectId.isValid(input.target.serverId)
     || input.target.instanceId !== input.instanceId || !['qemu', 'lxc'].includes(input.target.guestType)
     || !Number.isSafeInteger(input.target.guestId) || input.target.guestId < 100 || input.target.guestId > 999999999
+    || !/^[a-f0-9]{64}$/.test(input.keyFingerprint)
     || !/^[A-Za-z0-9._:-]{1,128}$/.test(input.instanceId) || !Number.isFinite(now.getTime())) {
     throw new HisAgentPreprodError('invalid', 'Invalid pre-production gate target.')
   }
@@ -167,7 +169,7 @@ export async function assertHisAgentPreprodGate(input: {
     ownerId: input.ownerId, instanceId: input.instanceId,
     'target.serverId': input.target.serverId, 'target.guestType': input.target.guestType,
     'target.guestId': input.target.guestId, 'target.instanceId': input.target.instanceId,
-    status: 'approved', expiresAt: { $gt: now },
+    keyFingerprint: input.keyFingerprint, status: 'approved', expiresAt: { $gt: now },
   }).select('_id attestationDigest expiresAt').lean()
   if (!attestation) throw new HisAgentPreprodError('blocked', 'An approved, unexpired disposable pre-production attestation is required for this exact adapter target.')
   return attestation
