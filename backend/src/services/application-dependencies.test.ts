@@ -1,0 +1,54 @@
+import { describe, expect, it } from 'vitest'
+import { resolveApplicationDependencies, type ApplicationDependencyNode } from './application-dependencies.js'
+
+const catalog = (): ApplicationDependencyNode[] => [
+  { appId: 'paperless', version: '2.0.0', dependencies: [{ appId: 'postgres', versionConstraint: '^16.0.0' }, { appId: 'redis', versionConstraint: '~7.2.0' }] },
+  { appId: 'postgres', version: '16.2.0', dependencies: [] },
+  { appId: 'postgres', version: '15.9.0', dependencies: [] },
+  { appId: 'redis', version: '7.2.4', dependencies: [] },
+]
+
+describe('application dependency resolver', () => {
+  it('resolves dependencies in deterministic dependency-first order', () => {
+    const result = resolveApplicationDependencies({ catalog: catalog(), root: { appId: 'paperless', version: '2.0.0' } })
+    expect(result.status).toBe('resolved')
+    expect(result.order).toEqual(['postgres@16.2.0', 'redis@7.2.4', 'paperless@2.0.0'])
+    expect(result.selected).toEqual({ paperless: '2.0.0', postgres: '16.2.0', redis: '7.2.4' })
+  })
+
+  it('reports missing dependencies and incompatible version constraints', () => {
+    const missing = catalog()
+    missing[0]!.dependencies.push({ appId: 'unknown', versionConstraint: '*' })
+    expect(resolveApplicationDependencies({ catalog: missing, root: { appId: 'paperless', version: '2.0.0' } }).status).toBe('missing')
+    const conflict = catalog()
+    conflict[0]!.dependencies[0]!.versionConstraint = '^17.0.0'
+    expect(resolveApplicationDependencies({ catalog: conflict, root: { appId: 'paperless', version: '2.0.0' } }).status).toBe('version_conflict')
+  })
+
+  it('detects cycles and incompatible simultaneous requirements', () => {
+    const cycle: ApplicationDependencyNode[] = [
+      { appId: 'a', version: '1.0.0', dependencies: [{ appId: 'b', versionConstraint: '*' }] },
+      { appId: 'b', version: '1.0.0', dependencies: [{ appId: 'a', versionConstraint: '*' }] },
+    ]
+    expect(resolveApplicationDependencies({ catalog: cycle, root: { appId: 'a', version: '1.0.0' } }).status).toBe('cycle')
+    const conflict: ApplicationDependencyNode[] = [
+      { appId: 'root', version: '1.0.0', dependencies: [{ appId: 'a', versionConstraint: '^1.0.0' }, { appId: 'b', versionConstraint: '*' }] },
+      { appId: 'a', version: '1.0.0', dependencies: [{ appId: 'shared', versionConstraint: '1.0.0' }] },
+      { appId: 'b', version: '1.0.0', dependencies: [{ appId: 'shared', versionConstraint: '2.0.0' }] },
+      { appId: 'shared', version: '1.0.0', dependencies: [] },
+      { appId: 'shared', version: '2.0.0', dependencies: [] },
+    ]
+    expect(resolveApplicationDependencies({ catalog: conflict, root: { appId: 'root', version: '1.0.0' } }).status).toBe('version_conflict')
+  })
+
+  it('marks unsupported version formats and constraints explicitly', () => {
+    const value = catalog()
+    value[0]!.dependencies[0]!.versionConstraint = 'latest'
+    expect(resolveApplicationDependencies({ catalog: value, root: { appId: 'paperless', version: '2.0.0' } }).status).toBe('unsupported')
+  })
+
+  it('rejects an absent root definition without selecting a partial plan', () => {
+    const result = resolveApplicationDependencies({ catalog: catalog(), root: { appId: 'missing', version: '1.0.0' } })
+    expect(result).toMatchObject({ status: 'missing', order: [], selected: {} })
+  })
+})
