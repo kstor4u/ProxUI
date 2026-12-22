@@ -3,13 +3,20 @@ import { api } from './api'
 export type ApplicationDeploymentPlan = {
   _id: string
   planDigest: string
-  status: 'preview' | 'blocked' | 'invalidated' | 'expired'
+  status: 'preview' | 'blocked' | 'invalidated' | 'expired' | 'approved'
   staleReasons: string[]
   expiresAt: string
   createdAt: string
+  approvedAt?: string | null
+  approvedDigest?: string | null
   preview: {
     template: { templateId: string; appId: string; version: string; digest: string }
     target: { serverId: string; node: string; guestType: 'qemu' | 'lxc'; guestId: number }
+    inventoryDigest: string
+    catalogDigest: string
+    policyDigest: string
+    parameterDigest: string
+    planDigest: string
     generatedAt: string
     expiresAt: string
     readyForReview: boolean
@@ -48,18 +55,34 @@ export async function downloadApplicationDeploymentPlanExport(planId: string, fo
   URL.revokeObjectURL(url)
 }
 
-export type ApplicationDeploymentPlanEvent = {
-  _id: string
-  type: 'preview.created' | 'preview.reused' | 'preview.invalidated' | 'preview.expired'
-  planDigest: string
-  staleReasons: string[]
-  occurredAt: string
+export async function createApplicationDeploymentPreview(input: {
+  templateId: string
+  appVersion: string
+  serverId: string
+  node: string
+  guestId: number
+  parameters?: Record<string, unknown>
+}) {
+  const response = await api.post<{ plan: ApplicationDeploymentPlan; preview: ApplicationDeploymentPlan['preview']; reused: boolean }>(
+    '/catalog/deployments/preview',
+    { ...input, idempotencyKey: crypto.randomUUID() },
+  )
+  return response.data
 }
 
-export async function listApplicationDeploymentPlanEvents(planId: string, limit = 50) {
-  const response = await api.get<{ events: ApplicationDeploymentPlanEvent[] }>(
-    '/catalog/deployments/' + encodeURIComponent(planId) + '/events',
-    { params: { limit } },
+export async function approveApplicationDeploymentPlan(input: {
+  planId: string
+  expectedPlanDigest: string
+  confirmation: string
+  parameters?: Record<string, unknown>
+}) {
+  const response = await api.post<{ plan: ApplicationDeploymentPlan; executionAvailable: false }>(
+    '/catalog/deployments/' + encodeURIComponent(input.planId) + '/approve',
+    {
+      expectedPlanDigest: input.expectedPlanDigest,
+      confirmation: input.confirmation,
+      parameters: input.parameters ?? {},
+    },
   )
-  return response.data.events
+  return response.data
 }
