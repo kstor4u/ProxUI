@@ -1,0 +1,53 @@
+import { z } from 'zod'
+
+const identifier = z.string().min(1).max(96).regex(/^[a-z0-9][a-z0-9.-]{0,95}$/)
+const semver = z.string().max(128).regex(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/)
+
+export const applicationAdapterManifestSchema = z.object({
+  schemaVersion: z.literal(1),
+  adapterId: identifier,
+  version: semver,
+  provider: z.literal('his'),
+  mode: z.enum(['status-only', 'plan-only']),
+  capabilities: z.array(z.enum(['status', 'inspect', 'plan'])).min(1).max(3),
+  target: z.object({
+    serverId: z.string().min(1).max(128),
+    guestType: z.enum(['qemu', 'lxc']),
+    guestId: z.number().int().min(100).max(999999999),
+  }).strict(),
+}).strict().superRefine((manifest, ctx) => {
+  if (new Set(manifest.capabilities).size !== manifest.capabilities.length) {
+    ctx.addIssue({ code: 'custom', path: ['capabilities'], message: 'Adapter capabilities must be unique' })
+  }
+  if (!manifest.capabilities.includes('status')) {
+    ctx.addIssue({ code: 'custom', path: ['capabilities'], message: 'Every HIS adapter must expose status' })
+  }
+  if (manifest.mode === 'status-only' && manifest.capabilities.some((capability) => capability !== 'status')) {
+    ctx.addIssue({ code: 'custom', path: ['capabilities'], message: 'Status-only adapters may expose only status' })
+  }
+  if (manifest.mode === 'plan-only' && !manifest.capabilities.includes('plan')) {
+    ctx.addIssue({ code: 'custom', path: ['capabilities'], message: 'Plan-only adapters must expose plan' })
+  }
+})
+
+export type ApplicationAdapterManifest = z.infer<typeof applicationAdapterManifestSchema>
+
+/**
+ * Validate and normalize a non-mutating HIS adapter declaration.
+ * The returned descriptor intentionally cannot advertise apply or rollback.
+ */
+export function buildHisPlanOnlyAdapterDescriptor(input: unknown) {
+  const manifest = applicationAdapterManifestSchema.parse(input)
+  return {
+    ...manifest,
+    capabilities: [...manifest.capabilities].sort(),
+    executionAvailable: false as const,
+    mutatingCapabilities: [] as const,
+    safety: {
+      shellAccess: false as const,
+      remoteCommandExecution: false as const,
+      secretMaterialAccess: false as const,
+      requiresHumanApprovalForFutureMutation: true as const,
+    },
+  }
+}
