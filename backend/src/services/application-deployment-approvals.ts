@@ -80,7 +80,7 @@ export async function approveApplicationDeploymentPlan(input: {
     policyDigest: live.freshness.policyDigest,
     parameterDigest: live.freshness.parameterDigest,
   }
-  const revalidated = await revalidateApplicationDeploymentPlan(input.ownerId, input.planId, currentState, now)
+  const revalidated = await revalidateApplicationDeploymentPlan(input.ownerId, input.planId, currentState, now, input.actorId)
   if (!revalidated || !revalidated.canApprove || live.preview.planDigest !== stored.planDigest || !live.preview.readyForReview) {
     if (revalidated?.canApprove) {
       const invalidated = await ApplicationDeploymentPlan.updateOne(
