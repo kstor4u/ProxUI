@@ -1,0 +1,91 @@
+import { describe, expect, it } from 'vitest'
+import { buildApplicationDeploymentPreview, type ApplicationDeploymentPreviewInput } from './application-deployment-preview.js'
+import type { ApplicationDependencyNode } from './application-dependencies.js'
+
+const dependencyCatalog: ApplicationDependencyNode[] = [
+  { appId: 'paperless', version: '2.14.7', dependencies: [{ appId: 'postgresql', versionConstraint: '^16.0.0' }] },
+  { appId: 'postgresql', version: '16.2.0', dependencies: [] },
+]
+
+const input = (): ApplicationDeploymentPreviewInput => ({
+  template: {
+    templateId: 'paperless-default', appId: 'paperless', appVersion: '2.14.7', specDigest: 'a'.repeat(64),
+    spec: {
+      guestType: 'lxc', architecture: 'amd64',
+      resources: { minimum: { vcpu: 2, memoryMiB: 2048, diskGiB: 20 }, recommended: { vcpu: 4, memoryMiB: 4096, diskGiB: 80 } },
+      disk: { storageClass: 'ssd', sizeGiB: 80 },
+      network: { bridge: 'vmbr0', vlanTag: 20, firewall: true },
+      ports: [{ protocol: 'tcp', hostPort: 18000, guestPort: 8000 }],
+      volumes: [{ storageClass: 'ssd', sizeGiB: 20, mountPath: '/srv/data' }],
+      dependencies: [{ appId: 'postgresql', versionConstraint: '^16.0.0' }],
+    },
+  },
+  catalog: {
+    definitionDigest: 'b'.repeat(64), trustState: 'trusted',
+    architectures: ['amd64'], guestTypes: ['lxc'],
+    compatibility: { minProxmoxVersion: '8.2.0', maxProxmoxVersionExclusive: '9.0.0', requiredStorageTypes: ['ssd'], requiredBridges: ['vmbr0'] },
+  },
+  inventory: {
+    snapshotDigest: 'c'.repeat(64), serverId: 'server-1', node: 'pve-1', proxmoxVersion: '8.4.1',
+    architecture: 'amd64', availableVcpu: 8, availableMemoryMiB: 16384,
+    storageClasses: [{ id: 'ssd', availableGiB: 200 }],
+    bridges: [{ name: 'vmbr0', vlanAware: true }],
+    existingGuestIds: [100, 101], usedHostPorts: ['tcp:443'],
+  },
+  target: { guestId: 204 },
+  dependencyCatalog,
+  backupPolicyStatus: 'compliant',
+  now: new Date('2026-12-22T12:00:00.000Z'),
+})
+
+describe('application deployment preview', () => {
+  it('creates a deterministic digest-bound preview when all preconditions are known', () => {
+    const first = buildApplicationDeploymentPreview(input())
+    const second = buildApplicationDeploymentPreview(input())
+    expect(first.readyForReview).toBe(true)
+    expect(first.executionAvailable).toBe(false)
+    expect(first.planDigest).toBe(second.planDigest)
+    expect(first.dependencyOrder).toEqual(['postgresql@16.2.0', 'paperless@2.14.7'])
+    expect(first.expiresAt).toBe('2026-12-22T12:05:00.000Z')
+  })
+
+  it('blocks ID, resource, storage, bridge, port and backup policy conflicts', () => {
+    const value = input()
+    value.target.guestId = 100
+    value.inventory.availableVcpu = 1
+    value.inventory.availableMemoryMiB = 512
+    value.inventory.storageClasses = [{ id: 'ssd', availableGiB: 10 }]
+    value.inventory.bridges = [{ name: 'vmbr0', vlanAware: false }]
+    value.inventory.usedHostPorts = ['tcp:18000']
+    value.backupPolicyStatus = 'non_compliant'
+    const result = buildApplicationDeploymentPreview(value)
+    expect(result.readyForReview).toBe(false)
+    expect(result.blockers).toEqual(['guest-id', 'cpu', 'memory', 'storage', 'network', 'ports', 'backup-policy'])
+  })
+
+  it('keeps missing inventory, untrusted catalog and absent dependency snapshot unknown', () => {
+    const value = input()
+    value.catalog.trustState = 'unverified'
+    delete value.inventory.availableVcpu
+    delete value.inventory.availableMemoryMiB
+    delete value.inventory.storageClasses
+    delete value.inventory.bridges
+    delete value.inventory.existingGuestIds
+    delete value.inventory.usedHostPorts
+    delete value.dependencyCatalog
+    value.backupPolicyStatus = 'unknown'
+    const result = buildApplicationDeploymentPreview(value)
+    expect(result.readyForReview).toBe(false)
+    expect(result.unknowns).toContain('catalog-trust')
+    expect(result.unknowns).toContain('cpu')
+    expect(result.unknowns).toContain('dependencies')
+  })
+
+  it('invalidates the digest when the inventory snapshot changes', () => {
+    const first = buildApplicationDeploymentPreview(input())
+    const changed = input()
+    changed.inventory.snapshotDigest = 'd'.repeat(64)
+    const second = buildApplicationDeploymentPreview(changed)
+    expect(first.planDigest).not.toBe(second.planDigest)
+  })
+})
