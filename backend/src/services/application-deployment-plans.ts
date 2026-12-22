@@ -171,7 +171,7 @@ export async function getApplicationDeploymentPlan(ownerId: string, planId: stri
   assertIdentity(ownerId)
   if (!Types.ObjectId.isValid(planId)) throw new Error('Invalid deployment plan ID')
   await expireApplicationDeploymentPlans(ownerId)
-  return ApplicationDeploymentPlan.findOne({ _id: planId, ownerId }).select('-ownerId -createdBy -freshness -approvedBy -revokedBy').lean()
+  return ApplicationDeploymentPlan.findOne({ _id: planId, ownerId }).select('-ownerId -createdBy -freshness -idempotencyKey -approvedBy -revokedBy').lean()
 }
 
 export async function listApplicationDeploymentPlans(ownerId: string, limit = 20) {
