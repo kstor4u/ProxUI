@@ -113,6 +113,7 @@ export async function verifyAndPersistAdapterReceipt(input: {
           const observedAt = new Date(verifiedObservedAt(input.receipt))
           inserted = await HisAdapterReceipt.create({
             ownerId: input.ownerId,
+            protocolVersion: 2,
             receiptId,
             requestId: input.expectedRequestId,
             nonce: input.expectedNonce,
