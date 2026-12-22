@@ -2,7 +2,6 @@ import { Types } from 'mongoose'
 import { ApplicationDeploymentPlan } from '../models/ApplicationDeploymentPlan.js'
 import { createLiveApplicationDeploymentPreview } from './application-deployment-live-preview.js'
 import { revalidateApplicationDeploymentPlan } from './application-deployment-plans.js'
-import { appendApplicationDeploymentPlanEvent } from './application-deployment-plan-events.js'
 
 export class ApplicationDeploymentApprovalError extends Error {
   constructor(public readonly code: 'invalid' | 'not_found' | 'stale' | 'conflict' | 'unavailable', message: string) {
@@ -73,11 +72,6 @@ export async function approveApplicationDeploymentPlan(input: {
         { _id: input.planId, ownerId: input.ownerId, status: 'preview', planDigest: stored.planDigest },
         { $set: { status: 'invalidated', staleReasons: ['plan_digest_changed'] } },
       )
-      await appendApplicationDeploymentPlanEvent({
-        ownerId: input.ownerId, planId: input.planId, actorId: input.actorId,
-        type: 'preview.invalidated', planDigest: stored.planDigest,
-        staleReasons: ['plan_digest_changed'], occurredAt: now,
-      })
     }
     throw new ApplicationDeploymentApprovalError('stale', 'The preview changed or is no longer ready. Create a new preview before approval.')
   }
@@ -98,9 +92,5 @@ export async function approveApplicationDeploymentPlan(input: {
   }, { new: true, runValidators: true }).select('-ownerId -createdBy -freshness').lean()
 
   if (!approved) throw new ApplicationDeploymentApprovalError('conflict', 'Deployment plan changed during approval.')
-  await appendApplicationDeploymentPlanEvent({
-    ownerId: input.ownerId, planId: input.planId, actorId: input.actorId,
-    type: 'preview.approved', planDigest: input.expectedPlanDigest, occurredAt: now,
-  })
   return approved
 }
