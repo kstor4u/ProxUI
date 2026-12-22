@@ -38,6 +38,7 @@ vi.mock('../services/his/orchestration.js', () => ({
 
 vi.mock('../services/his/status-history.js', () => ({
   listHisStatusObservations: vi.fn(),
+  recordHisStatusObservation: vi.fn(),
 }))
 
 vi.mock('../services/his/operator-reviews.js', () => ({
