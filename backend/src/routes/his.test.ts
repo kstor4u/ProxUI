@@ -7,6 +7,7 @@ import { cancelHisOperationPlan, getHisOperationPlan, HisOrchestrationError, rej
 import { submitHisSwagPreflight } from '../services/his/client.js'
 import { listHisReconciliationRecords, recordHisReconciliationDecision } from '../services/his/reconciliation-records.js'
 import { acknowledgeHisOperatorFinding, listHisOperatorReviews } from '../services/his/operator-reviews.js'
+import { listHisStatusObservations } from '../services/his/status-history.js'
 import { apiRouter } from './index.js'
 
 vi.mock('../config/env.js', () => ({
@@ -33,6 +34,11 @@ vi.mock('../services/his/orchestration.js', () => ({
   },
   rejectHisOperationPlan: vi.fn(),
   requestHisPlanExecution: vi.fn(),
+}))
+
+vi.mock('../services/his/status-history.js', () => ({
+  listHisStatusObservations: vi.fn(),
+  recordHisStatusObservation: vi.fn(),
 }))
 
 vi.mock('../services/his/operator-reviews.js', () => ({
@@ -150,6 +156,13 @@ describe('HIS routes', () => {
     await vi.waitFor(() => expect(response.status).toHaveBeenCalledWith(200))
     expect(response.json).toHaveBeenCalledWith({ review })
   })
+
+  it('exposes owner-scoped read-only HIS status history', () => {
+    const history = hisRouter.stack.find((layer) => layer.route?.path === '/status-history')
+    expect(history?.route?.stack).toHaveLength(1)
+    expect(listHisStatusObservations).toBeDefined()
+  })
+
 
   it('exposes owner-scoped operator review history and administrator-only acknowledgements', () => {
     const list = hisRouter.stack.find((layer) => layer.route?.path === '/operator-reviews' && (layer.route as unknown as { methods?: Record<string, boolean> }).methods?.get)

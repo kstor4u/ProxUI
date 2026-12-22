@@ -15,6 +15,7 @@ import { reconcileHisInventory } from '../services/his/inventory.js'
 import { findDuplicateHisRuntimeInstances, resolveHisRuntimeState } from '../services/his/runtime.js'
 import { listHisReconciliationRecords, recordHisReconciliationDecision } from '../services/his/reconciliation-records.js'
 import { acknowledgeHisOperatorFinding, hisOperatorReviewInputSchema, listHisOperatorReviews } from '../services/his/operator-reviews.js'
+import { listHisStatusObservations, recordHisStatusObservation } from '../services/his/status-history.js'
 import { approveHisOperationPlan, cancelHisOperationPlan, createHisOperationPlan, getHisOperationPlan, HisOrchestrationError, rejectHisOperationPlan, requestHisPlanExecution } from '../services/his/orchestration.js'
 import {
   getHisAgentStatus,
@@ -386,6 +387,25 @@ hisRouter.post('/services/:serviceId/status', requireAdmin, asyncHandler(async (
   }
 }))
 
+hisRouter.get('/status-history', asyncHandler(async (req, res) => {
+  const ownerId = req.session.userId
+  if (!ownerId) {
+    res.status(401).json({ error: 'Authentification requise.' })
+    return
+  }
+  const query = z.object({
+    serviceId: hisStatusServiceIdSchema.optional(),
+    limit: z.coerce.number().int().min(1).max(100).default(50),
+  }).strict().safeParse(req.query)
+  if (!query.success) {
+    res.status(400).json({ error: 'Filtres d’historique HIS invalides.' })
+    return
+  }
+  const observations = await listHisStatusObservations(ownerId, query.data.serviceId, query.data.limit)
+  res.setHeader('Cache-Control', 'no-store')
+  res.json({ observations })
+}))
+
 hisRouter.get('/jobs/:jobId', requireAdmin, asyncHandler(async (req, res) => {
   const query = z.object({ serviceId: hisStatusServiceIdSchema }).strict().safeParse(req.query)
   if (!z.string().uuid().safeParse(req.params.jobId).success || !query.success) {
@@ -394,6 +414,13 @@ hisRouter.get('/jobs/:jobId', requireAdmin, asyncHandler(async (req, res) => {
   }
   try {
     const job = await getHisStatusJob(req.params.jobId, query.data.serviceId)
+    if (job.status === 'succeeded' && job.result && req.session.userId) {
+      try {
+        await recordHisStatusObservation(req.session.userId, job)
+      } catch {
+        console.error('Unable to persist HIS status observation.')
+      }
+    }
     res.setHeader('Cache-Control', 'no-store')
     res.json({ job })
   } catch (error) {

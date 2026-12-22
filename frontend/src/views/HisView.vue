@@ -10,6 +10,7 @@ import { GraphChart } from 'echarts/charts'
 import { LegendComponent, TooltipComponent } from 'echarts/components'
 import { api, apiError } from '../services/api'
 import { buildHisOperatorFindings, buildHisOperatorProposals, isHisOperatorFindingReviewed } from '../services/hisDiagnostics'
+import { buildHisStatusTransitions } from '../services/hisStatusHistory'
 import { useAuthStore } from '../stores/auth'
 
 const { t, locale } = useI18n()
@@ -63,6 +64,20 @@ const statusReady = ref(false)
 const statusMessage = ref('')
 const statusServices = ref<string[]>([])
 type HisStatusState = 'running' | 'stopped' | 'degraded' | 'not_found' | 'unknown' | 'failed'
+type HisStatusObservation = {
+  jobId: string
+  serviceId: string
+  guestId: number
+  state: HisStatusState
+  components: Array<{ name: string; state: HisStatusState }>
+  observedAt: string
+  routeInventoryStatus?: 'complete' | 'partial' | 'unavailable'
+  routeCount?: number
+  uncoveredRouteCount?: number
+  unknownRouteCount?: number
+  certificateCount?: number
+  expiredCertificateCount?: number
+}
 type HisOperatorReview = {
   findingId: string
   severity: 'critical' | 'warning' | 'info'
@@ -173,10 +188,13 @@ const inventoryCoverageLabels: Record<HisInventory['coverage'], string> = {
 const statusJobs = ref<Record<string, HisStatusJob>>({})
 const statusLoading = ref<Record<string, boolean>>({})
 const statusErrors = ref<Record<string, string>>({})
+const statusHistory = ref<HisStatusObservation[]>([])
+const statusTransitions = computed(() => buildHisStatusTransitions(statusHistory.value))
+const statusHistoryError = ref('')
 const operatorReviews = ref<Record<string, HisOperatorReview>>({})
 const operatorReviewSaving = ref<Record<string, boolean>>({})
 const operatorReviewErrors = ref<Record<string, string>>({})
-const operatorFindings = computed(() => buildHisOperatorFindings(statusJobs.value, backupCoverageResults.value, backupCoverageErrors.value))
+const operatorFindings = computed(() => buildHisOperatorFindings(statusJobs.value, backupCoverageResults.value, backupCoverageErrors.value, Date.now(), statusHistory.value))
 const operatorProposals = computed(() => buildHisOperatorProposals(operatorFindings.value))
 const hasOperatorObservations = computed(() => Object.values(statusJobs.value).some((job) => job.status === 'succeeded' || job.status === 'failed') || Object.values(backupCoverageResults.value).some((targets) => targets.length > 0) || Object.values(backupCoverageErrors.value).some(Boolean))
 const operatorSeverityCounts = computed(() => ({
@@ -662,7 +680,17 @@ async function loadInventory() {
   }
 }
 async function loadPageData() {
-  await Promise.all([loadServices(), loadInventory(), loadRuntime(), loadOperatorReviews()])
+  await Promise.all([loadServices(), loadInventory(), loadRuntime(), loadOperatorReviews(), loadStatusHistory()])
+}
+async function loadStatusHistory() {
+  statusHistoryError.value = ''
+  try {
+    const response = await api.get<{ observations: HisStatusObservation[] }>('/his/status-history?limit=20')
+    statusHistory.value = response.data.observations
+  } catch (e) {
+    statusHistory.value = []
+    statusHistoryError.value = apiError(e, t('Impossible de charger l’historique des sondes HIS.'))
+  }
 }
 function formatOperatorReviewDate(value: string) {
   const date = new Date(value)
@@ -755,6 +783,7 @@ async function pollStatus(serviceId: string, jobId: string, attempt = 0) {
     statusJobs.value[serviceId] = job
     if (job.status === 'succeeded' || job.status === 'failed') {
       statusLoading.value[serviceId] = false
+      if (job.status === 'succeeded') void loadStatusHistory()
       return
     }
     // Back off gently, and do not spend attempts (or requests) while the tab is hidden.
@@ -811,6 +840,40 @@ onUnmounted(() => {
   </p>
   <p v-else class="notice" role="status">{{ statusMessage }} Les opérations d’installation, reconfiguration et suppression restent désactivées.</p>
   <p v-if="error" class="notice error-notice" role="alert">{{ error }}</p>
+  <section class="panel his-status-history">
+    <div class="section-heading">
+      <div><p class="eyebrow">{{ t('SUPERVISION HIS') }}</p><h2>{{ t('Historique des sondes') }}</h2></div>
+      <span class="role-label">{{ statusHistory.length }} {{ t('observations') }}</span>
+    </div>
+    <div v-if="statusHistory.length" class="his-transition-panel">
+      <h3>{{ t('Transitions détectées') }}</h3>
+      <ul v-if="statusTransitions.length" class="his-transition-list">
+        <li v-for="transition in statusTransitions" :key="transition.id">
+          <strong>{{ t(transition.serviceId) }} · {{ t(transition.fromState) }} → {{ t(transition.toState) }}</strong>
+          <small class="muted">{{ formatOperatorReviewDate(transition.observedAt) }} · {{ t('Invité') }} {{ transition.guestId }}</small>
+          <small v-if="transition.componentChanges.length" class="muted">{{ transition.componentChanges.map((change) => change.name + ': ' + t(change.fromState) + ' → ' + t(change.toState)).join(' · ') }}</small>
+        </li>
+      </ul>
+      <p v-else class="muted">{{ t('Aucun changement d’état détecté dans les observations conservées.') }}</p>
+    </div>
+    <p v-if="statusHistoryError" class="status-error" role="alert">{{ statusHistoryError }}</p>
+    <p v-else-if="!statusHistory.length" class="muted">{{ t('Aucune observation persistée pour le moment. Lance une sonde de statut pour alimenter cet historique.') }}</p>
+    <ul v-else class="his-status-history-list">
+      <li v-for="observation in statusHistory" :key="observation.jobId">
+        <div class="his-history-main">
+          <strong>{{ t(observation.serviceId) }} · {{ t(observation.state) }}</strong>
+          <small class="muted">{{ formatOperatorReviewDate(observation.observedAt) }} · {{ t(observation.guestId ? 'Invité' : 'Service') }} {{ observation.guestId }}</small>
+          <small v-if="observation.components.length" class="muted">{{ observation.components.map((component) => component.name + ': ' + t(component.state)).join(' · ') }}</small>
+        </div>
+        <div v-if="observation.routeInventoryStatus" class="his-history-meta">
+          <span>{{ observation.routeCount ?? 0 }} {{ t('routes') }}</span>
+          <span v-if="observation.uncoveredRouteCount">{{ observation.uncoveredRouteCount }} {{ t('non couvertes') }}</span>
+          <span v-if="observation.unknownRouteCount">{{ observation.unknownRouteCount }} {{ t('inconnues') }}</span>
+          <span v-if="observation.expiredCertificateCount">{{ observation.expiredCertificateCount }} {{ t('certificats expirés') }}</span>
+        </div>
+      </li>
+    </ul>
+  </section>
   <section v-if="hasOperatorObservations" class="panel his-operator-diagnostics">
     <div class="section-heading">
       <div><p class="eyebrow">{{ t('AIDE À L’EXPLOITATION') }}</p><h2>{{ t('Diagnostic opérateur') }}</h2></div>
@@ -1287,6 +1350,15 @@ onUnmounted(() => {
 .his-status-panel { border-top:1px solid var(--surface-border); padding-top:.8rem; display:grid; gap:.65rem; }
 .his-status-actions,.his-service-routes { display:grid; gap:.35rem; margin-top:.55rem; padding:.6rem; border:1px solid var(--surface-border); border-radius:.55rem; }
 .his-service-routes ul { margin:0; padding-left:1.2rem; }
+.his-status-history { display:grid; gap:.6rem; margin-bottom:1rem; }
+.his-transition-panel { display:grid; gap:.4rem; padding:.65rem; border:1px solid var(--surface-border); border-radius:.45rem; }
+.his-transition-panel h3 { margin:0; font-size:.95rem; }
+.his-transition-list { list-style:none; margin:0; padding:0; display:grid; gap:.35rem; }
+.his-transition-list li { display:grid; gap:.15rem; padding:.45rem 0; border-top:1px solid var(--surface-border); }
+.his-status-history-list { list-style:none; margin:0; padding:0; display:grid; gap:.4rem; }
+.his-status-history-list li { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-start; gap:.6rem; padding:.55rem; border:1px solid var(--surface-border); border-radius:.4rem; }
+.his-history-main { display:grid; gap:.15rem; min-width:0; }
+.his-history-meta { display:flex; flex-wrap:wrap; gap:.35rem; font-size:.78rem; color:var(--text-color-secondary); }
 .his-operator-diagnostics { display:grid; gap:.65rem; }
 .operator-diagnostic-counts { display:flex; flex-wrap:wrap; gap:.35rem; }
 .operator-finding-list { display:grid; gap:.4rem; margin:0; padding:0; list-style:none; }

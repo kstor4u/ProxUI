@@ -96,6 +96,16 @@ describe('HIS operator diagnostics', () => {
     expect(proposals.every((proposal) => proposal.title === 'Revue de santé du service')).toBe(true)
   })
 
+  it('keeps stale observation warnings after reload using the latest history per guest', () => {
+    const now = Date.parse('2026-12-22T01:00:00.000Z')
+    const findings = buildHisOperatorFindings({}, {}, {}, now, [
+      { serviceId: 'swag', guestId: 101, state: 'running', observedAt: '2026-12-22T00:40:00.000Z' },
+      { serviceId: 'swag', guestId: 101, state: 'running', observedAt: '2026-12-22T00:58:00.000Z' },
+      { serviceId: 'docker', guestId: 103, state: 'running', observedAt: '2026-12-22T00:30:00.000Z' },
+    ])
+    expect(findings.map((finding) => finding.id)).toEqual(['freshness:docker:103'])
+  })
+
   it('turns findings into bounded review-only proposals with no execution capability', () => {
     const findings = buildHisOperatorFindings({
       swag: { status: 'succeeded', result: { result: {
