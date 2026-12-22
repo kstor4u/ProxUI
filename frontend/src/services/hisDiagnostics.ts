@@ -14,6 +14,7 @@ type StatusJob = {
   result?: {
     result: {
       state: string
+      observedAt?: string
       routeInventory?: {
         status: 'complete' | 'partial' | 'unavailable'
         routes?: Array<{ domain: string; serviceId: string | null; certificateCoverage: 'covered' | 'not_covered' | 'unknown' }>
@@ -31,6 +32,7 @@ export function buildHisOperatorFindings(
   statusJobs: Record<string, StatusJob>,
   backupResults: Record<string, BackupTarget[]>,
   backupErrors: Record<string, string> = {},
+  now = Date.now(),
 ): HisOperatorFinding[] {
   const findings: HisOperatorFinding[] = []
   const add = (finding: HisOperatorFinding) => findings.push(finding)
@@ -42,6 +44,20 @@ export function buildHisOperatorFindings(
     }
     if (job.status !== 'succeeded' || !job.result) continue
     const result = job.result.result
+    if (result.observedAt) {
+      const observedAt = Date.parse(result.observedAt)
+      const freshnessLimitMs = serviceId === 'swag' ? 5 * 60_000 : 15 * 60_000
+      if (Number.isFinite(observedAt) && now >= observedAt && now - observedAt > freshnessLimitMs) {
+        add({
+          id: `freshness:${serviceId}`,
+          severity: 'warning',
+          serviceId,
+          message: 'Observation trop ancienne pour être considérée comme actuelle.',
+          detail: result.observedAt,
+          recommendation: 'Relancer une sonde en lecture seule avant de décider d’une intervention.',
+        })
+      }
+    }
     if (result.state === 'stopped' || result.state === 'failed') {
       add({ id: `state:${serviceId}`, severity: 'critical', serviceId, message: 'Le service est arrêté ou en échec.', recommendation: 'Vérifier les journaux du service et ses dépendances avant toute action.' })
     } else if (result.state === 'degraded') {
@@ -140,7 +156,7 @@ export function buildHisOperatorProposals(findings: HisOperatorFinding[]): HisOp
         reviewRequired: true, executionAvailable: false,
       }
     }
-    if (finding.id.startsWith('state:') || finding.id.startsWith('probe:')) {
+    if (finding.id.startsWith('state:') || finding.id.startsWith('probe:') || finding.id.startsWith('freshness:')) {
       return {
         id: `review:${finding.id}`, priority: finding.severity,
         title: 'Revue de santé du service',
