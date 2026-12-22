@@ -9,6 +9,7 @@ import { createLiveApplicationDeploymentPreview, LiveDeploymentPreviewError } fr
 import { approveApplicationDeploymentPlan, ApplicationDeploymentApprovalError } from '../services/application-deployment-approvals.js'
 import { listApplicationDeploymentPlanEvents } from '../services/application-deployment-plan-events.js'
 import { recordAuditEvent } from '../services/audit/record.js'
+import { mapWithConcurrency } from '../services/proxmox/overview.js'
 import {
   getApplicationDeploymentPlan,
   listApplicationDeploymentPlans,
@@ -56,6 +57,36 @@ const approveSchema = z.object({
   parameters: z.record(z.string(), z.unknown()).optional(),
 }).strict().refine((value) => value.parameters === undefined
   || (Object.keys(value.parameters).length <= 100 && JSON.stringify(value.parameters).length <= 16384), 'Parameter payload exceeds its bounds')
+
+const batchPreviewSchema = z.object({
+  items: z.array(createPreviewSchema).min(1).max(10),
+}).strict()
+
+applicationDeploymentsRouter.post('/batch-preview', asyncHandler(async (req, res) => {
+  if (!req.session.userId) { res.status(401).json({ error: 'Authentification requise.' }); return }
+  const parsed = batchPreviewSchema.safeParse(req.body)
+  if (!parsed.success) { res.status(400).json({ error: 'Lot de prévisualisations invalide.' }); return }
+  const results = await mapWithConcurrency(parsed.data.items, 2, async (item, index) => {
+    try {
+      const result = await createLiveApplicationDeploymentPreview({
+        ...item, ownerId: req.session.userId!, actorId: req.session.userId!,
+        allowedCidrs: env.PROXMOX_ALLOWED_CIDRS,
+      })
+      return {
+        index, status: 'created' as const, planId: String(result.plan?._id),
+        planStatus: result.plan?.status, planDigest: result.plan?.planDigest,
+        reused: result.reused, blockers: result.preview.blockers, unknowns: result.preview.unknowns,
+      }
+    } catch (error) {
+      return {
+        index, status: 'failed' as const,
+        error: error instanceof LiveDeploymentPreviewError ? error.message : 'Prévisualisation indisponible.',
+      }
+    }
+  })
+  res.setHeader('Cache-Control', 'no-store')
+  res.json({ results, total: results.length, created: results.filter((item) => item.status === 'created').length })
+}))
 
 applicationDeploymentsRouter.post('/:planId/approve', requireAdmin, asyncHandler(async (req, res) => {
   if (!req.session.userId) { res.status(401).json({ error: 'Authentification requise.' }); return }
