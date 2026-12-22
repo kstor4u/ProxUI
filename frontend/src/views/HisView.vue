@@ -709,7 +709,6 @@ function routeCertificateMappingSummary(route: { domain: string; certificateCove
   })
   if (mapping.status === 'matched') return `${t('Certificat associé')} : ${mapping.certificates[0]?.name ?? ''}`
   if (mapping.status === 'ambiguous') return t('Plusieurs certificats possibles')
-  if (mapping.status === 'inconsistent') return t('SAN incohérent avec la couverture TLS')
   if (mapping.status === 'not-covered') return t('Route sans certificat couvrant')
   return t('Association certificat inconnue')
 }
