@@ -1,3 +1,4 @@
+import { isIP } from 'node:net'
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
 
@@ -84,7 +85,7 @@ const dnsRequirement = z.object({
       ctx.addIssue({ code: 'custom', path: ['target'], message: 'A record target must be an IPv4 address' })
     }
   } else if (value.recordType === 'AAAA') {
-    if (!value.target.includes(':') || !/^[0-9a-f:]+$/i.test(value.target)) {
+    if (isIP(value.target) !== 6) {
       ctx.addIssue({ code: 'custom', path: ['target'], message: 'AAAA record target must be an IPv6 literal' })
     }
   } else if (!hostname.safeParse(value.target).success) {
