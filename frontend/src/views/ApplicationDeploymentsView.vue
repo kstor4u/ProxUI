@@ -205,7 +205,7 @@ onMounted(async () => { await Promise.all([load(), loadOptions()]) })
         <label>{{ t('Template et version') }}<select v-model="templateSelection" required><option v-for="template in templates" :key="template.templateId + '@' + template.appVersion" :value="template.templateId + '@' + template.appVersion">{{ template.appId }} · {{ template.templateId }} · {{ template.appVersion }} · {{ t(template.trustState) }}</option></select></label>
         <label>{{ t('Serveur Proxmox') }}<select v-model="serverId" required><option v-for="server in servers" :key="server.id" :value="server.id">{{ server.name }}</option></select></label>
         <label>{{ t('Nœud Proxmox') }}<select v-model="nodeName" required><option v-for="node in nodeOptions" :key="node" :value="node">{{ node }}</option></select></label>
-        <label>{{ t('ID VM/CT cible') }}<input v-model.number="guestId" type="number" min="100" max="999999999" step="1" required /></label>
+        <label>{{ t('ID VM/CT cible') }}<input v-model.number="guestId" type="number" min="100" max="999999999" step="1" :required="!batchGuestIds.trim()" :disabled="Boolean(batchGuestIds.trim()) /></label>
         <label class="batch-targets">{{ t('Plusieurs IDs VM/CT (optionnel, 10 maximum)') }}<input v-model="batchGuestIds" type="text" maxlength="120" placeholder="204, 205, 206" autocomplete="off" /></label>
         <div v-if="selectedTemplate?.spec.parameters.length" class="parameter-fields">
           <h3>{{ t('Paramètres déclarés') }}</h3>
