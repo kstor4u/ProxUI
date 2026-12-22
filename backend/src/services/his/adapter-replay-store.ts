@@ -24,13 +24,16 @@ export async function verifyAndConsumeAdapterPlanRequest(input: {
   envelope: unknown
   publicKey: KeyLike
   expectedTarget: SignedAdapterTarget
+  expectedAdapterId: string
+  expectedAdapterVersion: string
   now?: Date
 }) {
   if (!Types.ObjectId.isValid(input.ownerId)) throw new HisAdapterReplayError('invalid', 'Invalid adapter request owner.')
   let verified: ReturnType<typeof verifyAdapterPlanRequest>
   try {
     verified = verifyAdapterPlanRequest(input.envelope, {
-      publicKey: input.publicKey, expectedTarget: input.expectedTarget, now: input.now,
+      publicKey: input.publicKey, expectedTarget: input.expectedTarget,
+      expectedAdapterId: input.expectedAdapterId, expectedAdapterVersion: input.expectedAdapterVersion, now: input.now,
     })
   } catch {
     throw new HisAdapterReplayError('invalid', 'Signed adapter request verification failed.')
@@ -39,6 +42,8 @@ export async function verifyAndConsumeAdapterPlanRequest(input: {
     await HisAdapterRequestNonce.create({
       ownerId: input.ownerId,
       requestId: verified.requestId,
+      adapterId: verified.adapterId,
+      adapterVersion: verified.adapterVersion,
       nonce: verified.nonce,
       planDigest: verified.planDigest,
       target: verified.target,
@@ -59,7 +64,10 @@ export async function verifyAndPersistAdapterReceipt(input: {
   publicKey: KeyLike
   expectedTarget: SignedAdapterTarget
   expectedRequestId: string
+  expectedNonce: string
   expectedPlanDigest: string
+  expectedAdapterId: string
+  expectedAdapterVersion: string
   now?: Date
 }) {
   if (!Types.ObjectId.isValid(input.ownerId)) throw new HisAdapterReplayError('invalid', 'Invalid adapter receipt owner.')
@@ -76,7 +84,10 @@ export async function verifyAndPersistAdapterReceipt(input: {
       publicKey: input.publicKey,
       expectedTarget: input.expectedTarget,
       expectedRequestId: input.expectedRequestId,
+      expectedNonce: input.expectedNonce,
       expectedPlanDigest: input.expectedPlanDigest,
+      expectedAdapterId: input.expectedAdapterId,
+      expectedAdapterVersion: input.expectedAdapterVersion,
       now: input.now,
       consumeReceiptId: async (receiptId: string) => {
         try {
@@ -85,6 +96,9 @@ export async function verifyAndPersistAdapterReceipt(input: {
             ownerId: input.ownerId,
             receiptId,
             requestId: input.expectedRequestId,
+            nonce: input.expectedNonce,
+            adapterId: input.expectedAdapterId,
+            adapterVersion: input.expectedAdapterVersion,
             planDigest: input.expectedPlanDigest,
             target: input.expectedTarget,
             effectState: raw.effectState,
