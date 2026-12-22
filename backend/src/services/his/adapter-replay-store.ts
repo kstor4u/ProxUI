@@ -86,6 +86,10 @@ export async function verifyAndPersistAdapterReceipt(input: {
     || !sameTarget(request.target, input.expectedTarget)) {
     throw new HisAdapterReplayError('invalid', 'Signed adapter receipt has no matching consumed request.')
   }
+  const receiptObservedAt = Date.parse(verifiedObservedAt(input.receipt))
+  if (!Number.isFinite(receiptObservedAt) || receiptObservedAt < request.issuedAt.getTime() || receiptObservedAt > request.expiresAt.getTime()) {
+    throw new HisAdapterReplayError('invalid', 'Signed adapter receipt observation is outside the originating request lifetime.')
+  }
   let inserted: unknown = null
   let persistenceError: unknown = null
   let signatureDigest = ''
