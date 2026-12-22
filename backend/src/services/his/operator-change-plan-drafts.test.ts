@@ -45,6 +45,7 @@ describe('HIS operator change plan drafts', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     findLatestSwagObservation.mockReturnValue(latestSwagObservation({ observedAt: acceptedReview.reviewedAt }))
+    findReview.mockReturnValue({ lean: () => Promise.resolve(acceptedReview) })
   })
 
   it('validates idempotency keys and rejects unexpected request fields', () => {
@@ -161,6 +162,16 @@ describe('HIS operator change plan drafts', () => {
       { new: true, runValidators: true },
     )
     expect(result.executionAvailable).toBe(false)
+  })
+
+  it('revalidates SWAG observations before approving a draft for manual review', async () => {
+    const draftId = '507f1f77bcf86cd799439013'
+    findOne.mockReturnValue({ lean: () => Promise.resolve({ _id: draftId, previewId, ownerId }) })
+    findLatestSwagObservation.mockReturnValue(latestSwagObservation({ observedAt: new Date(acceptedReview.reviewedAt.getTime() + 1) }))
+    await expect(decideHisOperatorChangePlanDraft({
+      ownerId, actorId, draftId,
+      decision: { planDigest: 'a'.repeat(64), decision: 'approve-for-manual-review', acknowledgeImpacts: true },
+    })).rejects.toMatchObject({ code: 'expired' })
   })
 
   it('rejects stale digests, repeated decisions and expired drafts', async () => {
