@@ -105,6 +105,20 @@ describe('application deployment preview', () => {
     expect(second.planDigest).not.toBe(first.planDigest)
   })
 
+  it('shows DNS and TLS requirements without claiming to provision or validate them', () => {
+    const value = input()
+    value.template.spec.integrations = {
+      dns: [{ hostname: 'paperless.example.com', recordType: 'A', target: '192.0.2.10' }],
+      tls: [{ hostname: 'paperless.example.com', mode: 'externally-managed', minimumVersion: 'TLSv1.3' }],
+    }
+    const result = buildApplicationDeploymentPreview(value)
+    expect(result.effects).toContain('DNS requirement: A paperless.example.com -> 192.0.2.10 (not provisioned).')
+    expect(result.effects).toContain('TLS requirement: paperless.example.com via externally-managed with minimum TLSv1.3 (not provisioned).')
+    expect(result.risks.some((risk) => risk.includes('authoritative zone'))).toBe(true)
+    expect(result.risks.some((risk) => risk.includes('certificate chain'))).toBe(true)
+    expect(result.executionAvailable).toBe(false)
+  })
+
   it('documents exact proposed effects, unsupported integrations and safe rollback boundaries', () => {
     const result = buildApplicationDeploymentPreview(input())
     expect(result.effects).toContain('Create exactly one lxc guest with ID 204 on server-1/pve-1.')
