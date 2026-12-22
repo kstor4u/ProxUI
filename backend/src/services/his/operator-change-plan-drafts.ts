@@ -215,7 +215,7 @@ export async function decideHisOperatorChangePlanDraft(input: {
       const staleReason = !latestObservation ? 'observation-missing'
         : !Number.isFinite(observedAt.getTime()) || observedAt.getTime() > Date.now()
           || Date.now() - observedAt.getTime() > 5 * 60 * 1000 ? 'observation-stale'
-            : !review?.routeSnapshotDigest || !latestObservation.routeSnapshotDigest ? 'review-missing' : 'snapshot-changed'
+            : !review?.routeSnapshotDigest || !latestObservation?.routeSnapshotDigest ? 'review-missing' : 'snapshot-changed'
       await HisOperatorChangePlanDraft.findOneAndUpdate(
         { _id: new Types.ObjectId(input.draftId), ownerId: input.ownerId, status: draft.status },
         { $set: { status: 'stale', staleReason, staleAt: new Date() } },
