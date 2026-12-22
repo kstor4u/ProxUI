@@ -90,15 +90,20 @@ export async function listHisOperatorChangePlanDrafts(ownerId: string) {
     ownerId, status: { $in: ['draft', 'approved-for-manual-review'] },
   }).select('_id previewId status').lean()
   if (activeDrafts.length) {
-    const latestObservation = await HisStatusObservation.findOne({ ownerId, serviceId: 'swag' })
-      .sort({ observedAt: -1 }).lean()
+    const [latestObservation, reviews] = await Promise.all([
+      HisStatusObservation.findOne({ ownerId, serviceId: 'swag' }).sort({ observedAt: -1 }).lean(),
+      HisOperatorChangeReview.find({ ownerId, previewId: { $in: activeDrafts.map((draft) => draft.previewId) } })
+        .select('previewId decision reviewedAt routeSnapshotDigest').lean(),
+    ])
+    const reviewsByPreview = new Map(reviews.map((review) => [review.previewId, review]))
     const observedAt = latestObservation?.observedAt instanceof Date
       ? latestObservation.observedAt : new Date(latestObservation?.observedAt ?? Number.NaN)
+    const now = Date.now()
     const snapshotFresh = Boolean(latestObservation?.routeSnapshotDigest
-      && Number.isFinite(observedAt.getTime()) && Date.now() >= observedAt.getTime()
-      && Date.now() - observedAt.getTime() <= 5 * 60 * 1000)
-    for (const draft of activeDrafts) {
-      const review = await HisOperatorChangeReview.findOne({ ownerId, previewId: draft.previewId }).lean()
+      && Number.isFinite(observedAt.getTime()) && now >= observedAt.getTime()
+      && now - observedAt.getTime() <= 5 * 60 * 1000)
+    await Promise.all(activeDrafts.map(async (draft) => {
+      const review = reviewsByPreview.get(draft.previewId)
       const reviewAt = review?.reviewedAt instanceof Date ? review.reviewedAt : new Date(review?.reviewedAt ?? Number.NaN)
       const staleReason = !latestObservation ? 'observation-missing'
         : !snapshotFresh ? 'observation-stale'
@@ -108,11 +113,11 @@ export async function listHisOperatorChangePlanDrafts(ownerId: string) {
       if (staleReason) {
         await HisOperatorChangePlanDraft.findOneAndUpdate(
           { _id: draft._id, ownerId, status: draft.status },
-          { $set: { status: 'stale', staleReason, staleAt: new Date() } },
+          { $set: { status: 'stale', staleReason, staleAt: new Date(now) } },
           { new: true, runValidators: true },
         )
       }
-    }
+    }))
   }
   return HisOperatorChangePlanDraft.find({ ownerId })
     .select('previewId findingId serviceId kind idempotencyKey planDigest proposal preconditions impacts rollback status staleReason staleAt executionAvailable expiresAt createdAt')
