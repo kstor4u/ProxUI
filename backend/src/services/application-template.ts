@@ -108,3 +108,65 @@ export function buildApplicationDeploymentTemplate(input: unknown) {
     executionAvailable: false as const,
   }
 }
+
+export type ApplicationTemplateSpec = z.infer<typeof applicationDeploymentTemplateInputSchema>
+export type ApplicationTemplateParameterValidation = {
+  values: Record<string, string | number | boolean | { secretRef: string }>
+  secretKeys: string[]
+}
+
+/** Validate runtime values against a template; secret material is never accepted, only opaque references. */
+export function validateApplicationTemplateParameters(
+  spec: ApplicationTemplateSpec,
+  input: unknown,
+): ApplicationTemplateParameterValidation {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Template parameter values must be an object')
+  const supplied = input as Record<string, unknown>
+  const definitions = new Map(spec.parameters.map((item) => [item.key, item]))
+  const unknown = Object.keys(supplied).filter((key) => !definitions.has(key))
+  if (unknown.length) throw new Error('Unknown template parameter')
+  const values: ApplicationTemplateParameterValidation['values'] = {}
+  const secretKeys: string[] = []
+  for (const definition of spec.parameters) {
+    let value = supplied[definition.key]
+    if (value === undefined) value = definition.defaultValue
+    if (value === undefined) {
+      if (definition.required) throw new Error('Required template parameter is missing')
+      continue
+    }
+    if (definition.type === 'secret') {
+      if (!value || typeof value !== 'object' || Array.isArray(value)
+        || Object.keys(value as Record<string, unknown>).length !== 1
+        || typeof (value as Record<string, unknown>).secretRef !== 'string'
+        || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test((value as Record<string, string>).secretRef)) {
+        throw new Error('Secret parameters require an opaque secret reference')
+      }
+      values[definition.key] = { secretRef: (value as Record<string, string>).secretRef }
+      secretKeys.push(definition.key)
+      continue
+    }
+    if (definition.type === 'string') {
+      if (typeof value !== 'string'
+        || (definition.minLength !== undefined && value.length < definition.minLength)
+        || (definition.maxLength !== undefined && value.length > definition.maxLength)) {
+        throw new Error('Invalid string template parameter')
+      }
+    } else if (definition.type === 'integer') {
+      if (typeof value !== 'number' || !Number.isSafeInteger(value)
+        || (definition.minimum !== undefined && value < definition.minimum)
+        || (definition.maximum !== undefined && value > definition.maximum)) {
+        throw new Error('Invalid integer template parameter')
+      }
+    } else if (typeof value !== 'boolean') {
+      throw new Error('Invalid boolean template parameter')
+    }
+    if (definition.allowedValues && !definition.allowedValues.some((allowed) => allowed === value)) {
+      throw new Error('Template parameter value is not allowed')
+    }
+    values[definition.key] = value as string | number | boolean
+  }
+  return {
+    values: Object.fromEntries(Object.entries(values).sort(([a], [b]) => a.localeCompare(b))),
+    secretKeys: secretKeys.sort(),
+  }
+}
