@@ -118,6 +118,7 @@ type HisInventoryService = {
 }
 type HisBackupArchive = { volid: string; storage: string; format?: string; size?: number; ctime?: number; vmid?: number; notes?: string }
 type HisBackupTargetResult = { key: string; label: string; serverId: string; node: string; type: 'qemu' | 'lxc'; vmid: number; backups: HisBackupArchive[]; error?: string }
+type HisBackupPolicy = { serviceId: string; enabled: boolean; maxAgeDays: number; minimumArchives: number; updatedAt?: string }
 type HisInventory = {
   coverage: 'complete' | 'partial' | 'unavailable'
   servers: Array<{ id: string; name: string; status: 'online' | 'partial' | 'offline'; guestCount: number; error?: string }>
@@ -171,6 +172,10 @@ const backupCoverageLoading = ref<Record<string, boolean>>({})
 const backupCoverageResults = ref<Record<string, HisBackupTargetResult[]>>({})
 const backupCoverageErrors = ref<Record<string, string>>({})
 const backupRestorePreviews = ref<Record<string, HisBackupRestorePreview>>({})
+const backupPolicies = ref<Record<string, HisBackupPolicy>>({})
+const backupPolicySaving = ref<Record<string, boolean>>({})
+const backupPolicyErrors = ref<Record<string, string>>({})
+const backupPolicyLoadError = ref('')
 const inventoryLoading = ref(false)
 const inventoryError = ref('')
 const inventoryStateLabels: Record<HisInventoryService['state'], string> = {
@@ -196,7 +201,7 @@ const statusHistoryError = ref('')
 const operatorReviews = ref<Record<string, HisOperatorReview>>({})
 const operatorReviewSaving = ref<Record<string, boolean>>({})
 const operatorReviewErrors = ref<Record<string, string>>({})
-const operatorFindings = computed(() => buildHisOperatorFindings(statusJobs.value, backupCoverageResults.value, backupCoverageErrors.value, Date.now(), statusHistory.value))
+const operatorFindings = computed(() => buildHisOperatorFindings(statusJobs.value, backupCoverageResults.value, backupCoverageErrors.value, Date.now(), statusHistory.value, backupPolicies.value))
 const operatorProposals = computed(() => buildHisOperatorProposals(operatorFindings.value))
 const hasOperatorObservations = computed(() => Object.values(statusJobs.value).some((job) => job.status === 'succeeded' || job.status === 'failed') || Object.values(backupCoverageResults.value).some((targets) => targets.length > 0) || Object.values(backupCoverageErrors.value).some(Boolean))
 const operatorSeverityCounts = computed(() => ({
@@ -706,6 +711,39 @@ async function loadInventory() {
 }
 async function loadPageData() {
   await Promise.all([loadServices(), loadInventory(), loadRuntime(), loadOperatorReviews(), loadStatusHistory()])
+  await loadBackupPolicies()
+}
+async function loadBackupPolicies() {
+  backupPolicyLoadError.value = ''
+  try {
+    const response = await api.get<{ policies: HisBackupPolicy[] }>('/his/backup-policies')
+    const configured = Object.fromEntries(response.data.policies.map((policy) => [policy.serviceId, policy]))
+    backupPolicies.value = Object.fromEntries(services.value.map((service) => [service.id, configured[service.id] ?? {
+      serviceId: service.id, enabled: true, maxAgeDays: 7, minimumArchives: 2,
+    }]))
+  } catch (e) {
+    backupPolicyLoadError.value = apiError(e, t('Impossible de charger les politiques de sauvegarde.'))
+    backupPolicies.value = Object.fromEntries(services.value.map((service) => [service.id, {
+      serviceId: service.id, enabled: true, maxAgeDays: 7, minimumArchives: 2,
+    }]))
+  }
+}
+async function saveBackupPolicy(serviceId: string) {
+  if (auth.user?.role !== 'admin' || backupPolicySaving.value[serviceId]) return
+  const policy = backupPolicies.value[serviceId]
+  if (!policy) return
+  backupPolicySaving.value[serviceId] = true
+  backupPolicyErrors.value[serviceId] = ''
+  try {
+    const response = await api.put<{ policy: HisBackupPolicy }>(`/his/backup-policies/${encodeURIComponent(serviceId)}`, {
+      enabled: policy.enabled, maxAgeDays: policy.maxAgeDays, minimumArchives: policy.minimumArchives,
+    })
+    backupPolicies.value = { ...backupPolicies.value, [serviceId]: response.data.policy }
+  } catch (e) {
+    backupPolicyErrors.value[serviceId] = apiError(e, t('Impossible d’enregistrer la politique de sauvegarde.'))
+  } finally {
+    backupPolicySaving.value[serviceId] = false
+  }
 }
 async function loadStatusHistory() {
   statusHistoryError.value = ''
@@ -1034,6 +1072,16 @@ onUnmounted(() => {
           <div><strong>{{ t('Configuration d’accès déclarée dans HIS') }}</strong><ul v-if="service.accessConfigKeys.length"><li v-for="key in service.accessConfigKeys" :key="key"><code>{{ key }}</code></li></ul><p v-else class="muted">{{ t('Aucune variable de publication web dédiée.') }}</p><ul><li v-for="item in service.accessNotes" :key="item">{{ t(item) }}</li></ul><p class="muted">{{ t('Ce sont des clés de configuration, pas les domaines ou routes réellement actifs.') }}</p></div>
           <div><strong>{{ t('Périmètre de sauvegarde à couvrir') }}</strong><p>{{ t(backupTargetLabels[service.backupTarget]) }}</p><ul><li v-for="item in service.backupScope" :key="item">{{ t(item) }}</li></ul><p class="muted">{{ t('Ce périmètre est une recommandation descriptive, pas une preuve de sauvegarde existante ou vérifiée.') }}</p></div>
           <div><strong>{{ t('Précautions de restauration') }}</strong><ul><li v-for="item in service.restoreNotes" :key="item">{{ t(item) }}</li></ul></div>
+          <div v-if="auth.user?.role === 'admin' && backupPolicies[service.id]" class="his-backup-policy">
+            <strong>{{ t('Politique de sauvegarde attendue') }}</strong>
+            <label><input v-model="backupPolicies[service.id].enabled" type="checkbox" /> {{ t('Activer les alertes de politique') }}</label>
+            <label>{{ t('Âge maximal') }} <input v-model.number="backupPolicies[service.id].maxAgeDays" type="number" min="1" max="365" /></label>
+            <label>{{ t('Nombre minimal d’archives') }} <input v-model.number="backupPolicies[service.id].minimumArchives" type="number" min="1" max="100" /></label>
+            <p class="muted">{{ t('Valeurs initiales indicatives : 7 jours et 2 archives. Cette politique compare uniquement les métadonnées Proxmox visibles.') }}</p>
+            <p v-if="backupPolicyLoadError" class="status-error" role="alert">{{ backupPolicyLoadError }}</p>
+            <p v-if="backupPolicyErrors[service.id]" class="status-error" role="alert">{{ backupPolicyErrors[service.id] }}</p>
+            <button class="text-button" :disabled="backupPolicySaving[service.id]" @click="saveBackupPolicy(service.id)">{{ backupPolicySaving[service.id] ? t('Enregistrement…') : t('Enregistrer la politique') }}</button>
+          </div>
           <div class="his-backup-coverage">
             <strong>{{ t('Archives Proxmox présentes sur les invités cibles') }}</strong>
             <p class="muted">{{ t('Cette consultation liste les archives de l’invité hébergeur ; elle ne vérifie pas le contenu applicatif ni la cohérence des bases.') }}</p>
