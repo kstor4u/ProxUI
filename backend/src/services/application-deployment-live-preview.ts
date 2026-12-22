@@ -136,6 +136,9 @@ export async function createLiveApplicationDeploymentPreview(input: {
       ?.filter((item) => item.type === 'bridge' && typeof item.iface === 'string' && /^[A-Za-z0-9_.:-]{1,64}$/.test(item.iface))
       .map((item) => ({ name: item.iface }))
       ?.sort((a, b) => a.name.localeCompare(b.name))
+    const cpuModel = statusResult.value?.cpuinfo?.model?.toLowerCase()
+    const architecture = cpuModel && /\\b(?:arm|cortex|neoverse)\\b/.test(cpuModel) ? 'arm64'
+      : cpuModel && /\\b(?:intel|amd|xeon|epyc)\\b/.test(cpuModel) ? 'amd64' : undefined
     const memoryFree = statusResult.value?.memory?.free
     const availableMemoryMiB = typeof memoryFree === 'number' && Number.isFinite(memoryFree) && memoryFree >= 0
       ? Math.floor(memoryFree / (1024 ** 2))
@@ -160,7 +163,7 @@ export async function createLiveApplicationDeploymentPreview(input: {
 
     const inventoryFacts = {
       serverId: String(connection._id), node: input.node, proxmoxVersion: versionResult.value?.version,
-      maxCpu: targetNode.maxcpu, availableVcpu, availableMemoryMiB, storageClasses, bridges,
+      maxCpu: targetNode.maxcpu, architecture, availableVcpu, availableMemoryMiB, storageClasses, bridges,
       existingGuestIds, guestInventoryComplete,
     }
     const snapshotDigest = createHash('sha256').update(JSON.stringify(inventoryFacts), 'utf8').digest('hex')
@@ -184,6 +187,7 @@ export async function createLiveApplicationDeploymentPreview(input: {
         serverId: String(connection._id),
         node: input.node,
         proxmoxVersion: versionResult.value?.version,
+        architecture,
         availableVcpu,
         availableMemoryMiB,
         storageClasses,
@@ -194,7 +198,7 @@ export async function createLiveApplicationDeploymentPreview(input: {
       },
       target: { guestId: input.guestId },
       dependencyCatalog,
-      backupPolicyStatus: 'unknown',
+      backupPolicyStatus: (template.spec as ApplicationTemplateSpec).backupPolicy?.required === false ? 'not_required' : 'unknown',
       parameterDigest,
       now: input.now,
     })
