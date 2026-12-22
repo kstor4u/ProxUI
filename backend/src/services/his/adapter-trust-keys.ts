@@ -171,3 +171,26 @@ export async function verifyAndPersistTrustedAdapterReceipt(input: {
     expectedRequestId: input.expectedRequestId, expectedPlanDigest: input.expectedPlanDigest, now: input.now,
   })
 }
+
+/** Emergency stop: atomically revoke every pending or active key for one adapter instance. */
+export async function emergencyRevokeHisAdapterInstance(input: {
+  ownerId: string
+  actorId: string
+  instanceId: string
+  confirmation: string
+  now?: Date
+}) {
+  const now = input.now ?? new Date()
+  if (![input.ownerId, input.actorId].every(Types.ObjectId.isValid)
+    || !/^[A-Za-z0-9._:-]{1,128}$/.test(input.instanceId)
+    || input.confirmation !== 'STOP ' + input.instanceId
+    || !Number.isFinite(now.getTime())) {
+    throw new HisAdapterTrustKeyError('invalid', 'Invalid adapter emergency-stop confirmation.')
+  }
+  const result = await HisAdapterTrustKey.updateMany({
+    ownerId: input.ownerId, instanceId: input.instanceId, status: { $in: ['pending', 'active'] },
+  }, {
+    $set: { status: 'revoked', revokedBy: input.actorId, revokedAt: now },
+  }, { runValidators: true })
+  return { instanceId: input.instanceId, revokedCount: result.modifiedCount, stoppedAt: now }
+}
