@@ -10,7 +10,7 @@
 | A2 Provenance, signatures et confiance | Livré | #173, #179 |
 | A3 Découverte et interface catalogue | Livré | #158, #174 |
 | A4 Compatibilité Proxmox/guest/architecture/stockage/réseau | Livré | #157 |
-| A5 Synchronisation de sources allowlistées, cache et fraîcheur | À compléter | Le contrat de provenance/signature existe ; le cycle de synchronisation des sources externes n'est pas entièrement livré. |
+| A5 Synchronisation de sources allowlistées, cache et fraîcheur | Partiel | #204 livre les politiques owner-scoped, le cache MongoDB, la fraîcheur et la synchronisation GitHub Releases allowlistée ; les autres collecteurs restent à implémenter. UI dédiée en PR #205. |
 | A6 Extensions locales privées | À compléter | Séparation et promotion contrôlée à formaliser. |
 
 ## Modèles déclaratifs (B)
@@ -22,7 +22,7 @@
 | B3 Graphe de dépendances et conflits | Livré | #160, #180, #181 |
 | B4 Profils et capacité des volumes | Livré | #175, #182 |
 | B5 Références de secrets chiffrées et owner-scoped | Livré | #184, #186 |
-| B6 Fuzzing et limites adversariales | Partiel | Tests de frontières présents (#178) ; campagne fuzz/property-based à compléter. |
+| B6 Fuzzing et limites adversariales | Partiel renforcé | #200 et #202 ajoutent des cas adversariaux URL, traversal, enums, tailles et identifiants de sources ; une campagne property-based/fuzz dédiée reste à compléter. |
 
 ## Prévisualisation (C)
 
@@ -30,7 +30,7 @@
 |---|---|---|
 | C1 Plan digesté lié au catalogue et à l'inventaire | Livré | #175 |
 | C2 Vérifications de capacité et volumes | Partiel | Capacité/volumes couverts (#175, #182) ; ports, DNS/TLS et quotas restent à consolider. |
-| C3 État désiré, effets, risques et revue | Partiel | Prévisualisation et historique disponibles (#175, #192, #196) ; rollback détaillé à compléter. |
+| C3 État désiré, effets, risques et revue | En cours | Prévisualisation et historique disponibles (#175, #192, #196) ; PR #206 détaille les effets, limites DNS/TLS/quota et les frontières de rollback. |
 | C4 Invalidation sur changement des preuves/politiques | Livré | #183, #194 |
 | C5 Approbation admin revalidée compare-and-set | En cours | PR #198 ouverte ; ne pas compter comme intégrée avant fusion. |
 | C6 Export JSON/Markdown expurgé | Livré | #193 |
@@ -41,10 +41,10 @@
 |---|---|---|
 | D1 Contrat de capacités déclaratives HIS plan-only | Livré | #185 |
 | D2 Adaptateur HIS status/plan-only | Partiel | Contrat plan-only livré (#185) ; comparaison complète catalogue local/ProxUI à terminer. |
-| D3 Protocole d'agent signé et cible-lié | À compléter | |
-| D4 Reçus signés, postconditions, anti-rejeu et reprise explicite | Partiel | Des briques existent dans V0.6 ; intégration au protocole d'adaptateur V0.9 à terminer. |
+| D3 Protocole d'agent signé et cible-lié | Livré (contrat) | #201 ajoute les enveloppes Ed25519 signées, l'expiration courte et le binding serveur/invité/instance/digest. Aucun dispatch distant n'est branché. |
+| D4 Reçus signés, postconditions, anti-rejeu et reprise explicite | Partiel renforcé | #201 ajoute les reçus signés, postconditions typées et le contrat de consommation atomique des IDs ; l'adaptateur doit encore relier ce contrat au magasin persistant et à la réconciliation V0.6. |
 | D5 Simulation et préproduction jetable | Partiel | Simulation disponible ; parcours de préproduction complet à valider. |
-| D6 Révocation, rotation, rollback et arrêt d'urgence | À compléter | Documentation et tests de cycle de vie à compléter. |
+| D6 Révocation, rotation, rollback et arrêt d'urgence | Partiel | #203 documente la rotation Ed25519, révocation deny-first, arrêt d'urgence et récupération ; l'automatisation de ces contrôles reste à intégrer et tester. |
 
 ## Expérience opérateur (E)
 
@@ -60,10 +60,10 @@
 ## Conclusion
 
 La V0.9 n'est pas encore déclarable terminée. Les principaux bloqueurs de sortie sont :
-- terminer l'approbation et l'assistant opérateur après validation de la PR #198 ;
-- compléter la synchronisation allowlistée des sources et les extensions privées ;
-- achever la couverture adversariale des paramètres et des ressources ;
-- définir puis tester le protocole d'agent signé, cible-lié, révocable, sans shell distant ;
-- compléter la préproduction et la revue sécurité documentées.
+- fusionner et vérifier l'assistant opérateur et l'approbation de la PR #198 après résolution de son état de branche ;
+- fusionner l'UI des sources de versions (#205) et compléter les collecteurs non-GitHub ;
+- compléter la campagne property-based/fuzz et le contrat d'extensions privées ;
+- intégrer les reçus signés au magasin anti-rejeu persistant et à la réconciliation existante ;
+- achever les effets/rollback détaillés (#206) et valider la préproduction jetable avant toute activation future.
 
 Aucune approbation de plan ne doit être interprétée comme une autorisation d'exécution. L'exécution distante mutatrice reste fermée par défaut.
