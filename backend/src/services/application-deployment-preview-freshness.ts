@@ -15,6 +15,8 @@ export type ApplicationDeploymentPreviewCurrentState = {
   inventoryDigest: string
   target: { serverId: string; node: string; guestType: 'qemu' | 'lxc'; guestId: number }
   policyDigest: string
+
+  parameterDigest: string
 }
 
 export type PreviewStaleReason =
