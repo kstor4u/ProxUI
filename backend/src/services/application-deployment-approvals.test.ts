@@ -18,7 +18,7 @@ const planId = '507f1f77bcf86cd799439013'
 const digest = 'a'.repeat(64)
 const now = new Date('2026-12-22T12:00:00.000Z')
 const stored = () => ({
-  _id: planId, ownerId, idempotencyKey: '123e4567-e89b-42d3-a456-426614174000',
+  _id: planId, ownerId, idempotencyKey: '00000000-0000-4000-8000-000000000001',
   status: 'preview', planDigest: digest,
   preview: {
     template: { templateId: 'paperless-default', version: '2.14.7' },
