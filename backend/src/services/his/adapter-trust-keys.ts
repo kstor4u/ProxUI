@@ -88,9 +88,9 @@ export async function activateHisAdapterTrustKey(input: {
     || !Number.isFinite(now.getTime())) {
     throw new HisAdapterTrustKeyError('invalid', 'Invalid adapter key activation confirmation.')
   }
-  let key
+  let key: Awaited<ReturnType<typeof HisAdapterTrustKey.findOneAndUpdate>>
   try {
-    return await HisAdapterTrustKey.findOneAndUpdate({
+    key = await HisAdapterTrustKey.findOneAndUpdate({
     ownerId: input.ownerId, keyId: input.keyId, fingerprint: input.expectedFingerprint,
     status: 'pending', $or: [{ expiresAt: null }, { expiresAt: { $gt: now } }],
   }, {
