@@ -17,7 +17,7 @@ import { buildHisBackupRestoreRunbook } from '../services/hisBackupRestoreRunboo
 import { buildHisRouteGuestMapping } from '../services/hisRouteGuestMapping'
 import { buildHisRouteCertificateMapping } from '../services/hisRouteCertificateMapping'
 import { buildHisRouteConsistencyFindings } from '../services/hisRouteConsistency'
-import { buildHisRouteDiagnosticMarkdown, buildHisRouteDiagnosticReport } from '../services/hisRouteDiagnosticReport'
+import { buildHisRouteDiagnosticJson, buildHisRouteDiagnosticMarkdown, buildHisRouteDiagnosticReport } from '../services/hisRouteDiagnosticReport'
 import { useAuthStore } from '../stores/auth'
 
 const { t, locale } = useI18n()
@@ -749,7 +749,7 @@ function routeConsistencySummary(route: { domain: string; serviceId: string | nu
     'tls-certificate-unknown': 'Certificat à vérifier',
   }[finding.code])).join(' · ')
 }
-async function copyRouteDiagnostic(route: { domain: string; serviceId: string | null; dnsStatus: 'resolved' | 'unresolved' | 'unknown'; certificateCoverage: 'covered' | 'not_covered' | 'unknown' }, routeInventory: { status: 'complete' | 'partial' | 'unavailable'; certificates: Array<{ name: string; domains?: string[] }> }, job: HisStatusJob) {
+async function copyRouteDiagnostic(route: { domain: string; serviceId: string | null; dnsStatus: 'resolved' | 'unresolved' | 'unknown'; certificateCoverage: 'covered' | 'not_covered' | 'unknown' }, routeInventory: { status: 'complete' | 'partial' | 'unavailable'; certificates: Array<{ name: string; domains?: string[] }> }, job: HisStatusJob, format: 'markdown' | 'json' = 'markdown') {
   const observation = job.result?.result
   if (!observation) return
   const guestService = route.serviceId ? serviceInventory(route.serviceId) : undefined
@@ -794,10 +794,10 @@ async function copyRouteDiagnostic(route: { domain: string; serviceId: string | 
       `Couverture de l’inventaire Proxmox : ${inventory.value?.coverage ?? 'unavailable'}.`,
     ],
   })
-  const key = `${job.jobId}:${route.domain}`
+  const key = `${job.jobId}:${route.domain}:${format}`
   routeDiagnosticErrors.value[key] = ''
   try {
-    await navigator.clipboard.writeText(buildHisRouteDiagnosticMarkdown(report))
+    await navigator.clipboard.writeText(format === 'json' ? buildHisRouteDiagnosticJson(report) : buildHisRouteDiagnosticMarkdown(report))
     routeDiagnosticCopied.value[key] = true
   } catch {
     routeDiagnosticErrors.value[key] = t('Impossible de copier le dossier de diagnostic.')
@@ -1608,7 +1608,7 @@ onUnmounted(() => {
               <p v-if="statusJobs[service.id].result!.result.routeInventory!.error" class="muted">{{ t('Détail') }} : {{ statusJobs[service.id].result!.result.routeInventory!.error }}</p>
               <ul v-if="statusJobs[service.id].result!.result.routeInventory!.routes?.length" class="his-route-domain-list">
                 <li v-for="route in statusJobs[service.id].result!.result.routeInventory!.routes" :key="route.domain">
-                  <code>{{ route.domain }}</code><button class="text-button" @click="copyRouteDiagnostic(route, statusJobs[service.id].result!.result.routeInventory!, statusJobs[service.id]!)">{{ routeDiagnosticCopied[statusJobs[service.id].jobId + ':' + route.domain] ? t('Diagnostic copié') : t('Copier le diagnostic') }}</button><span v-if="routeDiagnosticErrors[statusJobs[service.id].jobId + ':' + route.domain]" class="status-error">{{ routeDiagnosticErrors[statusJobs[service.id].jobId + ':' + route.domain] }}</span><span class="muted">{{ t(route.serviceId ?? 'Non attribué') }}</span><span class="muted">{{ routeGuestMappingSummary(route.serviceId) }}</span><span class="status-chip" :class="'status-' + (route.certificateCoverage === 'covered' ? 'succeeded' : route.certificateCoverage === 'unknown' ? 'queued' : 'failed')">{{ t(route.certificateCoverage === 'covered' ? 'Certificat couvrant' : route.certificateCoverage === 'not_covered' ? 'Certificat non couvrant' : 'Couverture à vérifier') }}</span><small class="muted">{{ routeCertificateMappingSummary(route, statusJobs[service.id].result!.result.routeInventory!) }}</small><small v-if="routeConsistencySummary(route, statusJobs[service.id].result!.result.routeInventory!)" class="muted">{{ t('Points de vigilance') }} : {{ routeConsistencySummary(route, statusJobs[service.id].result!.result.routeInventory!) }}</small><span class="status-chip" :class="'status-' + (route.dnsStatus === 'resolved' ? 'succeeded' : route.dnsStatus === 'unresolved' ? 'failed' : 'queued')">{{ t(route.dnsStatus === 'resolved' ? 'DNS résolu' : route.dnsStatus === 'unresolved' ? 'DNS non résolu' : 'DNS inconnu') }}</span>
+                  <code>{{ route.domain }}</code><button class="text-button" @click="copyRouteDiagnostic(route, statusJobs[service.id].result!.result.routeInventory!, statusJobs[service.id]!, 'markdown')">{{ routeDiagnosticCopied[statusJobs[service.id].jobId + ':' + route.domain + ':markdown'] ? t('Diagnostic copié') : t('Copier Markdown') }}</button><button class="text-button" @click="copyRouteDiagnostic(route, statusJobs[service.id].result!.result.routeInventory!, statusJobs[service.id]!, 'json')">{{ routeDiagnosticCopied[statusJobs[service.id].jobId + ':' + route.domain + ':json'] ? t('JSON copié') : t('Copier JSON') }}</button><span v-if="routeDiagnosticErrors[statusJobs[service.id].jobId + ':' + route.domain + ':markdown'] || routeDiagnosticErrors[statusJobs[service.id].jobId + ':' + route.domain + ':json']" class="status-error">{{ t('Impossible de copier le dossier de diagnostic.') }}</span><span class="muted">{{ t(route.serviceId ?? 'Non attribué') }}</span><span class="muted">{{ routeGuestMappingSummary(route.serviceId) }}</span><span class="status-chip" :class="'status-' + (route.certificateCoverage === 'covered' ? 'succeeded' : route.certificateCoverage === 'unknown' ? 'queued' : 'failed')">{{ t(route.certificateCoverage === 'covered' ? 'Certificat couvrant' : route.certificateCoverage === 'not_covered' ? 'Certificat non couvrant' : 'Couverture à vérifier') }}</span><small class="muted">{{ routeCertificateMappingSummary(route, statusJobs[service.id].result!.result.routeInventory!) }}</small><small v-if="routeConsistencySummary(route, statusJobs[service.id].result!.result.routeInventory!)" class="muted">{{ t('Points de vigilance') }} : {{ routeConsistencySummary(route, statusJobs[service.id].result!.result.routeInventory!) }}</small><span class="status-chip" :class="'status-' + (route.dnsStatus === 'resolved' ? 'succeeded' : route.dnsStatus === 'unresolved' ? 'failed' : 'queued')">{{ t(route.dnsStatus === 'resolved' ? 'DNS résolu' : route.dnsStatus === 'unresolved' ? 'DNS non résolu' : 'DNS inconnu') }}</span>
                 </li>
               </ul>
               <ul v-else-if="statusJobs[service.id].result!.result.routeInventory!.domains.length" class="his-route-domain-list">
