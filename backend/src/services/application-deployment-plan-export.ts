@@ -112,6 +112,8 @@ export function renderApplicationDeploymentPlanExport(input: unknown, format: Ap
     `- Digest: \`${document.plan.digest}\``,
     `- Created: ${document.plan.createdAt}`,
     `- Expires: ${document.plan.expiresAt}`,
+    ...(document.plan.approvedAt ? [`- Approved at: ${document.plan.approvedAt}`] : []),
+    ...(document.plan.revokedAt ? [`- Revoked at: ${document.plan.revokedAt}`] : []),
     '',
     '## Application',
     '',
