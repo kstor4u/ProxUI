@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { HisOperatorReview } from '../../models/HisOperatorReview.js'
 
 export const hisOperatorReviewInputSchema = z.object({
-  findingId: z.string().min(1).max(256).regex(/^[A-Za-z0-9:._*|/-]+$/),
+  findingId: z.string().min(1).max(256).regex(/^[A-Za-z0-9:._*|\/-]+$/),
   severity: z.enum(['critical', 'warning', 'info']),
   serviceId: z.string().min(1).max(64),
   message: z.string().min(1).max(200),
