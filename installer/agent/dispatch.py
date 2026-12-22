@@ -227,21 +227,27 @@ def _validate_result(result: Any, service_id: str) -> None:
                 raise DispatchError("wrapper_route_inventory_invalid")
             allowed_route_services = {"docker", "monitor", "ai", "proxui", "portal", "webapps"}
             for route in routes:
-                if not isinstance(route, dict) or set(route) != {"domain", "serviceId"}:
+                if not isinstance(route, dict) or set(route) != {"domain", "serviceId", "certificateCoverage"}:
                     raise DispatchError("wrapper_route_inventory_invalid")
                 if route["domain"] not in domains:
                     raise DispatchError("wrapper_route_inventory_invalid")
                 if route["serviceId"] is not None and route["serviceId"] not in allowed_route_services:
                     raise DispatchError("wrapper_route_inventory_invalid")
+                if route["certificateCoverage"] not in {"covered", "not_covered", "unknown"}:
+                    raise DispatchError("wrapper_route_inventory_invalid")
         certificates = inventory["certificates"]
         if not isinstance(certificates, list) or len(certificates) > 32:
             raise DispatchError("wrapper_route_inventory_invalid")
         for certificate in certificates:
-            if not isinstance(certificate, dict) or set(certificate) != {"name", "expiresAt", "state"}:
+            if not isinstance(certificate, dict) or set(certificate) != {"name", "expiresAt", "state", "domains"}:
                 raise DispatchError("wrapper_certificate_invalid")
             if not isinstance(certificate["name"], str) or (certificate["name"] != "default" and not domain_pattern.fullmatch(certificate["name"])):
                 raise DispatchError("wrapper_certificate_invalid")
             if certificate["expiresAt"] is not None and (not isinstance(certificate["expiresAt"], str) or len(certificate["expiresAt"]) > 64):
+                raise DispatchError("wrapper_certificate_invalid")
+            if not isinstance(certificate["domains"], list) or len(certificate["domains"]) > 4:
+                raise DispatchError("wrapper_certificate_invalid")
+            if any(not isinstance(domain, str) or not domain_pattern.fullmatch(domain) for domain in certificate["domains"]):
                 raise DispatchError("wrapper_certificate_invalid")
             if certificate["state"] not in {"valid", "expiring_soon", "expired", "unknown"}:
                 raise DispatchError("wrapper_certificate_invalid")
