@@ -21,6 +21,10 @@ export type ApplicationDeploymentPreviewInput = {
       volumes: Array<{ storageClass: string; sizeGiB: number; mountPath: string }>
       dependencies: Array<{ appId: string; versionConstraint: string }>
       backupPolicy?: { required: boolean; maxAgeDays?: number; minimumArchives?: number }
+      integrations?: {
+        dns: Array<{ hostname: string; recordType: 'A' | 'AAAA' | 'CNAME'; target: string }>
+        tls: Array<{ hostname: string; mode: 'existing' | 'externally-managed'; minimumVersion?: 'TLSv1.2' | 'TLSv1.3' }>
+      }
     }
   }
   catalog: {
@@ -273,11 +277,14 @@ export function buildApplicationDeploymentPreview(input: ApplicationDeploymentPr
       'Attach bridge ' + spec.network.bridge + (spec.network.vlanTag === undefined ? '' : ' with VLAN ' + spec.network.vlanTag) + (spec.network.firewall ? ' and enable the guest firewall.' : ' without enabling the guest firewall.'),
       ...spec.ports.map((port) => 'Declare ' + port.protocol.toUpperCase() + ' guest port ' + port.guestPort + (port.hostPort === undefined ? ' without a host mapping.' : ' mapped to host port ' + port.hostPort + '; no port is reserved.')),
       ...(dependencies?.status === 'resolved' ? dependencies.order.map((item) => 'Resolve application dependency ' + item + ' before the root application.') : ['Dependency installation order is not executable in this preview.']),
+      ...(spec.integrations?.dns ?? []).map((record) => 'DNS requirement: ' + record.recordType + ' ' + record.hostname + ' -> ' + record.target + ' (not provisioned).'),
+      ...(spec.integrations?.tls ?? []).map((certificate) => 'TLS requirement: ' + certificate.hostname + ' via ' + certificate.mode + (certificate.minimumVersion ? ' with minimum ' + certificate.minimumVersion : '') + ' (not provisioned).'),
     ],
     risks: [
       'This preview reserves no guest ID, CPU, memory, storage, bridge, VLAN or host port; every observation can change before approval.',
       'The preview checks raw observed capacity only; no external resource quota or tenant quota is enforced.',
-      'DNS records, public routing, TLS certificates and firewall changes outside the declared guest setting are not provisioned or validated here.',
+      'DNS declarations are preview-only: no authoritative zone, record propagation or target resolution is checked.',
+      'TLS declarations are preview-only: certificate chain, hostname match, expiry and minimum protocol are not checked or provisioned.',
       'Persistent data volumes may outlive the guest and must not be deleted as an implicit rollback side effect.',
       'Catalog metadata, signatures, dependency versions, backup evidence and inventory snapshots must remain trusted and fresh until approval.',
     ],

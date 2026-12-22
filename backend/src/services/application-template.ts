@@ -1,3 +1,4 @@
+import { isIP } from 'node:net'
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
 
@@ -71,6 +72,27 @@ const parameter = z.object({
   }
 })
 
+const hostname = z.string().min(3).max(253).regex(/^(?=.{3,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i)
+
+const dnsRequirement = z.object({
+  hostname,
+  recordType: z.enum(['A', 'AAAA', 'CNAME']),
+  target: z.string().min(2).max(253).regex(/^[A-Za-z0-9.:-]+$/),
+}).strict().superRefine((value, ctx) => {
+  if (value.recordType === 'A') {
+    const octets = value.target.split('.')
+    if (octets.length !== 4 || octets.some((part) => !/^(0|[1-9]\d{0,2})$/.test(part) || Number(part) > 255)) {
+      ctx.addIssue({ code: 'custom', path: ['target'], message: 'A record target must be an IPv4 address' })
+    }
+  } else if (value.recordType === 'AAAA') {
+    if (isIP(value.target) !== 6) {
+      ctx.addIssue({ code: 'custom', path: ['target'], message: 'AAAA record target must be an IPv6 literal' })
+    }
+  } else if (!hostname.safeParse(value.target).success) {
+    ctx.addIssue({ code: 'custom', path: ['target'], message: 'CNAME target must be a DNS hostname' })
+  }
+})
+
 export const applicationDeploymentTemplateInputSchema = z.object({
   schemaVersion: z.literal(1),
   templateId: identifier,
@@ -79,6 +101,10 @@ export const applicationDeploymentTemplateInputSchema = z.object({
   guestType: z.enum(['qemu', 'lxc']),
   architecture: z.enum(['amd64', 'arm64']),
   resources: z.object({ minimum: resource, recommended: resource }).strict(),
+  integrations: z.object({
+    dns: z.array(dnsRequirement).max(32),
+    tls: z.array(z.object({ hostname, mode: z.enum(['existing', 'externally-managed']), minimumVersion: z.enum(['TLSv1.2', 'TLSv1.3']).optional() }).strict()).max(32),
+  }).strict().optional(),
   backupPolicy: z.object({
     required: z.boolean(),
     maxAgeDays: z.number().int().min(1).max(365).optional(),
