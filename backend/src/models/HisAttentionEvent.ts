@@ -8,6 +8,7 @@ const hisAttentionEventSchema = new Schema({
   category: { type: String, required: true, minlength: 1, maxlength: 64, immutable: true },
   code: { type: String, required: true, minlength: 1, maxlength: 96, immutable: true },
   severity: { type: String, enum: ['critical', 'high', 'medium', 'low', 'info'], required: true },
+  severityRank: { type: Number, enum: [1, 2, 3, 4, 5], required: true },
   target: {
     serverId: { type: String, required: true, maxlength: 128, immutable: true },
     targetType: { type: String, enum: ['server', 'node', 'vm', 'ct', 'service', 'route'], required: true, immutable: true },
@@ -27,7 +28,7 @@ const hisAttentionEventSchema = new Schema({
 }, { timestamps: true, versionKey: false, minimize: false })
 
 hisAttentionEventSchema.index({ ownerId: 1, fingerprint: 1 }, { unique: true })
-hisAttentionEventSchema.index({ ownerId: 1, state: 1, severity: 1, lastObservedAt: -1 })
+hisAttentionEventSchema.index({ ownerId: 1, state: 1, severityRank: -1, lastObservedAt: -1 })
 hisAttentionEventSchema.index({ ownerId: 1, lastObservedAt: -1 })
 hisAttentionEventSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 })
 
