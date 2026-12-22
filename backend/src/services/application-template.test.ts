@@ -82,6 +82,12 @@ describe('declarative application template DSL', () => {
     })).toThrow()
   })
 
+  it('bounds parameter payload size before normalization', () => {
+    const spec = applicationDeploymentTemplateInputSchema.parse(input())
+    expect(() => validateApplicationTemplateParameters(spec, { PAPERLESS_URL: 'x'.repeat(5000), PAPERLESS_SECRET_KEY: { secretRef: 'vault.key' } })).toThrow('Template parameter payload exceeds its bounds')
+    expect(() => validateApplicationTemplateParameters(spec, Object.fromEntries(Array.from({ length: 101 }, (_, index) => ['KEY_' + index, true])))).toThrow('Template parameter payload exceeds its bounds')
+  })
+
   it('rejects duplicate host ports and undersized resource profiles', () => {
     const ports = input()
     ports.ports.push({ name: 'admin', protocol: 'tcp', guestPort: 9000, hostPort: 18000 })
