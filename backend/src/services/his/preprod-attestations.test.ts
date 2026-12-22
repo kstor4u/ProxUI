@@ -37,6 +37,8 @@ describe('HIS disposable pre-production attestation gate', () => {
       attestationDigest: expect.stringMatching(/^[a-f0-9]{64}$/),
     }))
     expect(mocks.create.mock.calls[0]?.[0]).not.toHaveProperty('actorId')
+    mocks.keyFindOne.mockReturnValue({ select: vi.fn().mockReturnThis(), lean: vi.fn().mockResolvedValue(null) })
+    await expect(submitHisAgentPreprodAttestation(validInput())).rejects.toMatchObject({ code: 'not_found' })
     await expect(submitHisAgentPreprodAttestation({ ...validInput(), checks: checks.slice(1) }))
       .rejects.toMatchObject({ code: 'invalid' })
     await expect(submitHisAgentPreprodAttestation({
