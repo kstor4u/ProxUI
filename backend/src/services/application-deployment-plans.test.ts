@@ -24,9 +24,16 @@ const freshness = () => ({
   policyDigest: 'd'.repeat(64),
 })
 const preview = () => ({
-  planDigest: 'e'.repeat(64), generatedAt: now.toISOString(), expiresAt: '2026-12-22T12:05:00.000Z',
-  readyForReview: true, executionAvailable: false as const,
+  schemaVersion: 1 as const,
+  template: { templateId: 'paperless-default', appId: 'paperless', version: '2.14.7', digest: 'a'.repeat(64) },
   target: { serverId: 'server-1', node: 'pve-1', guestType: 'lxc' as const, guestId: 204 },
+  inventoryDigest: 'c'.repeat(64),
+  planDigest: 'e'.repeat(64), generatedAt: now.toISOString(), expiresAt: '2026-12-22T12:05:00.000Z',
+  checks: [{ code: 'cpu', state: 'passed' as const, summary: 'CPU available' }],
+  blockers: [], unknowns: [], readyForReview: true,
+  dependencyOrder: ['postgresql@16.2.0', 'paperless@2.14.7'],
+  effects: ['Create one guest'], risks: ['Capacity may change'], rollback: ['No change was applied'],
+  executionAvailable: false as const,
 })
 function query(value: unknown) {
   return { select: vi.fn().mockReturnThis(), sort: vi.fn().mockReturnThis(), limit: vi.fn().mockReturnThis(), lean: vi.fn().mockResolvedValue(value) }
@@ -59,9 +66,24 @@ describe('application deployment plans', () => {
     const changed = freshness()
     changed.target.guestId = 205
     await expect(persistApplicationDeploymentPreview(ownerId, actorId, key, preview(), changed, now))
-      .rejects.toThrow('Deployment preview target does not match freshness binding')
+      .rejects.toThrow('Deployment preview target or digest does not match freshness binding')
     await expect(persistApplicationDeploymentPreview(ownerId, actorId, key, { ...preview(), executionAvailable: true }, freshness(), now))
       .rejects.toThrow('Invalid non-executable deployment preview')
+  })
+
+  it('rejects unknown preview fields so secret material cannot enter persisted snapshots', async () => {
+    await expect(persistApplicationDeploymentPreview(
+      ownerId, actorId, key, { ...preview(), password: 'plaintext-secret' }, freshness(), now,
+    )).rejects.toThrow()
+  })
+
+  it('keeps blocked previews out of the reviewable state', async () => {
+    findOne.mockReturnValue(query(null))
+    create.mockImplementation(async (value) => value)
+    const blocked = preview()
+    blocked.readyForReview = false
+    const result = await persistApplicationDeploymentPreview(ownerId, actorId, key, blocked, freshness(), now)
+    expect(result.plan.status).toBe('blocked')
   })
 
   it('marks a plan invalidated when its inventory digest changes', async () => {
