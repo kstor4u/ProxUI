@@ -57,6 +57,21 @@ describe('credential encryption', () => {
     expect(() => decryptSecret({ ciphertext: 'missing:YWJj', iv: Buffer.alloc(12).toString('base64'), authTag: Buffer.alloc(16).toString('base64') })).toThrow(/key required/)
   })
 
+  it('rejects malformed keyring JSON and invalid key IDs', () => {
+    delete process.env.PROXOS_ENCRYPTION_KEY
+    process.env.PROXOS_ENCRYPTION_KEYRING_JSON = '{not-json'
+    expect(() => encryptSecret('secret')).toThrow(/valid JSON/)
+    process.env.PROXOS_ENCRYPTION_KEYRING_JSON = JSON.stringify({ 'bad key id': Buffer.alloc(32, 1).toString('base64') })
+    expect(() => encryptSecret('secret')).toThrow(/invalid key entry/)
+  })
+
+  it('rejects an active key ID that is absent from the keyring', () => {
+    delete process.env.PROXOS_ENCRYPTION_KEY
+    process.env.PROXOS_ENCRYPTION_KEYRING_JSON = JSON.stringify({ v1: Buffer.alloc(32, 2).toString('base64') })
+    process.env.PROXOS_ENCRYPTION_ACTIVE_KEY_ID = 'missing'
+    expect(() => encryptSecret('secret')).toThrow(/active ProxOS encryption key is not configured/)
+  })
+
   it('rejects a key with the wrong length', () => {
     process.env.PROXOS_ENCRYPTION_KEY = Buffer.alloc(16).toString('base64')
     expect(() => encryptSecret('secret')).toThrow(/32-byte key/)
