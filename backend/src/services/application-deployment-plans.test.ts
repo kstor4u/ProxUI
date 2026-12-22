@@ -127,7 +127,7 @@ describe('application deployment plans', () => {
       .resolves.toEqual(rows)
     expect(find).toHaveBeenNthCalledWith(1, { ownerId, status: { $in: ['preview', 'blocked', 'approved'] }, expiresAt: { $lte: expect.any(Date) } })
     expect(find).toHaveBeenNthCalledWith(2, { ownerId })
-    expect(find.mock.results[1].value.select).toHaveBeenCalledWith('-freshness -ownerId -createdBy -approvedBy -revokedBy')
+    expect(find.mock.results[1].value.select).toHaveBeenCalledWith('-freshness -ownerId -createdBy -idempotencyKey -approvedBy -revokedBy')
   })
 
   it('reads one plan through an owner-scoped query and hides internal bindings', async () => {
@@ -136,7 +136,7 @@ describe('application deployment plans', () => {
     await expect((await import('./application-deployment-plans.js')).getApplicationDeploymentPlan(ownerId, planId))
       .resolves.toEqual({ planDigest: 'e'.repeat(64) })
     expect(findOne).toHaveBeenCalledWith({ _id: planId, ownerId })
-    expect(findOne.mock.results[0].value.select).toHaveBeenCalledWith('-ownerId -createdBy -freshness -approvedBy -revokedBy')
+    expect(findOne.mock.results[0].value.select).toHaveBeenCalledWith('-ownerId -createdBy -freshness -idempotencyKey -approvedBy -revokedBy')
   })
 
   it('marks a plan invalidated when its inventory digest changes', async () => {
