@@ -25,6 +25,7 @@ type StatusJob = {
 }
 
 type BackupTarget = { key: string; label: string; backups: unknown[]; error?: string }
+type StatusHistoryObservation = { serviceId: string; guestId: number; state: string; observedAt: string }
 
 const severityRank: Record<HisDiagnosticSeverity, number> = { critical: 0, warning: 1, info: 2 }
 
@@ -33,6 +34,7 @@ export function buildHisOperatorFindings(
   backupResults: Record<string, BackupTarget[]>,
   backupErrors: Record<string, string> = {},
   now = Date.now(),
+  statusHistory: StatusHistoryObservation[] = [],
 ): HisOperatorFinding[] {
   const findings: HisOperatorFinding[] = []
   const add = (finding: HisOperatorFinding) => findings.push(finding)
@@ -90,6 +92,29 @@ export function buildHisOperatorFindings(
       if (!route.serviceId) {
         add({ id: `route-owner:${route.domain}`, severity: 'info', serviceId: 'swag', message: 'Route non attribuée à un service HIS.', detail: route.domain, recommendation: 'Identifier le fichier de site correspondant avant de modifier cette route.' })
       }
+    }
+  }
+
+  const latestHistory = new Map<string, StatusHistoryObservation>()
+  for (const observation of statusHistory) {
+    const key = `${observation.serviceId}:${observation.guestId}`
+    const previous = latestHistory.get(key)
+    if (!previous || Date.parse(observation.observedAt) > Date.parse(previous.observedAt)) latestHistory.set(key, observation)
+  }
+  for (const observation of latestHistory.values()) {
+    const currentJob = statusJobs[observation.serviceId]
+    if (currentJob?.status === 'succeeded' && currentJob.result?.result.observedAt) continue
+    const observedAt = Date.parse(observation.observedAt)
+    const freshnessLimitMs = observation.serviceId === 'swag' ? 5 * 60_000 : 15 * 60_000
+    if (Number.isFinite(observedAt) && now >= observedAt && now - observedAt > freshnessLimitMs) {
+      add({
+        id: `freshness:${observation.serviceId}:${observation.guestId}`,
+        severity: 'warning',
+        serviceId: observation.serviceId,
+        message: 'Observation trop ancienne pour être considérée comme actuelle.',
+        detail: observation.observedAt,
+        recommendation: 'Relancer une sonde en lecture seule avant de décider d’une intervention.',
+      })
     }
   }
 
