@@ -99,18 +99,23 @@ export async function listHisOperatorChangePlanDrafts(ownerId: string) {
       && Date.now() - observedAt.getTime() <= 5 * 60 * 1000)
     for (const draft of activeDrafts) {
       const review = await HisOperatorChangeReview.findOne({ ownerId, previewId: draft.previewId }).lean()
-      if (!snapshotFresh || !review?.routeSnapshotDigest
-        || review.routeSnapshotDigest !== latestObservation?.routeSnapshotDigest) {
+      const reviewAt = review?.reviewedAt instanceof Date ? review.reviewedAt : new Date(review?.reviewedAt ?? Number.NaN)
+      const staleReason = !latestObservation ? 'observation-missing'
+        : !snapshotFresh ? 'observation-stale'
+          : !review?.routeSnapshotDigest || review.decision !== 'accepted_for_planning' || !Number.isFinite(reviewAt.getTime()) ? 'review-missing'
+            : observedAt.getTime() > reviewAt.getTime() ? 'observation-superseded'
+              : review.routeSnapshotDigest !== latestObservation.routeSnapshotDigest ? 'snapshot-changed' : undefined
+      if (staleReason) {
         await HisOperatorChangePlanDraft.findOneAndUpdate(
           { _id: draft._id, ownerId, status: draft.status },
-          { $set: { status: 'stale' } },
+          { $set: { status: 'stale', staleReason, staleAt: new Date() } },
           { new: true, runValidators: true },
         )
       }
     }
   }
   return HisOperatorChangePlanDraft.find({ ownerId })
-    .select('previewId findingId serviceId kind idempotencyKey planDigest proposal preconditions impacts rollback status executionAvailable expiresAt createdAt')
+    .select('previewId findingId serviceId kind idempotencyKey planDigest proposal preconditions impacts rollback status staleReason staleAt executionAvailable expiresAt createdAt')
     .sort({ createdAt: -1 }).limit(100).lean()
 }
 
@@ -209,9 +214,14 @@ export async function decideHisOperatorChangePlanDraft(input: {
       || Date.now() - observedAt.getTime() > 5 * 60 * 1000
       || !latestObservation?.routeSnapshotDigest
       || latestObservation.routeSnapshotDigest !== review?.routeSnapshotDigest) {
+      const staleReason = !latestObservation ? 'observation-missing'
+        : !Number.isFinite(observedAt.getTime()) || observedAt.getTime() > Date.now()
+          || Date.now() - observedAt.getTime() > 5 * 60 * 1000 ? 'observation-stale'
+            : !review?.routeSnapshotDigest || !latestObservation?.routeSnapshotDigest || review.decision !== 'accepted_for_planning' || !Number.isFinite(reviewedAt.getTime()) ? 'review-missing'
+              : observedAt.getTime() > reviewedAt.getTime() ? 'observation-superseded' : 'snapshot-changed'
       await HisOperatorChangePlanDraft.findOneAndUpdate(
         { _id: new Types.ObjectId(input.draftId), ownerId: input.ownerId, status: draft.status },
-        { $set: { status: 'stale' } },
+        { $set: { status: 'stale', staleReason, staleAt: new Date() } },
         { new: true, runValidators: true },
       )
       throw new HisOperatorChangePlanDraftError('expired', 'SWAG observations changed or became stale; refresh the observation and review the finding again')
