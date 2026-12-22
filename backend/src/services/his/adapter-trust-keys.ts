@@ -88,12 +88,18 @@ export async function activateHisAdapterTrustKey(input: {
     || !Number.isFinite(now.getTime())) {
     throw new HisAdapterTrustKeyError('invalid', 'Invalid adapter key activation confirmation.')
   }
-  const key = await HisAdapterTrustKey.findOneAndUpdate({
+  let key
+  try {
+    return await HisAdapterTrustKey.findOneAndUpdate({
     ownerId: input.ownerId, keyId: input.keyId, fingerprint: input.expectedFingerprint,
     status: 'pending', $or: [{ expiresAt: null }, { expiresAt: { $gt: now } }],
   }, {
     $set: { status: 'active', approvedBy: input.actorId, approvedAt: now },
   }, { new: true, runValidators: true }).select('-ownerId -createdBy -approvedBy -revokedBy -publicKeyPem').lean()
+  } catch (error) {
+    if ((error as { code?: number }).code === 11000) throw new HisAdapterTrustKeyError('conflict', 'Another active key is already registered for this adapter instance.')
+    throw error
+  }
   if (!key) throw new HisAdapterTrustKeyError('conflict', 'Pending adapter key changed, expired or is already active/revoked.')
   return key
 }
