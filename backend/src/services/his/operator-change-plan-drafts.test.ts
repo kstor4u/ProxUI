@@ -102,6 +102,16 @@ describe('HIS operator change plan drafts', () => {
       .rejects.toMatchObject({ code: 'expired' })
   })
 
+  it('rejects a replacement SWAG job even when its snapshot digest and timestamp are unchanged', async () => {
+    findLatestSwagObservation.mockReturnValue(latestSwagObservation({
+      jobId: '22222222-2222-4222-8222-222222222222',
+      observedAt: acceptedReview.reviewedAt,
+      routeSnapshotDigest: acceptedReview.routeSnapshotDigest,
+    }))
+    await expect(createHisOperatorChangePlanDraft({ ownerId, actorId, previewId, request }))
+      .rejects.toMatchObject({ code: 'expired' })
+  })
+
   it('rejects accepted reviews older than 24 hours or dated in the future', async () => {
     findReview.mockReturnValue({ lean: () => Promise.resolve({ ...acceptedReview, reviewedAt: new Date(Date.now() - 24 * 60 * 60 * 1000 - 1) }) })
     await expect(createHisOperatorChangePlanDraft({ ownerId, actorId, previewId, request }))
