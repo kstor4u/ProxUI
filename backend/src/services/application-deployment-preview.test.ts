@@ -105,6 +105,16 @@ describe('application deployment preview', () => {
     expect(second.planDigest).not.toBe(first.planDigest)
   })
 
+  it('documents exact proposed effects, unsupported integrations and safe rollback boundaries', () => {
+    const result = buildApplicationDeploymentPreview(input())
+    expect(result.effects).toContain('Create exactly one lxc guest with ID 204 on server-1/pve-1.')
+    expect(result.effects).toContain('Allocate 20 GiB on ssd and mount it at /srv/data.')
+    expect(result.effects).toContain('Declare TCP guest port 8000 mapped to host port 18000; no port is reserved.')
+    expect(result.risks.some((risk) => risk.includes('DNS records') && risk.includes('TLS certificates'))).toBe(true)
+    expect(result.risks.some((risk) => risk.includes('quota'))).toBe(true)
+    expect(result.rollback.some((step) => step.includes('ambiguous effect'))).toBe(true)
+    expect(result.rollback.some((step) => step.includes('Never delete persistent data volumes'))).toBe(true)
+  })
   it('rejects malformed backup policy digests', () => {
     const value = input()
     value.backupPolicyDigest = 'not-a-digest'
