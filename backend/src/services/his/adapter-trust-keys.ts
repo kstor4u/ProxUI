@@ -82,7 +82,6 @@ export async function activateHisAdapterTrustKey(input: {
   now?: Date
 }) {
   const now = input.now ?? new Date()
-  await assertHisAgentPreprodGate({ ownerId: input.ownerId, instanceId: (await HisAdapterTrustKey.findOne({ ownerId: input.ownerId, keyId: input.keyId }).select('instanceId target').lean())?.instanceId ?? '', target: (await HisAdapterTrustKey.findOne({ ownerId: input.ownerId, keyId: input.keyId }).select('target').lean())?.target ?? { serverId: '', guestType: 'lxc', guestId: 100, instanceId: '' }, now })
   if (![input.ownerId, input.actorId].every(Types.ObjectId.isValid)
     || !/^[a-z0-9][a-z0-9._-]{0,63}$/.test(input.keyId)
     || !/^[a-f0-9]{64}$/.test(input.expectedFingerprint)
@@ -90,6 +89,11 @@ export async function activateHisAdapterTrustKey(input: {
     || !Number.isFinite(now.getTime())) {
     throw new HisAdapterTrustKeyError('invalid', 'Invalid adapter key activation confirmation.')
   }
+  const pending = await HisAdapterTrustKey.findOne({
+    ownerId: input.ownerId, keyId: input.keyId, fingerprint: input.expectedFingerprint, status: 'pending',
+  }).select('instanceId target').lean()
+  if (!pending) throw new HisAdapterTrustKeyError('conflict', 'Pending adapter key was not found.')
+  await assertHisAgentPreprodGate({ ownerId: input.ownerId, instanceId: pending.instanceId, target: pending.target, now })
   let key: Awaited<ReturnType<typeof HisAdapterTrustKey.findOneAndUpdate>>
   try {
     key = await HisAdapterTrustKey.findOneAndUpdate({
