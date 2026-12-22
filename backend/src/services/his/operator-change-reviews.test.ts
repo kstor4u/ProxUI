@@ -19,12 +19,13 @@ const review = {
   kind: 'dns-record-review' as const,
   decision: 'accepted_for_planning' as const,
   evidence: 'missing.example.com',
+  sourceJobId: '11111111-1111-4111-8111-111111111111',
 }
 
 describe('HIS operator change review records', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    findLatestObservation.mockReturnValue({ sort: vi.fn().mockReturnThis(), lean: vi.fn().mockResolvedValue({ observedAt: new Date(), routeSnapshotDigest: 'a'.repeat(64) }) })
+    findLatestObservation.mockReturnValue({ sort: vi.fn().mockReturnThis(), lean: vi.fn().mockResolvedValue({ jobId: review.sourceJobId, observedAt: new Date(), routeSnapshotDigest: 'a'.repeat(64) }) })
   })
 
   it('accepts only bounded strict preview decisions', () => {
@@ -55,14 +56,14 @@ describe('HIS operator change review records', () => {
     await expect(saveHisOperatorChangeReview({ ownerId, actorId, review })).resolves.toBe(row)
     expect(findOneAndUpdate).toHaveBeenCalledWith(
       { ownerId, previewId: review.previewId },
-      expect.objectContaining({ $set: expect.objectContaining({ ownerId, actorId, previewId: review.previewId, routeSnapshotDigest: 'a'.repeat(64) }) }),
+      expect.objectContaining({ $set: expect.objectContaining({ ownerId, actorId, previewId: review.previewId, sourceJobId: review.sourceJobId, routeSnapshotDigest: 'a'.repeat(64) }) }),
       { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true },
     )
   })
 
   it('refuses to record a review without a fresh SWAG snapshot', async () => {
     findLatestObservation.mockReturnValue({ sort: vi.fn().mockReturnThis(), lean: vi.fn().mockResolvedValue({
-      observedAt: new Date(Date.now() - 5 * 60 * 1000 - 1), routeSnapshotDigest: 'a'.repeat(64),
+      jobId: review.sourceJobId, observedAt: new Date(Date.now() - 5 * 60 * 1000 - 1), routeSnapshotDigest: 'a'.repeat(64),
     }) })
     await expect(saveHisOperatorChangeReview({ ownerId, actorId, review }))
       .rejects.toThrow('Fresh SWAG route, DNS and TLS observations are required before review')
