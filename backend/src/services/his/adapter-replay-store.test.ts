@@ -76,6 +76,22 @@ describe('persistent HIS adapter replay store', () => {
     expect(mocks.receiptCreate).not.toHaveBeenCalled()
   })
 
+  it('rejects receipts whose nonce or adapter provenance differs from the consumed request', async () => {
+    const requestId = randomUUID()
+    const receipt = signAdapterReceipt({
+      protocolVersion: 2, kind: 'plan-receipt', receiptId: randomUUID(), requestId, nonce,
+      observedAt: now.toISOString(), adapterId, adapterVersion, target, planDigest,
+      effectState: 'not_started', postconditions: [],
+    }, privateKey)
+    mocks.requestFindOne.mockReturnValue(query({ ...consumedRequest(requestId), nonce: 'c'.repeat(64) }))
+    await expect(verifyAndPersistAdapterReceipt({
+      ownerId, receipt, publicKey, expectedTarget: target, expectedRequestId: requestId,
+      expectedNonce: nonce, expectedPlanDigest: planDigest, expectedAdapterId: adapterId,
+      expectedAdapterVersion: adapterVersion, now,
+    })).rejects.toMatchObject({ code: 'invalid' })
+    expect(mocks.receiptCreate).not.toHaveBeenCalled()
+  })
+
   it('rejects duplicate receipts and does not persist target-mismatched receipts', async () => {
     const requestId = randomUUID()
     mocks.requestFindOne.mockReturnValue(query(consumedRequest(requestId)))
