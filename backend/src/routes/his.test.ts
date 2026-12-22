@@ -153,7 +153,7 @@ describe('HIS routes', () => {
     expect(recordAuditEvent).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
       action: 'his.backup.policy', targetId: 'docker',
     }))
-    expect(response.json).toHaveBeenCalledWith({ policy })
+    await vi.waitFor(() => expect(response.json).toHaveBeenCalledWith({ policy }))
   })
 
   it('returns operator review history scoped to the current owner', async () => {
