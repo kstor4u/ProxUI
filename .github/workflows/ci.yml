@@ -136,7 +136,13 @@ jobs:
         uses: actions/checkout@v4
       - name: Scan tracked source for leaked credentials
         run: |
-          docker run --rm -v "$GITHUB_WORKSPACE:/repo" zricethezav/gitleaks:v8.25.0 detect --source=/repo --no-git --redact --exit-code 1
+          set +e
+          docker run --rm -v "$GITHUB_WORKSPACE:/repo" -v "$RUNNER_TEMP:/out" zricethezav/gitleaks:v8.25.0 detect --source=/repo --no-git --redact --report-format json --report-path /out/gitleaks.json --exit-code 1
+          scan_status=$?
+          if [[ -s "$RUNNER_TEMP/gitleaks.json" ]]; then
+            jq -r '.[] | [.RuleID, .File, (.StartLine | tostring), .Description] | @tsv' "$RUNNER_TEMP/gitleaks.json"
+          fi
+          exit "$scan_status"
 
   audit:
     name: Dependencies - production vulnerability audit
