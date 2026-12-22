@@ -1,7 +1,6 @@
 import { Types } from 'mongoose'
 import { z } from 'zod'
 import { ApplicationDeploymentPlan } from '../models/ApplicationDeploymentPlan.js'
-import { appendApplicationDeploymentPlanEvent } from './application-deployment-plan-events.js'
 import {
   evaluateApplicationDeploymentPreviewFreshness,
   type ApplicationDeploymentPreviewCurrentState,
@@ -27,6 +26,7 @@ const deploymentPreviewSchema = z.object({
   inventoryDigest: z.string().regex(digestPattern),
   catalogDigest: z.string().regex(digestPattern),
   policyDigest: z.string().regex(digestPattern),
+  parameterDigest: z.string().regex(digestPattern),
   planDigest: z.string().regex(digestPattern),
   generatedAt: z.string().datetime(),
   expiresAt: z.string().datetime(),
@@ -54,7 +54,7 @@ function assertIdentity(ownerId: string, actorId?: string) {
 }
 
 function assertFreshness(freshness: ApplicationDeploymentPreviewFreshnessInput) {
-  if (![freshness.templateDigest, freshness.catalogDigest, freshness.inventoryDigest, freshness.policyDigest].every((value) => digestPattern.test(value))) {
+  if (![freshness.templateDigest, freshness.catalogDigest, freshness.inventoryDigest, freshness.policyDigest, freshness.parameterDigest].every((value) => digestPattern.test(value))) {
     throw new Error('Invalid deployment plan freshness digest')
   }
   if (!freshness.target.serverId || !freshness.target.node || !Number.isSafeInteger(freshness.target.guestId) || freshness.target.guestId < 100) {
@@ -84,6 +84,7 @@ export async function persistApplicationDeploymentPreview(
     || preview.catalogDigest !== freshness.catalogDigest
     || preview.inventoryDigest !== freshness.inventoryDigest
     || preview.policyDigest !== freshness.policyDigest
+    || preview.parameterDigest !== freshness.parameterDigest
     || preview.target.serverId !== freshness.target.serverId
     || preview.target.node !== freshness.target.node
     || preview.target.guestType !== freshness.target.guestType
@@ -107,10 +108,6 @@ export async function persistApplicationDeploymentPreview(
       staleReasons: [],
       expiresAt: new Date(expiresAt),
     })
-    await appendApplicationDeploymentPlanEvent({
-      ownerId, planId: String(plan._id), actorId,
-      type: 'preview.created', planDigest: preview.planDigest, occurredAt: now,
-    })
     return { plan, reused: false }
   } catch (error) {
     if ((error as { code?: number }).code !== 11000) throw error
@@ -123,14 +120,14 @@ export async function persistApplicationDeploymentPreview(
 export async function getApplicationDeploymentPlan(ownerId: string, planId: string) {
   assertIdentity(ownerId)
   if (!Types.ObjectId.isValid(planId)) throw new Error('Invalid deployment plan ID')
-  return ApplicationDeploymentPlan.findOne({ _id: planId, ownerId }).select('-ownerId -createdBy -freshness').lean()
+  return ApplicationDeploymentPlan.findOne({ _id: planId, ownerId }).select('-ownerId -createdBy -freshness -approvedBy').lean()
 }
 
 export async function listApplicationDeploymentPlans(ownerId: string, limit = 20) {
   assertIdentity(ownerId)
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error('Invalid deployment plan limit')
   return ApplicationDeploymentPlan.find({ ownerId })
-    .select('-freshness -ownerId -createdBy')
+    .select('-freshness -ownerId -createdBy -approvedBy')
     .sort({ createdAt: -1, _id: -1 })
     .limit(limit)
     .lean()
@@ -151,16 +148,10 @@ export async function revalidateApplicationDeploymentPlan(
   const result = evaluateApplicationDeploymentPreviewFreshness(plan.freshness, current, now)
   if (!result.canApprove) {
     const status = result.staleReasons.includes('expired') ? 'expired' : 'invalidated'
-    const update = await ApplicationDeploymentPlan.updateOne(
+    await ApplicationDeploymentPlan.updateOne(
       { _id: planId, ownerId, status: 'preview' },
       { $set: { status, staleReasons: result.staleReasons } },
     )
-    if (update.modifiedCount === 1) {
-      await appendApplicationDeploymentPlanEvent({
-        ownerId, planId, type: status === 'expired' ? 'preview.expired' : 'preview.invalidated',
-        planDigest: plan.planDigest, staleReasons: result.staleReasons, occurredAt: now,
-      })
-    }
   }
   return { ...result, status: result.canApprove ? 'preview' as const : result.staleReasons.includes('expired') ? 'expired' as const : 'invalidated' as const }
 }
