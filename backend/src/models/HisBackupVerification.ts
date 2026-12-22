@@ -23,6 +23,22 @@ const hisBackupVerificationSchema = new Schema({
   expiresAt: { type: Date, required: true },
 }, { timestamps: true, versionKey: false, minimize: false })
 
+hisBackupVerificationSchema.pre('validate', function () {
+  const expectedLevel: Record<string, string> = {
+    'metadata-check': 'metadata-valid',
+    'proxmox-verify': 'integrity-verified',
+    'application-check': 'application-consistent',
+    'restore-test': 'restore-tested',
+  }
+  if (this.status === 'verified' && this.evidenceLevel !== expectedLevel[this.method]) {
+    this.invalidate('evidenceLevel', 'Verification method and evidence level do not match.')
+  } else if (this.status === 'failed' && this.evidenceLevel !== 'failed') {
+    this.invalidate('evidenceLevel', 'Failed verification must use the failed evidence level.')
+  } else if (this.status === 'unknown' && this.evidenceLevel !== 'unknown') {
+    this.invalidate('evidenceLevel', 'Unknown verification must use the unknown evidence level.')
+  }
+})
+
 hisBackupVerificationSchema.index({ ownerId: 1, snapshotDigest: 1, method: 1, observedAt: -1 })
 hisBackupVerificationSchema.index({ ownerId: 1, observedAt: -1 })
 hisBackupVerificationSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 })
