@@ -61,6 +61,15 @@ describe('HIS operator change review records', () => {
     )
   })
 
+  it('rejects a preview when a newer SWAG observation superseded its source job', async () => {
+    findLatestObservation.mockReturnValue({ sort: vi.fn().mockReturnThis(), lean: vi.fn().mockResolvedValue({
+      jobId: '22222222-2222-4222-8222-222222222222', observedAt: new Date(), routeSnapshotDigest: 'b'.repeat(64),
+    }) })
+    await expect(saveHisOperatorChangeReview({ ownerId, actorId, review }))
+      .rejects.toThrow('The SWAG observation changed since this preview or is missing/stale; refresh the preview before review')
+    expect(findOneAndUpdate).not.toHaveBeenCalled()
+  })
+
   it('refuses to record a review without a fresh SWAG snapshot', async () => {
     findLatestObservation.mockReturnValue({ sort: vi.fn().mockReturnThis(), lean: vi.fn().mockResolvedValue({
       jobId: review.sourceJobId, observedAt: new Date(Date.now() - 5 * 60 * 1000 - 1), routeSnapshotDigest: 'a'.repeat(64),
