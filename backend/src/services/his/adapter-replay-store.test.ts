@@ -33,7 +33,7 @@ describe('persistent HIS adapter replay store', () => {
       ownerId, requestId: envelope.requestId, adapterId, adapterVersion, nonce: envelope.nonce, planDigest, target,
     }))
     mocks.requestCreate.mockRejectedValueOnce({ code: 11000 })
-    await expect(verifyAndConsumeAdapterPlanRequest({ ownerId, envelope, publicKey, expectedTarget: target, now }))
+    await expect(verifyAndConsumeAdapterPlanRequest({ ownerId, envelope, publicKey, expectedTarget: target, expectedAdapterId: adapterId, expectedAdapterVersion: adapterVersion, now }))
       .rejects.toMatchObject({ code: 'replay' })
   })
 
