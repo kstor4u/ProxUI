@@ -64,6 +64,7 @@ onMounted(load)
       <div class="topbar-actions">
         <LocaleSwitcher />
         <button class="text-button" type="button" @click="router.push('/')">{{ t('Tableau de bord') }}</button>
+        <button class="text-button" type="button" @click="router.push('/catalog/deployments')">{{ t('Déploiements') }}</button>
         <button class="text-button" type="button" @click="router.push('/his')">{{ t('Services HIS') }}</button>
         <button class="text-button" type="button" @click="logout">{{ t('Déconnexion') }}</button>
       </div>
