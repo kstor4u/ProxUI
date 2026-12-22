@@ -1,8 +1,13 @@
 services:
   mongodb:
-    image: mongo:7
+    image: ${PROXUI_MONGODB_IMAGE:-mongo:7}
     restart: unless-stopped
     init: true
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 512
+    tmpfs:
+      - /tmp
     volumes:
       - mongodb_data:/data/db
     healthcheck:
@@ -13,6 +18,7 @@ services:
       start_period: 20s
 
   backend:
+    image: ${PROXUI_BACKEND_IMAGE:-proxui-backend:local}
     build:
       context: ../backend
     restart: unless-stopped
@@ -22,6 +28,7 @@ services:
     depends_on:
       mongodb:
         condition: service_healthy
+    read_only: true
     expose:
       - "3000"
     healthcheck:
@@ -39,6 +46,7 @@ services:
       - /tmp
 
   frontend:
+    image: ${PROXUI_FRONTEND_IMAGE:-proxui-frontend:local}
     build:
       context: ../frontend
     restart: unless-stopped
