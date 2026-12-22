@@ -1,6 +1,6 @@
 import { Types } from 'mongoose'
 import { ApplicationDeploymentPlan } from '../models/ApplicationDeploymentPlan.js'
-import { createLiveApplicationDeploymentPreview } from './application-deployment-live-preview.js'
+import { createLiveApplicationDeploymentPreview, LiveDeploymentPreviewError } from './application-deployment-live-preview.js'
 import { revalidateApplicationDeploymentPlan } from './application-deployment-plans.js'
 import { appendApplicationDeploymentPlanEvent } from './application-deployment-plan-events.js'
 
@@ -54,7 +54,21 @@ export async function approveApplicationDeploymentPlan(input: {
       now,
       persist: false,
     })
-  } catch {
+  } catch (error) {
+    const staleReason = error instanceof LiveDeploymentPreviewError
+      ? error.code === 'invalid' ? 'parameters_changed' : error.code === 'not_found' ? 'target_changed' : undefined
+      : undefined
+    if (staleReason) {
+      const invalidated = await ApplicationDeploymentPlan.updateOne(
+        { _id: input.planId, ownerId: input.ownerId, status: 'preview', planDigest: stored.planDigest },
+        { $set: { status: 'invalidated', staleReasons: [staleReason] } },
+      )
+      if (invalidated.modifiedCount === 1) await appendApplicationDeploymentPlanEvent({
+        ownerId: input.ownerId, planId: input.planId, actorId: input.actorId,
+        type: 'preview.invalidated', planDigest: stored.planDigest, staleReasons: [staleReason], occurredAt: now,
+      })
+      throw new ApplicationDeploymentApprovalError('stale', 'The target, template or secret references changed. Create a new preview.')
+    }
     throw new ApplicationDeploymentApprovalError('unavailable', 'Live target state could not be revalidated; approval was not recorded.')
   }
 
