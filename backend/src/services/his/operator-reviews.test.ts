@@ -5,7 +5,7 @@ vi.mock('../../models/HisOperatorReview.js', () => ({
   HisOperatorReview: { find, findOneAndUpdate },
 }))
 
-import { acknowledgeHisOperatorFinding, hisOperatorReviewInputSchema, listHisOperatorReviews } from './operator-reviews'
+import { acknowledgeHisOperatorFinding, hisOperatorReviewInputSchema, listHisOperatorReviews } from './operator-reviews.js'
 
 const ownerId = '507f1f77bcf86cd799439011'
 const actorId = '507f1f77bcf86cd799439012'
