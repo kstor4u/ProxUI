@@ -21,6 +21,7 @@ import { HisVersionObservation } from '../models/HisVersionObservation.js'
 import { HisVersionSourcePolicy } from '../models/HisVersionSourcePolicy.js'
 import { NotificationDelivery } from '../models/NotificationDelivery.js'
 import { ProxmoxTask } from '../models/ProxmoxTask.js'
+import { ProxmoxMutation } from '../models/ProxmoxMutation.js'
 import { ServerConnection } from '../models/ServerConnection.js'
 import { TelegramAlertSubscription } from '../models/TelegramAlertSubscription.js'
 import { deleteApplicationSecretsForOwner } from './application-secrets.js'
@@ -60,6 +61,7 @@ export async function deleteOwnerScopedData(
     () => HisVersionSourcePolicy.deleteMany({ ownerId }),
     () => NotificationDelivery.deleteMany({ ownerId }),
     () => ProxmoxTask.deleteMany({ ownerId }),
+    () => ProxmoxMutation.deleteMany({ ownerId }),
     () => ServerConnection.deleteMany({ ownerId }),
     () => TelegramAlertSubscription.deleteMany({ userId: ownerId }),
   ]
