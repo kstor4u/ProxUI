@@ -42,7 +42,7 @@ This document defines the remaining integration and release work after the V0.9 
 - [ ] Validate clean install, upgrade from the previous supported version and rollback on a disposable environment.
 - [x] Verify MongoDB indexes, readiness/liveness behavior and recovery after database interruption through the Compose runtime smoke test.
 - [x] Add versioned, checksum-verified startup migrations with fail-closed startup and idempotent index creation; destructive data migrations remain gated by a separate backup/recovery review.
-- [ ] Exercise backup creation, restore, integrity verification and documented recovery objectives.
+- [x] Exercise MongoDB logical backup creation and restore in the production-like Compose smoke; [ ] complete scheduled off-host backup, restore-drill and recovery-objective validation.
 - [ ] Validate bounded concurrency, timeouts, retries, idempotency and behavior during partial Proxmox/agent outages.
 - [x] Publish operator runbooks for install, upgrade, backup/restore, credential rotation, incident response and rollback.
 
