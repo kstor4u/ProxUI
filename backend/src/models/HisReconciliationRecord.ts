@@ -1,6 +1,6 @@
-import { Schema, model, models, type InferSchemaType } from 'mongoose'
+import mongoose, { type InferSchemaType } from 'mongoose'
 
-const hisReconciliationRecordSchema = new Schema({
+const hisReconciliationRecordSchema = new mongoose.Schema({
   ownerId: { type: Schema.Types.ObjectId, required: true },
   planId: { type: Schema.Types.ObjectId, ref: 'HisOperationPlan', required: true },
   planDigest: { type: String, required: true, match: /^[a-f0-9]{64}$/ },
@@ -21,5 +21,5 @@ hisReconciliationRecordSchema.index({ ownerId: 1, planId: 1 }, { unique: true })
 hisReconciliationRecordSchema.index({ ownerId: 1, decidedAt: -1 })
 
 export type HisReconciliationRecordDocument = InferSchemaType<typeof hisReconciliationRecordSchema>
-export const HisReconciliationRecord = models.HisReconciliationRecord
-  || model('HisReconciliationRecord', hisReconciliationRecordSchema)
+export const HisReconciliationRecord = mongoose.models.HisReconciliationRecord
+  || mongoose.model('HisReconciliationRecord', hisReconciliationRecordSchema)
