@@ -21,6 +21,14 @@ describe('ProxmoxMutation schema', () => {
     expect(paths.rawKey).toBeUndefined()
   })
 
+
+  it('does not expire idempotency receipts automatically', () => {
+    const ttlIndexes = ProxmoxMutation.schema.indexes().filter(([, options]) =>
+      options.expireAfterSeconds !== undefined,
+    )
+    expect(ttlIndexes).toHaveLength(0)
+  })
+
   it('keeps ambiguous dispatch state distinct from terminal states', () => {
     expect(ProxmoxMutation.schema.path('state').options.enum).toEqual([
       'reserved', 'dispatching', 'succeeded', 'rejected', 'unknown',
