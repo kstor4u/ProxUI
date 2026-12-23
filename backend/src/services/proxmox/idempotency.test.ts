@@ -12,6 +12,7 @@ import { ProxmoxMutation } from '../../models/ProxmoxMutation.js'
 import {
   digestProxmoxMutation,
   executeProxmoxMutation,
+  getProxmoxMutationReceipt,
   reserveProxmoxMutation,
   validateIdempotencyKey,
 } from './idempotency.js'
@@ -26,7 +27,12 @@ const scope = {
 const key = 'x'.repeat(32)
 
 function query<T>(value: T) {
-  return { lean: vi.fn().mockResolvedValue(value) }
+  const result = {
+    select: vi.fn(),
+    lean: vi.fn().mockResolvedValue(value),
+  }
+  result.select.mockReturnValue(result)
+  return result
 }
 
 function record(overrides: Record<string, unknown> = {}) {
@@ -174,6 +180,30 @@ describe('Proxmox mutation idempotency primitives', () => {
       { operationId: created.operationId, state: 'dispatching' },
       { $set: expect.objectContaining({ state: 'rejected', responseStatus: 403, errorCode: 'upstream_rejected' }) },
     )
+  })
+
+
+  it('recovers the winning reservation after a concurrent unique-index upsert race', async () => {
+    const existing = record({ state: 'dispatching' })
+    vi.mocked(ProxmoxMutation.updateOne).mockRejectedValue({ code: 11000 })
+    vi.mocked(ProxmoxMutation.findOne).mockReturnValue(query(existing) as never)
+
+    await expect(reserveProxmoxMutation(scope, key, { action: 'start' }))
+      .resolves.toMatchObject({ kind: 'in_progress', receipt: { operationId: existing.operationId } })
+    expect(ProxmoxMutation.findOneAndUpdate).not.toHaveBeenCalled()
+  })
+
+  it('looks up receipts using both authenticated owner and exact server scope', async () => {
+    const existing = record({ state: 'succeeded', responseStatus: 200 })
+    vi.mocked(ProxmoxMutation.findOne).mockReturnValue(query(existing) as never)
+
+    await expect(getProxmoxMutationReceipt(scope.ownerId, scope.serverId, existing.operationId))
+      .resolves.toMatchObject({ operationId: existing.operationId, state: 'succeeded', responseStatus: 200 })
+    expect(ProxmoxMutation.findOne).toHaveBeenCalledWith({
+      ownerId: scope.ownerId,
+      serverId: scope.serverId,
+      operationId: existing.operationId,
+    })
   })
 
   it('fails closed on database reservation errors before reading or dispatching', async () => {
