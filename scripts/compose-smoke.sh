@@ -12,7 +12,7 @@ cleanup() {
     docker compose --env-file "$deployment_env" -f "$compose_file" logs --no-color backend frontend mongodb || true
   fi
   docker compose --env-file "$deployment_env" -f "$compose_file" down -v --remove-orphans || true
-  rm -f "$backend_env" "$deployment_env" "$root_dir/.compose-readiness.json" "$root_dir/.compose-backup.archive.gz"
+  rm -f "$backend_env" "$deployment_env" "$root_dir/.compose-readiness.json" "$root_dir/.compose-backup.archive.gz" "$root_dir/.compose-admin.cookies" "$root_dir/.compose-user.cookies" "$root_dir/.compose-api-response.json" "$root_dir/.catalog-runner.key" "$root_dir/.catalog-runner.pub" "$root_dir/.catalog-signing-payload.json" "$root_dir/.catalog-signature.bin"
   exit "$status"
 }
 trap cleanup EXIT
@@ -135,5 +135,109 @@ if grep -Eiq 'SESSION_SECRET|PROXOS_ENCRYPTION_KEY|mongodb://' "$root_dir/.compo
   exit 1
 fi
 
-echo "Compose runtime smoke passed: frontend, backend liveness, MongoDB indexes, migration checksum/idempotency, database backup/restore, outage detection, reconnection and data persistence."
-rm -f "$root_dir/.compose-readiness.json"
+# Switch only the auth/API integration phase to development cookie semantics;
+# the production image, liveness, readiness, index and outage tests above ran in production mode.
+openssl genpkey -algorithm ED25519 -out "$root_dir/.catalog-runner.key"
+openssl pkey -in "$root_dir/.catalog-runner.key" -pubout -out "$root_dir/.catalog-runner.pub"
+catalog_keyring="$(jq -Rs '{"ci-catalog-runner": .}' < "$root_dir/.catalog-runner.pub")"
+write_backend_env development true "$catalog_keyring"
+docker compose --env-file "$deployment_env" -f "$compose_file" up -d --no-deps --force-recreate backend
+
+ready=0
+for attempt in $(seq 1 60); do
+  if curl --fail --silent --show-error http://127.0.0.1:8080/api/health/ready > "$root_dir/.compose-readiness.json"; then
+    if jq -e '.status == "ready" and .checks.database == "ready"' "$root_dir/.compose-readiness.json" >/dev/null; then ready=1; break; fi
+  fi
+  sleep 2
+done
+[[ "$ready" -eq 1 ]] || { echo "Backend did not restart for API integration checks." >&2; exit 1; }
+
+api="http://127.0.0.1:8080/api"
+origin_header="Origin: http://127.0.0.1:8080"
+csrf_header="X-ProxOS-Request: 1"
+admin_cookie="$root_dir/.compose-admin.cookies"
+user_cookie="$root_dir/.compose-user.cookies"
+response_file="$root_dir/.compose-api-response.json"
+admin_email="admin@proxui.test"
+user_email="operator@proxui.test"
+admin_password="$(openssl rand -hex 24)"
+user_password="$(openssl rand -hex 24)"
+proxmox_token_secret="$(openssl rand -hex 24)"
+
+status="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' \
+  --cookie-jar "$admin_cookie" --cookie "$admin_cookie" -H "$origin_header" -H "$csrf_header" \
+  -H 'Content-Type: application/json' --data "$(jq -cn --arg email "$admin_email" --arg password "$admin_password" '{email:$email,password:$password}')" \
+  "$api/auth/bootstrap")"
+[[ "$status" == "201" ]] || { echo "Admin bootstrap failed: HTTP $status" >&2; cat "$response_file"; exit 1; }
+
+status="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' \
+  --cookie-jar "$admin_cookie" --cookie "$admin_cookie" -H "$origin_header" -H "$csrf_header" \
+  -H 'Content-Type: application/json' --data "$(jq -cn --arg email "$user_email" --arg password "$user_password" '{email:$email,password:$password,role:"user"}')" \
+  "$api/users")"
+[[ "$status" == "201" ]] || { echo "User creation failed: HTTP $status" >&2; cat "$response_file"; exit 1; }
+
+status="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' \
+  --cookie-jar "$admin_cookie" --cookie "$admin_cookie" -H "$origin_header" -H "$csrf_header" \
+  -H 'Content-Type: application/json' --data "$(jq -cn --arg secret "$proxmox_token_secret" '{name:"CI owner isolation",baseUrl:"https://10.254.254.1:8006",username:"root@pam",tokenId:"ci",tokenSecret:$secret}')" \
+  "$api/proxmox/servers")"
+[[ "$status" == "201" ]] || { echo "Owner-scoped Proxmox record creation failed: HTTP $status" >&2; cat "$response_file"; exit 1; }
+server_id="$(jq -r '.server.id' "$response_file")"
+if grep -q "$proxmox_token_secret" "$response_file"; then echo "Proxmox token secret was returned by the API." >&2; exit 1; fi
+
+catalog_payload="$(jq -cn '{
+  schemaVersion:1,appId:"ci-smoke-app",version:"1.0.0",displayName:"CI Smoke App",
+  publisher:"ProxUI CI",license:"MIT",categories:["smoke"],architectures:["amd64"],guestTypes:["lxc"],
+  resources:{minimum:{vcpu:1,memoryMiB:128,diskGiB:1},recommended:{vcpu:1,memoryMiB:256,diskGiB:2}},
+  compatibility:{requiredStorageTypes:[],requiredBridges:[]},dependencies:[],
+  documentationUrl:"https://example.com/ci-smoke-app",
+  source:{kind:"local",locator:"ci-smoke-app",digest:"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
+}')"
+status="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' \
+  --cookie-jar "$admin_cookie" --cookie "$admin_cookie" -H "$origin_header" -H "$csrf_header" \
+  -H 'Content-Type: application/json' --data "$catalog_payload" "$api/catalog/applications")"
+[[ "$status" == "201" ]] || { echo "Catalog entry creation failed: HTTP $status" >&2; cat "$response_file"; exit 1; }
+definition_digest="$(jq -r '.entry.definitionDigest' "$response_file")"
+printf '{"schemaVersion":1,"appId":"ci-smoke-app","version":"1.0.0","definitionDigest":"%s"}' "$definition_digest" > "$root_dir/.catalog-signing-payload.json"
+openssl pkeyutl -sign -rawin -inkey "$root_dir/.catalog-runner.key" -in "$root_dir/.catalog-signing-payload.json" -out "$root_dir/.catalog-signature.bin"
+catalog_signature="$(base64 -w0 "$root_dir/.catalog-signature.bin")"
+signed_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+status="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' \
+  --cookie-jar "$admin_cookie" --cookie "$admin_cookie" -H "$origin_header" -H "$csrf_header" \
+  -H 'Content-Type: application/json' --data "$(jq -cn --arg signature "$catalog_signature" --arg signedAt "$signed_at" '{keyId:"ci-catalog-runner",signature:$signature,signedAt:$signedAt}')" \
+  "$api/catalog/applications/ci-smoke-app/1.0.0/signature")"
+[[ "$status" == "200" ]] || { echo "Catalog signature verification failed: HTTP $status" >&2; cat "$response_file"; exit 1; }
+jq -e '.verification.trustState == "trusted" and .entry.trustState == "trusted" and .entry.executionAvailable == false' "$response_file" >/dev/null
+
+docker compose --env-file "$deployment_env" -f "$compose_file" exec -T mongodb mongosh --quiet --eval "const c = db.getSiblingDB('proxos').serverconnections.findOne({name:'CI owner isolation'}); if (!c || !c.encryptedTokenSecret || c.tokenSecret || c.encryptedTokenSecret === '$proxmox_token_secret') quit(1)"
+
+status="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' \
+  --cookie-jar "$user_cookie" --cookie "$user_cookie" -H "$origin_header" -H "$csrf_header" \
+  -H 'Content-Type: application/json' --data "$(jq -cn --arg email "$user_email" --arg password "$user_password" '{email:$email,password:$password}')" \
+  "$api/auth/login")"
+[[ "$status" == "200" ]] || { echo "User login failed: HTTP $status" >&2; cat "$response_file"; exit 1; }
+curl --fail --silent --show-error --cookie "$user_cookie" "$api/auth/me" | jq -e '.user.role == "user"' >/dev/null
+curl --fail --silent --show-error --cookie "$user_cookie" "$api/proxmox/servers" | jq -e '.servers | length == 0' >/dev/null
+curl --fail --silent --show-error --cookie "$user_cookie" "$api/catalog/applications" | jq -e '.total == 0 and (.entries | length == 0)' >/dev/null
+curl --fail --silent --show-error --cookie "$admin_cookie" "$api/proxmox/servers" | jq -e '.servers | length == 1' >/dev/null
+curl --fail --silent --show-error --cookie "$admin_cookie" "$api/catalog/applications" | jq -e '.total == 1 and .entries[0].trustState == "trusted"' >/dev/null
+
+status="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' \
+  --cookie "$user_cookie" -H "$origin_header" -H "$csrf_header" -H 'Content-Type: application/json' \
+  --data "$(jq -cn --arg secret "$(openssl rand -hex 24)" '{name:"Forbidden",baseUrl:"https://10.254.254.1:8006",username:"root@pam",tokenId:"ci",tokenSecret:$secret}')" \
+  "$api/proxmox/servers")"
+[[ "$status" == "403" ]] || { echo "Non-admin Proxmox mutation was not rejected: HTTP $status" >&2; exit 1; }
+
+status="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' \
+  --cookie "$user_cookie" -H "$origin_header" -H "$csrf_header" -H 'Content-Type: application/json' \
+  --data "$catalog_payload" "$api/catalog/applications")"
+[[ "$status" == "403" ]] || { echo "Non-admin catalog mutation was not rejected: HTTP $status" >&2; exit 1; }
+
+status="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' \
+  --cookie "$user_cookie" -H "$origin_header" -H "$csrf_header" -H 'Content-Type: application/json' \
+  --data "$(jq -cn --arg serverId "$server_id" --arg idempotencyKey "$(cat /proc/sys/kernel/random/uuid)" '{idempotencyKey:$idempotencyKey,templateId:"ci-smoke-app",appVersion:"1.0.0",serverId:$serverId,node:"pve",guestId:120}')" \
+  "$api/catalog/deployments/preview")"
+[[ "$status" == "404" ]] || { echo "Cross-owner deployment preview was not hidden: HTTP $status" >&2; exit 1; }
+
+echo "Compose and API e2e smoke passed: auth, owner isolation, signed catalog trust, encrypted credentials and cross-owner preview rejection."
+rm -f "$root_dir/.compose-readiness.json" "$root_dir/.compose-admin.cookies" "$root_dir/.compose-user.cookies" "$root_dir/.compose-api-response.json" "$root_dir/.catalog-runner.key" "$root_dir/.catalog-runner.pub" "$root_dir/.catalog-signing-payload.json" "$root_dir/.catalog-signature.bin"
+
