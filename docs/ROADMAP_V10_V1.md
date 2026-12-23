@@ -10,7 +10,7 @@ This document defines the remaining integration and release work after the V0.9 
 - [x] Revalidate immediately before approval; use compare-and-set on owner, plan digest, state and expiry.
 - [x] Record who approved, when, the exact effects reviewed and the confirmation phrase.
 - [x] Keep blocked/unknown previews non-approvable; never convert unknown evidence into a pass.
-- [x] Visualize the deterministic dependency resolution order in the deployment review; [ ] add inline parameter validation feedback to the wizard.
+- [x] Visualize the deterministic dependency resolution order and validate required fields, primitive types, integer bounds, string lengths and declared allowed values inline in the deployment wizard.
 - [x] Add multi-target planning only after single-target preview/approval is stable; bound concurrency and stop-on-error semantics.
 
 ### Adapter and agent boundary
