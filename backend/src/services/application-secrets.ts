@@ -70,3 +70,11 @@ export async function revokeApplicationSecret(ownerId: string, secretRef: string
   )
   return result.modifiedCount === 1
 }
+
+
+/** Permanently remove encrypted credentials when their owning account is deleted. */
+export async function deleteApplicationSecretsForOwner(ownerId: string) {
+  assertOwner(ownerId)
+  const result = await ApplicationSecret.deleteMany({ ownerId })
+  return result.deletedCount
+}
