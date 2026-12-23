@@ -13,8 +13,8 @@ const catalogSignatureSchema = new mongoose.Schema({
 }, { _id: false })
 
 const applicationCatalogEntrySchema = new mongoose.Schema({
-  ownerId: { type: Schema.Types.ObjectId, required: true, immutable: true },
-  createdBy: { type: Schema.Types.ObjectId, required: true, immutable: true },
+  ownerId: { type: mongoose.Schema.Types.ObjectId, required: true, immutable: true },
+  createdBy: { type: mongoose.Schema.Types.ObjectId, required: true, immutable: true },
   schemaVersion: { type: Number, required: true, enum: [1], immutable: true },
   appId: { type: String, required: true, maxlength: 96, match: /^[a-z0-9][a-z0-9.-]{0,95}$/, immutable: true },
   version: { type: String, required: true, maxlength: 128, match: /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/, immutable: true },
