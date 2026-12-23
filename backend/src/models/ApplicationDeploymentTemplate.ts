@@ -1,13 +1,13 @@
 import mongoose, { type InferSchemaType } from 'mongoose'
 
 const applicationDeploymentTemplateSchema = new mongoose.Schema({
-  ownerId: { type: Schema.Types.ObjectId, required: true, immutable: true },
-  createdBy: { type: Schema.Types.ObjectId, required: true, immutable: true },
+  ownerId: { type: mongoose.Schema.Types.ObjectId, required: true, immutable: true },
+  createdBy: { type: mongoose.Schema.Types.ObjectId, required: true, immutable: true },
   schemaVersion: { type: Number, required: true, enum: [1], immutable: true },
   templateId: { type: String, required: true, maxlength: 96, match: /^[a-z0-9][a-z0-9.-]{0,95}$/, immutable: true },
   appId: { type: String, required: true, maxlength: 96, match: /^[a-z0-9][a-z0-9.-]{0,95}$/, immutable: true },
   appVersion: { type: String, required: true, maxlength: 128, immutable: true },
-  spec: { type: Schema.Types.Mixed, required: true, immutable: true },
+  spec: { type: mongoose.Schema.Types.Mixed, required: true, immutable: true },
   specDigest: { type: String, required: true, match: /^[a-f0-9]{64}$/, immutable: true },
   trustState: { type: String, enum: ['unverified', 'trusted', 'rejected'], required: true, default: 'unverified' },
   executionAvailable: { type: Boolean, required: true, default: false, immutable: true },
