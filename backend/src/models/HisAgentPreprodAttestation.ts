@@ -7,7 +7,7 @@ const hisAgentPreprodCheckSchema = new mongoose.Schema({
 }, { _id: false, strict: 'throw' })
 
 const hisAgentPreprodAttestationSchema = new mongoose.Schema({
-  ownerId: { type: Schema.Types.ObjectId, required: true, immutable: true },
+  ownerId: { type: mongoose.Schema.Types.ObjectId, required: true, immutable: true },
   instanceId: { type: String, required: true, immutable: true, maxlength: 128 },
   runId: { type: String, required: true, immutable: true, match: /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i },
   environmentType: { type: String, enum: ['disposable'], required: true, immutable: true },
@@ -26,12 +26,12 @@ const hisAgentPreprodAttestationSchema = new mongoose.Schema({
   runnerKeyId: { type: String, required: true, immutable: true, maxlength: 64, match: /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/ },
   runnerSignature: { type: String, required: true, immutable: true, match: /^[A-Za-z0-9_-]{86}$/ },
   attestationDigest: { type: String, required: true, immutable: true, match: /^[a-f0-9]{64}$/ },
-  submittedBy: { type: Schema.Types.ObjectId, required: true, immutable: true },
+  submittedBy: { type: mongoose.Schema.Types.ObjectId, required: true, immutable: true },
   status: { type: String, enum: ['submitted', 'approved', 'rejected', 'revoked'], required: true, default: 'submitted' },
-  reviewedBy: { type: Schema.Types.ObjectId, default: null },
+  reviewedBy: { type: mongoose.Schema.Types.ObjectId, default: null },
   reviewedAt: { type: Date, default: null },
   expiresAt: { type: Date, default: null },
-  revokedBy: { type: Schema.Types.ObjectId, default: null },
+  revokedBy: { type: mongoose.Schema.Types.ObjectId, default: null },
   revokedAt: { type: Date, default: null },
 }, { timestamps: true, versionKey: false, minimize: false, strict: 'throw' })
 
