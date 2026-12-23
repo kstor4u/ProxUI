@@ -133,7 +133,7 @@ proxmoxRouter.post('/servers', requireAdmin, asyncHandler(async (req, res) => {
       encryptionAuthTag: encrypted.authTag,
     })
     await recordAuditEvent(req, { action: 'proxmox.server.create', targetType: 'server', targetId: String(connection._id), targetLabel: connection.name })
-    res.status(201).json({ server: publicConnection(connection) })
+    res.status(201).json({ server: toPublicServerConnection(connection) })
   } catch (error) {
     if (error && typeof error === 'object' && 'code' in error && error.code === 11000) {
       res.status(409).json({ error: 'Ce serveur est déjà enregistré.' })
