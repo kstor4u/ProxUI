@@ -11,6 +11,7 @@ import { decryptSecret } from '../services/security/crypto.js'
 import { ProxmoxApiError, ProxmoxClient, type ProxmoxGuestType } from '../services/proxmox/client.js'
 import { isProxmoxOverload, proxmoxRouteErrorStatus } from '../services/proxmox/http-error.js'
 import { recordAuditEvent } from '../services/audit/record.js'
+import { executeProxmoxMutation } from '../services/proxmox/idempotency.js'
 
 export const proxmoxSnapshotsRouter = Router()
 proxmoxSnapshotsRouter.use(requireAuth)
@@ -70,33 +71,53 @@ async function runSnapshotMutation(
 ) {
   try {
     const target = await loadTarget(req.params.id, req.session.userId!, req.params.node, req.params.type, req.params.vmid)
-    let taskId: string
-    if (action === 'snapshot-create') taskId = await target.client.createGuestSnapshot(req.params.node, target.guestType, target.vmid, snapshotName, description)
-    else if (action === 'snapshot-delete') taskId = await target.client.deleteGuestSnapshot(req.params.node, target.guestType, target.vmid, snapshotName)
-    else taskId = await target.client.rollbackGuestSnapshot(req.params.node, target.guestType, target.vmid, snapshotName)
-    if (!validUpid(taskId)) throw new ProxmoxApiError('Proxmox a renvoyé un identifiant de tâche invalide.')
-    let trackingWarning = false
-    try {
-      await ProxmoxTask.create({
-        ownerId: req.session.userId,
-        serverId: target.connection._id,
-        node: req.params.node,
-        taskId,
-        guestType: target.guestType,
-        vmid: target.vmid,
-        action,
-        status: 'running',
-      })
-    } catch { trackingWarning = true }
-    const auditAction = action === 'snapshot-create' ? 'proxmox.snapshot.create' : action === 'snapshot-delete' ? 'proxmox.snapshot.delete' : 'proxmox.snapshot.rollback'
-    await recordAuditEvent(req, {
-      action: auditAction,
-      targetType: 'guest',
-      targetId: String(target.vmid),
-      targetLabel: req.params.node + '/' + target.guestType + '/' + target.vmid,
-      details: { serverId: String(target.connection._id), taskId, snapshotName },
+    const route = action === 'snapshot-create'
+      ? 'POST /servers/:id/guests/:node/:type/:vmid/snapshots'
+      : action === 'snapshot-delete'
+        ? 'DELETE /servers/:id/guests/:node/:type/:vmid/snapshots/:snapshotName'
+        : 'POST /servers/:id/guests/:node/:type/:vmid/snapshots/:snapshotName/rollback'
+    const execution = await executeProxmoxMutation({
+      ownerId: String(req.session.userId), serverId: String(target.connection._id), route,
+      operation: action,
+      target: { node: req.params.node, guestType: target.guestType, guestId: target.vmid },
+    }, req.get('Idempotency-Key'), { snapshotName, description: description ?? null }, async () => {
+      let taskId: string
+      if (action === 'snapshot-create') taskId = await target.client.createGuestSnapshot(req.params.node, target.guestType, target.vmid, snapshotName, description)
+      else if (action === 'snapshot-delete') taskId = await target.client.deleteGuestSnapshot(req.params.node, target.guestType, target.vmid, snapshotName)
+      else taskId = await target.client.rollbackGuestSnapshot(req.params.node, target.guestType, target.vmid, snapshotName)
+      if (!validUpid(taskId)) throw new ProxmoxApiError('Proxmox a renvoyé un identifiant de tâche invalide.')
+      return { responseStatus: 202, taskId }
     })
-    res.status(202).json({ accepted: true, taskId, action, snapshotName, trackingWarning })
+    if (execution.kind === 'conflict') { res.status(409).json({ error: 'Cette clé d’idempotence est déjà liée à une autre mutation.' }); return }
+    if (execution.kind === 'unknown') { res.status(409).json({ error: 'Résultat distant indéterminé : réconciliation requise.', operationId: execution.receipt.operationId, state: 'unknown' }); return }
+    if (execution.kind === 'in_progress') { res.status(202).json({ accepted: false, inProgress: true, operationId: execution.receipt.operationId }); return }
+    if (execution.kind === 'replay' && execution.receipt.state === 'rejected') { res.status(execution.receipt.responseStatus ?? 409).json({ error: 'La tentative précédente a été rejetée.', operationId: execution.receipt.operationId }); return }
+    const taskId = execution.receipt.taskId
+    if (!taskId) throw new ProxmoxApiError('Le reçu de mutation ne contient pas de tâche.')
+    let trackingWarning = execution.kind !== 'completed'
+    if (execution.kind === 'completed') {
+      try {
+        await ProxmoxTask.create({
+          ownerId: req.session.userId,
+          serverId: target.connection._id,
+          node: req.params.node,
+          taskId,
+          guestType: target.guestType,
+          vmid: target.vmid,
+          action,
+          status: 'running',
+        })
+      } catch { trackingWarning = true }
+      const auditAction = action === 'snapshot-create' ? 'proxmox.snapshot.create' : action === 'snapshot-delete' ? 'proxmox.snapshot.delete' : 'proxmox.snapshot.rollback'
+      await recordAuditEvent(req, {
+        action: auditAction,
+        targetType: 'guest',
+        targetId: String(target.vmid),
+        targetLabel: req.params.node + '/' + target.guestType + '/' + target.vmid,
+        details: { serverId: String(target.connection._id), taskId, snapshotName, operationId: execution.receipt.operationId },
+      })
+    }
+    res.status(execution.receipt.responseStatus ?? 202).json({ accepted: true, taskId, action, snapshotName, trackingWarning, operationId: execution.receipt.operationId })
   } catch (error) {
     const status = proxmoxRouteErrorStatus(error)
     res.status(status).json({ error: error instanceof ProxmoxApiError ? error.message : 'Opération de snapshot impossible.' })
