@@ -1,7 +1,7 @@
 import mongoose, { type InferSchemaType } from 'mongoose'
 
 const hisStatusObservationSchema = new mongoose.Schema({
-  ownerId: { type: Schema.Types.ObjectId, required: true },
+  ownerId: { type: mongoose.Schema.Types.ObjectId, required: true },
   jobId: { type: String, required: true, match: /^[0-9a-f-]{36}$/ },
   serviceId: { type: String, required: true, maxlength: 64 },
   guestId: { type: Number, required: true, min: 100, max: 999 },
