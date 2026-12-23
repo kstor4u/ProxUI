@@ -13,6 +13,7 @@ import { decryptSecret } from '../services/security/crypto.js'
 import { ProxmoxApiError, ProxmoxClient, type ProxmoxGuestType } from '../services/proxmox/client.js'
 import { isProxmoxOverload, proxmoxRouteErrorStatus } from '../services/proxmox/http-error.js'
 import { recordAuditEvent } from '../services/audit/record.js'
+import { executeProxmoxMutation } from '../services/proxmox/idempotency.js'
 
 export const proxmoxBackupsRouter = Router()
 proxmoxBackupsRouter.use(requireAuth)
@@ -167,10 +168,25 @@ proxmoxBackupsRouter.post('/servers/:id/guests/:node/:type/:vmid/backups', requi
       item.enabled !== 0,
     )
     if (!storage) { res.status(400).json({ error: 'Ce stockage ne permet pas les sauvegardes.' }); return }
-    const taskId = await target.client.createGuestBackup(req.params.node, target.guestType, target.vmid, storage.storage)
-    if (!validUpid(taskId)) throw new ProxmoxApiError('Proxmox a renvoyé un identifiant de tâche invalide.')
-    const trackingWarning = await registerBackupTask(req, target, taskId, 'backup-create', target.vmid, { storage: storage.storage })
-    res.status(202).json({ accepted: true, taskId, action: 'backup-create', trackingWarning })
+    const execution = await executeProxmoxMutation({
+      ownerId: String(req.session.userId), serverId: String(target.connection._id),
+      route: 'POST /servers/:id/guests/:node/:type/:vmid/backups', operation: 'backup.create',
+      target: { node: req.params.node, guestType: target.guestType, guestId: target.vmid },
+    }, req.get('Idempotency-Key'), { storage: storage.storage }, async () => {
+      const taskId = await target.client.createGuestBackup(req.params.node, target.guestType, target.vmid, storage.storage)
+      if (!validUpid(taskId)) throw new ProxmoxApiError('Proxmox a renvoyé un identifiant de tâche invalide.')
+      return { responseStatus: 202, taskId }
+    })
+    if (execution.kind === 'conflict') { res.status(409).json({ error: 'Cette clé d’idempotence est déjà liée à une autre mutation.' }); return }
+    if (execution.kind === 'unknown') { res.status(409).json({ error: 'Résultat distant indéterminé : réconciliation requise.', operationId: execution.receipt.operationId, state: 'unknown' }); return }
+    if (execution.kind === 'in_progress') { res.status(202).json({ accepted: false, inProgress: true, operationId: execution.receipt.operationId }); return }
+    if (execution.kind === 'replay' && execution.receipt.state === 'rejected') { res.status(execution.receipt.responseStatus ?? 409).json({ error: 'La tentative précédente a été rejetée.', operationId: execution.receipt.operationId }); return }
+    const taskId = execution.receipt.taskId
+    if (!taskId) throw new ProxmoxApiError('Le reçu de mutation ne contient pas de tâche.')
+    const trackingWarning = execution.kind === 'completed'
+      ? await registerBackupTask(req, target, taskId, 'backup-create', target.vmid, { storage: storage.storage, operationId: execution.receipt.operationId })
+      : true
+    res.status(execution.receipt.responseStatus ?? 202).json({ accepted: true, taskId, action: 'backup-create', trackingWarning, operationId: execution.receipt.operationId })
   } catch (error) {
     const status = proxmoxRouteErrorStatus(error)
     res.status(status).json({
@@ -199,13 +215,27 @@ proxmoxBackupsRouter.post('/servers/:id/guests/:node/:type/:vmid/backups/restore
       res.status(409).json({ error: 'Cet identifiant existe déjà sur le nœud. Choisis un nouvel ID.' })
       return
     }
-    const taskId = await target.client.restoreGuestBackup(req.params.node, target.guestType, parsed.data.archive, parsed.data.targetVmid)
-    if (!validUpid(taskId)) throw new ProxmoxApiError('Proxmox a renvoyé un identifiant de tâche invalide.')
-    const trackingWarning = await registerBackupTask(req, target, taskId, 'backup-restore', parsed.data.targetVmid, {
-      sourceVmid: target.vmid,
-      archive: parsed.data.archive,
+    const execution = await executeProxmoxMutation({
+      ownerId: String(req.session.userId), serverId: String(target.connection._id),
+      route: 'POST /servers/:id/guests/:node/:type/:vmid/backups/restore', operation: 'backup.restore',
+      target: { node: req.params.node, guestType: target.guestType, guestId: parsed.data.targetVmid },
+    }, req.get('Idempotency-Key'), { sourceVmid: target.vmid, archive: parsed.data.archive, targetVmid: parsed.data.targetVmid }, async () => {
+      const taskId = await target.client.restoreGuestBackup(req.params.node, target.guestType, parsed.data.archive, parsed.data.targetVmid)
+      if (!validUpid(taskId)) throw new ProxmoxApiError('Proxmox a renvoyé un identifiant de tâche invalide.')
+      return { responseStatus: 202, taskId }
     })
-    res.status(202).json({ accepted: true, taskId, action: 'backup-restore', targetVmid: parsed.data.targetVmid, trackingWarning })
+    if (execution.kind === 'conflict') { res.status(409).json({ error: 'Cette clé d’idempotence est déjà liée à une autre mutation.' }); return }
+    if (execution.kind === 'unknown') { res.status(409).json({ error: 'Résultat distant indéterminé : réconciliation requise.', operationId: execution.receipt.operationId, state: 'unknown' }); return }
+    if (execution.kind === 'in_progress') { res.status(202).json({ accepted: false, inProgress: true, operationId: execution.receipt.operationId }); return }
+    if (execution.kind === 'replay' && execution.receipt.state === 'rejected') { res.status(execution.receipt.responseStatus ?? 409).json({ error: 'La tentative précédente a été rejetée.', operationId: execution.receipt.operationId }); return }
+    const taskId = execution.receipt.taskId
+    if (!taskId) throw new ProxmoxApiError('Le reçu de mutation ne contient pas de tâche.')
+    const trackingWarning = execution.kind === 'completed'
+      ? await registerBackupTask(req, target, taskId, 'backup-restore', parsed.data.targetVmid, {
+        sourceVmid: target.vmid, archive: parsed.data.archive, operationId: execution.receipt.operationId,
+      })
+      : true
+    res.status(execution.receipt.responseStatus ?? 202).json({ accepted: true, taskId, action: 'backup-restore', targetVmid: parsed.data.targetVmid, trackingWarning, operationId: execution.receipt.operationId })
   } catch (error) {
     const status = proxmoxRouteErrorStatus(error)
     res.status(status).json({
