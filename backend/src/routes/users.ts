@@ -90,6 +90,10 @@ usersRouter.patch('/:id/role', asyncHandler(async (req, res) => {
       res.status(404).json({ error: 'Utilisateur introuvable.' })
       return
     }
+    if (user.deletionPendingAt) {
+      res.status(409).json({ error: 'Ce compte est en cours de suppression et ne peut plus être modifié.' })
+      return
+    }
 
     if (req.params.id === req.session.userId && user.role !== parsed.data.role) {
       res.status(409).json({ error: 'Tu ne peux pas modifier ton propre rôle.' })
