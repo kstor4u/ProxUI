@@ -17,6 +17,28 @@ cleanup() {
 }
 trap cleanup EXIT
 
+session_secret="$(openssl rand -base64 48)"
+encryption_key="$(openssl rand -base64 32)"
+write_backend_env() {
+  local node_env="$1"
+  local bootstrap_enabled="$2"
+  local catalog_keyring="$3"
+  cat > "$backend_env" <<EOF
+NODE_ENV=$node_env
+PORT=3000
+MONGODB_URI=mongodb://mongodb:27017/proxos
+FRONTEND_ORIGIN=http://127.0.0.1:8080
+SESSION_SECRET=$session_secret
+BOOTSTRAP_ADMIN_ENABLED=$bootstrap_enabled
+PROXOS_ENCRYPTION_KEY=$encryption_key
+PROXOS_ENCRYPTION_KEYRING_JSON={}
+PROXOS_ENCRYPTION_ACTIVE_KEY_ID=legacy
+PROXMOX_ALLOWED_CIDRS=10.254.254.1/32
+PROXUI_CATALOG_TRUST_KEYS_JSON='$catalog_keyring'
+HIS_PREPROD_RUNNER_TRUST_KEYS_JSON={}
+EOF
+}
+
 cat > "$backend_env" <<EOF
 NODE_ENV=production
 PORT=3000
