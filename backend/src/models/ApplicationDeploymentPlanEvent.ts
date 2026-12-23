@@ -1,9 +1,9 @@
-import { Schema, model, models, type InferSchemaType } from 'mongoose'
+import mongoose, { type InferSchemaType } from 'mongoose'
 
-const applicationDeploymentPlanEventSchema = new Schema({
-  ownerId: { type: Schema.Types.ObjectId, required: true, immutable: true },
-  planId: { type: Schema.Types.ObjectId, required: true, immutable: true },
-  actorId: { type: Schema.Types.ObjectId, default: null, immutable: true },
+const applicationDeploymentPlanEventSchema = new mongoose.Schema({
+  ownerId: { type: mongoose.Schema.Types.ObjectId, required: true, immutable: true },
+  planId: { type: mongoose.Schema.Types.ObjectId, required: true, immutable: true },
+  actorId: { type: mongoose.Schema.Types.ObjectId, default: null, immutable: true },
   type: {
     type: String,
     enum: ['preview.created', 'preview.reused', 'preview.invalidated', 'preview.expired', 'preview.approved', 'preview.revoked'],
@@ -19,5 +19,5 @@ applicationDeploymentPlanEventSchema.index({ ownerId: 1, planId: 1, occurredAt: 
 applicationDeploymentPlanEventSchema.index({ occurredAt: 1 }, { expireAfterSeconds: 60 * 60 * 24 * 180 })
 
 export type ApplicationDeploymentPlanEventDocument = InferSchemaType<typeof applicationDeploymentPlanEventSchema>
-export const ApplicationDeploymentPlanEvent = models.ApplicationDeploymentPlanEvent
-  || model('ApplicationDeploymentPlanEvent', applicationDeploymentPlanEventSchema)
+export const ApplicationDeploymentPlanEvent = mongoose.models.ApplicationDeploymentPlanEvent
+  || mongoose.model('ApplicationDeploymentPlanEvent', applicationDeploymentPlanEventSchema)
