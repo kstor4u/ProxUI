@@ -28,6 +28,29 @@ This matrix separates API implementation coverage from a certified deployment co
 | HIS status | mTLS agent status/inspect/plan-only | Exact client identity, SAN, allowlist, signed bounded request/receipt | Optional, disabled by default |
 | HIS/app installation or removal | Remote mutating adapter | Not enabled; separate disposable preproduction, independent security review and explicit human GO required | Disabled |
 
+## TLS certification evidence gate
+
+The API client uses the configured HTTPS endpoint and the platform TLS verifier; it does not provide a trust-all or certificate-validation bypass. A syntactically valid URL and a mocked API response are not evidence that a Proxmox certificate is trusted. For every release-specific certification record, attach redacted command output or equivalent test evidence for the exact endpoint and certificate presented by the disposable cluster.
+
+Required positive cases:
+- [ ] The certificate chain validates to the configured trust anchor.
+- [ ] The certificate is within its validity period and its key usage/EKU is appropriate for a TLS server.
+- [ ] The endpoint's literal IPv4 address is present as an IP subjectAltName; a DNS SAN or common-name-only match is not a substitute.
+- [ ] The certificate is renewed/replaced and the new chain is accepted only when it chains to the configured trust anchor and retains the exact IP SAN.
+- [ ] The Proxmox API endpoint remains HTTPS on TCP/8006 and redirects are refused.
+
+Required negative cases:
+- [ ] Self-signed/untrusted issuer is rejected.
+- [ ] Expired and not-yet-valid certificates are rejected.
+- [ ] Missing or mismatched IP SAN is rejected even when the certificate has a matching DNS SAN.
+- [ ] A certificate for a different Proxmox IP is rejected.
+- [ ] HTTP, alternate ports, hostnames, IPv6 literals and URL userinfo/path/query/fragment are rejected by target validation.
+- [ ] A redirect to another host or scheme is refused.
+
+Record the trust-anchor fingerprint, leaf certificate SHA-256 fingerprint, exact Proxmox IP, certificate validity dates, Proxmox build, ProxUI commit/image digests, test operator and UTC date. Never attach a private key or token. If any case is unknown, the endpoint is not certified for that release.
+
+This gate is separate from application compatibility evaluation: `compatible` means declared version/architecture/guest/storage/bridge requirements match known inventory; it does not imply TLS certification or production approval.
+
 ## Guest and platform constraints
 
 - Proxmox hosts must use the x86-64 architecture supported by the upstream Proxmox VE distribution.
