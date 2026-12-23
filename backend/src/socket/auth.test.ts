@@ -33,6 +33,14 @@ describe('hasActiveSocketUser', () => {
     await expect(hasActiveSocketUser('user-123', 1, async () => ({ sessionVersion: 2 }))).resolves.toBe(false)
   })
 
+  it('rejects an existing socket after account erasure increments the session version', async () => {
+    await expect(hasActiveSocketUser('user-123', 4, async () => ({ sessionVersion: 5 }))).resolves.toBe(false)
+  })
+
+  it('rejects a user marked for account erasure even if a version is accidentally unchanged', async () => {
+    await expect(hasActiveSocketUser('user-123', 2, async () => ({ sessionVersion: 2, deletionPendingAt: new Date() }))).resolves.toBe(false)
+  })
+
   it('supports legacy sessions as version zero', async () => {
     await expect(hasActiveSocketUser('user-123', 0, async () => ({}))).resolves.toBe(true)
   })

@@ -20,10 +20,10 @@ function harness(userId?: string, sessionVersion?: number) {
   return { req, res, next }
 }
 
-function mockVersion(sessionVersion: number | null) {
+function mockVersion(sessionVersion: number | null, deletionPendingAt = false) {
   vi.mocked(User.findById).mockReturnValue({
     select: vi.fn().mockReturnValue({
-      exec: vi.fn().mockResolvedValue(sessionVersion === null ? null : { sessionVersion }),
+      exec: vi.fn().mockResolvedValue(sessionVersion === null ? null : { sessionVersion, deletionPendingAt: deletionPendingAt ? new Date() : null }),
     }),
   } as never)
 }
@@ -59,6 +59,15 @@ describe('requireAuth', () => {
   it('rejects sessions invalidated by a role change', async () => {
     mockVersion(4)
     const h = harness('user-1', 3)
+    await requireAuth(h.req, h.res, h.next)
+    expect(h.res.status).toHaveBeenCalledWith(401)
+    expect(h.req.session.destroy).toHaveBeenCalledOnce()
+    expect(h.next).not.toHaveBeenCalled()
+  })
+
+  it('rejects sessions for accounts with pending data erasure', async () => {
+    mockVersion(2, true)
+    const h = harness('user-1', 2)
     await requireAuth(h.req, h.res, h.next)
     expect(h.res.status).toHaveBeenCalledWith(401)
     expect(h.req.session.destroy).toHaveBeenCalledOnce()

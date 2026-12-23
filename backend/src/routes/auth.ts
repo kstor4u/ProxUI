@@ -89,7 +89,7 @@ authRouter.post('/login', authLimiter, asyncHandler(async (req, res) => {
     // Always perform an Argon2id verification so unknown emails do not skip the expensive password check.
     const fallbackHash = await dummyPasswordHash
     const valid = await argon2.verify(user?.passwordHash ?? fallbackHash, parsed.data.password)
-    if (!user || !valid) {
+    if (!user || !valid || user.deletionPendingAt) {
       res.status(401).json({ error: 'Email ou mot de passe incorrect.' })
       return
     }

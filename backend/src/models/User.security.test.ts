@@ -14,6 +14,12 @@ describe('User credential schema security invariants', () => {
     expect(sessionVersion.options).toMatchObject({ required: true, min: 0, default: 0 })
   })
 
+  it('marks deletion as not pending for newly created accounts', () => {
+    const user = new User({ email: 'user@example.invalid', passwordHash: 'hash' })
+    expect(user.deletionPendingAt).toBeNull()
+    expect(User.schema.path('deletionPendingAt').options).toMatchObject({ default: null })
+  })
+
   it('normalizes account email and enforces a unique index', () => {
     const email = User.schema.path('email')
     expect(email.options).toMatchObject({ required: true, unique: true, lowercase: true, trim: true })

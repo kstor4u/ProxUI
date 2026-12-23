@@ -6,6 +6,7 @@ interface UserRecord {
   role: 'admin' | 'user'
   sessionVersion: number
   isInitialAdmin: boolean
+  deletionPendingAt: Date | null
 }
 
 const userSchema = new mongoose.Schema<UserRecord>({
@@ -16,6 +17,8 @@ const userSchema = new mongoose.Schema<UserRecord>({
   sessionVersion: { type: Number, default: 0, required: true, min: 0 },
   // Permanent marker for the one account allowed to win the initial bootstrap race.
   isInitialAdmin: { type: Boolean, default: false, select: false },
+  // Blocks authentication while owner data erasure is being retried.
+  deletionPendingAt: { type: Date, default: null },
 }, { timestamps: true, versionKey: false })
 
 userSchema.index(

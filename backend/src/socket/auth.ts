@@ -15,8 +15,8 @@ export function getSocketUserId(
 export async function hasActiveSocketUser(
   userId: string,
   sessionVersion: number,
-  findUser: (id: string) => Promise<{ sessionVersion?: number } | null | undefined>,
+  findUser: (id: string) => Promise<{ sessionVersion?: number; deletionPendingAt?: Date | null } | null | undefined>,
 ): Promise<boolean> {
   const user = await findUser(userId)
-  return Boolean(user && (user.sessionVersion ?? 0) === sessionVersion)
+  return Boolean(user && !user.deletionPendingAt && (user.sessionVersion ?? 0) === sessionVersion)
 }

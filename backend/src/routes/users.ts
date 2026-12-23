@@ -6,11 +6,9 @@ import { asyncHandler } from '../middleware/async-handler.js'
 import { noStore } from '../middleware/no-store.js'
 import { requireAdmin } from '../middleware/require-admin.js'
 import { User } from '../models/User.js'
-import { deleteApplicationSecretsForOwner } from '../services/application-secrets.js'
-import { ServerConnection } from '../models/ServerConnection.js'
-import { ProxmoxTask } from '../models/ProxmoxTask.js'
 import { recordAuditEvent } from '../services/audit/record.js'
 import { withAdminMutationLock } from '../services/security/admin-mutation-lock.js'
+import { deleteOwnerScopedData } from '../services/delete-owner-scoped-data.js'
 
 export const usersRouter = Router()
 usersRouter.use(noStore)
@@ -24,18 +22,19 @@ const createUserSchema = z.object({
 
 const roleSchema = z.object({ role: z.enum(['admin', 'user']) }).strict()
 
-function publicUser(user: { _id: unknown; email: string; role: 'admin' | 'user'; createdAt?: Date }) {
+function publicUser(user: { _id: unknown; email: string; role: 'admin' | 'user'; createdAt?: Date; deletionPendingAt?: Date | null }) {
   return {
     id: String(user._id),
     email: user.email,
     role: user.role,
     createdAt: user.createdAt,
+    deletionPendingAt: user.deletionPendingAt,
   }
 }
 
 usersRouter.get('/', asyncHandler(async (_req, res) => {
   const users = await User.find({})
-    .select('email role createdAt')
+    .select('email role createdAt deletionPendingAt')
     .sort({ createdAt: 1 })
     .lean()
   res.setHeader('Cache-Control', 'no-store')
@@ -93,6 +92,10 @@ usersRouter.patch('/:id/role', asyncHandler(async (req, res) => {
       res.status(404).json({ error: 'Utilisateur introuvable.' })
       return
     }
+    if (user.deletionPendingAt) {
+      res.status(409).json({ error: 'Ce compte est en cours de suppression et ne peut plus être modifié.' })
+      return
+    }
 
     if (req.params.id === req.session.userId && user.role !== parsed.data.role) {
       res.status(409).json({ error: 'Tu ne peux pas modifier ton propre rôle.' })
@@ -143,9 +146,12 @@ usersRouter.delete('/:id', asyncHandler(async (req, res) => {
       }
     }
 
-    await deleteApplicationSecretsForOwner(String(user._id))
-    await ProxmoxTask.deleteMany({ ownerId: user._id })
-    await ServerConnection.deleteMany({ ownerId: user._id })
+    if (!user.deletionPendingAt) {
+      user.deletionPendingAt = new Date()
+      user.sessionVersion += 1
+      await user.save()
+    }
+    await deleteOwnerScopedData(String(user._id))
     await user.deleteOne()
     await recordAuditEvent(req, { action: 'user.delete', targetType: 'user', targetId: String(user._id), targetLabel: user.email, details: { role: user.role } })
     res.status(204).end()
