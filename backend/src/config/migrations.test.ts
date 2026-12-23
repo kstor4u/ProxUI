@@ -75,4 +75,26 @@ describe('versioned database migrations', () => {
     })).resolves.toBeUndefined()
     expect(createIndexes).toHaveBeenCalledOnce()
   })
+  it('does not record a migration when any model index creation fails', async () => {
+    const { database, collection, records } = createDatabase()
+    const first = vi.fn().mockResolvedValue([])
+    const failed = vi.fn().mockRejectedValue(new Error('index build failed'))
+    const later = vi.fn().mockResolvedValue([])
+
+    await expect(runDatabaseMigrations({
+      database: database as never,
+      models: [
+        { modelName: 'AFirst', createIndexes: first },
+        { modelName: 'BFailed', createIndexes: failed },
+        { modelName: 'CLater', createIndexes: later },
+      ],
+    })).rejects.toThrow('index build failed')
+
+    expect(first).toHaveBeenCalledOnce()
+    expect(failed).toHaveBeenCalledOnce()
+    expect(later).not.toHaveBeenCalled()
+    expect(collection.insertOne).not.toHaveBeenCalled()
+    expect(records.size).toBe(0)
+  })
+
 })
