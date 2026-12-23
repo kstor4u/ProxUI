@@ -1,7 +1,7 @@
 import mongoose from 'mongoose'
 
 const telegramAlertSubscriptionSchema = new mongoose.Schema({
-  userId: { type: Schema.Types.ObjectId, required: true, unique: true },
+  userId: { type: mongoose.Schema.Types.ObjectId, required: true, unique: true },
   telegramUserId: { type: Number, required: true, min: 1 },
   enabled: { type: Boolean, required: true, default: true },
   notifyNodeChanges: { type: Boolean, required: true, default: false },
