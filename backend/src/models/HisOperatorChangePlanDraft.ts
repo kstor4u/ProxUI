@@ -1,6 +1,6 @@
-import { Schema, model, models, type InferSchemaType } from 'mongoose'
+import mongoose, { type InferSchemaType } from 'mongoose'
 
-const hisOperatorChangePlanDraftSchema = new Schema({
+const hisOperatorChangePlanDraftSchema = new mongoose.Schema({
   ownerId: { type: Schema.Types.ObjectId, required: true },
   actorId: { type: Schema.Types.ObjectId, required: true },
   previewId: { type: String, required: true, maxlength: 320 },
@@ -32,5 +32,5 @@ hisOperatorChangePlanDraftSchema.index({ ownerId: 1, createdAt: -1 })
 hisOperatorChangePlanDraftSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 })
 
 export type HisOperatorChangePlanDraftDocument = InferSchemaType<typeof hisOperatorChangePlanDraftSchema>
-export const HisOperatorChangePlanDraft = models.HisOperatorChangePlanDraft
-  || model('HisOperatorChangePlanDraft', hisOperatorChangePlanDraftSchema)
+export const HisOperatorChangePlanDraft = mongoose.models.HisOperatorChangePlanDraft
+  || mongoose.model('HisOperatorChangePlanDraft', hisOperatorChangePlanDraftSchema)
