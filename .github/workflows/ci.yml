@@ -30,6 +30,8 @@ jobs:
         run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
       - name: Validate release verifier shell syntax
         run: bash -n scripts/verify-release.sh
+      - name: Validate Compose smoke script syntax
+        run: bash -n scripts/compose-smoke.sh
 
   frontend:
     name: Frontend - install, build and test
@@ -203,3 +205,6 @@ jobs:
           docker compose -f deployment/docker-compose.yml config --quiet
           PROXOS_NETWORK_AGENT_GID=10001 docker compose -f deployment/docker-compose.yml -f deployment/docker-compose.host-network.yml config --quiet
           docker compose -f deployment/docker-compose.yml -f deployment/docker-compose.his-agent.yml config --quiet
+
+      - name: Smoke-test Compose runtime and readiness
+        run: bash scripts/compose-smoke.sh
