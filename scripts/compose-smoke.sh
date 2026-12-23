@@ -230,6 +230,19 @@ status="$(curl --silent --show-error --output "$response_file" --write-out '%{ht
 [[ "$status" == "200" ]] || { echo "Catalog signature verification failed: HTTP $status" >&2; cat "$response_file"; exit 1; }
 jq -e '.verification.trustState == "trusted" and .entry.trustState == "trusted" and .entry.executionAvailable == false' "$response_file" >/dev/null
 
+# Verify application secret creation returns metadata only and persists authenticated ciphertext.
+application_secret_value="$(openssl rand -hex 24)"
+status="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' \
+  --cookie-jar "$admin_cookie" --cookie "$admin_cookie" -H "$origin_header" -H "$csrf_header" \
+  -H 'Content-Type: application/json' --data "$(jq -cn --arg value "$application_secret_value" '{name:"CI secret",value:$value}')" \
+  "$api/catalog/secrets")"
+[[ "$status" == "201" ]] || { echo "Application secret creation failed: HTTP $status" >&2; cat "$response_file"; exit 1; }
+secret_ref="$(jq -r '.secret.secretRef' "$response_file")"
+if grep -q "$application_secret_value" "$response_file"; then echo "Application secret plaintext was returned by the API." >&2; exit 1; fi
+docker compose --env-file "$deployment_env" -f "$compose_file" exec -T mongodb mongosh --quiet --eval "const s = db.getSiblingDB('proxos').applicationsecrets.findOne({secretRef:'$secret_ref'}); if (!s || !s.ciphertext || !s.iv || !s.authTag || s.value || s.plaintext) quit(1)"
+curl --fail --silent --show-error --cookie "$admin_cookie" "$api/catalog/secrets" > "$response_file"
+jq -e --arg ref "$secret_ref" '.secrets | length == 1 and .[0].secretRef == $ref and all(.[]; (has("ciphertext") | not) and (has("iv") | not) and (has("authTag") | not) and (has("value") | not))' "$response_file" >/dev/null
+
 docker compose --env-file "$deployment_env" -f "$compose_file" exec -T mongodb mongosh --quiet --eval "const c = db.getSiblingDB('proxos').serverconnections.findOne({name:'CI owner isolation'}); if (!c || !c.encryptedTokenSecret || c.tokenSecret || c.encryptedTokenSecret === '$proxmox_token_secret') quit(1)"
 
 status="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' \
@@ -240,6 +253,7 @@ status="$(curl --silent --show-error --output "$response_file" --write-out '%{ht
 curl --fail --silent --show-error --cookie "$user_cookie" "$api/auth/me" | jq -e '.user.role == "user"' >/dev/null
 curl --fail --silent --show-error --cookie "$user_cookie" "$api/proxmox/servers" | jq -e '.servers | length == 0' >/dev/null
 curl --fail --silent --show-error --cookie "$user_cookie" "$api/catalog/applications" | jq -e '.total == 0 and (.entries | length == 0)' >/dev/null
+curl --fail --silent --show-error --cookie "$user_cookie" "$api/catalog/secrets" | jq -e '.secrets | length == 0' >/dev/null
 curl --fail --silent --show-error --cookie "$admin_cookie" "$api/proxmox/servers" | jq -e '.servers | length == 1' >/dev/null
 curl --fail --silent --show-error --cookie "$admin_cookie" "$api/catalog/applications" | jq -e '.total == 1 and .entries[0].trustState == "trusted"' >/dev/null
 
@@ -256,10 +270,23 @@ status="$(curl --silent --show-error --output "$response_file" --write-out '%{ht
 
 status="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' \
   --cookie "$user_cookie" -H "$origin_header" -H "$csrf_header" -H 'Content-Type: application/json' \
+  --data "$(jq -cn --arg value "$application_secret_value" '{name:"Forbidden secret",value:$value}')" \
+  "$api/catalog/secrets")"
+[[ "$status" == "403" ]] || { echo "Non-admin secret mutation was not rejected: HTTP $status" >&2; exit 1; }
+
+status="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' \
+  --cookie-jar "$admin_cookie" --cookie "$admin_cookie" -H "$origin_header" -H "$csrf_header" \
+  -X DELETE "$api/catalog/secrets/$secret_ref")"
+[[ "$status" == "200" ]] || { echo "Application secret revocation failed: HTTP $status" >&2; cat "$response_file"; exit 1; }
+jq -e '.revoked == true' "$response_file" >/dev/null
+curl --fail --silent --show-error --cookie "$admin_cookie" "$api/catalog/secrets" | jq -e '.secrets | length == 0' >/dev/null
+
+status="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' \
+  --cookie "$user_cookie" -H "$origin_header" -H "$csrf_header" -H 'Content-Type: application/json' \
   --data "$(jq -cn --arg serverId "$server_id" --arg idempotencyKey "$(cat /proc/sys/kernel/random/uuid)" '{idempotencyKey:$idempotencyKey,templateId:"ci-smoke-app",appVersion:"1.0.0",serverId:$serverId,node:"pve",guestId:120}')" \
   "$api/catalog/deployments/preview")"
 [[ "$status" == "404" ]] || { echo "Cross-owner deployment preview was not hidden: HTTP $status" >&2; exit 1; }
 
-echo "Compose and API e2e smoke passed: auth, owner isolation, signed catalog trust, encrypted credentials and cross-owner preview rejection."
+echo "Compose and API e2e smoke passed: auth, owner isolation, signed catalog trust, encrypted Proxmox and application secrets, secret revocation and cross-owner preview rejection."
 rm -f "$root_dir/.compose-readiness.json" "$root_dir/.compose-admin.cookies" "$root_dir/.compose-user.cookies" "$root_dir/.compose-api-response.json" "$root_dir/.catalog-runner.key" "$root_dir/.catalog-runner.pub" "$root_dir/.catalog-signing-payload.json" "$root_dir/.catalog-signature.bin"
 
