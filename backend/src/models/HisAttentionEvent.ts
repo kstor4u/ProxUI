@@ -1,6 +1,6 @@
-import { Schema, model, models, type InferSchemaType } from 'mongoose'
+import mongoose, { type InferSchemaType } from 'mongoose'
 
-const hisAttentionEventSchema = new Schema({
+const hisAttentionEventSchema = new mongoose.Schema({
   ownerId: { type: Schema.Types.ObjectId, required: true, immutable: true },
   schemaVersion: { type: Number, required: true, enum: [1], default: 1, immutable: true },
   fingerprint: { type: String, required: true, minlength: 64, maxlength: 64, match: /^[a-f0-9]{64}$/ },
@@ -33,5 +33,5 @@ hisAttentionEventSchema.index({ ownerId: 1, lastObservedAt: -1 })
 hisAttentionEventSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 })
 
 export type HisAttentionEventDocument = InferSchemaType<typeof hisAttentionEventSchema>
-export const HisAttentionEvent = models.HisAttentionEvent
-  || model('HisAttentionEvent', hisAttentionEventSchema)
+export const HisAttentionEvent = mongoose.models.HisAttentionEvent
+  || mongoose.model('HisAttentionEvent', hisAttentionEventSchema)
