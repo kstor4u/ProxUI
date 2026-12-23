@@ -33,6 +33,10 @@ This document defines the remaining integration and release work after the V0.9 
 ### Security
 - [ ] Independent security review of authentication, session/CSRF/Origin controls, role boundaries and owner isolation.
 - [ ] Verify all secret-bearing fields are encrypted at rest, never logged, never exported and never returned by APIs.
+- [x] Add schema-level regression tests that keep application-secret ciphertext/IV/authentication tags, HIS trust-key PEM material and user password hashes out of default Mongoose projections.
+- [x] Redact exception messages, stacks and attached data from API and database-startup logs; only fixed error categories are emitted.
+- [x] Apply the API `no-store` policy before session and CSRF middleware so rejected requests are not cacheable.
+- [x] Mark accounts pending before owner-data erasure, invalidate HTTP and Socket.IO sessions, and verify all 25 cleanup queries are owner-scoped.
 - [x] Document key generation, offline compare-and-set rotation, protected recovery copies and emergency credential/certificate revocation.
 - [x] Add regression coverage for HTTPS-only Proxmox URL parsing, literal IPv4, port 8006, explicit CIDR allowlists and reserved-range denylisting.
 - [x] Verify HIS mTLS client identity binding, URI SAN validation and hot certificate revocation through protocol tests.
@@ -45,6 +49,7 @@ This document defines the remaining integration and release work after the V0.9 
 - [ ] Validate clean install, upgrade from the previous supported version and rollback on a disposable environment.
 - [x] Verify MongoDB indexes, readiness/liveness behavior and recovery after database interruption through the Compose runtime smoke test.
 - [x] Add versioned, checksum-verified startup migrations with fail-closed startup and idempotent index creation; the Compose smoke verifies the persisted checksum and restart idempotency. Destructive data migrations remain gated by a separate backup/recovery review.
+- [x] Cover failure of the migration ledger index and completion-record write; either failure aborts startup rather than reporting a migration as applied.
 - [x] Exercise MongoDB logical backup creation and restore in the production-like Compose smoke; [ ] complete scheduled off-host backup, restore-drill and recovery-objective validation.
 - [ ] Validate bounded concurrency, timeouts, retries, idempotency and behavior during partial Proxmox/agent outages.
 - [x] Publish operator runbooks for install, upgrade, backup/restore, credential rotation, incident response and rollback.
