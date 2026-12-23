@@ -62,7 +62,9 @@ function canonicalValue(value: unknown): unknown {
 }
 
 export function digestProxmoxMutation(value: unknown): string {
-  return createHash('sha256').update(JSON.stringify(canonicalValue(value))).digest('hex')
+  const serialized = JSON.stringify(canonicalValue(value))
+  if (typeof serialized !== 'string') throw new ProxmoxIdempotencyError('Paramètres de mutation non sérialisables.', 400)
+  return createHash('sha256').update(serialized).digest('hex')
 }
 
 function keyDigest(key: string): string {
