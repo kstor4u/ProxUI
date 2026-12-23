@@ -211,7 +211,7 @@ describe('Proxmox mutation idempotency primitives', () => {
     const created = record()
     vi.mocked(ProxmoxMutation.updateOne).mockResolvedValue({ upsertedCount: 1 } as never)
     vi.mocked(ProxmoxMutation.findOne).mockReturnValue(query(created) as never)
-    vi.mocked(ProxmoxMutation.findOneAndUpdate).mockRejectedValue(new Error('compare-and-set unavailable'))
+    vi.mocked(ProxmoxMutation.findOneAndUpdate).mockReturnValue({ lean: vi.fn().mockRejectedValue(new Error('compare-and-set unavailable')) } as never)
     const dispatch = vi.fn().mockResolvedValue({ responseStatus: 202, taskId: 'UPID:pve-1:abc' })
 
     await expect(executeProxmoxMutation(scope, key, { action: 'start' }, dispatch))
