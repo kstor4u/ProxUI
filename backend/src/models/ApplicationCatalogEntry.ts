@@ -1,18 +1,18 @@
-import { Schema, model, models, type InferSchemaType } from 'mongoose'
+import mongoose, { type InferSchemaType } from 'mongoose'
 
-const resourceProfileSchema = new Schema({
+const resourceProfileSchema = new mongoose.Schema({
   vcpu: { type: Number, required: true, min: 1, max: 256 },
   memoryMiB: { type: Number, required: true, min: 128, max: 1048576 },
   diskGiB: { type: Number, required: true, min: 1, max: 1048576 },
 }, { _id: false })
 
-const catalogSignatureSchema = new Schema({
+const catalogSignatureSchema = new mongoose.Schema({
   keyId: { type: String, required: true, maxlength: 64, match: /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/ },
   signature: { type: String, required: true, maxlength: 88 },
   signedAt: { type: String, required: true, maxlength: 64 },
 }, { _id: false })
 
-const applicationCatalogEntrySchema = new Schema({
+const applicationCatalogEntrySchema = new mongoose.Schema({
   ownerId: { type: Schema.Types.ObjectId, required: true, immutable: true },
   createdBy: { type: Schema.Types.ObjectId, required: true, immutable: true },
   schemaVersion: { type: Number, required: true, enum: [1], immutable: true },
@@ -54,5 +54,5 @@ applicationCatalogEntrySchema.index({ ownerId: 1, appId: 1, version: 1 }, { uniq
 applicationCatalogEntrySchema.index({ ownerId: 1, trustState: 1, updatedAt: -1 })
 
 export type ApplicationCatalogEntryDocument = InferSchemaType<typeof applicationCatalogEntrySchema>
-export const ApplicationCatalogEntry = models.ApplicationCatalogEntry
-  || model('ApplicationCatalogEntry', applicationCatalogEntrySchema)
+export const ApplicationCatalogEntry = mongoose.models.ApplicationCatalogEntry
+  || mongoose.model('ApplicationCatalogEntry', applicationCatalogEntrySchema)
