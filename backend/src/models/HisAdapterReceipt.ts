@@ -1,6 +1,6 @@
-import { Schema, model, models, type InferSchemaType } from 'mongoose'
+import mongoose, { type InferSchemaType } from 'mongoose'
 
-const hisAdapterReceiptSchema = new Schema({
+const hisAdapterReceiptSchema = new mongoose.Schema({
   ownerId: { type: Schema.Types.ObjectId, required: true, immutable: true },
   protocolVersion: { type: Number, enum: [2], required: true, immutable: true },
   receiptId: { type: String, required: true, immutable: true, match: /^[0-9a-f-]{36}$/ },
@@ -32,5 +32,5 @@ hisAdapterReceiptSchema.index({ ownerId: 1, requestId: 1, protocolVersion: 1 }, 
 hisAdapterReceiptSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 })
 
 export type HisAdapterReceiptDocument = InferSchemaType<typeof hisAdapterReceiptSchema>
-export const HisAdapterReceipt = models.HisAdapterReceipt
-  || model('HisAdapterReceipt', hisAdapterReceiptSchema)
+export const HisAdapterReceipt = mongoose.models.HisAdapterReceipt
+  || mongoose.model('HisAdapterReceipt', hisAdapterReceiptSchema)
