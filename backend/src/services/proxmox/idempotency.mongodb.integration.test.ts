@@ -76,7 +76,6 @@ mongoDescribe('Proxmox mutation ledger against a MongoDB replica set', () => {
     expect(await ProxmoxMutation.countDocuments({
       ownerId: scope.ownerId,
       serverId: scope.serverId,
-      keyHash: expect.any(String),
     })).toBe(1)
   }, 30_000)
 
