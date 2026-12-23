@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+checker="$root/scripts/check-v1-release-gates.sh"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+
+cat > "$tmp/open.md" <<'EOF'
+## V1.0 — production readiness
+- [x] Completed control
+- [ ] Pending independent review
+- [x] Inline completed item; [ ] off-host restore pending
+## Non-negotiable release invariants
+EOF
+if "$checker" "$tmp/open.md" >/dev/null 2>&1; then
+  echo "Expected an open V1.0 gate to block release." >&2
+  exit 1
+fi
+
+cat > "$tmp/closed.md" <<'EOF'
+## V1.0 — production readiness
+- [x] Completed control
+- [x] Independent review
+## Non-negotiable release invariants
+EOF
+"$checker" "$tmp/closed.md" >/dev/null
+
+cat > "$tmp/missing.md" <<'EOF'
+## Other section
+- [ ] Not a V1.0 gate
+EOF
+if "$checker" "$tmp/missing.md" >/dev/null 2>&1; then
+  echo "Expected a missing V1.0 section to fail closed." >&2
+  exit 1
+fi
+
+echo "V1.0 release-gate checker tests passed."
