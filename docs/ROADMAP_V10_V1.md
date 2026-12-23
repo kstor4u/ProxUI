@@ -40,7 +40,8 @@ This document defines the remaining integration and release work after the V0.9 
 
 ### Reliability and operations
 - [ ] Validate clean install, upgrade from the previous supported version and rollback on a disposable environment.
-- [ ] Verify MongoDB indexes, startup migrations, readiness/liveness behavior and recovery after database interruption.
+- [x] Verify MongoDB indexes, readiness/liveness behavior and recovery after database interruption through the Compose runtime smoke test.
+- [ ] Add explicit startup migration versioning and failure recovery before introducing non-backward-compatible schema changes.
 - [ ] Exercise backup creation, restore, integrity verification and documented recovery objectives.
 - [ ] Validate bounded concurrency, timeouts, retries, idempotency and behavior during partial Proxmox/agent outages.
 - [x] Publish operator runbooks for install, upgrade, backup/restore, credential rotation, incident response and rollback.
