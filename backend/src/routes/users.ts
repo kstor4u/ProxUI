@@ -3,6 +3,7 @@ import argon2 from 'argon2'
 import { isValidObjectId } from 'mongoose'
 import { z } from 'zod'
 import { asyncHandler } from '../middleware/async-handler.js'
+import { noStore } from '../middleware/no-store.js'
 import { requireAdmin } from '../middleware/require-admin.js'
 import { User } from '../models/User.js'
 import { deleteApplicationSecretsForOwner } from '../services/application-secrets.js'
@@ -12,10 +13,7 @@ import { recordAuditEvent } from '../services/audit/record.js'
 import { withAdminMutationLock } from '../services/security/admin-mutation-lock.js'
 
 export const usersRouter = Router()
-usersRouter.use((_req, res, next) => {
-  res.setHeader('Cache-Control', 'no-store')
-  next()
-})
+usersRouter.use(noStore)
 usersRouter.use(requireAdmin)
 
 const createUserSchema = z.object({
