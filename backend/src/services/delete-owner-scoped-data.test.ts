@@ -92,7 +92,6 @@ describe('owner-scoped data erasure', () => {
     expect(purge.NotificationDelivery).toHaveBeenCalledWith({ ownerId })
     expect(purge.ProxmoxTask).toHaveBeenCalledWith({ ownerId })
     expect(purge.ServerConnection).toHaveBeenCalledWith({ ownerId })
-    expect(purge.TelegramAlertSubscription).toHaveBeenCalledWith({ ownerId })
     expect(purge.secrets).toHaveBeenCalledWith(ownerId)
     expect(purge.TelegramAlertSubscription).toHaveBeenCalledWith({ userId: ownerId })
   })
