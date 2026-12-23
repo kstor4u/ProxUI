@@ -139,6 +139,11 @@ usersRouter.delete('/:id', asyncHandler(async (req, res) => {
       }
     }
 
+    if (!user.deletionPendingAt) {
+      user.deletionPendingAt = new Date()
+      user.sessionVersion += 1
+      await user.save()
+    }
     await deleteOwnerScopedData(String(user._id))
     await user.deleteOne()
     await recordAuditEvent(req, { action: 'user.delete', targetType: 'user', targetId: String(user._id), targetLabel: user.email, details: { role: user.role } })
