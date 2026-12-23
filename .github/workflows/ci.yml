@@ -84,11 +84,38 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
+      - name: Start MongoDB replica set
+        run: |
+          docker run --detach --name proxui-mongo-rs --publish 27017:27017 mongo:7 mongod --replSet rs0 --bind_ip_all
+          for attempt in $(seq 1 30); do
+            : "$attempt"
+            if docker exec proxui-mongo-rs mongosh --quiet --eval 'db.adminCommand({ ping: 1 }).ok' | grep -q 1; then
+              break
+            fi
+            sleep 1
+          done
+          docker exec proxui-mongo-rs mongosh --quiet --eval 'rs.initiate({_id: "rs0", members: [{_id: 0, host: "127.0.0.1:27017"}]})'
+          for attempt in $(seq 1 30); do
+            : "$attempt"
+            if docker exec proxui-mongo-rs mongosh --quiet --eval 'rs.status().myState' | grep -q 1; then
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "MongoDB replica set did not elect a primary" >&2
+          exit 1
+
       - name: Build backend
         run: npm run build
 
       - name: Run backend tests
+        env:
+          MONGODB_TEST_URI: mongodb://127.0.0.1:27017/proxui-idempotency-test?replicaSet=rs0
         run: npm test -- --passWithNoTests
+
+      - name: Stop MongoDB replica set
+        if: always()
+        run: docker rm --force proxui-mongo-rs || true
 
   host-agent:
     name: Host agent - install, build and test
