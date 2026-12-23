@@ -401,6 +401,29 @@ describe('ProxmoxClient', () => {
     expect(putFailure).toHaveBeenCalledTimes(1)
   })
 
+  it('preserves the process-wide overload response for DELETE requests', async () => {
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    const request = vi.fn<typeof fetch>().mockImplementation(async () => {
+      await gate
+      return new Response(JSON.stringify({ data: { version: '8.3.0', release: '8.3', repoid: 'bounded' } }))
+    })
+    const clients = Array.from({ length: 160 }, () => new ProxmoxClient(credentials, request, 8_000, allowedCidrs))
+    const pending = clients.map((client) => client.getVersion())
+    const settled = Promise.allSettled(pending)
+    try {
+      while (request.mock.calls.length < 32) await new Promise((resolve) => setTimeout(resolve, 0))
+      const deleteClient = new ProxmoxClient(credentials, request, 8_000, allowedCidrs)
+      await expect(deleteClient.deleteGuestSnapshot('pve-1', 'qemu', 100, 'before-upgrade'))
+        .rejects.toMatchObject({ status: 503 })
+      expect(request).toHaveBeenCalledTimes(32)
+    } finally {
+      release()
+    }
+    const results = await settled
+    expect(results.every((result) => result.status === 'fulfilled')).toBe(true)
+  })
+
   it('sanitizes DELETE transport failures without retrying', async () => {
     const request = vi.fn<typeof fetch>().mockRejectedValue(new Error('socket detail 192.168.1.10 token-secret'))
     const client = new ProxmoxClient(credentials, request, 8_000, allowedCidrs)
