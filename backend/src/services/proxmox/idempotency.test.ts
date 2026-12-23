@@ -206,6 +206,64 @@ describe('Proxmox mutation idempotency primitives', () => {
     })
   })
 
+
+  it('does not dispatch when the durable reserved-to-dispatching write fails', async () => {
+    const created = record()
+    vi.mocked(ProxmoxMutation.updateOne).mockResolvedValue({ upsertedCount: 1 } as never)
+    vi.mocked(ProxmoxMutation.findOne).mockReturnValue(query(created) as never)
+    vi.mocked(ProxmoxMutation.findOneAndUpdate).mockRejectedValue(new Error('compare-and-set unavailable'))
+    const dispatch = vi.fn().mockResolvedValue({ responseStatus: 202, taskId: 'UPID:pve-1:abc' })
+
+    await expect(executeProxmoxMutation(scope, key, { action: 'start' }, dispatch))
+      .rejects.toThrow('compare-and-set unavailable')
+    expect(dispatch).not.toHaveBeenCalled()
+  })
+
+  it('turns a lost success receipt into unknown and blocks the same key from dispatching again', async () => {
+    const created = record()
+    const unknown = record({ state: 'unknown', errorCode: 'upstream_outcome_unknown' })
+    const receiptFailure = new Error('receipt database write failed')
+    vi.mocked(ProxmoxMutation.updateOne)
+      .mockResolvedValueOnce({ upsertedCount: 1 } as never)
+      .mockRejectedValueOnce(receiptFailure)
+      .mockResolvedValueOnce({ modifiedCount: 1 } as never)
+      .mockResolvedValueOnce({ upsertedCount: 0 } as never)
+    vi.mocked(ProxmoxMutation.findOne)
+      .mockReturnValueOnce(query(created) as never)
+      .mockReturnValueOnce(query(unknown) as never)
+    vi.mocked(ProxmoxMutation.findOneAndUpdate).mockReturnValue(query({ ...created, state: 'dispatching' }) as never)
+    const dispatch = vi.fn().mockResolvedValue({ responseStatus: 202, taskId: 'UPID:pve-1:abc' })
+
+    await expect(executeProxmoxMutation(scope, key, { action: 'start' }, dispatch)).rejects.toBe(receiptFailure)
+    await expect(reserveProxmoxMutation(scope, key, { action: 'start' }))
+      .resolves.toMatchObject({ kind: 'unknown', receipt: { state: 'unknown' } })
+    expect(dispatch).toHaveBeenCalledOnce()
+    expect(ProxmoxMutation.findOneAndUpdate).toHaveBeenCalledOnce()
+  })
+
+  it('keeps dispatching blocked when even the unknown-state write is unavailable', async () => {
+    const created = record()
+    const stillDispatching = record({ state: 'dispatching' })
+    const receiptFailure = new Error('receipt database write failed')
+    const unknownFailure = new Error('unknown-state database write failed')
+    vi.mocked(ProxmoxMutation.updateOne)
+      .mockResolvedValueOnce({ upsertedCount: 1 } as never)
+      .mockRejectedValueOnce(receiptFailure)
+      .mockRejectedValueOnce(unknownFailure)
+      .mockResolvedValueOnce({ upsertedCount: 0 } as never)
+    vi.mocked(ProxmoxMutation.findOne)
+      .mockReturnValueOnce(query(created) as never)
+      .mockReturnValueOnce(query(stillDispatching) as never)
+    vi.mocked(ProxmoxMutation.findOneAndUpdate).mockReturnValue(query({ ...created, state: 'dispatching' }) as never)
+    const dispatch = vi.fn().mockResolvedValue({ responseStatus: 202, taskId: 'UPID:pve-1:abc' })
+
+    await expect(executeProxmoxMutation(scope, key, { action: 'start' }, dispatch)).rejects.toBe(unknownFailure)
+    await expect(reserveProxmoxMutation(scope, key, { action: 'start' }))
+      .resolves.toMatchObject({ kind: 'in_progress', receipt: { state: 'dispatching' } })
+    expect(dispatch).toHaveBeenCalledOnce()
+    expect(ProxmoxMutation.findOneAndUpdate).toHaveBeenCalledOnce()
+  })
+
   it('fails closed on database reservation errors before reading or dispatching', async () => {
     vi.mocked(ProxmoxMutation.updateOne).mockRejectedValue(new Error('database unavailable'))
 
