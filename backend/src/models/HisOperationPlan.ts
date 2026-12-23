@@ -1,6 +1,6 @@
-import { Schema, model, models, type InferSchemaType } from 'mongoose'
+import mongoose, { type InferSchemaType } from 'mongoose'
 
-const journalSchema = new Schema({
+const journalSchema = new mongoose.Schema({
   at: { type: Date, required: true },
   actorId: { type: Schema.Types.ObjectId, required: true },
   event: { type: String, enum: ['created', 'approved', 'rejected', 'cancelled', 'execution-blocked'], required: true },
@@ -8,7 +8,7 @@ const journalSchema = new Schema({
   digest: { type: String, required: true, match: /^[a-f0-9]{64}$/ },
 }, { _id: false, versionKey: false })
 
-const hisOperationPlanSchema = new Schema({
+const hisOperationPlanSchema = new mongoose.Schema({
   ownerId: { type: Schema.Types.ObjectId, required: true },
   serverId: { type: Schema.Types.ObjectId, ref: 'ServerConnection', required: true },
   intentId: { type: String, required: true, maxlength: 64 },
@@ -33,5 +33,5 @@ hisOperationPlanSchema.index({ lockKey: 1 }, { unique: true, sparse: true })
 hisOperationPlanSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 })
 
 export type HisOperationPlanDocument = InferSchemaType<typeof hisOperationPlanSchema>
-export const HisOperationPlan = models.HisOperationPlan
-  || model('HisOperationPlan', hisOperationPlanSchema)
+export const HisOperationPlan = mongoose.models.HisOperationPlan
+  || mongoose.model('HisOperationPlan', hisOperationPlanSchema)
