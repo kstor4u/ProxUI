@@ -106,7 +106,7 @@ Restore procedure (destructive to the target database):
 4. Verify readiness, user login, server ownership boundaries, inventory reads and audit records.
 5. Keep the failed instance isolated until recovery is confirmed.
 
-A backup is not considered operationally valid until a restore drill succeeds and the resulting application passes the smoke checks.
+A backup is not considered operationally valid until a restore drill succeeds and the resulting application passes the smoke checks. CI exercises a local logical dump/restore path; production still requires scheduled encrypted off-host backups and an operator-led restore drill.
 
 ## 5. Encryption and credential recovery
 
