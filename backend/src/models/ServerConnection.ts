@@ -1,6 +1,6 @@
-import { Schema, model, models, type InferSchemaType } from 'mongoose'
+import mongoose, { type InferSchemaType } from 'mongoose'
 
-const serverConnectionSchema = new Schema({
+const serverConnectionSchema = new mongoose.Schema({
   ownerId: { type: Schema.Types.ObjectId, required: true, index: true },
   name: { type: String, required: true, trim: true, maxlength: 80 },
   baseUrl: { type: String, required: true, trim: true },
@@ -16,5 +16,5 @@ const serverConnectionSchema = new Schema({
 serverConnectionSchema.index({ ownerId: 1, baseUrl: 1 }, { unique: true })
 
 export type ServerConnectionDocument = InferSchemaType<typeof serverConnectionSchema>
-export const ServerConnection = models.ServerConnection
-  || model('ServerConnection', serverConnectionSchema)
+export const ServerConnection = mongoose.models.ServerConnection
+  || mongoose.model('ServerConnection', serverConnectionSchema)
