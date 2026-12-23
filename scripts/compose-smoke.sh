@@ -12,7 +12,7 @@ cleanup() {
     docker compose --env-file "$deployment_env" -f "$compose_file" logs --no-color backend frontend mongodb || true
   fi
   docker compose --env-file "$deployment_env" -f "$compose_file" down -v --remove-orphans || true
-  rm -f "$backend_env" "$deployment_env" "$root_dir/.compose-readiness.json" "$root_dir/.compose-backup.archive.gz" "$root_dir/.compose-admin.cookies" "$root_dir/.compose-user.cookies" "$root_dir/.compose-api-response.json" "$root_dir/.catalog-runner.key" "$root_dir/.catalog-runner.pub" "$root_dir/.catalog-signing-payload.json" "$root_dir/.catalog-signature.bin"
+  rm -f "$backend_env" "$deployment_env" "$root_dir/.compose-readiness.json" "$root_dir/.compose-backup.archive.gz" "$root_dir/.compose-admin.cookies" "$root_dir/.compose-user.cookies" "$root_dir/.compose-cleanup.cookies" "$root_dir/.compose-api-response.json" "$root_dir/.catalog-runner.key" "$root_dir/.catalog-runner.pub" "$root_dir/.catalog-signing-payload.json" "$root_dir/.catalog-signature.bin"
   exit "$status"
 }
 trap cleanup EXIT
@@ -198,6 +198,45 @@ status="$(curl --silent --show-error --output "$response_file" --write-out '%{ht
   "$api/users")"
 [[ "$status" == "201" ]] || { echo "User creation failed: HTTP $status" >&2; cat "$response_file"; exit 1; }
 
+# Create a second administrator with owned secrets and Proxmox state, then erase it.
+cleanup_admin_email="cleanup-owner@proxui.test"
+cleanup_admin_password="$(openssl rand -hex 24)"
+cleanup_cookie="$root_dir/.compose-cleanup.cookies"
+status="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' \
+  --cookie-jar "$admin_cookie" --cookie "$admin_cookie" -H "$origin_header" -H "$csrf_header" \
+  -H 'Content-Type: application/json' --data "$(jq -cn --arg email "$cleanup_admin_email" --arg password "$cleanup_admin_password" '{email:$email,password:$password,role:"admin"}')" \
+  "$api/users")"
+[[ "$status" == "201" ]] || { echo "Cleanup administrator creation failed: HTTP $status" >&2; cat "$response_file"; exit 1; }
+cleanup_owner_id="$(jq -r '.user.id' "$response_file")"
+status="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' \
+  --cookie-jar "$cleanup_cookie" --cookie "$cleanup_cookie" -H "$origin_header" -H "$csrf_header" \
+  -H 'Content-Type: application/json' --data "$(jq -cn --arg email "$cleanup_admin_email" --arg password "$cleanup_admin_password" '{email:$email,password:$password}')" \
+  "$api/auth/login")"
+[[ "$status" == "200" ]] || { echo "Cleanup administrator login failed: HTTP $status" >&2; cat "$response_file"; exit 1; }
+cleanup_token_secret="$(openssl rand -hex 24)"
+status="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' \
+  --cookie-jar "$cleanup_cookie" --cookie "$cleanup_cookie" -H "$origin_header" -H "$csrf_header" \
+  -H 'Content-Type: application/json' --data "$(jq -cn --arg secret "$cleanup_token_secret" '{name:"CI deletion owner",baseUrl:"https://10.254.254.1:8006",username:"root@pam",tokenId:"ci-cleanup",tokenSecret:$secret}')" \
+  "$api/proxmox/servers")"
+[[ "$status" == "201" ]] || { echo "Cleanup owner Proxmox record creation failed: HTTP $status" >&2; cat "$response_file"; exit 1; }
+status="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' \
+  --cookie-jar "$cleanup_cookie" --cookie "$cleanup_cookie" -H "$origin_header" -H "$csrf_header" \
+  -H 'Content-Type: application/json' --data "$(jq -cn --arg value "$cleanup_token_secret" '{name:"CI deletion secret",value:$value}')" \
+  "$api/catalog/secrets")"
+[[ "$status" == "201" ]] || { echo "Cleanup owner secret creation failed: HTTP $status" >&2; cat "$response_file"; exit 1; }
+cleanup_secret_ref="$(jq -r '.secret.secretRef' "$response_file")"
+status="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' \
+  --cookie-jar "$admin_cookie" --cookie "$admin_cookie" -H "$origin_header" -H "$csrf_header" -X DELETE \
+  "$api/users/$cleanup_owner_id")"
+[[ "$status" == "204" ]] || { echo "Owner data erasure failed: HTTP $status" >&2; cat "$response_file"; exit 1; }
+docker compose --env-file "$deployment_env" -f "$compose_file" exec -T mongodb mongosh --quiet --eval "const ownerId = ObjectId('$cleanup_owner_id'); const dbx = db.getSiblingDB('proxos'); if (dbx.serverconnections.findOne({ownerId}) || dbx.applicationsecrets.findOne({ownerId}) || dbx.proxmoxtasks.findOne({ownerId})) quit(1)"
+curl --fail --silent --show-error --cookie "$admin_cookie" "$api/users" | jq -e --arg id "$cleanup_owner_id" '.users | all(.[]; .id != $id)' >/dev/null
+status="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' \
+  --cookie-jar "$cleanup_cookie" --cookie "$cleanup_cookie" -H "$origin_header" -H "$csrf_header" \
+  -H 'Content-Type: application/json' --data "$(jq -cn --arg email "$cleanup_admin_email" --arg password "$cleanup_admin_password" '{email:$email,password:$password}')" \
+  "$api/auth/login")"
+[[ "$status" == "401" ]] || { echo "Deleted account could still authenticate: HTTP $status" >&2; exit 1; }
+
 status="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' \
   --cookie-jar "$admin_cookie" --cookie "$admin_cookie" -H "$origin_header" -H "$csrf_header" \
   -H 'Content-Type: application/json' --data "$(jq -cn --arg secret "$proxmox_token_secret" '{name:"CI owner isolation",baseUrl:"https://10.254.254.1:8006",username:"root@pam",tokenId:"ci",tokenSecret:$secret}')" \
@@ -288,5 +327,5 @@ status="$(curl --silent --show-error --output "$response_file" --write-out '%{ht
 [[ "$status" == "404" ]] || { echo "Cross-owner deployment preview was not hidden: HTTP $status" >&2; exit 1; }
 
 echo "Compose and API e2e smoke passed: auth, owner isolation, signed catalog trust, encrypted Proxmox and application secrets, secret revocation and cross-owner preview rejection."
-rm -f "$root_dir/.compose-readiness.json" "$root_dir/.compose-admin.cookies" "$root_dir/.compose-user.cookies" "$root_dir/.compose-api-response.json" "$root_dir/.catalog-runner.key" "$root_dir/.catalog-runner.pub" "$root_dir/.catalog-signing-payload.json" "$root_dir/.catalog-signature.bin"
+rm -f "$root_dir/.compose-readiness.json" "$root_dir/.compose-admin.cookies" "$root_dir/.compose-user.cookies" "$root_dir/.compose-cleanup.cookies" "$root_dir/.compose-api-response.json" "$root_dir/.catalog-runner.key" "$root_dir/.catalog-runner.pub" "$root_dir/.catalog-signing-payload.json" "$root_dir/.catalog-signature.bin"
 
