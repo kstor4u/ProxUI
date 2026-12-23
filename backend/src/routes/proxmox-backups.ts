@@ -11,6 +11,7 @@ import { HisBackupVerification } from '../models/HisBackupVerification.js'
 import { buildHisBackupEvidenceExport } from '../services/his/backup-evidence-export.js'
 import { decryptSecret } from '../services/security/crypto.js'
 import { ProxmoxApiError, ProxmoxClient, type ProxmoxGuestType } from '../services/proxmox/client.js'
+import { isProxmoxOverload, proxmoxRouteErrorStatus } from '../services/proxmox/http-error.js'
 import { recordAuditEvent } from '../services/audit/record.js'
 
 export const proxmoxBackupsRouter = Router()
@@ -79,7 +80,8 @@ proxmoxBackupsRouter.get('/servers/:id/guests/:node/:type/:vmid/backups', asyncH
       try {
         const backups = await target.client.getGuestBackups(req.params.node, target.guestType, target.vmid, storage.storage)
         return backups.map((backup) => publicBackup(backup, storage.storage)).filter((backup) => backup.volid.length > 0)
-      } catch {
+      } catch (error) {
+        if (isProxmoxOverload(error)) throw error
         return []
       }
     }))
@@ -89,7 +91,7 @@ proxmoxBackupsRouter.get('/servers/:id/guests/:node/:type/:vmid/backups', asyncH
       backups: results.flat().sort((a, b) => (b.ctime ?? 0) - (a.ctime ?? 0)),
     })
   } catch (error) {
-    const status = error && typeof error === 'object' && 'status' in error ? Number(error.status) : 502
+    const status = proxmoxRouteErrorStatus(error)
     res.status(status).json({ error: error instanceof Error ? error.message : 'Sauvegardes indisponibles.' })
   }
 }))
@@ -170,8 +172,8 @@ proxmoxBackupsRouter.post('/servers/:id/guests/:node/:type/:vmid/backups', requi
     const trackingWarning = await registerBackupTask(req, target, taskId, 'backup-create', target.vmid, { storage: storage.storage })
     res.status(202).json({ accepted: true, taskId, action: 'backup-create', trackingWarning })
   } catch (error) {
-    const status = error && typeof error === 'object' && 'status' in error ? Number(error.status) : 502
-    res.status(status >= 400 && status < 500 ? status : 502).json({
+    const status = proxmoxRouteErrorStatus(error)
+    res.status(status).json({
       error: error instanceof Error ? error.message : 'Création de sauvegarde impossible.',
     })
   }
@@ -205,8 +207,8 @@ proxmoxBackupsRouter.post('/servers/:id/guests/:node/:type/:vmid/backups/restore
     })
     res.status(202).json({ accepted: true, taskId, action: 'backup-restore', targetVmid: parsed.data.targetVmid, trackingWarning })
   } catch (error) {
-    const status = error && typeof error === 'object' && 'status' in error ? Number(error.status) : 502
-    res.status(status >= 400 && status < 500 ? status : 502).json({
+    const status = proxmoxRouteErrorStatus(error)
+    res.status(status).json({
       error: error instanceof Error ? error.message : 'Restauration de sauvegarde impossible.',
     })
   }

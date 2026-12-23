@@ -9,6 +9,7 @@ import { ServerConnection } from '../models/ServerConnection.js'
 import { ProxmoxTask } from '../models/ProxmoxTask.js'
 import { decryptSecret } from '../services/security/crypto.js'
 import { ProxmoxApiError, ProxmoxClient } from '../services/proxmox/client.js'
+import { isProxmoxOverload, proxmoxRouteErrorStatus } from '../services/proxmox/http-error.js'
 import { recordAuditEvent } from '../services/audit/record.js'
 
 export const proxmoxProvisioningRouter = Router()
@@ -86,10 +87,10 @@ proxmoxProvisioningRouter.get('/servers/:id/nodes/:node/provisioning-options', a
     const isoStorages = usable.filter(s => s.content!.split(',').includes('iso')).map(s => ({ storage: s.storage, content: s.content }))
     const [templateResults, isoResults] = await Promise.all([
       Promise.all(templateStorages.map(async s => {
-        try { return await client.getStorageContent(node, s.storage, 'vztmpl') } catch { return [] }
+        try { return await client.getStorageContent(node, s.storage, 'vztmpl') } catch (error) { if (isProxmoxOverload(error)) throw error; return [] }
       })),
       Promise.all(isoStorages.map(async s => {
-        try { return await client.getStorageContent(node, s.storage, 'iso') } catch { return [] }
+        try { return await client.getStorageContent(node, s.storage, 'iso') } catch (error) { if (isProxmoxOverload(error)) throw error; return [] }
       })),
     ])
     const templates = templateResults.flat().filter(item => typeof item.volid === 'string' && /^([A-Za-z0-9][A-Za-z0-9._-]{0,63}):vztmpl\/[A-Za-z0-9._+/-]{1,220}\.tar\.(?:gz|zst|xz)$/.test(item.volid))
@@ -97,8 +98,8 @@ proxmoxProvisioningRouter.get('/servers/:id/nodes/:node/provisioning-options', a
     res.setHeader('Cache-Control', 'no-store')
     res.json({ diskStorages, templateStorages: templateStorages.map(s => ({ storage: s.storage })), templates: templates.map(t => ({ volid: t.volid, size: t.size })), isoStorages: isoStorages.map(s => ({ storage: s.storage })), isos: isos.map(t => ({ volid: t.volid, size: t.size })) })
   } catch (error) {
-    const status = error && typeof error === 'object' && 'status' in error ? Number(error.status) : 502
-    res.status(status >= 400 && status < 500 ? status : 502).json({ error: error instanceof Error ? error.message : 'Options de création indisponibles.' })
+    const status = proxmoxRouteErrorStatus(error)
+    res.status(status).json({ error: error instanceof Error ? error.message : 'Options de création indisponibles.' })
   }
 }))
 
@@ -125,8 +126,8 @@ proxmoxProvisioningRouter.post('/servers/:id/guests/qemu', requireAdmin, asyncHa
     const trackingWarning = await registerCreation(req, connection, data.node, 'qemu', data.vmid, taskId)
     res.status(202).json({ accepted: true, taskId, vmid: data.vmid, action: 'create', trackingWarning })
   } catch (error) {
-    const status = error && typeof error === 'object' && 'status' in error ? Number(error.status) : 502
-    res.status(status >= 400 && status < 500 ? status : 502).json({ error: error instanceof Error ? error.message : 'Création de VM impossible.' })
+    const status = proxmoxRouteErrorStatus(error)
+    res.status(status).json({ error: error instanceof Error ? error.message : 'Création de VM impossible.' })
   }
 }))
 
@@ -149,7 +150,7 @@ proxmoxProvisioningRouter.post('/servers/:id/guests/lxc', requireAdmin, asyncHan
     const trackingWarning = await registerCreation(req, connection, data.node, 'lxc', data.vmid, taskId)
     res.status(202).json({ accepted: true, taskId, vmid: data.vmid, action: 'create', trackingWarning })
   } catch (error) {
-    const status = error && typeof error === 'object' && 'status' in error ? Number(error.status) : 502
-    res.status(status >= 400 && status < 500 ? status : 502).json({ error: error instanceof Error ? error.message : 'Création de conteneur impossible.' })
+    const status = proxmoxRouteErrorStatus(error)
+    res.status(status).json({ error: error instanceof Error ? error.message : 'Création de conteneur impossible.' })
   }
 }))

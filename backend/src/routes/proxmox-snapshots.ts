@@ -9,6 +9,7 @@ import { ServerConnection } from '../models/ServerConnection.js'
 import { ProxmoxTask } from '../models/ProxmoxTask.js'
 import { decryptSecret } from '../services/security/crypto.js'
 import { ProxmoxApiError, ProxmoxClient, type ProxmoxGuestType } from '../services/proxmox/client.js'
+import { isProxmoxOverload, proxmoxRouteErrorStatus } from '../services/proxmox/http-error.js'
 import { recordAuditEvent } from '../services/audit/record.js'
 
 export const proxmoxSnapshotsRouter = Router()
@@ -55,7 +56,7 @@ proxmoxSnapshotsRouter.get('/servers/:id/guests/:node/:type/:vmid/snapshots', as
       parent: snapshot.parent,
     })) })
   } catch (error) {
-    const status = error && typeof error === 'object' && 'status' in error ? Number(error.status) : 502
+    const status = proxmoxRouteErrorStatus(error)
     res.status(status).json({ error: error instanceof Error ? error.message : 'Snapshots indisponibles.' })
   }
 }))
@@ -97,7 +98,7 @@ async function runSnapshotMutation(
     })
     res.status(202).json({ accepted: true, taskId, action, snapshotName, trackingWarning })
   } catch (error) {
-    const status = error instanceof ProxmoxApiError && error.status ? 502 : 502
+    const status = proxmoxRouteErrorStatus(error)
     res.status(status).json({ error: error instanceof ProxmoxApiError ? error.message : 'Opération de snapshot impossible.' })
   }
 }
