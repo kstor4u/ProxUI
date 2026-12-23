@@ -39,6 +39,7 @@ Download all release assets into one directory and run `bash scripts/verify-rele
 Do not deploy merely because the release workflow succeeded. Before production:
 
 - Complete the independent security review and record findings/accepted risks.
+- Review the [Proxmox support matrix](PROXMOX_SUPPORT_MATRIX_V1.md); publish exact certified Proxmox builds only when a release-specific validation record is attached.
 - Complete clean-install, supported-upgrade, rollback and MongoDB restore drills on a disposable environment.
 - Review the exact release digests, configuration changes, migration behavior, backup freshness and rollback plan.
 - Confirm the Proxmox target ranges and ingress/egress firewall rules.
