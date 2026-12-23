@@ -1,7 +1,7 @@
-import { Schema, model, models, type InferSchemaType } from 'mongoose'
+import mongoose, { type InferSchemaType } from 'mongoose'
 
-const hisAdapterRequestNonceSchema = new Schema({
-  ownerId: { type: Schema.Types.ObjectId, required: true, immutable: true },
+const hisAdapterRequestNonceSchema = new mongoose.Schema({
+  ownerId: { type: mongoose.Schema.Types.ObjectId, required: true, immutable: true },
   protocolVersion: { type: Number, enum: [2], required: true, immutable: true },
   requestId: { type: String, required: true, immutable: true, match: /^[0-9a-f-]{36}$/ },
   adapterId: { type: String, required: true, immutable: true, maxlength: 96, match: /^[a-z0-9][a-z0-9.-]{0,95}$/ },
@@ -23,5 +23,5 @@ hisAdapterRequestNonceSchema.index({ ownerId: 1, nonce: 1 }, { unique: true })
 hisAdapterRequestNonceSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 })
 
 export type HisAdapterRequestNonceDocument = InferSchemaType<typeof hisAdapterRequestNonceSchema>
-export const HisAdapterRequestNonce = models.HisAdapterRequestNonce
-  || model('HisAdapterRequestNonce', hisAdapterRequestNonceSchema)
+export const HisAdapterRequestNonce = mongoose.models.HisAdapterRequestNonce
+  || mongoose.model('HisAdapterRequestNonce', hisAdapterRequestNonceSchema)
