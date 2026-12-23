@@ -12,7 +12,7 @@ cleanup() {
     docker compose --env-file "$deployment_env" -f "$compose_file" logs --no-color backend frontend mongodb || true
   fi
   docker compose --env-file "$deployment_env" -f "$compose_file" down -v --remove-orphans || true
-  rm -f "$backend_env" "$deployment_env" "$root_dir/.compose-readiness.json"
+  rm -f "$backend_env" "$deployment_env" "$root_dir/.compose-readiness.json" "$root_dir/.compose-backup.archive.gz"
   exit "$status"
 }
 trap cleanup EXIT
@@ -85,6 +85,17 @@ docker compose --env-file "$deployment_env" -f "$compose_file" exec -T mongodb m
 
 # Confirm database writes survive an outage and automatic reconnection.
 docker compose --env-file "$deployment_env" -f "$compose_file" exec -T mongodb mongosh --quiet --eval "db.getSiblingDB('proxos').runtime_smoke.insertOne({_id: 'ci-smoke'}).acknowledged"
+
+# Exercise the documented database-aware backup and restore path.
+umask 077
+docker compose --env-file "$deployment_env" -f "$compose_file" exec -T mongodb mongodump --db proxos --archive --gzip > "$root_dir/.compose-backup.archive.gz"
+if [[ ! -s "$root_dir/.compose-backup.archive.gz" ]]; then
+  echo "MongoDB backup archive is empty." >&2
+  exit 1
+fi
+docker compose --env-file "$deployment_env" -f "$compose_file" exec -T mongodb mongosh --quiet --eval "db.getSiblingDB('proxos').runtime_smoke.drop()"
+docker compose --env-file "$deployment_env" -f "$compose_file" exec -T mongodb mongorestore --drop --gzip --archive < "$root_dir/.compose-backup.archive.gz"
+docker compose --env-file "$deployment_env" -f "$compose_file" exec -T mongodb mongosh --quiet --eval "if (!db.getSiblingDB('proxos').runtime_smoke.findOne({_id: 'ci-smoke'})) quit(1); const migration = db.getSiblingDB('proxos').schema_migrations.findOne({id: '2026-12-23-001-model-indexes'}); if (!migration || migration.checksum !== '5ec31128c7397a5956912ac92a7163ef038f55a05d8665d489a92c45d9b2741e') quit(1)"
 docker compose --env-file "$deployment_env" -f "$compose_file" stop mongodb
 
 unavailable=0
@@ -124,5 +135,5 @@ if grep -Eiq 'SESSION_SECRET|PROXOS_ENCRYPTION_KEY|mongodb://' "$root_dir/.compo
   exit 1
 fi
 
-echo "Compose runtime smoke passed: frontend, backend liveness, MongoDB indexes, migration checksum/idempotency, outage detection, reconnection and data persistence."
+echo "Compose runtime smoke passed: frontend, backend liveness, MongoDB indexes, migration checksum/idempotency, database backup/restore, outage detection, reconnection and data persistence."
 rm -f "$root_dir/.compose-readiness.json"
