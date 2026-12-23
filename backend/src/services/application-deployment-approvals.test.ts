@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { findOne, findOneAndUpdate, livePreview, revalidate, appendEvent } = vi.hoisted(() => ({
-  findOne: vi.fn(), findOneAndUpdate: vi.fn(), livePreview: vi.fn(), revalidate: vi.fn(), appendEvent: vi.fn(),
+const { findOne, findOneAndUpdate, updateOne, livePreview, revalidate, appendEvent } = vi.hoisted(() => ({
+  findOne: vi.fn(), findOneAndUpdate: vi.fn(), updateOne: vi.fn(), livePreview: vi.fn(), revalidate: vi.fn(), appendEvent: vi.fn(),
 }))
 vi.mock('../models/ApplicationDeploymentPlan.js', () => ({
-  ApplicationDeploymentPlan: { findOne, findOneAndUpdate },
+  ApplicationDeploymentPlan: { findOne, findOneAndUpdate, updateOne },
 }))
 vi.mock('./application-deployment-live-preview.js', () => ({ createLiveApplicationDeploymentPreview: livePreview }))
 vi.mock('./application-deployment-plans.js', () => ({ revalidateApplicationDeploymentPlan: revalidate }))
@@ -83,6 +83,63 @@ describe('application deployment approval', () => {
       { new: true, runValidators: true },
     )
     expect(appendEvent).toHaveBeenCalledWith(expect.objectContaining({ type: 'preview.revoked', planDigest: digest }))
+  })
+
+  it('does not disclose or revalidate a plan owned by another account', async () => {
+    findOne.mockReturnValue(query(null))
+    await expect(approveApplicationDeploymentPlan({
+      ownerId, actorId, planId, expectedPlanDigest: digest, confirmation: 'APPROVE ' + digest,
+      parameters: {}, allowedCidrs: [], now,
+    })).rejects.toMatchObject({ code: 'not_found' })
+    expect(findOne).toHaveBeenCalledWith({ _id: planId, ownerId })
+    expect(livePreview).not.toHaveBeenCalled()
+    expect(findOneAndUpdate).not.toHaveBeenCalled()
+  })
+
+  it('does not revoke a plan owned by another account', async () => {
+    findOne.mockReturnValue(query(null))
+    await expect(revokeApplicationDeploymentPlanApproval({
+      ownerId, actorId, planId, expectedPlanDigest: digest, confirmation: 'REVOKE ' + digest, now,
+    })).rejects.toMatchObject({ code: 'not_found' })
+    expect(findOne).toHaveBeenCalledWith({ _id: planId, ownerId })
+    expect(findOneAndUpdate).not.toHaveBeenCalled()
+    expect(appendEvent).not.toHaveBeenCalled()
+  })
+
+  it('does not overwrite a concurrent approval or append a false approval event', async () => {
+    findOne.mockReturnValue(query(stored()))
+    livePreview.mockResolvedValue({
+      preview: { planDigest: digest, readyForReview: true },
+      freshness: {
+        templateDigest: 'b'.repeat(64), catalogDigest: 'c'.repeat(64), inventoryDigest: 'd'.repeat(64),
+        policyDigest: 'e'.repeat(64), parameterDigest: 'f'.repeat(64),
+        target: { serverId: stored().preview.target.serverId, node: 'pve-1', guestType: 'lxc', guestId: 204 },
+      },
+    })
+    revalidate.mockResolvedValue({ canApprove: true, status: 'preview', staleReasons: [] })
+    findOneAndUpdate.mockReturnValue({
+      select: vi.fn().mockReturnThis(), lean: vi.fn().mockResolvedValue(null),
+    })
+    await expect(approveApplicationDeploymentPlan({
+      ownerId, actorId, planId, expectedPlanDigest: digest, confirmation: 'APPROVE ' + digest,
+      parameters: {}, allowedCidrs: [], now,
+    })).rejects.toMatchObject({ code: 'conflict' })
+    expect(appendEvent).not.toHaveBeenCalled()
+  })
+
+  it('does not revoke after another actor changes the approval state', async () => {
+    findOne.mockReturnValue(query({ ...stored(), status: 'approved', approvedDigest: digest }))
+    findOneAndUpdate.mockReturnValue({
+      select: vi.fn().mockReturnThis(), lean: vi.fn().mockResolvedValue(null),
+    })
+    await expect(revokeApplicationDeploymentPlanApproval({
+      ownerId, actorId, planId, expectedPlanDigest: digest, confirmation: 'REVOKE ' + digest, now,
+    })).rejects.toMatchObject({ code: 'conflict' })
+    expect(findOneAndUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ _id: planId, ownerId, status: 'approved', planDigest: digest, approvedDigest: digest }),
+      expect.any(Object), expect.any(Object),
+    )
+    expect(appendEvent).not.toHaveBeenCalled()
   })
 
   it('refuses approval when live evidence invalidates the plan', async () => {
