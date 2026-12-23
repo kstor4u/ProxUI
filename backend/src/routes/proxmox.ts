@@ -13,6 +13,7 @@ import { toPublicServerConnection } from '../services/proxmox/public-connection.
 import { ProxmoxTargetError, validateProxmoxBaseUrl } from '../services/proxmox/target.js'
 import { recordAuditEvent } from '../services/audit/record.js'
 import { collectNodeOverview, mapWithConcurrency, summarizeOverviewServer } from '../services/proxmox/overview.js'
+import { executeProxmoxMutation, getProxmoxMutationReceipt } from '../services/proxmox/idempotency.js'
 import type { AuditAction } from '../models/AuditLog.js'
 
 
@@ -266,36 +267,53 @@ proxmoxRouter.post('/servers/:id/guests/:node/:type/:vmid/actions', requireAdmin
   try {
     const tokenSecret = decryptSecret({ ciphertext: connection.encryptedTokenSecret, iv: connection.encryptionIv, authTag: connection.encryptionAuthTag })
     const client = new ProxmoxClient({ baseUrl: connection.baseUrl, username: connection.username, tokenId: connection.tokenId, tokenSecret }, fetch, 8_000, env.PROXMOX_ALLOWED_CIDRS)
-    const upid = await client.runGuestAction(req.params.node, guestTypeResult.data, vmid, action)
-    if (typeof upid !== 'string' || !/^UPID:[A-Za-z0-9._:@-]{1,240}$/.test(upid)) {
-      throw new ProxmoxApiError('Proxmox a renvoyé un identifiant de tâche invalide.')
-    }
-    let trackingWarning = false
-    try {
-      await ProxmoxTask.create({
-        notificationEligibleAt: new Date(),
-        ownerId: req.session.userId,
-        serverId: connection._id,
-        node: req.params.node,
-        taskId: upid,
-        guestType: guestTypeResult.data,
-        vmid,
-        action,
-        status: 'running',
-      })
-    } catch {
-      // The remote action is already accepted. Do not report it as failed just
-      // because local task tracking could not be persisted.
-      trackingWarning = true
-    }
-    await recordAuditEvent(req, {
-      action: auditAction,
-      targetType: 'guest',
-      targetId: String(vmid),
-      targetLabel: req.params.node + '/' + guestTypeResult.data + '/' + vmid,
-      details: { serverId: String(connection._id), taskId: upid },
+    const execution = await executeProxmoxMutation({
+      ownerId: String(req.session.userId),
+      serverId: String(connection._id),
+      route: 'POST /servers/:id/guests/:node/:type/:vmid/actions',
+      operation: 'guest.' + action,
+      target: { node: req.params.node, guestType: guestTypeResult.data, guestId: vmid },
+    }, req.get('Idempotency-Key'), { action }, async () => {
+      const taskId = await client.runGuestAction(req.params.node, guestTypeResult.data, vmid, action)
+      if (typeof taskId !== 'string' || !/^UPID:[A-Za-z0-9._:@-]{1,240}$/.test(taskId)) {
+        throw new ProxmoxApiError('Proxmox a renvoyé un identifiant de tâche invalide.')
+      }
+      return { responseStatus: 202, taskId }
     })
-    res.status(202).json({ accepted: true, taskId: upid, action, trackingWarning })
+    if (execution.kind === 'conflict') { res.status(409).json({ error: 'Cette clé d’idempotence est déjà liée à une autre mutation.' }); return }
+    if (execution.kind === 'unknown') { res.status(409).json({ error: 'Résultat distant indéterminé : réconciliation requise.', operationId: execution.receipt.operationId, state: 'unknown' }); return }
+    if (execution.kind === 'in_progress') { res.status(202).json({ accepted: false, inProgress: true, operationId: execution.receipt.operationId }); return }
+    if (execution.kind === 'replay' && execution.receipt.state === 'rejected') {
+      res.status(execution.receipt.responseStatus ?? 409).json({ error: 'La tentative précédente a été rejetée.', operationId: execution.receipt.operationId }); return
+    }
+    const taskId = execution.receipt.taskId
+    if (!taskId) throw new ProxmoxApiError('Le reçu de mutation ne contient pas de tâche.')
+    let trackingWarning = execution.kind !== 'completed'
+    if (execution.kind === 'completed') {
+      try {
+        await ProxmoxTask.create({
+          notificationEligibleAt: new Date(),
+          ownerId: req.session.userId,
+          serverId: connection._id,
+          node: req.params.node,
+          taskId,
+          guestType: guestTypeResult.data,
+          vmid,
+          action,
+          status: 'running',
+        })
+      } catch {
+        trackingWarning = true
+      }
+      await recordAuditEvent(req, {
+        action: auditAction,
+        targetType: 'guest',
+        targetId: String(vmid),
+        targetLabel: req.params.node + '/' + guestTypeResult.data + '/' + vmid,
+        details: { serverId: String(connection._id), taskId, operationId: execution.receipt.operationId },
+      })
+    }
+    res.status(execution.receipt.responseStatus ?? 202).json({ accepted: true, taskId, action, trackingWarning, operationId: execution.receipt.operationId })
   } catch (error) {
     const message = error instanceof ProxmoxApiError ? error.message : 'Impossible d’exécuter cette action Proxmox.'
     res.status(proxmoxUpstreamErrorStatus(error)).json({ error: message })
@@ -409,13 +427,27 @@ proxmoxRouter.put('/servers/:id/guests/:node/:type/:vmid/config', requireAdmin, 
     const guest = guests.find(item => item.vmid === Number(req.params.vmid))
     if (!guest) { res.status(404).json({ error: 'Machine introuvable sur ce nœud.' }); return }
     if (guest.status !== 'stopped') { res.status(409).json({ error: 'La machine doit être arrêtée avant toute modification.' }); return }
-    await client.updateGuestConfig(req.params.node, type, Number(req.params.vmid), parsed.data)
-    await recordAuditEvent(req, {
-      action: 'proxmox.guest.config.update', targetType: 'guest', targetId: req.params.vmid,
-      targetLabel: req.params.node + '/' + type + '/' + req.params.vmid,
-      details: { serverId: String(connection._id), fields: Object.keys(parsed.data).join(',') },
+    const vmid = Number(req.params.vmid)
+    const execution = await executeProxmoxMutation({
+      ownerId: String(req.session.userId), serverId: String(connection._id),
+      route: 'PUT /servers/:id/guests/:node/:type/:vmid/config', operation: 'guest.config.update',
+      target: { node: req.params.node, guestType: type, guestId: vmid },
+    }, req.get('Idempotency-Key'), parsed.data, async () => {
+      await client.updateGuestConfig(req.params.node, type, vmid, parsed.data)
+      return { responseStatus: 200 }
     })
-    res.status(200).json({ updated: true })
+    if (execution.kind === 'conflict') { res.status(409).json({ error: 'Cette clé d’idempotence est déjà liée à une autre mutation.' }); return }
+    if (execution.kind === 'unknown') { res.status(409).json({ error: 'Résultat distant indéterminé : réconciliation requise.', operationId: execution.receipt.operationId, state: 'unknown' }); return }
+    if (execution.kind === 'in_progress') { res.status(202).json({ accepted: false, inProgress: true, operationId: execution.receipt.operationId }); return }
+    if (execution.kind === 'replay' && execution.receipt.state === 'rejected') { res.status(execution.receipt.responseStatus ?? 409).json({ error: 'La tentative précédente a été rejetée.', operationId: execution.receipt.operationId }); return }
+    if (execution.kind === 'completed') {
+      await recordAuditEvent(req, {
+        action: 'proxmox.guest.config.update', targetType: 'guest', targetId: req.params.vmid,
+        targetLabel: req.params.node + '/' + type + '/' + req.params.vmid,
+        details: { serverId: String(connection._id), fields: Object.keys(parsed.data).join(','), operationId: execution.receipt.operationId },
+      })
+    }
+    res.status(execution.receipt.responseStatus ?? 200).json({ updated: true, operationId: execution.receipt.operationId })
   } catch (error) {
     res.status(proxmoxMutationErrorStatus(error)).json({ error: error instanceof Error ? error.message : 'Modification de configuration impossible.' })
   }
