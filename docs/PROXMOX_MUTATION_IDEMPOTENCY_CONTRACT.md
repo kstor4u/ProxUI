@@ -35,7 +35,7 @@ A process restart must never turn `dispatching` or `unknown` into permission to 
 - Same key + same digest + `unknown`: return an explicit outcome-unknown response and require reconciliation; do not retry.
 - Same key + same digest + `rejected`: return the stored definitive result; a new deliberate attempt requires a new key.
 - Same key + different digest: return 409.
-- Missing key on a mutation route: reject before any upstream request once this contract is enabled.
+- Missing key on a mutation route: reject before any upstream request.
 
 A duplicate request must never wait indefinitely for the first attempt. Responses must expose a stable operation ID and current state without leaking upstream credentials or raw exception details.
 
@@ -65,7 +65,7 @@ A database restore can roll the ledger back behind the actual Proxmox state. Aft
 3. Process interruption at every boundary (before dispatch, during transport, after upstream success but before local persistence) fails closed.
 4. Database uniqueness conflicts, transient database failures and unavailable receipt persistence never trigger a second upstream dispatch.
 5. Owner and server scopes cannot read or replay another principal's receipt.
-6. Retention and key-expiry rules cannot permit a delayed duplicate to become a fresh mutation.
+6. Receipts have no TTL and remain until owner deletion; a delayed duplicate can never become a fresh mutation through automatic expiry.
 7. Every mutation family (create, lifecycle, config, network, resize, snapshot, backup and restore) uses the same reservation and receipt boundary.
 8. No automatic retry is enabled merely because a local receipt exists; replay returns the recorded receipt only.
 
@@ -75,10 +75,10 @@ The implementation adds the durable MongoDB receipt model and a dedicated startu
 
 The Proxmox guest lifecycle, config, disk resize, network, VM/LXC create, snapshot create/delete/rollback, backup create and backup restore routes are connected to that ledger. An owner-scoped receipt lookup endpoint, owner-deletion cleanup and browser-side key retention across ambiguous responses are implemented.
 
-This is not yet a release-complete guarantee. Unit fault-injection tests now cover failed reservation/CAS writes, ambiguous upstream outcomes, success-receipt persistence failures and failure to persist the unknown state. The remaining gates are MongoDB replica-set concurrency tests, real process restart/kill integration at every dispatch/persistence boundary, an explicit receipt reconciliation workflow, database-restore continuity enforcement and independent review of all mutation entry points. Automatic retry and replay of the upstream mutation remain disabled; a duplicate key returns the stored receipt or an in-progress/unknown state only.
+This is not yet a release-complete guarantee. Unit fault-injection tests now cover failed reservation/CAS writes, ambiguous upstream outcomes, success-receipt persistence failures and failure to persist the unknown state. A CI integration suite now exercises concurrent reservations against a real single-member MongoDB replica set (24 identical requests, one dispatch winner). Remaining gates are multi-node/failover behavior where required by the production topology, real process restart/kill integration at every dispatch/persistence boundary, an explicit receipt reconciliation workflow, database-restore continuity enforcement and independent review of all mutation entry points. Automatic retry and replay of the upstream mutation remain disabled; a duplicate key returns the stored receipt or an in-progress/unknown state only.
 
 ## Current safety behavior
 
-The Proxmox client deliberately performs one network attempt per call. Regression tests cover the supported mutation methods and assert that an upstream HTTP 503 produces one request only. This is a no-retry guarantee, **not** an end-to-end idempotency guarantee.
+The Proxmox client deliberately performs one network attempt per call. Regression tests cover the supported mutation methods and assert that an upstream HTTP 503 produces one request only. The no-retry rule by itself is not an end-to-end idempotency guarantee; the durable receipt layer is partially integrated and still awaits crash, restore and independent-review evidence.
 
 Do not enable automatic retry, a second upstream dispatch, or background resubmission until durable reservation, receipt persistence, replica-set concurrency, real crash-boundary tests and reconciliation are complete and independently reviewed. Receipt-only duplicate handling must remain in place.
