@@ -270,4 +270,28 @@ describe('ProxmoxClient', () => {
       allowedCidrs,
     )).toThrow('identifiants API Proxmox sont invalides')
   })
+  it('fails closed on transient server errors without retrying a possibly mutating request', async () => {
+    const request = vi.fn<typeof fetch>().mockResolvedValue(new Response('unavailable', { status: 503 }))
+    const client = new ProxmoxClient(credentials, request, 8_000, allowedCidrs)
+    await expect(client.getVersion()).rejects.toMatchObject({ name: 'ProxmoxApiError', status: 503 })
+    expect(request).toHaveBeenCalledTimes(1)
+  })
+
+  it('maps network disconnects to a sanitized connection error and never leaks transport details', async () => {
+    const request = vi.fn<typeof fetch>().mockRejectedValue(new Error('socket hang up at 192.168.1.10 with token-secret'))
+    const client = new ProxmoxClient(credentials, request, 8_000, allowedCidrs)
+    await expect(client.getVersion()).rejects.toThrow('Connexion au serveur Proxmox impossible.')
+    await expect(client.getVersion()).rejects.not.toThrow(/192\\.168|token-secret|socket hang up/)
+  })
+
+  it('rejects malformed JSON and missing data without retrying', async () => {
+    const request = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response('{not-json'))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ result: { version: '8.4.0' } })))
+    const client = new ProxmoxClient(credentials, request, 8_000, allowedCidrs)
+    await expect(client.getVersion()).rejects.toThrow('Réponse JSON Proxmox invalide.')
+    await expect(client.getVersion()).rejects.toThrow('La réponse Proxmox ne contient pas de données.')
+    expect(request).toHaveBeenCalledTimes(2)
+  })
+
 })
