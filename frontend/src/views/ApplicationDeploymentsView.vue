@@ -18,6 +18,7 @@ import {
 } from '../services/applicationDeployments'
 import { useI18n } from '../i18n'
 import LocaleSwitcher from '../components/LocaleSwitcher.vue'
+import { validateApplicationTemplateParameters } from '../services/applicationTemplateParameters'
 
 const { t } = useI18n()
 const router = useRouter()
@@ -33,6 +34,12 @@ type TemplateOption = { templateId: string; appId: string; appVersion: string; t
 const templates = ref<TemplateOption[]>([])
 const selectedTemplate = computed(() => templates.value.find((item) => item.templateId + '@' + item.appVersion === templateSelection.value))
 const parameterValues = ref<Record<string, string | number | boolean>>({})
+const parameterErrors = computed(() => validateApplicationTemplateParameters(selectedTemplate.value?.spec.parameters ?? [], parameterValues.value))
+function parameterErrorMessage(key: string) {
+  const code = parameterErrors.value.find((item) => item.key === key)?.code
+  if (!code) return ''
+  return t(({ required: 'Champ obligatoire', type: 'Type de valeur invalide', minimum: 'Valeur inférieure au minimum', maximum: 'Valeur supérieure au maximum', min_length: 'Valeur trop courte', max_length: 'Valeur trop longue', allowed_value: 'Valeur non autorisée' })[code])
+}
 const templateSelection = ref('')
 const servers = ref<Array<{ id: string; name: string }>>([])
 const serverId = ref('')
@@ -130,6 +137,7 @@ async function createPreview() {
   error.value = ''
   try {
     if (!selectedTemplate.value) throw new Error('template-selection')
+    if (parameterErrors.value.length) throw new Error('template-parameters-invalid')
     const parameters = collectParameters()
     const separator = templateSelection.value.lastIndexOf('@')
     if (separator <= 0) throw new Error('template-selection')
@@ -257,9 +265,10 @@ onMounted(async () => { await Promise.all([load(), loadOptions()]) })
             <input v-else-if="parameter.type === 'integer'" v-model.number="parameterValues[parameter.key]" type="number" :min="parameter.minimum" :max="parameter.maximum" step="1" :required="parameter.required" />
             <input v-else-if="parameter.type === 'boolean'" v-model="parameterValues[parameter.key]" type="checkbox" />
             <input v-else v-model="parameterValues[parameter.key]" type="text" :minlength="parameter.minLength" :maxlength="parameter.maxLength" :required="parameter.required" :placeholder="parameter.type === 'secret' ? t('Référence opaque du secret, jamais sa valeur') : ''" />
+            <small v-if="parameterErrorMessage(parameter.key)" class="parameter-error" role="alert">{{ parameterErrorMessage(parameter.key) }}</small>
           </label>
         </div>
-        <button class="primary-button" type="submit" :disabled="creating">{{ t(creating ? 'Collecte en cours…' : 'Créer la prévisualisation') }}</button>
+        <button class="primary-button" type="submit" :disabled="creating || parameterErrors.length > 0">{{ t(creating ? 'Collecte en cours…' : 'Créer la prévisualisation') }}</button>
       </form>
       <div v-if="batchResults.length" class="batch-results">
         <h3>{{ t('Résultats du lot') }}</h3>
@@ -387,6 +396,7 @@ onMounted(async () => { await Promise.all([load(), loadOptions()]) })
 .parameter-field{display:grid;gap:.35rem}
 .parameter-field span{display:grid;gap:.2rem}
 .parameter-field small{color:var(--text-color-secondary)}
+.parameter-field .parameter-error{color:var(--danger-color,#dc2626)}
 .preview-form input,.preview-form select{width:100%;min-width:0;padding:.65rem;border:1px solid var(--surface-border);border-radius:.5rem;background:var(--surface-ground);color:var(--text-color)}
 .plan-list{display:grid}
 .plan-row{display:flex;justify-content:space-between;align-items:center;gap:1rem;width:100%;padding:.9rem 0;text-align:left;border:0;border-bottom:1px solid var(--surface-border);background:transparent;color:var(--text-color);cursor:pointer}
