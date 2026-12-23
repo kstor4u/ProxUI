@@ -1,7 +1,7 @@
-import { Schema, model, models, type InferSchemaType } from 'mongoose'
+import mongoose, { type InferSchemaType } from 'mongoose'
 
-const hisAdapterTrustKeySchema = new Schema({
-  ownerId: { type: Schema.Types.ObjectId, required: true, immutable: true },
+const hisAdapterTrustKeySchema = new mongoose.Schema({
+  ownerId: { type: mongoose.Schema.Types.ObjectId, required: true, immutable: true },
   keyId: { type: String, required: true, immutable: true, match: /^[a-z0-9][a-z0-9._-]{0,63}$/ },
   instanceId: { type: String, required: true, maxlength: 128, immutable: true },
   target: {
@@ -13,10 +13,10 @@ const hisAdapterTrustKeySchema = new Schema({
   publicKeyPem: { type: String, required: true, maxlength: 4096, immutable: true, select: false },
   fingerprint: { type: String, required: true, immutable: true, match: /^[a-f0-9]{64}$/ },
   status: { type: String, enum: ['pending', 'active', 'revoked'], required: true, default: 'pending' },
-  createdBy: { type: Schema.Types.ObjectId, required: true, immutable: true },
-  approvedBy: { type: Schema.Types.ObjectId, default: null },
+  createdBy: { type: mongoose.Schema.Types.ObjectId, required: true, immutable: true },
+  approvedBy: { type: mongoose.Schema.Types.ObjectId, default: null },
   approvedAt: { type: Date, default: null },
-  revokedBy: { type: Schema.Types.ObjectId, default: null },
+  revokedBy: { type: mongoose.Schema.Types.ObjectId, default: null },
   revokedAt: { type: Date, default: null },
   expiresAt: { type: Date, default: null },
 }, { timestamps: true, versionKey: false, minimize: false, strict: 'throw' })
@@ -25,5 +25,5 @@ hisAdapterTrustKeySchema.index({ ownerId: 1, keyId: 1 }, { unique: true })
 hisAdapterTrustKeySchema.index({ ownerId: 1, instanceId: 1, status: 1 }, { unique: true, partialFilterExpression: { status: 'active' } })
 
 export type HisAdapterTrustKeyDocument = InferSchemaType<typeof hisAdapterTrustKeySchema>
-export const HisAdapterTrustKey = models.HisAdapterTrustKey
-  || model('HisAdapterTrustKey', hisAdapterTrustKeySchema)
+export const HisAdapterTrustKey = mongoose.models.HisAdapterTrustKey
+  || mongoose.model('HisAdapterTrustKey', hisAdapterTrustKeySchema)
