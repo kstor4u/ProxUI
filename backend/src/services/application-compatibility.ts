@@ -26,7 +26,8 @@ export type ApplicationCompatibilityInput = {
 function parseVersion(value: string) {
   const match = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.exec(value)
   if (!match) return null
-  return match.slice(1).map(Number)
+  const parts = match.slice(1).map(Number)
+  return parts.every(Number.isSafeInteger) ? parts : null
 }
 
 function compareVersion(left: number[], right: number[]) {
