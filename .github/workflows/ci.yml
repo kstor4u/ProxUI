@@ -29,7 +29,7 @@ jobs:
       - name: Lint workflow definitions
         run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
       - name: Validate release verifier shell syntax
-        run: bash -n scripts/verify-release.sh
+        run: |\n          bash -n scripts/verify-release.sh\n          bash -n scripts/check-v1-release-gates.sh
       - name: Validate Compose smoke script syntax
         run: bash -n scripts/compose-smoke.sh
 
