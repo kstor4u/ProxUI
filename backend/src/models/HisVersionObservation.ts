@@ -1,7 +1,7 @@
 import mongoose, { type InferSchemaType } from 'mongoose'
 
 const hisVersionObservationSchema = new mongoose.Schema({
-  ownerId: { type: Schema.Types.ObjectId, required: true, immutable: true },
+  ownerId: { type: mongoose.Schema.Types.ObjectId, required: true, immutable: true },
   serviceId: { type: String, required: true, maxlength: 64, match: /^[a-z0-9][a-z0-9-]{0,63}$/ },
   sourceKind: { type: String, enum: ['his-manifest', 'github-release', 'oci-registry', 'apt-package', 'service-probe'], required: true, immutable: true },
   sourceId: { type: String, required: true, maxlength: 200, immutable: true },
