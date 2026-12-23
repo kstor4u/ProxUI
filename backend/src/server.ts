@@ -55,8 +55,8 @@ io.on('connection', (socket) => {
   socket.use(async (_packet, next) => {
     try {
       if (!await hasActiveSocketUser(userId, sessionVersion, async (id) => {
-        const user = await User.findById(id).select('sessionVersion').lean().exec()
-        return user ? { sessionVersion: user.sessionVersion } : null
+        const user = await User.findById(id).select('sessionVersion deletionPendingAt').lean().exec()
+        return user ? { sessionVersion: user.sessionVersion, deletionPendingAt: user.deletionPendingAt } : null
       })) {
         socket.disconnect(true)
         next(new Error('Session invalide.'))
