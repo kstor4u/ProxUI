@@ -434,16 +434,16 @@ proxmoxRouter.put('/servers/:id/guests/:node/:type/:vmid/config', requireAdmin, 
   try {
     const tokenSecret = decryptSecret({ ciphertext: connection.encryptedTokenSecret, iv: connection.encryptionIv, authTag: connection.encryptionAuthTag })
     const client = new ProxmoxClient({ baseUrl: connection.baseUrl, username: connection.username, tokenId: connection.tokenId, tokenSecret }, fetch, 8_000, env.PROXMOX_ALLOWED_CIDRS)
-    const guests = type === 'qemu' ? await client.getNodeQemu(req.params.node) : await client.getNodeLxc(req.params.node)
-    const guest = guests.find(item => item.vmid === Number(req.params.vmid))
-    if (!guest) { res.status(404).json({ error: 'Machine introuvable sur ce nœud.' }); return }
-    if (guest.status !== 'stopped') { res.status(409).json({ error: 'La machine doit être arrêtée avant toute modification.' }); return }
     const vmid = Number(req.params.vmid)
     const execution = await executeProxmoxMutation({
       ownerId: String(req.session.userId), serverId: String(connection._id),
       route: 'PUT /servers/:id/guests/:node/:type/:vmid/config', operation: 'guest.config.update',
       target: { node: req.params.node, guestType: type, guestId: vmid },
     }, req.get('Idempotency-Key'), parsed.data, async () => {
+      const guests = type === 'qemu' ? await client.getNodeQemu(req.params.node) : await client.getNodeLxc(req.params.node)
+      const guest = guests.find(item => item.vmid === vmid)
+      if (!guest) throw Object.assign(new Error('Machine introuvable sur ce nœud.'), { status: 404 })
+      if (guest.status !== 'stopped') throw Object.assign(new Error('La machine doit être arrêtée avant toute modification.'), { status: 409 })
       await client.updateGuestConfig(req.params.node, type, vmid, parsed.data)
       return { responseStatus: 200 }
     })
@@ -485,16 +485,16 @@ proxmoxRouter.put('/servers/:id/guests/:node/:type/:vmid/disk/resize', requireAd
     const client = new ProxmoxClient({ baseUrl: connection.baseUrl, username: connection.username, tokenId: connection.tokenId, tokenSecret }, fetch, 8_000, env.PROXMOX_ALLOWED_CIDRS)
     const type = typeResult.data
     const vmid = Number(req.params.vmid)
-    const guests = type === 'qemu' ? await client.getNodeQemu(req.params.node) : await client.getNodeLxc(req.params.node)
-    const guest = guests.find(item => item.vmid === vmid)
-    if (!guest) { res.status(404).json({ error: 'Machine introuvable sur ce nœud.' }); return }
-    if (guest.status !== 'stopped') { res.status(409).json({ error: 'La machine doit être arrêtée avant l’agrandissement du disque.' }); return }
-    const config = await client.getGuestConfig(req.params.node, type, vmid)
     const execution = await executeProxmoxMutation({
       ownerId: String(req.session.userId), serverId: String(connection._id),
       route: 'PUT /servers/:id/guests/:node/:type/:vmid/disk/resize', operation: 'guest.disk.resize',
       target: { node: req.params.node, guestType: type, guestId: vmid },
     }, req.get('Idempotency-Key'), parsed.data, async () => {
+      const guests = type === 'qemu' ? await client.getNodeQemu(req.params.node) : await client.getNodeLxc(req.params.node)
+      const guest = guests.find(item => item.vmid === vmid)
+      if (!guest) throw Object.assign(new Error('Machine introuvable sur ce nœud.'), { status: 404 })
+      if (guest.status !== 'stopped') throw Object.assign(new Error('La machine doit être arrêtée avant l’agrandissement du disque.'), { status: 409 })
+      const config = await client.getGuestConfig(req.params.node, type, vmid)
       await client.resizeGuestDisk(req.params.node, type, vmid, parsed.data.disk, config, parsed.data.increaseGb)
       return { responseStatus: 200 }
     })
@@ -538,16 +538,16 @@ proxmoxRouter.put('/servers/:id/guests/:node/:type/:vmid/network', requireAdmin,
     const client = new ProxmoxClient({ baseUrl: connection.baseUrl, username: connection.username, tokenId: connection.tokenId, tokenSecret }, fetch, 8_000, env.PROXMOX_ALLOWED_CIDRS)
     const type = typeResult.data
     const vmid = Number(req.params.vmid)
-    const guests = type === 'qemu' ? await client.getNodeQemu(req.params.node) : await client.getNodeLxc(req.params.node)
-    const guest = guests.find(item => item.vmid === vmid)
-    if (!guest) { res.status(404).json({ error: 'Machine introuvable sur ce nœud.' }); return }
-    if (guest.status !== 'stopped') { res.status(409).json({ error: 'La machine doit être arrêtée avant toute modification réseau.' }); return }
-    const config = await client.getGuestConfig(req.params.node, type, vmid)
     const execution = await executeProxmoxMutation({
       ownerId: String(req.session.userId), serverId: String(connection._id),
       route: 'PUT /servers/:id/guests/:node/:type/:vmid/network', operation: 'guest.network.update',
       target: { node: req.params.node, guestType: type, guestId: vmid },
     }, req.get('Idempotency-Key'), parsed.data, async () => {
+      const guests = type === 'qemu' ? await client.getNodeQemu(req.params.node) : await client.getNodeLxc(req.params.node)
+      const guest = guests.find(item => item.vmid === vmid)
+      if (!guest) throw Object.assign(new Error('Machine introuvable sur ce nœud.'), { status: 404 })
+      if (guest.status !== 'stopped') throw Object.assign(new Error('La machine doit être arrêtée avant toute modification réseau.'), { status: 409 })
+      const config = await client.getGuestConfig(req.params.node, type, vmid)
       await client.updateGuestNetworkConfig(req.params.node, type, vmid, config, parsed.data)
       return { responseStatus: 200 }
     })
