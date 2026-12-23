@@ -34,7 +34,9 @@ This document defines the remaining integration and release work after the V0.9 
 - [ ] Independent security review of authentication, session/CSRF/Origin controls, role boundaries and owner isolation.
 - [ ] Verify all secret-bearing fields are encrypted at rest, never logged, never exported and never returned by APIs.
 - [x] Document key generation, offline compare-and-set rotation, protected recovery copies and emergency credential/certificate revocation.
-- [ ] Verify Proxmox URL/IP/CIDR restrictions, TLS validation, mTLS client identity and certificate revocation.
+- [x] Add regression coverage for HTTPS-only Proxmox URL parsing, literal IPv4, port 8006, explicit CIDR allowlists and reserved-range denylisting.
+- [x] Verify HIS mTLS client identity binding, URI SAN validation and hot certificate revocation through protocol tests.
+- [ ] Validate Proxmox TLS certificate-chain and IP-SAN behavior against the exact release configuration during disposable preproduction certification.
 - [ ] Verify there is no remote shell, arbitrary command, arbitrary path or unbounded URL execution surface.
 - [ ] Keep remote mutating execution disabled until disposable preproduction, independent review and explicit human GO are recorded.
 
