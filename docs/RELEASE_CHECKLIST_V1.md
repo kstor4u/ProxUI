@@ -34,7 +34,11 @@ The tag workflow waits for successful CI on the exact tagged commit before it bu
 
 Download all release assets into one directory and run `bash scripts/verify-release.sh <release-directory> <tag>` with Cosign installed. This verifies the signed checksums, source archive, SBOM and immutable GHCR image signatures. Confirm the GitHub release tag resolves to the same commit SHA that passed CI. Then follow [the production runbook](PRODUCTION_RUNBOOK_V1.md).
 
-## 3. Production approval gate
+## 3. Evidence record
+
+Complete one [V1.0 release-candidate evidence record](V1_RELEASE_CANDIDATE_EVIDENCE.md) for the exact candidate SHA. The record captures independent security review, disposable Proxmox TLS/mTLS validation, clean install/upgrade/rollback and off-host backup restoration. Missing or unknown evidence blocks production approval.
+
+## 4. Production approval gate
 
 Do not deploy merely because the release workflow succeeded. Before production:
 
