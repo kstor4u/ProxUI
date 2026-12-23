@@ -138,7 +138,8 @@ All of the following must be true:
 | Upgrade | Pending | Pending | Pending | Pending | Pending |
 | Rollback | Pending | Pending | Pending | Pending | Pending |
 | Off-host backup/restore | Pending | Pending | Pending | Pending | Pending |
-| Proxmox TLS matrix | Pending | Pending | Pending | Pending | Pending |\n| Proxmox mutation idempotency | Pending | Pending | Pending | Pending | Pending |
+| Proxmox TLS matrix | Pending | Pending | Pending | Pending | Pending |
+| Proxmox mutation idempotency | Pending | Pending | Pending | Pending | Pending |
 | HIS pre-production | Pending | Pending | Pending | Pending | Pending |
 | Independent security review | Pending | Pending | Pending | Pending | Pending |
 | Final release approval | Pending | Pending | Pending | Pending | Pending |
