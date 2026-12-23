@@ -85,8 +85,9 @@ class BoundedRequestSemaphore {
 
 const proxmoxRequestSemaphore = new BoundedRequestSemaphore(32, 128)
 
-async function boundedProxmoxRequest(request: FetchLike, input: RequestInfo | URL, init: RequestInit): Promise<Response> {
-  return proxmoxRequestSemaphore.run(() => request(input, init))
+async function boundedProxmoxRequest(request: FetchLike, input: RequestInfo | URL, init: RequestInit, timeoutMs: number): Promise<Response> {
+  // Start the network deadline only after a queue slot is acquired.
+  return proxmoxRequestSemaphore.run(() => request(input, { ...init, signal: AbortSignal.timeout(timeoutMs) }))
 }
 
 export class ProxmoxClient {
@@ -123,9 +124,8 @@ export class ProxmoxClient {
           Accept: 'application/json',
           Authorization: this.authorization,
         },
-        signal: AbortSignal.timeout(this.timeoutMs),
         redirect: 'error',
-      })
+      }, this.timeoutMs)
     } catch (error) {
       if (error instanceof ProxmoxApiError) throw error
       if (error instanceof Error && error.name === 'TimeoutError') {
@@ -164,9 +164,8 @@ export class ProxmoxClient {
           ...(form ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {}),
         },
         ...(form ? { body: form.toString() } : {}),
-        signal: AbortSignal.timeout(this.timeoutMs),
         redirect: 'error',
-      })
+      }, this.timeoutMs)
     } catch (error) {
       if (error instanceof ProxmoxApiError) throw error
       if (error instanceof Error && error.name === 'TimeoutError') {
@@ -198,9 +197,8 @@ export class ProxmoxClient {
           'Content-Type': 'application/x-www-form-urlencoded',
         },
         body: form.toString(),
-        signal: AbortSignal.timeout(this.timeoutMs),
         redirect: 'error',
-      })
+      }, this.timeoutMs)
     } catch (error) {
       if (error instanceof ProxmoxApiError) throw error
       if (error instanceof Error && error.name === 'TimeoutError') throw new ProxmoxApiError('Le serveur Proxmox ne répond pas dans le délai imparti.')
@@ -327,9 +325,8 @@ export class ProxmoxClient {
       response = await boundedProxmoxRequest(this.request, this.baseUrl + '/api2/json' + path, {
         method: 'DELETE',
         headers: { Accept: 'application/json', Authorization: this.authorization },
-        signal: AbortSignal.timeout(this.timeoutMs),
         redirect: 'error',
-      })
+      }, this.timeoutMs)
     } catch (error) {
       if (error instanceof Error && error.name === 'TimeoutError') throw new ProxmoxApiError('Le serveur Proxmox ne répond pas dans le délai imparti.')
       throw new ProxmoxApiError('Connexion au serveur Proxmox impossible.')
