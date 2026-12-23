@@ -1,0 +1,79 @@
+import { describe, expect, it, vi } from 'vitest'
+import { runDatabaseMigrations } from './migrations.js'
+
+function createDatabase() {
+  const records = new Map<string, { id: string; checksum: string; description: string; appliedAt: Date }>()
+  const collection = {
+    createIndex: vi.fn().mockResolvedValue('uniq_schema_migration_id'),
+    findOne: vi.fn(async ({ id }: { id: string }) => records.get(id) ?? null),
+    insertOne: vi.fn(async (record: { id: string; checksum: string; description: string; appliedAt: Date }) => {
+      if (records.has(record.id)) throw { code: 11000 }
+      records.set(record.id, record)
+      return { acknowledged: true }
+    }),
+  }
+  return { database: { collection: vi.fn(() => collection) }, collection, records }
+}
+
+describe('versioned database migrations', () => {
+  it('creates model indexes in deterministic order and records the migration exactly once', async () => {
+    const { database, collection, records } = createDatabase()
+    const createA = vi.fn().mockResolvedValue([])
+    const createB = vi.fn().mockResolvedValue([])
+    const now = new Date('2026-12-23T00:00:00.000Z')
+
+    await runDatabaseMigrations({
+      database: database as never,
+      models: [{ modelName: 'ZModel', createIndexes: createB }, { modelName: 'AModel', createIndexes: createA }],
+      now: () => now,
+    })
+
+    expect(createA).toHaveBeenCalledOnce()
+    expect(createB).toHaveBeenCalledOnce()
+    expect(createA.mock.invocationCallOrder[0]).toBeLessThan(createB.mock.invocationCallOrder[0])
+    expect(collection.createIndex).toHaveBeenCalledWith({ id: 1 }, { unique: true, name: 'uniq_schema_migration_id' })
+    expect(records.size).toBe(1)
+    expect([...records.values()][0].appliedAt).toBe(now)
+
+    await runDatabaseMigrations({
+      database: database as never,
+      models: [{ modelName: 'AModel', createIndexes: createA }, { modelName: 'ZModel', createIndexes: createB }],
+      now: () => now,
+    })
+    expect(createA).toHaveBeenCalledOnce()
+    expect(createB).toHaveBeenCalledOnce()
+    expect(collection.insertOne).toHaveBeenCalledOnce()
+  })
+
+  it('fails closed when an applied migration checksum changes', async () => {
+    const { database, collection } = createDatabase()
+    collection.findOne.mockResolvedValue({
+      id: '2026-12-23-001-model-indexes', checksum: '0'.repeat(64),
+      description: 'unexpected', appliedAt: new Date(),
+    })
+    const createIndexes = vi.fn().mockResolvedValue([])
+
+    await expect(runDatabaseMigrations({
+      database: database as never,
+      models: [{ modelName: 'User', createIndexes }],
+    })).rejects.toThrow(/different checksum/)
+    expect(createIndexes).not.toHaveBeenCalled()
+  })
+
+  it('accepts a concurrent runner that has already recorded the same migration', async () => {
+    const { database, collection } = createDatabase()
+    const record = {
+      id: '2026-12-23-001-model-indexes', checksum: 'a'.repeat(64),
+      description: 'concurrent', appliedAt: new Date(),
+    }
+    collection.findOne.mockResolvedValueOnce(null).mockResolvedValueOnce(record)
+    collection.insertOne.mockRejectedValueOnce({ code: 11000 })
+    const createIndexes = vi.fn().mockResolvedValue([])
+
+    await expect(runDatabaseMigrations({
+      database: database as never,
+      models: [{ modelName: 'User', createIndexes }],
+    })).resolves.toBeUndefined()
+    expect(createIndexes).toHaveBeenCalledOnce()
+  })
+})
