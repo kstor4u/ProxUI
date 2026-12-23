@@ -21,6 +21,20 @@ describe('API cache policy', () => {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()))
   })
 
+  it('marks CORS preflight responses as non-cacheable', async () => {
+    const response = await fetch(`${origin}/api/auth/login`, {
+      method: 'OPTIONS',
+      headers: {
+        Origin: 'http://localhost:5173',
+        'Access-Control-Request-Method': 'POST',
+        'Access-Control-Request-Headers': 'content-type,x-proxos-request',
+      },
+    })
+
+    expect(response.status).toBe(204)
+    expect(response.headers.get('cache-control')).toBe('no-store')
+  })
+
   it('marks malformed JSON API errors as non-cacheable', async () => {
     const response = await fetch(`${origin}/api/auth/login`, {
       method: 'POST',
