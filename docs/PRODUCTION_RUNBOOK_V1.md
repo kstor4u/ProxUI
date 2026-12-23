@@ -127,6 +127,7 @@ A production release requires all of the following:
 
 - Every required CI job is green on the exact tagged commit, including frontend, backend, host agent, HIS agent, dependency audit and container/Compose validation.
 - Gitleaks reports no tracked-source secrets, and Trivy reports no fixed HIGH/CRITICAL vulnerabilities in either final application image.
+- The Compose smoke boots MongoDB/backend/frontend, verifies the expected unique user index, confirms liveness stays up while readiness fails during a MongoDB outage, and verifies automatic recovery and data persistence after restart.
 - The release images are referenced by immutable digest and their cosign signatures and SBOMs are verified.
 - A clean install, upgrade and restore drill have succeeded on a disposable environment.
 - An independent security review has checked authentication, authorization, owner isolation, secret handling, network boundaries and release artifacts.
