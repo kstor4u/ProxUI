@@ -86,5 +86,10 @@ api.interceptors.response.use(
 )
 
 export function apiError(error: unknown, fallback: string): string {
-  return axios.isAxiosError(error) ? (error.response?.data?.error ?? fallback) : fallback
+  if (!axios.isAxiosError(error)) return fallback
+  const response = error.response?.data as { error?: unknown; operationId?: unknown; state?: unknown } | undefined
+  const message = typeof response?.error === 'string' ? response.error : fallback
+  return response?.state === 'unknown' && typeof response.operationId === 'string'
+    ? message + ' (opération ' + response.operationId + ')'
+    : message
 }
