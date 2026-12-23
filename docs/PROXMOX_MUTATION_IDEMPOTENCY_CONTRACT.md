@@ -52,6 +52,12 @@ A receipt must bind:
 
 Persist the receipt before returning a success response. Audit events must reference the operation ID and digest, not secret request material.
 
+## Retention and restore continuity
+
+The current policy is deliberately **no automatic TTL expiry**. A receipt and its scoped key hash remain durable for the lifetime of the owner account; owner deletion removes all of that owner's receipts. This prevents a delayed duplicate from becoming a fresh mutation merely because a receipt aged out. The trade-off is unbounded ledger growth, which must be monitored and revisited only with a tombstone design that preserves the unique key scope indefinitely.
+
+A database restore can roll the ledger back behind the actual Proxmox state. After any restore, point-in-time recovery or migration rollback where receipt continuity cannot be proven, all Proxmox mutation routes must remain disabled until receipts and Proxmox task/guest state have been reconciled. Restoring an older ledger must never be treated as permission to resend an operation. The release-candidate restore drill must verify this fail-closed behavior.
+
 ## Required verification before enabling retries
 
 1. Concurrent duplicate requests reserve exactly one operation and cause at most one upstream dispatch.
@@ -69,7 +75,7 @@ The implementation adds the durable MongoDB receipt model and a dedicated startu
 
 The Proxmox guest lifecycle, config, disk resize, network, VM/LXC create, snapshot create/delete/rollback, backup create and backup restore routes are connected to that ledger. An owner-scoped receipt lookup endpoint, owner-deletion cleanup and browser-side key retention across ambiguous responses are implemented.
 
-This is not yet a release-complete guarantee. Unit fault-injection tests now cover failed reservation/CAS writes, ambiguous upstream outcomes, success-receipt persistence failures and failure to persist the unknown state. The remaining gates are MongoDB replica-set concurrency tests, real process restart/kill integration at every dispatch/persistence boundary, an explicit receipt reconciliation workflow, a retention/tombstone policy and independent review of all mutation entry points. Automatic retry and replay of the upstream mutation remain disabled; a duplicate key returns the stored receipt or an in-progress/unknown state only.
+This is not yet a release-complete guarantee. Unit fault-injection tests now cover failed reservation/CAS writes, ambiguous upstream outcomes, success-receipt persistence failures and failure to persist the unknown state. The remaining gates are MongoDB replica-set concurrency tests, real process restart/kill integration at every dispatch/persistence boundary, an explicit receipt reconciliation workflow, database-restore continuity enforcement and independent review of all mutation entry points. Automatic retry and replay of the upstream mutation remain disabled; a duplicate key returns the stored receipt or an in-progress/unknown state only.
 
 ## Current safety behavior
 
