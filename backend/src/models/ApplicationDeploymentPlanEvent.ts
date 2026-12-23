@@ -1,6 +1,6 @@
-import { Schema, model, models, type InferSchemaType } from 'mongoose'
+import mongoose, { type InferSchemaType } from 'mongoose'
 
-const applicationDeploymentPlanEventSchema = new Schema({
+const applicationDeploymentPlanEventSchema = new mongoose.Schema({
   ownerId: { type: Schema.Types.ObjectId, required: true, immutable: true },
   planId: { type: Schema.Types.ObjectId, required: true, immutable: true },
   actorId: { type: Schema.Types.ObjectId, default: null, immutable: true },
@@ -19,5 +19,5 @@ applicationDeploymentPlanEventSchema.index({ ownerId: 1, planId: 1, occurredAt: 
 applicationDeploymentPlanEventSchema.index({ occurredAt: 1 }, { expireAfterSeconds: 60 * 60 * 24 * 180 })
 
 export type ApplicationDeploymentPlanEventDocument = InferSchemaType<typeof applicationDeploymentPlanEventSchema>
-export const ApplicationDeploymentPlanEvent = models.ApplicationDeploymentPlanEvent
-  || model('ApplicationDeploymentPlanEvent', applicationDeploymentPlanEventSchema)
+export const ApplicationDeploymentPlanEvent = mongoose.models.ApplicationDeploymentPlanEvent
+  || mongoose.model('ApplicationDeploymentPlanEvent', applicationDeploymentPlanEventSchema)
