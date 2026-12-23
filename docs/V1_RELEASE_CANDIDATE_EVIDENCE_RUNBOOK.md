@@ -90,15 +90,32 @@ For every supported Proxmox VE build in the release matrix:
 
 Do not disable certificate verification or add broad CIDR ranges to make a failed test pass.
 
-## 7. HIS agent boundary
+## 7. Proxmox mutation idempotency
+
+Use a disposable Proxmox cluster and the exact candidate commit. Follow `docs/PROXMOX_MUTATION_IDEMPOTENCY_CONTRACT.md`; do not enable automatic retries or replay.
+
+- [ ] Verify every supported mutation route requires a valid `Idempotency-Key` before any upstream mutation.
+- [ ] Submit concurrent identical requests with the same owner/server/route/key and prove exactly one upstream dispatch occurs.
+- [ ] Replay a succeeded request with the same key and digest; verify the stored receipt is returned and no second Proxmox call occurs.
+- [ ] Reuse a key with changed target or parameters; verify HTTP 409 and zero upstream calls.
+- [ ] Interrupt the process before dispatch, after dispatch begins, after Proxmox acceptance and before receipt persistence; prove every ambiguous state fails closed and is never automatically re-dispatched.
+- [ ] Simulate database unavailability and unique-index races; prove no mutation is sent without a durable reservation and no duplicate dispatch wins a race.
+- [ ] Verify transport timeout and upstream 5xx become `unknown`, with stable operation ID, and remain blocked pending reconciliation.
+- [ ] Verify owner/server isolation for receipt lookup, no raw key or secret in MongoDB/API/logs, and account deletion removes the owner's receipts.
+- [ ] Record the chosen receipt/tombstone retention policy and prove an expired key can never become a new mutation.
+- [ ] Independently review all mutation entry points and the MongoDB replica-set concurrency/crash test evidence.
+
+Evidence: exact request/response traces with credentials redacted, Proxmox task inventory before/after, MongoDB ledger records, replica-set test logs, crash-injection matrix, and reviewer sign-off.
+
+## 8. HIS agent boundary
 
 Follow `installer/docs/HIS_AGENT_PREPROD_VALIDATION.md` in full on a disposable Proxmox installation. Attach the exact 16-check signed runner evidence bundle required by the ProxUI attestation gate, plus the 13 fixed-probe matrix and systemd sandbox review. The agent remains disabled by default; a passing status/preflight test is not permission to enable mutation.
 
-## 8. Security review
+## 9. Security review
 
 An independent reviewer who did not implement the controls must complete `docs/V1_SECURITY_REVIEW_WORKSHEET.md` against this exact candidate commit. Attach findings, reproductions, severity, remediation and retest evidence. An unsigned internal checklist is not independent approval.
 
-## 9. Final release decision
+## 10. Final release decision
 
 All of the following must be true:
 
@@ -106,12 +123,13 @@ All of the following must be true:
 - [ ] Source/image SBOMs, checksums, image digests and signatures verify.
 - [ ] Independent security review is signed with no unresolved release-blocking finding.
 - [ ] Proxmox TLS/compatibility matrix is complete for the declared support range.
+- [ ] Proxmox mutation idempotency and crash-boundary certification is complete.
 - [ ] Clean install, previous-version upgrade and rollback are complete.
 - [ ] Off-host backup and isolated restore drill meet approved RPO/RTO.
 - [ ] HIS agent and remote mutating execution remain disabled unless separately approved by explicit human GO.
 - [ ] Release owner signs the exact commit, tag, image digests and evidence bundle digest.
 
-## 10. Evidence index
+## 11. Evidence index
 
 | Gate | Artifact path/URL | SHA-256 | Operator | Reviewer | Result |
 |---|---|---|---|---|---|
@@ -120,7 +138,7 @@ All of the following must be true:
 | Upgrade | Pending | Pending | Pending | Pending | Pending |
 | Rollback | Pending | Pending | Pending | Pending | Pending |
 | Off-host backup/restore | Pending | Pending | Pending | Pending | Pending |
-| Proxmox TLS matrix | Pending | Pending | Pending | Pending | Pending |
+| Proxmox TLS matrix | Pending | Pending | Pending | Pending | Pending |\n| Proxmox mutation idempotency | Pending | Pending | Pending | Pending | Pending |
 | HIS pre-production | Pending | Pending | Pending | Pending | Pending |
 | Independent security review | Pending | Pending | Pending | Pending | Pending |
 | Final release approval | Pending | Pending | Pending | Pending | Pending |
