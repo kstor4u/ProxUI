@@ -1,7 +1,7 @@
 import mongoose, { type InferSchemaType } from 'mongoose'
 
 const applicationSecretSchema = new mongoose.Schema({
-  ownerId: { type: Schema.Types.ObjectId, required: true, immutable: true },
+  ownerId: { type: mongoose.Schema.Types.ObjectId, required: true, immutable: true },
   secretRef: { type: String, required: true, immutable: true, match: /^[0-9a-f-]{36}$/ },
   name: { type: String, required: true, maxlength: 96 },
   ciphertext: { type: String, required: true, select: false },
