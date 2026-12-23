@@ -323,40 +323,91 @@ if __name__ == "__main__":
 
 
 class StaticExecutionBoundaryTests(unittest.TestCase):
-    def test_dispatcher_and_fixed_wrappers_never_enable_shell_execution(self):
+    def assert_source_has_safe_execution_boundary(self, source_text, filename):
         import ast
 
-        agent_dir = Path(dispatch.__file__).resolve().parent
-        sources = [agent_dir / "dispatch.py", *sorted((agent_dir / "wrappers").glob("*.py"))]
+        tree = ast.parse(source_text, filename=filename)
+        module_aliases = {}
+        imported_aliases = {}
+
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    bound_name = alias.asname or alias.name.split(".", 1)[0]
+                    module_aliases[bound_name] = alias.name
+            elif isinstance(node, ast.ImportFrom):
+                module = node.module or ""
+                for alias in node.names:
+                    imported_aliases[alias.asname or alias.name] = (module, alias.name)
+
         forbidden_os_calls = {"system", "popen", "popen2", "popen3", "popen4"}
         forbidden_subprocess_calls = {"getoutput", "getstatusoutput"}
 
-        for source in sources:
-            tree = ast.parse(source.read_text(encoding="utf-8"), filename=str(source))
-            for node in ast.walk(tree):
-                if not isinstance(node, ast.Call):
-                    continue
-                function = node.func
-                if isinstance(function, ast.Name) and function.id in {"eval", "exec"}:
-                    self.fail(f"{source.name} uses dynamic {function.id} execution")
-                if not isinstance(function, ast.Attribute) or not isinstance(function.value, ast.Name):
-                    continue
-                module, name = function.value.id, function.attr
-                if module == "os" and name in forbidden_os_calls:
-                    self.fail(f"{source.name} uses forbidden os.{name}")
-                if module == "subprocess" and name in forbidden_subprocess_calls:
-                    self.fail(f"{source.name} uses forbidden subprocess.{name}")
-                if module == "subprocess" and name == "Popen":
-                    shell = next((keyword.value for keyword in node.keywords if keyword.arg == "shell"), None)
-                    self.assertIsNotNone(shell, f"{source.name} must explicitly set shell=False")
-                    self.assertIsInstance(shell, ast.Constant)
-                    self.assertIs(shell.value, False, f"{source.name} must not enable shell execution")
-                if module == "subprocess":
-                    shell = next((keyword.value for keyword in node.keywords if keyword.arg == "shell"), None)
-                    if shell is not None:
-                        self.assertIsInstance(shell, ast.Constant)
-                        self.assertIs(shell.value, False, f"{source.name} must not enable shell execution")
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
 
+            module = None
+            name = None
+            if isinstance(node.func, ast.Name):
+                name = node.func.id
+                imported = imported_aliases.get(name)
+                if imported:
+                    module, name = imported
+                elif name in {"eval", "exec", "__import__"}:
+                    self.fail(f"{filename} uses forbidden dynamic execution/import {name}")
+            elif isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name):
+                module = module_aliases.get(node.func.value.id, node.func.value.id)
+                name = node.func.attr
+                if module == "builtins" and name in {"eval", "exec", "__import__"}:
+                    self.fail(f"{filename} uses forbidden builtins.{name}")
+                if module == "importlib" and name == "import_module":
+                    self.fail(f"{filename} uses forbidden dynamic importlib.import_module")
+
+            if module == "os" and name in forbidden_os_calls:
+                self.fail(f"{filename} uses forbidden os.{name}")
+            if module == "subprocess" and name in forbidden_subprocess_calls:
+                self.fail(f"{filename} uses forbidden subprocess.{name}")
+
+            if module == "subprocess" and name == "Popen":
+                shell = next((keyword.value for keyword in node.keywords if keyword.arg == "shell"), None)
+                self.assertIsNotNone(shell, f"{filename} must explicitly set shell=False")
+                self.assertIsInstance(shell, ast.Constant)
+                self.assertIs(shell.value, False, f"{filename} must not enable shell execution")
+
+            if module == "subprocess":
+                shell = next((keyword.value for keyword in node.keywords if keyword.arg == "shell"), None)
+                if shell is not None:
+                    self.assertIsInstance(shell, ast.Constant)
+                    self.assertIs(shell.value, False, f"{filename} must not enable shell execution")
+
+    def test_dispatcher_and_fixed_wrappers_never_enable_shell_execution(self):
+        agent_dir = Path(dispatch.__file__).resolve().parent
+        sources = [agent_dir / "dispatch.py", *sorted((agent_dir / "wrappers").glob("*.py"))]
+        for source in sources:
+            self.assert_source_has_safe_execution_boundary(source.read_text(encoding="utf-8"), source.name)
+
+    def test_rejects_aliased_module_and_imported_execution_apis(self):
+        forbidden_sources = [
+            "import os as operating_system\\noperating_system.system('id')",
+            "import subprocess as process\\nprocess.Popen(['id'], shell=True)",
+            "from os import system as run_command\\nrun_command('id')",
+            "from subprocess import Popen as Process\\nProcess(['id'], shell=True)",
+            "import builtins as runtime\\nruntime.exec('print(1)')",
+            "from builtins import eval as evaluate\\nevaluate('1 + 1')",
+            "import importlib\\nimportlib.import_module('os')",
+            "__import__('os')",
+        ]
+        for index, source in enumerate(forbidden_sources):
+            with self.subTest(index=index):
+                with self.assertRaises(AssertionError):
+                    self.assert_source_has_safe_execution_boundary(source, f"synthetic-{index}.py")
+
+    def test_accepts_explicit_shell_false_through_aliased_subprocess_module(self):
+        self.assert_source_has_safe_execution_boundary(
+            "import subprocess as process\\nprocess.Popen(['pct', 'list'], shell=False)",
+            "safe-aliased-subprocess.py",
+        )
 
     def test_systemd_unit_uses_supported_executable_conditions(self):
         agent_dir = Path(dispatch.__file__).resolve().parent
