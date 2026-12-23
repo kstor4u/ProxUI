@@ -35,7 +35,7 @@ This document defines the remaining integration and release work after the V0.9 
 - [ ] Verify all secret-bearing fields are encrypted at rest, never logged, never exported and never returned by APIs.
 - [x] Add schema-level regression tests that keep application-secret ciphertext/IV/authentication tags, HIS trust-key PEM material and user password hashes out of default Mongoose projections.
 - [x] Redact exception messages, stacks and attached data from API and database-startup logs; only fixed error categories are emitted.
-- [x] Apply the API `no-store` policy before session and CSRF middleware so rejected requests are not cacheable.
+- [x] Apply the API `no-store` policy before CORS, JSON body parsing, session and CSRF middleware; integration tests cover preflight and malformed-JSON error responses.
 - [x] Mark accounts pending before owner-data erasure, invalidate HTTP and Socket.IO sessions, and verify all 25 cleanup queries are owner-scoped.
 - [x] Document key generation, offline compare-and-set rotation, protected recovery copies and emergency credential/certificate revocation.
 - [x] Add regression coverage for HTTPS-only Proxmox URL parsing, literal IPv4, port 8006, explicit CIDR allowlists and reserved-range denylisting.
