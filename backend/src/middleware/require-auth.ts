@@ -1,5 +1,4 @@
 import type { Request, Response, NextFunction } from 'express'
-import { env } from '../config/env.js'
 import { User } from '../models/User.js'
 import { asyncHandler } from './async-handler.js'
 
@@ -18,7 +17,7 @@ export const requireAuth = asyncHandler(async (
   const user = await User.findById(userId).select('sessionVersion').exec()
   if (!user || (req.session.sessionVersion ?? 0) !== user.sessionVersion) {
     req.session.destroy(() => undefined)
-    res.clearCookie('proxos.sid', { httpOnly: true, sameSite: 'strict', secure: env.NODE_ENV === 'production', path: '/' })
+    res.clearCookie('proxos.sid', { httpOnly: true, sameSite: 'strict', secure: process.env.NODE_ENV === 'production', path: '/' })
     res.status(401).json({ error: 'Session invalide.' })
     return
   }
