@@ -11,6 +11,18 @@ function decodeKey(value: string, label: string): Buffer {
   return key
 }
 
+function decodeStoredBase64(value: string, label: string): Buffer {
+  const base64Pattern = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/
+  if (typeof value !== 'string' || value.length === 0 || !base64Pattern.test(value)) {
+    throw new Error('Stored encrypted credential has an invalid format (' + label + ').')
+  }
+  const decoded = Buffer.from(value, 'base64')
+  if (decoded.toString('base64') !== value) {
+    throw new Error('Stored encrypted credential has an invalid format (' + label + ').')
+  }
+  return decoded
+}
+
 function getKeyring(): Record<string, Buffer> {
   const keys: Record<string, Buffer> = Object.create(null) as Record<string, Buffer>
   const legacy = process.env.PROXOS_ENCRYPTION_KEY
@@ -79,9 +91,9 @@ export function decryptSecret(value: EncryptedValue): string {
   const key = getKeyring()[keyId]
   if (!key) throw new Error('The encryption key required by this stored credential is unavailable.')
 
-  const iv = Buffer.from(value.iv, 'base64')
-  const authTag = Buffer.from(value.authTag, 'base64')
-  const ciphertext = Buffer.from(encodedCiphertext, 'base64')
+  const iv = decodeStoredBase64(value.iv, 'IV')
+  const authTag = decodeStoredBase64(value.authTag, 'authentication tag')
+  const ciphertext = decodeStoredBase64(encodedCiphertext, 'ciphertext')
   if (iv.length !== IV_LENGTH || authTag.length !== AUTH_TAG_LENGTH || ciphertext.length === 0) {
     throw new Error('Stored encrypted credential has an invalid format.')
   }
