@@ -53,7 +53,8 @@ This document defines the remaining integration and release work after the V0.9 
 - [x] Exercise MongoDB logical backup creation and restore in the production-like Compose smoke; [ ] complete scheduled off-host backup, restore-drill and recovery-objective validation.
 - [x] Add a process-wide Proxmox API concurrency ceiling (32 active requests, 128 queued) and reject overload with a sanitized HTTP 503; regression tests cover cross-client concurrency and queue saturation.
 - [x] Start Proxmox network deadlines only after queue admission; regression coverage proves a queued request still has a live timeout signal after waiting beyond its configured network deadline.
-- [x] Cover partial transport outages, semaphore-slot recovery, overload propagation on DELETE, and no-automatic-retry behavior for mutating calls. The client deliberately does not retry mutations; this is not an idempotency-key guarantee.\n- [ ] Define and test end-to-end idempotency keys/receipts for mutating Proxmox operations before introducing any retry or replay behavior.
+- [x] Cover partial transport outages, semaphore-slot recovery, overload propagation on DELETE, and no-automatic-retry behavior for mutating calls. The client deliberately does not retry mutations; this is not an idempotency-key guarantee.
+- [ ] Define and test end-to-end idempotency keys/receipts for mutating Proxmox operations before introducing any retry or replay behavior.
 - [x] Publish operator runbooks for install, upgrade, backup/restore, credential rotation, incident response and rollback.
 
 ### Release engineering
@@ -63,6 +64,7 @@ This document defines the remaining integration and release work after the V0.9 
 - [x] Run dependency, container and secret-scanning audits; CI now runs npm production audits, Gitleaks over tracked source, and Trivy HIGH/CRITICAL scans of both final images (unfixed findings are reported separately).
 - [x] Produce source SBOM, SHA-256 checksums, immutable backend/frontend image digests and keyless Cosign signatures. The signed annotated tag procedure is documented and remains a release-owner step.
 - [x] Publish a configuration reference, operational limitations, a Proxmox compatibility/certification matrix and auto-generated GitHub release notes. Exact Proxmox builds remain uncertified until a release-specific validation record is attached.
+- [x] Enforce the V1.0 roadmap as a release-time gate; CI tests that unchecked or missing gates block publication.
 - [ ] Perform a release-candidate installation and smoke test before publishing V1.0.
 
 ## Non-negotiable release invariants
