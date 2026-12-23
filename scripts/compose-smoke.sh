@@ -12,7 +12,7 @@ cleanup() {
     docker compose --env-file "$deployment_env" -f "$compose_file" logs --no-color backend frontend mongodb || true
   fi
   docker compose --env-file "$deployment_env" -f "$compose_file" down -v --remove-orphans || true
-  rm -f "$backend_env" "$deployment_env" "$root_dir/.compose-readiness.json"
+  rm -f "$backend_env" "$deployment_env" "$root_dir/.compose-readiness.json" "$root_dir/.compose-admin.cookies" "$root_dir/.compose-user.cookies" "$root_dir/.compose-api-response.json" "$root_dir/.catalog-runner.key" "$root_dir/.catalog-runner.pub" "$root_dir/.catalog-signing-payload.json" "$root_dir/.catalog-signature.bin"
   exit "$status"
 }
 trap cleanup EXIT
