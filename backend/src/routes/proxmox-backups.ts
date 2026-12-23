@@ -159,20 +159,20 @@ proxmoxBackupsRouter.post('/servers/:id/guests/:node/:type/:vmid/backups', requi
   if (!parsed.success) { res.status(400).json({ error: 'Stockage de sauvegarde invalide.' }); return }
   try {
     const target = await loadTarget(req.params.id, req.session.userId!, req.params.node, req.params.type, req.params.vmid)
-    const storages = await target.client.getNodeStorage(req.params.node)
-    const storage = storages.find((item) =>
-      item.storage === parsed.data.storage &&
-      typeof item.content === 'string' &&
-      item.content.split(',').includes('backup') &&
-      item.active !== 0 &&
-      item.enabled !== 0,
-    )
-    if (!storage) { res.status(400).json({ error: 'Ce stockage ne permet pas les sauvegardes.' }); return }
     const execution = await executeProxmoxMutation({
       ownerId: String(req.session.userId), serverId: String(target.connection._id),
       route: 'POST /servers/:id/guests/:node/:type/:vmid/backups', operation: 'backup.create',
       target: { node: req.params.node, guestType: target.guestType, guestId: target.vmid },
-    }, req.get('Idempotency-Key'), { storage: storage.storage }, async () => {
+    }, req.get('Idempotency-Key'), parsed.data, async () => {
+      const storages = await target.client.getNodeStorage(req.params.node)
+      const storage = storages.find((item) =>
+        item.storage === parsed.data.storage &&
+        typeof item.content === 'string' &&
+        item.content.split(',').includes('backup') &&
+        item.active !== 0 &&
+        item.enabled !== 0,
+      )
+      if (!storage) throw Object.assign(new Error('Ce stockage ne permet pas les sauvegardes.'), { status: 400 })
       const taskId = await target.client.createGuestBackup(req.params.node, target.guestType, target.vmid, storage.storage)
       if (!validUpid(taskId)) throw new ProxmoxApiError('Proxmox a renvoyé un identifiant de tâche invalide.')
       return { responseStatus: 202, taskId }
@@ -202,24 +202,22 @@ proxmoxBackupsRouter.post('/servers/:id/guests/:node/:type/:vmid/backups/restore
     const target = await loadTarget(req.params.id, req.session.userId!, req.params.node, req.params.type, req.params.vmid)
     const storage = parsed.data.archive.split(':', 1)[0] ?? ''
     if (!storageSchema.safeParse(storage).success) { res.status(400).json({ error: 'Archive de sauvegarde invalide.' }); return }
-    const backups = await target.client.getGuestBackups(req.params.node, target.guestType, target.vmid, storage)
-    if (!backups.some((backup) => backup.volid === parsed.data.archive)) {
-      res.status(400).json({ error: 'Cette archive ne correspond pas à une sauvegarde de cette machine.' })
-      return
-    }
-    const [qemu, lxc] = await Promise.all([
-      target.client.getNodeQemu(req.params.node),
-      target.client.getNodeLxc(req.params.node),
-    ])
-    if ([...qemu, ...lxc].some((guest) => guest.vmid === parsed.data.targetVmid)) {
-      res.status(409).json({ error: 'Cet identifiant existe déjà sur le nœud. Choisis un nouvel ID.' })
-      return
-    }
     const execution = await executeProxmoxMutation({
       ownerId: String(req.session.userId), serverId: String(target.connection._id),
       route: 'POST /servers/:id/guests/:node/:type/:vmid/backups/restore', operation: 'backup.restore',
       target: { node: req.params.node, guestType: target.guestType, guestId: parsed.data.targetVmid },
     }, req.get('Idempotency-Key'), { sourceVmid: target.vmid, archive: parsed.data.archive, targetVmid: parsed.data.targetVmid }, async () => {
+      const backups = await target.client.getGuestBackups(req.params.node, target.guestType, target.vmid, storage)
+      if (!backups.some((backup) => backup.volid === parsed.data.archive)) {
+        throw Object.assign(new Error('Cette archive ne correspond pas à une sauvegarde de cette machine.'), { status: 400 })
+      }
+      const [qemu, lxc] = await Promise.all([
+        target.client.getNodeQemu(req.params.node),
+        target.client.getNodeLxc(req.params.node),
+      ])
+      if ([...qemu, ...lxc].some((guest) => guest.vmid === parsed.data.targetVmid)) {
+        throw Object.assign(new Error('Cet identifiant existe déjà sur le nœud. Choisis un nouvel ID.'), { status: 409 })
+      }
       const taskId = await target.client.restoreGuestBackup(req.params.node, target.guestType, parsed.data.archive, parsed.data.targetVmid)
       if (!validUpid(taskId)) throw new ProxmoxApiError('Proxmox a renvoyé un identifiant de tâche invalide.')
       return { responseStatus: 202, taskId }
