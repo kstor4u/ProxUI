@@ -1,7 +1,7 @@
 import mongoose, { type InferSchemaType } from 'mongoose'
 
 const hisAdapterRequestNonceSchema = new mongoose.Schema({
-  ownerId: { type: Schema.Types.ObjectId, required: true, immutable: true },
+  ownerId: { type: mongoose.Schema.Types.ObjectId, required: true, immutable: true },
   protocolVersion: { type: Number, enum: [2], required: true, immutable: true },
   requestId: { type: String, required: true, immutable: true, match: /^[0-9a-f-]{36}$/ },
   adapterId: { type: String, required: true, immutable: true, maxlength: 96, match: /^[a-z0-9][a-z0-9.-]{0,95}$/ },
