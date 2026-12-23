@@ -13,11 +13,12 @@ export const app = express()
 app.disable('x-powered-by')
 app.set('trust proxy', env.NODE_ENV === 'production' ? 1 : false)
 app.use(helmet())
+
+// Apply no-store before CORS, body parsing, session and CSRF middleware. This
+// also covers preflight responses and parser errors on malformed API requests.
+app.use('/api', noStore)
 app.use(cors({ origin: env.FRONTEND_ORIGIN, credentials: true }))
 app.use(express.json({ limit: '1mb' }))
-
-// Apply no-store before session and CSRF middleware so their failures are not cacheable.
-app.use('/api', noStore)
 
 // Keep MongoDB's TTL cleanup aligned with the rolling browser-cookie lifetime.
 export const sessionStore = MongoStore.create({
