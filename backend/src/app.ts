@@ -7,6 +7,7 @@ import { env } from './config/env.js'
 import { apiRouter } from './routes/index.js'
 import { errorHandler } from './middleware/error-handler.js'
 import { csrfProtection } from './middleware/csrf.js'
+import { noStore } from './middleware/no-store.js'
 
 export const app = express()
 app.disable('x-powered-by')
@@ -14,6 +15,9 @@ app.set('trust proxy', env.NODE_ENV === 'production' ? 1 : false)
 app.use(helmet())
 app.use(cors({ origin: env.FRONTEND_ORIGIN, credentials: true }))
 app.use(express.json({ limit: '1mb' }))
+
+// Apply no-store before session and CSRF middleware so their failures are not cacheable.
+app.use('/api', noStore)
 
 // Keep MongoDB's TTL cleanup aligned with the rolling browser-cookie lifetime.
 export const sessionStore = MongoStore.create({
@@ -42,12 +46,6 @@ app.use(sessionMiddleware)
 
 // Cookie-authenticated mutations require strict Origin + custom-header CSRF signals.
 app.use(csrfProtection(env.FRONTEND_ORIGIN))
-
-app.use('/api', (_req, res, next) => {
-  // API responses include authentication and infrastructure metadata; never cache them.
-  res.setHeader('Cache-Control', 'no-store')
-  next()
-})
 
 app.use('/api', apiRouter)
 app.use(errorHandler)
