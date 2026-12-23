@@ -150,7 +150,7 @@ proxmoxProvisioningRouter.post('/servers/:id/guests/lxc', requireAdmin, asyncHan
     const trackingWarning = await registerCreation(req, connection, data.node, 'lxc', data.vmid, taskId)
     res.status(202).json({ accepted: true, taskId, vmid: data.vmid, action: 'create', trackingWarning })
   } catch (error) {
-    const status = error && typeof error === 'object' && 'status' in error ? Number(error.status) : 502
-    res.status(status >= 400 && status < 500 ? status : 502).json({ error: error instanceof Error ? error.message : 'Création de conteneur impossible.' })
+    const status = proxmoxRouteErrorStatus(error)
+    res.status(status).json({ error: error instanceof Error ? error.message : 'Création de conteneur impossible.' })
   }
 }))
