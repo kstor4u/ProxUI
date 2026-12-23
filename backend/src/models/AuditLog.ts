@@ -85,7 +85,7 @@ const auditLogSchema = new mongoose.Schema<AuditLogRecord>({
   targetId: { type: String, maxlength: 128, default: null },
   targetLabel: { type: String, maxlength: 254, default: null },
   // Deliberately limited to safe scalar metadata; never store credentials or request bodies.
-  details: { type: Schema.Types.Mixed, default: undefined },
+  details: { type: mongoose.Schema.Types.Mixed, default: undefined },
   ipAddress: { type: String, maxlength: 64, default: null },
 }, { timestamps: true, versionKey: false })
 
