@@ -11,6 +11,7 @@ import { decryptSecret } from '../services/security/crypto.js'
 import { ProxmoxApiError, ProxmoxClient } from '../services/proxmox/client.js'
 import { isProxmoxOverload, proxmoxRouteErrorStatus } from '../services/proxmox/http-error.js'
 import { recordAuditEvent } from '../services/audit/record.js'
+import { executeProxmoxMutation } from '../services/proxmox/idempotency.js'
 
 export const proxmoxProvisioningRouter = Router()
 proxmoxProvisioningRouter.use(requireAuth)
@@ -60,7 +61,7 @@ function validUpid(value: unknown): value is string {
   return typeof value === 'string' && /^UPID:[A-Za-z0-9._:@-]{1,240}$/.test(value)
 }
 
-async function registerCreation(req: Parameters<Parameters<typeof asyncHandler>[0]>[0], connection: any, node: string, type: 'qemu' | 'lxc', vmid: number, upid: string) {
+async function registerCreation(req: Parameters<Parameters<typeof asyncHandler>[0]>[0], connection: any, node: string, type: 'qemu' | 'lxc', vmid: number, upid: string, operationId: string) {
   let trackingWarning = false
   try {
     await ProxmoxTask.create({ ownerId: req.session.userId, serverId: connection._id, node, taskId: upid, guestType: type, vmid, action: 'create', status: 'running' })
@@ -68,7 +69,7 @@ async function registerCreation(req: Parameters<Parameters<typeof asyncHandler>[
   await recordAuditEvent(req, {
     action: 'proxmox.guest.create', targetType: 'guest', targetId: String(vmid),
     targetLabel: node + '/' + type + '/' + vmid,
-    details: { serverId: String(connection._id), taskId: upid },
+    details: { serverId: String(connection._id), taskId: upid, operationId },
   })
   return trackingWarning
 }
@@ -121,10 +122,25 @@ proxmoxProvisioningRouter.post('/servers/:id/guests/qemu', requireAdmin, asyncHa
       }
     }
     await ensureVmidFree(client, data.vmid)
-    const taskId = await client.createQemu(data.node, data)
-    if (!validUpid(taskId)) throw new ProxmoxApiError('Proxmox a renvoyé un identifiant de tâche invalide.')
-    const trackingWarning = await registerCreation(req, connection, data.node, 'qemu', data.vmid, taskId)
-    res.status(202).json({ accepted: true, taskId, vmid: data.vmid, action: 'create', trackingWarning })
+    const execution = await executeProxmoxMutation({
+      ownerId: String(req.session.userId), serverId: String(connection._id),
+      route: 'POST /servers/:id/guests/qemu', operation: 'guest.create.qemu',
+      target: { node: data.node, guestType: 'qemu', guestId: data.vmid },
+    }, req.get('Idempotency-Key'), data, async () => {
+      const taskId = await client.createQemu(data.node, data)
+      if (!validUpid(taskId)) throw new ProxmoxApiError('Proxmox a renvoyé un identifiant de tâche invalide.')
+      return { responseStatus: 202, taskId }
+    })
+    if (execution.kind === 'conflict') { res.status(409).json({ error: 'Cette clé d’idempotence est déjà liée à une autre mutation.' }); return }
+    if (execution.kind === 'unknown') { res.status(409).json({ error: 'Résultat distant indéterminé : réconciliation requise.', operationId: execution.receipt.operationId, state: 'unknown' }); return }
+    if (execution.kind === 'in_progress') { res.status(202).json({ accepted: false, inProgress: true, operationId: execution.receipt.operationId }); return }
+    if (execution.kind === 'replay' && execution.receipt.state === 'rejected') { res.status(execution.receipt.responseStatus ?? 409).json({ error: 'La tentative précédente a été rejetée.', operationId: execution.receipt.operationId }); return }
+    const taskId = execution.receipt.taskId
+    if (!taskId) throw new ProxmoxApiError('Le reçu de mutation ne contient pas de tâche.')
+    const trackingWarning = execution.kind === 'completed'
+      ? await registerCreation(req, connection, data.node, 'qemu', data.vmid, taskId, execution.receipt.operationId)
+      : true
+    res.status(execution.receipt.responseStatus ?? 202).json({ accepted: true, taskId, vmid: data.vmid, action: 'create', trackingWarning, operationId: execution.receipt.operationId })
   } catch (error) {
     const status = proxmoxRouteErrorStatus(error)
     res.status(status).json({ error: error instanceof Error ? error.message : 'Création de VM impossible.' })
@@ -145,10 +161,25 @@ proxmoxProvisioningRouter.post('/servers/:id/guests/lxc', requireAdmin, asyncHan
     if (!storage) { res.status(400).json({ error: 'Stockage non compatible avec les disques de conteneur.' }); return }
     if (!templates.some(t => t.volid === data.template)) { res.status(400).json({ error: 'Ce modèle de conteneur est introuvable sur le nœud.' }); return }
     await ensureVmidFree(client, data.vmid)
-    const taskId = await client.createLxc(data.node, data)
-    if (!validUpid(taskId)) throw new ProxmoxApiError('Proxmox a renvoyé un identifiant de tâche invalide.')
-    const trackingWarning = await registerCreation(req, connection, data.node, 'lxc', data.vmid, taskId)
-    res.status(202).json({ accepted: true, taskId, vmid: data.vmid, action: 'create', trackingWarning })
+    const execution = await executeProxmoxMutation({
+      ownerId: String(req.session.userId), serverId: String(connection._id),
+      route: 'POST /servers/:id/guests/lxc', operation: 'guest.create.lxc',
+      target: { node: data.node, guestType: 'lxc', guestId: data.vmid },
+    }, req.get('Idempotency-Key'), data, async () => {
+      const taskId = await client.createLxc(data.node, data)
+      if (!validUpid(taskId)) throw new ProxmoxApiError('Proxmox a renvoyé un identifiant de tâche invalide.')
+      return { responseStatus: 202, taskId }
+    })
+    if (execution.kind === 'conflict') { res.status(409).json({ error: 'Cette clé d’idempotence est déjà liée à une autre mutation.' }); return }
+    if (execution.kind === 'unknown') { res.status(409).json({ error: 'Résultat distant indéterminé : réconciliation requise.', operationId: execution.receipt.operationId, state: 'unknown' }); return }
+    if (execution.kind === 'in_progress') { res.status(202).json({ accepted: false, inProgress: true, operationId: execution.receipt.operationId }); return }
+    if (execution.kind === 'replay' && execution.receipt.state === 'rejected') { res.status(execution.receipt.responseStatus ?? 409).json({ error: 'La tentative précédente a été rejetée.', operationId: execution.receipt.operationId }); return }
+    const taskId = execution.receipt.taskId
+    if (!taskId) throw new ProxmoxApiError('Le reçu de mutation ne contient pas de tâche.')
+    const trackingWarning = execution.kind === 'completed'
+      ? await registerCreation(req, connection, data.node, 'lxc', data.vmid, taskId, execution.receipt.operationId)
+      : true
+    res.status(execution.receipt.responseStatus ?? 202).json({ accepted: true, taskId, vmid: data.vmid, action: 'create', trackingWarning, operationId: execution.receipt.operationId })
   } catch (error) {
     const status = proxmoxRouteErrorStatus(error)
     res.status(status).json({ error: error instanceof Error ? error.message : 'Création de conteneur impossible.' })
