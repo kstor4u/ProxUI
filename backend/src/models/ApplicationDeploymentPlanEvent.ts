@@ -1,9 +1,9 @@
 import mongoose, { type InferSchemaType } from 'mongoose'
 
 const applicationDeploymentPlanEventSchema = new mongoose.Schema({
-  ownerId: { type: Schema.Types.ObjectId, required: true, immutable: true },
-  planId: { type: Schema.Types.ObjectId, required: true, immutable: true },
-  actorId: { type: Schema.Types.ObjectId, default: null, immutable: true },
+  ownerId: { type: mongoose.Schema.Types.ObjectId, required: true, immutable: true },
+  planId: { type: mongoose.Schema.Types.ObjectId, required: true, immutable: true },
+  actorId: { type: mongoose.Schema.Types.ObjectId, default: null, immutable: true },
   type: {
     type: String,
     enum: ['preview.created', 'preview.reused', 'preview.invalidated', 'preview.expired', 'preview.approved', 'preview.revoked'],
