@@ -81,6 +81,39 @@ describe('Proxmox target validation', () => {
     expect(request).toHaveBeenCalledTimes(64)
   })
 
+
+  it('starts the request timeout only after a queued request acquires a slot', async () => {
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    let calls = 0
+    let queuedSignalAbortedAtStart: boolean | undefined
+    const request = vi.fn<typeof fetch>().mockImplementation(async (_input, init) => {
+      calls += 1
+      if (calls <= 32) {
+        await gate
+      } else {
+        queuedSignalAbortedAtStart = init?.signal?.aborted
+      }
+      return new Response(JSON.stringify({ data: { version: '8.3.0', release: '8.3', repoid: 'queued' } }))
+    })
+    const activeClients = Array.from({ length: 32 }, () => new ProxmoxClient(credentials, request, 5, allowedCidrs))
+    const activeRequests = activeClients.map((client) => client.getVersion())
+    try {
+      while (request.mock.calls.length < 32) {
+        await new Promise((resolve) => setTimeout(resolve, 0))
+      }
+      const queuedClient = new ProxmoxClient(credentials, request, 5, allowedCidrs)
+      const queuedRequest = queuedClient.getVersion()
+      await new Promise((resolve) => setTimeout(resolve, 25))
+      release()
+      await Promise.all([...activeRequests, queuedRequest])
+      expect(queuedSignalAbortedAtStart).toBe(false)
+    } finally {
+      release()
+      await Promise.allSettled(activeRequests)
+    }
+  })
+
   it('rejects excess queued requests with a sanitized overload error', async () => {
     let release!: () => void
     const gate = new Promise<void>((resolve) => { release = resolve })
