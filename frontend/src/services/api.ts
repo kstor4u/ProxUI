@@ -14,7 +14,7 @@ const memoryKeys = new Map<string, string>()
 
 function readStoredKey(storageKey: string): string | null {
   try {
-    return typeof window !== 'undefined' ? window.sessionStorage.getItem(storageKey) : memoryKeys.get(storageKey) ?? null
+    return typeof window !== 'undefined' ? window.localStorage.getItem(storageKey) : memoryKeys.get(storageKey) ?? null
   } catch {
     return memoryKeys.get(storageKey) ?? null
   }
@@ -23,16 +23,16 @@ function readStoredKey(storageKey: string): string | null {
 function writeStoredKey(storageKey: string, value: string): void {
   memoryKeys.set(storageKey, value)
   try {
-    if (typeof window !== 'undefined') window.sessionStorage.setItem(storageKey, value)
+    if (typeof window !== 'undefined') window.localStorage.setItem(storageKey, value)
   } catch {
-    // In-memory retention still protects retries during the current page lifetime.
+    // In-memory retention still protects retries during the current page lifetime if persistent storage is unavailable.
   }
 }
 
 function clearStoredKey(storageKey: string): void {
   memoryKeys.delete(storageKey)
   try {
-    if (typeof window !== 'undefined') window.sessionStorage.removeItem(storageKey)
+    if (typeof window !== 'undefined') window.localStorage.removeItem(storageKey)
   } catch {
     // Ignore storage denial; the in-memory copy has still been cleared.
   }
