@@ -78,4 +78,30 @@ describe('application secret references', () => {
     await expect(resolveApplicationSecret(ownerId, 'not-a-uuid')).rejects.toThrow('Invalid secret reference')
     expect(create).not.toHaveBeenCalled()
   })
+  it('does not list revoked references or decrypt a revoked reference', async () => {
+    find.mockReturnValue(query([]))
+    await expect(listApplicationSecretMetadata(ownerId)).resolves.toEqual([])
+    expect(find).toHaveBeenCalledWith({ ownerId, revokedAt: null })
+
+    findOne.mockReturnValue(query(null))
+    await expect(resolveApplicationSecret(ownerId, secretRef)).rejects.toThrow('Secret reference not found')
+    expect(decryptSecret).not.toHaveBeenCalled()
+  })
+
+  it('treats a repeated or concurrent revocation as not found', async () => {
+    updateOne.mockResolvedValue({ modifiedCount: 0 })
+    await expect(revokeApplicationSecret(ownerId, secretRef)).resolves.toBe(false)
+    expect(updateOne).toHaveBeenCalledWith(
+      { ownerId, secretRef, revokedAt: null },
+      { $set: { revokedAt: expect.any(Date) } },
+    )
+  })
+
+  it('never attempts persistence when encryption fails', async () => {
+    encryptSecret.mockImplementation(() => { throw new Error('encryption unavailable') })
+    await expect(createApplicationSecret(ownerId, 'db', 'plaintext-password'))
+      .rejects.toThrow('encryption unavailable')
+    expect(create).not.toHaveBeenCalled()
+  })
+
 })
