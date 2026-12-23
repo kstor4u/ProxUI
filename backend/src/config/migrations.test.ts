@@ -61,11 +61,10 @@ describe('versioned database migrations', () => {
   })
 
   it('accepts a concurrent runner that has already recorded the same migration', async () => {
+    const seed = createDatabase()
+    await runDatabaseMigrations({ database: seed.database as never, models: [] })
+    const record = [...seed.records.values()][0]
     const { database, collection } = createDatabase()
-    const record = {
-      id: '2026-12-23-001-model-indexes', checksum: 'a'.repeat(64),
-      description: 'concurrent', appliedAt: new Date(),
-    }
     collection.findOne.mockResolvedValueOnce(null).mockResolvedValueOnce(record)
     collection.insertOne.mockRejectedValueOnce({ code: 11000 })
     const createIndexes = vi.fn().mockResolvedValue([])
