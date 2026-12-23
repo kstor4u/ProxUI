@@ -328,6 +328,7 @@ export class ProxmoxClient {
         redirect: 'error',
       }, this.timeoutMs)
     } catch (error) {
+      if (error instanceof ProxmoxApiError) throw error
       if (error instanceof Error && error.name === 'TimeoutError') throw new ProxmoxApiError('Le serveur Proxmox ne répond pas dans le délai imparti.')
       throw new ProxmoxApiError('Connexion au serveur Proxmox impossible.')
     }
