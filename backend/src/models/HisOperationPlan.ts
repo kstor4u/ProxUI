@@ -2,20 +2,20 @@ import mongoose, { type InferSchemaType } from 'mongoose'
 
 const journalSchema = new mongoose.Schema({
   at: { type: Date, required: true },
-  actorId: { type: Schema.Types.ObjectId, required: true },
+  actorId: { type: mongoose.Schema.Types.ObjectId, required: true },
   event: { type: String, enum: ['created', 'approved', 'rejected', 'cancelled', 'execution-blocked'], required: true },
   detail: { type: String, required: true, maxlength: 500 },
   digest: { type: String, required: true, match: /^[a-f0-9]{64}$/ },
 }, { _id: false, versionKey: false })
 
 const hisOperationPlanSchema = new mongoose.Schema({
-  ownerId: { type: Schema.Types.ObjectId, required: true },
-  serverId: { type: Schema.Types.ObjectId, ref: 'ServerConnection', required: true },
+  ownerId: { type: mongoose.Schema.Types.ObjectId, required: true },
+  serverId: { type: mongoose.Schema.Types.ObjectId, ref: 'ServerConnection', required: true },
   intentId: { type: String, required: true, maxlength: 64 },
   idempotencyKey: { type: String, required: true, maxlength: 128 },
   planDigest: { type: String, required: true, match: /^[a-f0-9]{64}$/ },
-  intent: { type: Schema.Types.Mixed, required: true },
-  plan: { type: Schema.Types.Mixed, required: true },
+  intent: { type: mongoose.Schema.Types.Mixed, required: true },
+  plan: { type: mongoose.Schema.Types.Mixed, required: true },
   status: {
     type: String,
     enum: ['pending-approval', 'approved', 'rejected', 'cancelled', 'expired', 'execution-blocked'],
