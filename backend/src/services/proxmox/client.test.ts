@@ -432,4 +432,29 @@ describe('ProxmoxClient', () => {
     expect(request).toHaveBeenCalledTimes(1)
   })
 
+
+  it('never retries any supported mutating API operation after an upstream 503', async () => {
+    const operations: Array<{ name: string; run: (client: ProxmoxClient) => Promise<unknown>; method: string }> = [
+      { name: 'guest lifecycle', run: (client) => client.runGuestAction('pve-1', 'qemu', 100, 'start'), method: 'POST' },
+      { name: 'guest config update', run: (client) => client.updateGuestConfig('pve-1', 'qemu', 100, { cores: 2 }), method: 'PUT' },
+      { name: 'disk resize', run: (client) => client.resizeGuestDisk('pve-1', 'qemu', 100, 'scsi0', { scsi0: 'local-lvm:vm-100-disk-0,size=32G' }, 5), method: 'PUT' },
+      { name: 'network update', run: (client) => client.updateGuestNetworkConfig('pve-1', 'qemu', 100, { net0: 'virtio=AA:BB:CC:DD:EE:FF,bridge=vmbr0' }, { bridge: 'vmbr1', firewall: false }), method: 'PUT' },
+      { name: 'snapshot create', run: (client) => client.createGuestSnapshot('pve-1', 'qemu', 100, 'before-change'), method: 'POST' },
+      { name: 'snapshot rollback', run: (client) => client.rollbackGuestSnapshot('pve-1', 'qemu', 100, 'before-change'), method: 'POST' },
+      { name: 'snapshot delete', run: (client) => client.deleteGuestSnapshot('pve-1', 'qemu', 100, 'before-change'), method: 'DELETE' },
+      { name: 'backup create', run: (client) => client.createGuestBackup('pve-1', 'qemu', 100, 'backup-store'), method: 'POST' },
+      { name: 'backup restore', run: (client) => client.restoreGuestBackup('pve-1', 'qemu', 'backup-store:backup/vzdump-qemu-101-2026_12_23-12_00_00.vma.zst', 102), method: 'POST' },
+      { name: 'QEMU create', run: (client) => client.createQemu('pve-1', { vmid: 110, name: 'test-vm', cores: 2, memory: 2048, diskStorage: 'local-lvm', diskSizeGb: 32, bridge: 'vmbr0' }), method: 'POST' },
+      { name: 'LXC create', run: (client) => client.createLxc('pve-1', { vmid: 111, hostname: 'test-ct', cores: 2, memory: 1024, template: 'local:vztmpl/debian-12-standard_12.0-1_amd64.tar.zst', rootfsStorage: 'local-lvm', diskSizeGb: 8, bridge: 'vmbr0' }), method: 'POST' },
+    ]
+
+    for (const operation of operations) {
+      const request = vi.fn<typeof fetch>().mockResolvedValue(new Response('unavailable', { status: 503 }))
+      const client = new ProxmoxClient(credentials, request, 8_000, allowedCidrs)
+      await expect(operation.run(client), operation.name).rejects.toMatchObject({ name: 'ProxmoxApiError', status: 503 })
+      expect(request, operation.name).toHaveBeenCalledTimes(1)
+      expect((request.mock.calls[0]?.[1] as RequestInit | undefined)?.method, operation.name).toBe(operation.method)
+    }
+  })
+
 })
