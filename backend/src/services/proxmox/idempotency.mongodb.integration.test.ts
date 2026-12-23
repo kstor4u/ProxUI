@@ -1,5 +1,5 @@
 import mongoose from 'mongoose'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it }
 import { ProxmoxMutation } from '../../models/ProxmoxMutation.js'
 import {
   completeProxmoxMutation,
@@ -26,6 +26,10 @@ mongoDescribe('Proxmox mutation ledger against a MongoDB replica set', () => {
     await ProxmoxMutation.createIndexes()
     await ProxmoxMutation.deleteMany({})
   }, 30_000)
+
+  beforeEach(async () => {
+    await ProxmoxMutation.deleteMany({})
+  })
 
   afterAll(async () => {
     if (mongoose.connection.readyState === 1) {
