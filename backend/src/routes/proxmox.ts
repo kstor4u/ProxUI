@@ -15,6 +15,17 @@ import { recordAuditEvent } from '../services/audit/record.js'
 import { collectNodeOverview, mapWithConcurrency, summarizeOverviewServer } from '../services/proxmox/overview.js'
 import type { AuditAction } from '../models/AuditLog.js'
 
+
+function proxmoxUpstreamErrorStatus(error: unknown): number {
+  return error instanceof ProxmoxApiError && error.status === 503 ? 503 : 502
+}
+
+function proxmoxMutationErrorStatus(error: unknown): number {
+  const status = error && typeof error === 'object' && 'status' in error ? Number(error.status) : 502
+  if (status === 503) return 503
+  return status >= 400 && status < 500 ? status : 502
+}
+
 export const proxmoxRouter = Router()
 proxmoxRouter.use(requireAuth)
 
@@ -179,7 +190,7 @@ proxmoxRouter.get('/servers/:id/resources', asyncHandler(async (req, res) => {
   } catch (error) {
     connection.lastCheckedAt = new Date(); connection.lastStatus = 'offline'; await connection.save()
     const message = error instanceof ProxmoxApiError ? error.message : 'Impossible de récupérer les ressources Proxmox.'
-    res.status(502).json({ error: message })
+    res.status(proxmoxUpstreamErrorStatus(error)).json({ error: message })
   }
 }))
 
@@ -228,7 +239,7 @@ proxmoxRouter.get('/servers/:id/infrastructure', asyncHandler(async (req, res) =
     connection.lastStatus = 'offline'
     await connection.save()
     const message = error instanceof ProxmoxApiError ? error.message : 'Impossible de récupérer l’inventaire infrastructure Proxmox.'
-    res.status(502).json({ error: message })
+    res.status(proxmoxUpstreamErrorStatus(error)).json({ error: message })
   }
 }))
 
@@ -287,7 +298,7 @@ proxmoxRouter.post('/servers/:id/guests/:node/:type/:vmid/actions', requireAdmin
     res.status(202).json({ accepted: true, taskId: upid, action, trackingWarning })
   } catch (error) {
     const message = error instanceof ProxmoxApiError ? error.message : 'Impossible d’exécuter cette action Proxmox.'
-    res.status(502).json({ error: message })
+    res.status(proxmoxUpstreamErrorStatus(error)).json({ error: message })
   }
 }))
 
@@ -325,7 +336,7 @@ proxmoxRouter.get('/servers/:id/tasks/:taskId/status', asyncHandler(async (req, 
     res.json({ task: { taskId: task.taskId, node: task.node, guestType: task.guestType, vmid: task.vmid, action: task.action, ...status, startedAt: task.startedAt, finishedAt: task.finishedAt } })
   } catch (error) {
     const message = error instanceof ProxmoxApiError ? error.message : 'État de la tâche indisponible.'
-    res.status(502).json({ error: message })
+    res.status(proxmoxUpstreamErrorStatus(error)).json({ error: message })
   }
 }))
 
@@ -348,7 +359,7 @@ proxmoxRouter.get('/servers/:id/tasks/:taskId/log', asyncHandler(async (req, res
     res.json({ log })
   } catch (error) {
     const message = error instanceof ProxmoxApiError ? error.message : 'Journal de la tâche indisponible.'
-    res.status(502).json({ error: message })
+    res.status(proxmoxUpstreamErrorStatus(error)).json({ error: message })
   }
 }))
 
@@ -371,7 +382,7 @@ proxmoxRouter.get('/servers/:id/guests/:node/:type/:vmid/config', asyncHandler(a
     res.json({ config: publicGuestConfig(config, guestTypeResult.data), fetchedAt: new Date().toISOString() })
   } catch (error) {
     const message = error instanceof ProxmoxApiError ? error.message : 'Configuration de cette machine indisponible.'
-    res.status(502).json({ error: message })
+    res.status(proxmoxUpstreamErrorStatus(error)).json({ error: message })
   }
 }))
 
@@ -406,8 +417,7 @@ proxmoxRouter.put('/servers/:id/guests/:node/:type/:vmid/config', requireAdmin, 
     })
     res.status(200).json({ updated: true })
   } catch (error) {
-    const status = error && typeof error === 'object' && 'status' in error ? Number(error.status) : 502
-    res.status(status >= 400 && status < 500 ? status : 502).json({ error: error instanceof Error ? error.message : 'Modification de configuration impossible.' })
+    res.status(proxmoxMutationErrorStatus(error)).json({ error: error instanceof Error ? error.message : 'Modification de configuration impossible.' })
   }
 }))
 
@@ -451,8 +461,7 @@ proxmoxRouter.put('/servers/:id/guests/:node/:type/:vmid/disk/resize', requireAd
     })
     res.status(200).json({ resized: true, trackingWarning, ...(taskId ? { taskId } : {}) })
   } catch (error) {
-    const status = error && typeof error === 'object' && 'status' in error ? Number(error.status) : 502
-    res.status(status >= 400 && status < 500 ? status : 502).json({ error: error instanceof Error ? error.message : 'Agrandissement du disque impossible.' })
+    res.status(proxmoxMutationErrorStatus(error)).json({ error: error instanceof Error ? error.message : 'Agrandissement du disque impossible.' })
   }
 }))
 
@@ -492,8 +501,7 @@ proxmoxRouter.put('/servers/:id/guests/:node/:type/:vmid/network', requireAdmin,
     })
     res.status(200).json({ updated: true })
   } catch (error) {
-    const status = error && typeof error === 'object' && 'status' in error ? Number(error.status) : 502
-    res.status(status >= 400 && status < 500 ? status : 502).json({ error: error instanceof Error ? error.message : 'Modification réseau impossible.' })
+    res.status(proxmoxMutationErrorStatus(error)).json({ error: error instanceof Error ? error.message : 'Modification réseau impossible.' })
   }
 }))
 
@@ -526,8 +534,8 @@ proxmoxRouter.get('/servers/:id/guests/:node/:type/:vmid/rrd', asyncHandler(asyn
       res.setHeader('Cache-Control', 'no-store')
       res.json({ rrd: [], rrdError: message, fetchedAt: new Date().toISOString() })
     }
-  } catch {
-    res.status(502).json({ error: 'Impossible de récupérer les métriques de cette machine.' })
+  } catch (error) {
+    res.status(proxmoxUpstreamErrorStatus(error)).json({ error: 'Impossible de récupérer les métriques de cette machine.' })
   }
 }))
 
@@ -571,7 +579,7 @@ proxmoxRouter.post('/servers/:id/test', requireAdmin, asyncHandler(async (req, r
     await connection.save()
     await recordAuditEvent(req, { action: 'proxmox.server.test', targetType: 'server', targetId: String(connection._id), targetLabel: connection.name, details: { result: 'failure' } })
     const message = error instanceof ProxmoxApiError ? error.message : 'Échec du test de connexion Proxmox.'
-    res.status(502).json({ error: message })
+    res.status(proxmoxUpstreamErrorStatus(error)).json({ error: message })
   }
 }))
 
@@ -593,6 +601,6 @@ proxmoxRouter.post('/test-connection', requireAdmin, asyncHandler(async (req, re
   } catch (error) {
     await recordAuditEvent(req, { action: 'proxmox.server.test', targetType: 'server', targetLabel: parsed.data.baseUrl, details: { result: 'failure', mode: 'unsaved' } })
     const message = error instanceof ProxmoxApiError ? error.message : 'Échec du test de connexion Proxmox.'
-    res.status(502).json({ error: message })
+    res.status(proxmoxUpstreamErrorStatus(error)).json({ error: message })
   }
 }))

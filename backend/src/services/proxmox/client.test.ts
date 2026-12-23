@@ -65,6 +65,39 @@ describe('Proxmox target validation', () => {
   ])('rejects reserved or non-routable Proxmox IPv4 address %s even with a broad allowlist', (address) => {
     expect(() => validateProxmoxBaseUrl('https://' + address + ':8006', ['0.0.0.0/0'])).toThrow()
   })
+  it('caps process-wide Proxmox request concurrency across clients', async () => {
+    let active = 0
+    let peak = 0
+    const request = vi.fn<typeof fetch>().mockImplementation(async () => {
+      active += 1
+      peak = Math.max(peak, active)
+      await new Promise((resolve) => setTimeout(resolve, 1))
+      active -= 1
+      return new Response(JSON.stringify({ data: { version: '8.3.0', release: '8.3', repoid: 'bounded' } }))
+    })
+    const clients = Array.from({ length: 64 }, () => new ProxmoxClient(credentials, request, 8_000, allowedCidrs))
+    await Promise.all(clients.map((client) => client.getVersion()))
+    expect(peak).toBe(32)
+    expect(request).toHaveBeenCalledTimes(64)
+  })
+
+  it('rejects excess queued requests with a sanitized overload error', async () => {
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    const request = vi.fn<typeof fetch>().mockImplementation(async () => {
+      await gate
+      return new Response(JSON.stringify({ data: { version: '8.3.0', release: '8.3', repoid: 'bounded' } }))
+    })
+    const client = new ProxmoxClient(credentials, request, 8_000, allowedCidrs)
+    const pending = Array.from({ length: 161 }, () => client.getVersion())
+    release()
+    const results = await Promise.allSettled(pending)
+    const rejected = results.filter((result) => result.status === 'rejected')
+    expect(rejected).toHaveLength(1)
+    expect(rejected[0]).toMatchObject({ status: 'rejected', reason: { name: 'ProxmoxApiError', status: 503 } })
+    expect(request).toHaveBeenCalledTimes(160)
+  })
+
 })
 
 describe('ProxmoxClient', () => {

@@ -43,6 +43,52 @@ export class ProxmoxApiError extends Error {
   }
 }
 
+
+/** Process-wide back-pressure for Proxmox API calls across all owners and clients. */
+class BoundedRequestSemaphore {
+  private active = 0
+  private readonly queue: Array<(release: () => void) => void> = []
+
+  constructor(private readonly maxActive: number, private readonly maxQueued: number) {}
+
+  private releaseHandle(): () => void {
+    let released = false
+    return () => {
+      if (released) return
+      released = true
+      const next = this.queue.shift()
+      if (next) next(this.releaseHandle())
+      else this.active -= 1
+    }
+  }
+
+  private acquire(): Promise<() => void> {
+    if (this.active < this.maxActive) {
+      this.active += 1
+      return Promise.resolve(this.releaseHandle())
+    }
+    if (this.queue.length >= this.maxQueued) {
+      return Promise.reject(new ProxmoxApiError('Trop de requêtes Proxmox simultanées. Réessaie plus tard.', 503))
+    }
+    return new Promise((resolve) => this.queue.push(resolve))
+  }
+
+  async run<T>(operation: () => Promise<T>): Promise<T> {
+    const release = await this.acquire()
+    try {
+      return await operation()
+    } finally {
+      release()
+    }
+  }
+}
+
+const proxmoxRequestSemaphore = new BoundedRequestSemaphore(32, 128)
+
+async function boundedProxmoxRequest(request: FetchLike, input: RequestInfo | URL, init: RequestInit): Promise<Response> {
+  return proxmoxRequestSemaphore.run(() => request(input, init))
+}
+
 export class ProxmoxClient {
   private readonly baseUrl: string
   private readonly authorization: string
@@ -71,7 +117,7 @@ export class ProxmoxClient {
   private async get<T>(path: string): Promise<T> {
     let response: Response
     try {
-      response = await this.request(`${this.baseUrl}/api2/json${path}`, {
+      response = await boundedProxmoxRequest(this.request, `${this.baseUrl}/api2/json${path}`, {
         method: 'GET',
         headers: {
           Accept: 'application/json',
@@ -110,7 +156,7 @@ export class ProxmoxClient {
   private async post<T>(path: string, form?: URLSearchParams): Promise<T> {
     let response: Response
     try {
-      response = await this.request(`${this.baseUrl}/api2/json${path}`, {
+      response = await boundedProxmoxRequest(this.request, `${this.baseUrl}/api2/json${path}`, {
         method: 'POST',
         headers: {
           Accept: 'application/json',
@@ -122,6 +168,7 @@ export class ProxmoxClient {
         redirect: 'error',
       })
     } catch (error) {
+      if (error instanceof ProxmoxApiError) throw error
       if (error instanceof Error && error.name === 'TimeoutError') {
         throw new ProxmoxApiError('Le serveur Proxmox ne répond pas dans le délai imparti.')
       }
@@ -143,7 +190,7 @@ export class ProxmoxClient {
   private async put(path: string, form: URLSearchParams): Promise<void> {
     let response: Response
     try {
-      response = await this.request(`${this.baseUrl}/api2/json${path}`, {
+      response = await boundedProxmoxRequest(this.request, `${this.baseUrl}/api2/json${path}`, {
         method: 'PUT',
         headers: {
           Accept: 'application/json',
@@ -155,6 +202,7 @@ export class ProxmoxClient {
         redirect: 'error',
       })
     } catch (error) {
+      if (error instanceof ProxmoxApiError) throw error
       if (error instanceof Error && error.name === 'TimeoutError') throw new ProxmoxApiError('Le serveur Proxmox ne répond pas dans le délai imparti.')
       throw new ProxmoxApiError('Connexion au serveur Proxmox impossible.')
     }
@@ -276,7 +324,7 @@ export class ProxmoxClient {
     let response: Response
     const path = '/nodes/' + encodeURIComponent(node) + '/' + guestType + '/' + vmid + '/snapshot/' + encodeURIComponent(name)
     try {
-      response = await this.request(this.baseUrl + '/api2/json' + path, {
+      response = await boundedProxmoxRequest(this.request, this.baseUrl + '/api2/json' + path, {
         method: 'DELETE',
         headers: { Accept: 'application/json', Authorization: this.authorization },
         signal: AbortSignal.timeout(this.timeoutMs),
