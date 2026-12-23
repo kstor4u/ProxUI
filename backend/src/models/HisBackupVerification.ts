@@ -1,6 +1,6 @@
-import { Schema, model, models, type InferSchemaType } from 'mongoose'
+import mongoose, { type InferSchemaType } from 'mongoose'
 
-const hisBackupVerificationSchema = new Schema({
+const hisBackupVerificationSchema = new mongoose.Schema({
   ownerId: { type: Schema.Types.ObjectId, required: true, immutable: true },
   snapshotDigest: { type: String, required: true, match: /^[a-f0-9]{64}$/, immutable: true },
   archive: {
@@ -44,5 +44,5 @@ hisBackupVerificationSchema.index({ ownerId: 1, observedAt: -1 })
 hisBackupVerificationSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 })
 
 export type HisBackupVerificationDocument = InferSchemaType<typeof hisBackupVerificationSchema>
-export const HisBackupVerification = models.HisBackupVerification
-  || model('HisBackupVerification', hisBackupVerificationSchema)
+export const HisBackupVerification = mongoose.models.HisBackupVerification
+  || mongoose.model('HisBackupVerification', hisBackupVerificationSchema)
