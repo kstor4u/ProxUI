@@ -9,6 +9,10 @@ import { asyncHandler } from '../middleware/async-handler.js'
 import { recordAuditEvent } from '../services/audit/record.js'
 
 export const authRouter = Router()
+authRouter.use((_req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store')
+  next()
+})
 
 const credentialsSchema = z.object({
   email: z.string().email().max(254).transform((value) => value.toLowerCase()),
