@@ -22,6 +22,7 @@ const { purge } = vi.hoisted(() => ({ purge: {
   HisVersionSourcePolicy: vi.fn(),
   NotificationDelivery: vi.fn(),
   ProxmoxTask: vi.fn(),
+  ProxmoxMutation: vi.fn(),
   ServerConnection: vi.fn(),
   TelegramAlertSubscription: vi.fn(),
   secrets: vi.fn(),
@@ -48,6 +49,7 @@ vi.mock('../models/HisVersionObservation.js', () => ({ HisVersionObservation: { 
 vi.mock('../models/HisVersionSourcePolicy.js', () => ({ HisVersionSourcePolicy: { deleteMany: purge.HisVersionSourcePolicy } }))
 vi.mock('../models/NotificationDelivery.js', () => ({ NotificationDelivery: { deleteMany: purge.NotificationDelivery } }))
 vi.mock('../models/ProxmoxTask.js', () => ({ ProxmoxTask: { deleteMany: purge.ProxmoxTask } }))
+vi.mock('../models/ProxmoxMutation.js', () => ({ ProxmoxMutation: { deleteMany: purge.ProxmoxMutation } }))
 vi.mock('../models/ServerConnection.js', () => ({ ServerConnection: { deleteMany: purge.ServerConnection } }))
 vi.mock('../models/TelegramAlertSubscription.js', () => ({ TelegramAlertSubscription: { deleteMany: purge.TelegramAlertSubscription } }))
 vi.mock('./application-secrets.js', () => ({ deleteApplicationSecretsForOwner: purge.secrets }))
@@ -91,6 +93,7 @@ describe('owner-scoped data erasure', () => {
     expect(purge.HisVersionSourcePolicy).toHaveBeenCalledWith({ ownerId })
     expect(purge.NotificationDelivery).toHaveBeenCalledWith({ ownerId })
     expect(purge.ProxmoxTask).toHaveBeenCalledWith({ ownerId })
+    expect(purge.ProxmoxMutation).toHaveBeenCalledWith({ ownerId })
     expect(purge.ServerConnection).toHaveBeenCalledWith({ ownerId })
     expect(purge.secrets).toHaveBeenCalledWith(ownerId)
     expect(purge.TelegramAlertSubscription).toHaveBeenCalledWith({ userId: ownerId })
