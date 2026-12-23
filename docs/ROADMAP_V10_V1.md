@@ -36,7 +36,7 @@ This document defines the remaining integration and release work after the V0.9 
 - [x] Add schema-level regression tests that keep application-secret ciphertext/IV/authentication tags, HIS trust-key PEM material and user password hashes out of default Mongoose projections.
 - [x] Redact exception messages, stacks and attached data from API and database-startup logs; only fixed error categories are emitted.
 - [x] Apply the API `no-store` policy before CORS, JSON body parsing, session and CSRF middleware; integration tests cover preflight and malformed-JSON error responses.
-- [x] Mark accounts pending before owner-data erasure, invalidate HTTP and Socket.IO sessions, and verify all 25 cleanup queries are owner-scoped.
+- [x] Mark accounts pending before owner-data erasure, invalidate HTTP and Socket.IO sessions, and verify all 26 cleanup queries are owner-scoped.
 - [x] Document key generation, offline compare-and-set rotation, protected recovery copies and emergency credential/certificate revocation.
 - [x] Add regression coverage for HTTPS-only Proxmox URL parsing, literal IPv4, port 8006, explicit CIDR allowlists and reserved-range denylisting.
 - [x] Verify HIS mTLS client identity binding, URI SAN validation and hot certificate revocation through protocol tests.
@@ -54,7 +54,7 @@ This document defines the remaining integration and release work after the V0.9 
 - [x] Add a process-wide Proxmox API concurrency ceiling (32 active requests, 128 queued) and reject overload with a sanitized HTTP 503; regression tests cover cross-client concurrency and queue saturation.
 - [x] Start Proxmox network deadlines only after queue admission; regression coverage proves a queued request still has a live timeout signal after waiting beyond its configured network deadline.
 - [x] Cover partial transport outages, semaphore-slot recovery, overload propagation on DELETE, and no-automatic-retry behavior for mutating calls. The client deliberately does not retry mutations; this is not an idempotency-key guarantee.
-- [ ] Complete end-to-end idempotency keys/receipts for every mutating Proxmox route before introducing retry or replay. The durable ledger foundation now provides scoped unique key hashes, canonical request digests, atomic reservation/CAS dispatch states and fail-closed unknown outcomes; HTTP route integration, owner-scoped receipt retrieval, crash-boundary/replica-set concurrency tests and retention policy remain open. See [the contract and verification matrix](./PROXMOX_MUTATION_IDEMPOTENCY_CONTRACT.md).
+- [ ] Complete and certify end-to-end idempotency keys/receipts for every mutating Proxmox route before introducing retry or replay. The implementation now adds the durable scoped ledger, canonical digests, atomic reservation/CAS dispatch, owner-scoped receipt lookup, all guest lifecycle/config/network/resize/create/snapshot/backup mutation routes, and browser key retention across ambiguous responses. Remaining: MongoDB replica-set concurrency tests, process-crash boundary tests, receipt reconciliation, owner-deletion cleanup and retention policy. See [the contract and verification matrix](./PROXMOX_MUTATION_IDEMPOTENCY_CONTRACT.md).
 - [x] Publish operator runbooks for install, upgrade, backup/restore, credential rotation, incident response and rollback.
 
 ### Release engineering

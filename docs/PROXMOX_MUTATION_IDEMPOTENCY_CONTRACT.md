@@ -63,6 +63,14 @@ Persist the receipt before returning a success response. Audit events must refer
 7. Every mutation family (create, lifecycle, config, network, resize, snapshot, backup and restore) uses the same reservation and receipt boundary.
 8. No automatic retry is enabled merely because a local receipt exists; replay returns the recorded receipt only.
 
+## Implementation status — partial
+
+The current implementation branch adds the durable MongoDB receipt model and a dedicated startup migration for its unique scoped index. The reservation service hashes the caller key, computes a canonical request digest, atomically upserts the scoped reservation and compare-and-sets `reserved` to `dispatching` before making the upstream mutation.
+
+The Proxmox guest lifecycle, config, disk resize, network, VM/LXC create, snapshot create/delete/rollback, backup create and backup restore routes are being connected to that ledger. An owner-scoped receipt lookup endpoint and browser-side key retention across ambiguous responses are included in the integration work.
+
+This is not yet a release-complete guarantee. The remaining gates are replica-set concurrency tests against MongoDB, process-crash injection at every dispatch/persistence boundary, an explicit receipt reconciliation workflow, owner-deletion cleanup coverage, retention policy, and review of all mutation entry points. Automatic retry and replay of the upstream mutation remain disabled; a duplicate key returns the stored receipt or an in-progress/unknown state only.
+
 ## Current safety behavior
 
 The Proxmox client deliberately performs one network attempt per call. Regression tests cover the supported mutation methods and assert that an upstream HTTP 503 produces one request only. This is a no-retry guarantee, **not** an end-to-end idempotency guarantee.

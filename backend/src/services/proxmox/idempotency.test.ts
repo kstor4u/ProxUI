@@ -11,6 +11,7 @@ vi.mock('../../models/ProxmoxMutation.js', () => ({
 import { ProxmoxMutation } from '../../models/ProxmoxMutation.js'
 import {
   digestProxmoxMutation,
+  executeProxmoxMutation,
   reserveProxmoxMutation,
   validateIdempotencyKey,
 } from './idempotency.js'
@@ -120,6 +121,59 @@ describe('Proxmox mutation idempotency primitives', () => {
 
     await expect(reserveProxmoxMutation(scope, key, { action: 'reboot' })).resolves.toEqual({ kind: 'conflict' })
     expect(ProxmoxMutation.findOneAndUpdate).not.toHaveBeenCalled()
+  })
+
+
+  it('persists a success receipt before returning the completed mutation result', async () => {
+    const created = record()
+    vi.mocked(ProxmoxMutation.updateOne).mockResolvedValue({ upsertedCount: 1, modifiedCount: 1 } as never)
+    vi.mocked(ProxmoxMutation.findOne).mockReturnValue(query(created) as never)
+    vi.mocked(ProxmoxMutation.findOneAndUpdate).mockReturnValue(query({ ...created, state: 'dispatching' }) as never)
+    const dispatch = vi.fn().mockResolvedValue({ responseStatus: 202, taskId: 'UPID:pve-1:abc' })
+
+    const result = await executeProxmoxMutation(scope, key, { action: 'start' }, dispatch)
+
+    expect(result).toMatchObject({
+      kind: 'completed',
+      receipt: { state: 'succeeded', responseStatus: 202, taskId: 'UPID:pve-1:abc' },
+      result: { responseStatus: 202, taskId: 'UPID:pve-1:abc' },
+    })
+    expect(dispatch).toHaveBeenCalledOnce()
+    expect(ProxmoxMutation.updateOne).toHaveBeenCalledTimes(2)
+    expect(ProxmoxMutation.updateOne).toHaveBeenLastCalledWith(
+      { operationId: created.operationId, state: 'dispatching' },
+      { $set: expect.objectContaining({ state: 'succeeded', responseStatus: 202, taskId: 'UPID:pve-1:abc' }) },
+    )
+  })
+
+  it('marks an ambiguous upstream failure unknown and never retries it', async () => {
+    const created = record()
+    vi.mocked(ProxmoxMutation.updateOne).mockResolvedValue({ upsertedCount: 1, modifiedCount: 1 } as never)
+    vi.mocked(ProxmoxMutation.findOne).mockReturnValue(query(created) as never)
+    vi.mocked(ProxmoxMutation.findOneAndUpdate).mockReturnValue(query({ ...created, state: 'dispatching' }) as never)
+    const failure = Object.assign(new Error('timeout'), { status: 503 })
+    const dispatch = vi.fn().mockRejectedValue(failure)
+
+    await expect(executeProxmoxMutation(scope, key, { action: 'start' }, dispatch)).rejects.toBe(failure)
+    expect(dispatch).toHaveBeenCalledOnce()
+    expect(ProxmoxMutation.updateOne).toHaveBeenLastCalledWith(
+      { operationId: created.operationId, state: 'dispatching' },
+      { $set: expect.objectContaining({ state: 'unknown', errorCode: 'upstream_outcome_unknown' }) },
+    )
+  })
+
+  it('stores definitive upstream 4xx responses as rejected receipts', async () => {
+    const created = record()
+    vi.mocked(ProxmoxMutation.updateOne).mockResolvedValue({ upsertedCount: 1, modifiedCount: 1 } as never)
+    vi.mocked(ProxmoxMutation.findOne).mockReturnValue(query(created) as never)
+    vi.mocked(ProxmoxMutation.findOneAndUpdate).mockReturnValue(query({ ...created, state: 'dispatching' }) as never)
+    const failure = Object.assign(new Error('forbidden'), { status: 403 })
+
+    await expect(executeProxmoxMutation(scope, key, { action: 'start' }, async () => { throw failure })).rejects.toBe(failure)
+    expect(ProxmoxMutation.updateOne).toHaveBeenLastCalledWith(
+      { operationId: created.operationId, state: 'dispatching' },
+      { $set: expect.objectContaining({ state: 'rejected', responseStatus: 403, errorCode: 'upstream_rejected' }) },
+    )
   })
 
   it('fails closed on database reservation errors before reading or dispatching', async () => {
