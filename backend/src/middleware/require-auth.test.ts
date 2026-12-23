@@ -52,7 +52,7 @@ describe('requireAuth', () => {
     await requireAuth(h.req, h.res, h.next)
     expect(h.res.status).toHaveBeenCalledWith(401)
     expect(h.req.session.destroy).toHaveBeenCalledOnce()
-    expect(h.res.clearCookie).toHaveBeenCalledWith('proxos.sid', expect.any(Object))
+    expect(h.res.clearCookie).toHaveBeenCalledWith('proxos.sid', expect.objectContaining({ httpOnly: true, sameSite: 'strict', path: '/', secure: expect.any(Boolean) }))
     expect(h.next).not.toHaveBeenCalled()
   })
 
