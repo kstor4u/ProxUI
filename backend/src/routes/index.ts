@@ -1,4 +1,5 @@
 import { Router } from 'express'
+import { noStore } from '../middleware/no-store.js'
 import { healthRouter } from './health.js'
 import { authRouter } from './auth.js'
 import { proxmoxRouter } from './proxmox.js'
@@ -18,6 +19,7 @@ import { applicationSecretsRouter } from './application-secrets.js'
 import { applicationDeploymentsRouter } from './application-deployments.js'
 
 export const apiRouter = Router()
+apiRouter.use(noStore)
 apiRouter.use('/health', healthRouter)
 apiRouter.use('/auth', authRouter)
 apiRouter.use('/proxmox', proxmoxRouter)

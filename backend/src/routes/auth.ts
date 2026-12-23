@@ -6,9 +6,11 @@ import { env } from '../config/env.js'
 import { User } from '../models/User.js'
 import { requireAuth } from '../middleware/require-auth.js'
 import { asyncHandler } from '../middleware/async-handler.js'
+import { noStore } from '../middleware/no-store.js'
 import { recordAuditEvent } from '../services/audit/record.js'
 
 export const authRouter = Router()
+authRouter.use(noStore)
 
 const credentialsSchema = z.object({
   email: z.string().email().max(254).transform((value) => value.toLowerCase()),
