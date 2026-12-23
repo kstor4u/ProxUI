@@ -110,23 +110,23 @@ proxmoxProvisioningRouter.post('/servers/:id/guests/qemu', requireAdmin, asyncHa
   try {
     const { connection, client } = await loadClient(req.params.id, req.session.userId!)
     const data = parsed.data
-    const [storages, nodes] = await Promise.all([client.getNodeStorage(data.node), client.getNodes()])
-    if (!nodes.some(n => n.node === data.node)) { res.status(400).json({ error: 'Nœud Proxmox introuvable.' }); return }
-    const storage = storages.find(s => s.storage === data.diskStorage && s.active !== 0 && s.enabled !== 0 && typeof s.content === 'string' && s.content.split(',').includes('images'))
-    if (!storage) { res.status(400).json({ error: 'Stockage non compatible avec les disques VM.' }); return }
-    if (data.iso) {
-      const isoStorage = data.iso.split(':', 1)[0]!
-      const available = storages.some(s => s.storage === isoStorage && s.active !== 0 && s.enabled !== 0 && typeof s.content === 'string' && s.content.split(',').includes('iso'))
-      if (!available || !(await client.getStorageContent(data.node, isoStorage, 'iso')).some(item => item.volid === data.iso)) {
-        res.status(400).json({ error: 'Cette image ISO n’est pas disponible sur le nœud.' }); return
-      }
-    }
-    await ensureVmidFree(client, data.vmid)
     const execution = await executeProxmoxMutation({
       ownerId: String(req.session.userId), serverId: String(connection._id),
       route: 'POST /servers/:id/guests/qemu', operation: 'guest.create.qemu',
       target: { node: data.node, guestType: 'qemu', guestId: data.vmid },
     }, req.get('Idempotency-Key'), data, async () => {
+      const [storages, nodes] = await Promise.all([client.getNodeStorage(data.node), client.getNodes()])
+      if (!nodes.some(n => n.node === data.node)) throw Object.assign(new Error('Nœud Proxmox introuvable.'), { status: 400 })
+      const storage = storages.find(s => s.storage === data.diskStorage && s.active !== 0 && s.enabled !== 0 && typeof s.content === 'string' && s.content.split(',').includes('images'))
+      if (!storage) throw Object.assign(new Error('Stockage non compatible avec les disques VM.'), { status: 400 })
+      if (data.iso) {
+        const isoStorage = data.iso.split(':', 1)[0]!
+        const available = storages.some(s => s.storage === isoStorage && s.active !== 0 && s.enabled !== 0 && typeof s.content === 'string' && s.content.split(',').includes('iso'))
+        if (!available || !(await client.getStorageContent(data.node, isoStorage, 'iso')).some(item => item.volid === data.iso)) {
+          throw Object.assign(new Error('Cette image ISO n’est pas disponible sur le nœud.'), { status: 400 })
+        }
+      }
+      await ensureVmidFree(client, data.vmid)
       const taskId = await client.createQemu(data.node, data)
       if (!validUpid(taskId)) throw new ProxmoxApiError('Proxmox a renvoyé un identifiant de tâche invalide.')
       return { responseStatus: 202, taskId }
@@ -153,19 +153,19 @@ proxmoxProvisioningRouter.post('/servers/:id/guests/lxc', requireAdmin, asyncHan
   try {
     const { connection, client } = await loadClient(req.params.id, req.session.userId!)
     const data = parsed.data
-    const [storages, nodes, templates] = await Promise.all([
-      client.getNodeStorage(data.node), client.getNodes(), client.getStorageContent(data.node, data.template.split(':', 1)[0]!, 'vztmpl'),
-    ])
-    if (!nodes.some(n => n.node === data.node)) { res.status(400).json({ error: 'Nœud Proxmox introuvable.' }); return }
-    const storage = storages.find(s => s.storage === data.rootfsStorage && s.active !== 0 && s.enabled !== 0 && typeof s.content === 'string' && s.content.split(',').includes('rootdir'))
-    if (!storage) { res.status(400).json({ error: 'Stockage non compatible avec les disques de conteneur.' }); return }
-    if (!templates.some(t => t.volid === data.template)) { res.status(400).json({ error: 'Ce modèle de conteneur est introuvable sur le nœud.' }); return }
-    await ensureVmidFree(client, data.vmid)
     const execution = await executeProxmoxMutation({
       ownerId: String(req.session.userId), serverId: String(connection._id),
       route: 'POST /servers/:id/guests/lxc', operation: 'guest.create.lxc',
       target: { node: data.node, guestType: 'lxc', guestId: data.vmid },
     }, req.get('Idempotency-Key'), data, async () => {
+      const [storages, nodes, templates] = await Promise.all([
+        client.getNodeStorage(data.node), client.getNodes(), client.getStorageContent(data.node, data.template.split(':', 1)[0]!, 'vztmpl'),
+      ])
+      if (!nodes.some(n => n.node === data.node)) throw Object.assign(new Error('Nœud Proxmox introuvable.'), { status: 400 })
+      const storage = storages.find(s => s.storage === data.rootfsStorage && s.active !== 0 && s.enabled !== 0 && typeof s.content === 'string' && s.content.split(',').includes('rootdir'))
+      if (!storage) throw Object.assign(new Error('Stockage non compatible avec les disques de conteneur.'), { status: 400 })
+      if (!templates.some(t => t.volid === data.template)) throw Object.assign(new Error('Ce modèle de conteneur est introuvable sur le nœud.'), { status: 400 })
+      await ensureVmidFree(client, data.vmid)
       const taskId = await client.createLxc(data.node, data)
       if (!validUpid(taskId)) throw new ProxmoxApiError('Proxmox a renvoyé un identifiant de tâche invalide.')
       return { responseStatus: 202, taskId }
