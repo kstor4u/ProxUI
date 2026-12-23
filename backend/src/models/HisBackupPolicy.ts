@@ -1,6 +1,6 @@
-import { Schema, model, models, type InferSchemaType } from 'mongoose'
+import mongoose, { type InferSchemaType } from 'mongoose'
 
-const hisBackupPolicySchema = new Schema({
+const hisBackupPolicySchema = new mongoose.Schema({
   ownerId: { type: Schema.Types.ObjectId, required: true },
   serviceId: { type: String, required: true, maxlength: 64, match: /^[a-z0-9][a-z0-9-]{0,63}$/ },
   enabled: { type: Boolean, required: true, default: true },
@@ -14,5 +14,5 @@ hisBackupPolicySchema.index({ ownerId: 1, serviceId: 1 }, { unique: true })
 hisBackupPolicySchema.index({ ownerId: 1, updatedAt: -1 })
 
 export type HisBackupPolicyDocument = InferSchemaType<typeof hisBackupPolicySchema>
-export const HisBackupPolicy = models.HisBackupPolicy
-  || model('HisBackupPolicy', hisBackupPolicySchema)
+export const HisBackupPolicy = mongoose.models.HisBackupPolicy
+  || mongoose.model('HisBackupPolicy', hisBackupPolicySchema)
