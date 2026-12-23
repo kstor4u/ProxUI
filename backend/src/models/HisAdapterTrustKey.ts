@@ -1,6 +1,6 @@
-import { Schema, model, models, type InferSchemaType } from 'mongoose'
+import mongoose, { type InferSchemaType } from 'mongoose'
 
-const hisAdapterTrustKeySchema = new Schema({
+const hisAdapterTrustKeySchema = new mongoose.Schema({
   ownerId: { type: Schema.Types.ObjectId, required: true, immutable: true },
   keyId: { type: String, required: true, immutable: true, match: /^[a-z0-9][a-z0-9._-]{0,63}$/ },
   instanceId: { type: String, required: true, maxlength: 128, immutable: true },
@@ -25,5 +25,5 @@ hisAdapterTrustKeySchema.index({ ownerId: 1, keyId: 1 }, { unique: true })
 hisAdapterTrustKeySchema.index({ ownerId: 1, instanceId: 1, status: 1 }, { unique: true, partialFilterExpression: { status: 'active' } })
 
 export type HisAdapterTrustKeyDocument = InferSchemaType<typeof hisAdapterTrustKeySchema>
-export const HisAdapterTrustKey = models.HisAdapterTrustKey
-  || model('HisAdapterTrustKey', hisAdapterTrustKeySchema)
+export const HisAdapterTrustKey = mongoose.models.HisAdapterTrustKey
+  || mongoose.model('HisAdapterTrustKey', hisAdapterTrustKeySchema)
