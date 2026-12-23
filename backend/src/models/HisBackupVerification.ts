@@ -1,7 +1,7 @@
 import mongoose, { type InferSchemaType } from 'mongoose'
 
 const hisBackupVerificationSchema = new mongoose.Schema({
-  ownerId: { type: Schema.Types.ObjectId, required: true, immutable: true },
+  ownerId: { type: mongoose.Schema.Types.ObjectId, required: true, immutable: true },
   snapshotDigest: { type: String, required: true, match: /^[a-f0-9]{64}$/, immutable: true },
   archive: {
     serverId: { type: String, required: true, maxlength: 128, immutable: true },
