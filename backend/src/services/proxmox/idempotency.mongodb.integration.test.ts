@@ -1,0 +1,78 @@
+import mongoose from 'mongoose'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { ProxmoxMutation } from '../../models/ProxmoxMutation.js'
+import {
+  completeProxmoxMutation,
+  reserveProxmoxMutation,
+  type ProxmoxMutationScope,
+} from './idempotency.js'
+
+const mongoUri = process.env.MONGODB_TEST_URI
+const mongoDescribe = mongoUri ? describe : describe.skip
+
+const scope: ProxmoxMutationScope = {
+  ownerId: '507f1f77bcf86cd799439011',
+  serverId: '507f191e810c19729de860ea',
+  route: 'POST /servers/:id/guests/:node/:type/:vmid/actions',
+  operation: 'guest.start',
+  target: { node: 'pve-test', guestType: 'qemu', guestId: 100 },
+}
+const key = 'mongodb-replica-set-key-0001'
+
+mongoDescribe('Proxmox mutation ledger against a MongoDB replica set', () => {
+  beforeAll(async () => {
+    if (!mongoUri) throw new Error('MONGODB_TEST_URI is required for this suite')
+    await mongoose.connect(mongoUri, { serverSelectionTimeoutMS: 10_000 })
+    await ProxmoxMutation.createIndexes()
+    await ProxmoxMutation.deleteMany({})
+  }, 30_000)
+
+  afterAll(async () => {
+    if (mongoose.connection.readyState === 1) {
+      await ProxmoxMutation.deleteMany({})
+      await mongoose.disconnect()
+    }
+  })
+
+  it('allows exactly one dispatch across concurrent identical upserts', async () => {
+    const concurrent = await Promise.all(
+      Array.from({ length: 24 }, () => reserveProxmoxMutation(scope, key, { action: 'start' })),
+    )
+
+    const dispatches = concurrent.filter((result) => result.kind === 'dispatch')
+    const inProgress = concurrent.filter((result) => result.kind === 'in_progress')
+    expect(dispatches).toHaveLength(1)
+    expect(inProgress).toHaveLength(23)
+
+    const winner = dispatches[0]
+    if (!winner || winner.kind !== 'dispatch') throw new Error('Expected exactly one reservation winner')
+    await completeProxmoxMutation(winner.receipt.operationId, {
+      responseStatus: 202,
+      taskId: 'UPID:pve-test:00001234:00000001:00000001:qmstart:100:root@pam:',
+    })
+
+    await expect(reserveProxmoxMutation(scope, key, { action: 'start' }))
+      .resolves.toMatchObject({ kind: 'replay', receipt: { state: 'succeeded', responseStatus: 202 } })
+    expect(await ProxmoxMutation.countDocuments({ ownerId: scope.ownerId, serverId: scope.serverId })).toBe(1)
+  }, 30_000)
+
+  it('isolates identical keys by owner and server and conflicts on changed payloads', async () => {
+    const original = await reserveProxmoxMutation(scope, key, { action: 'start' })
+    expect(original.kind).toBe('dispatch')
+
+    await expect(reserveProxmoxMutation(scope, key, { action: 'reboot' }))
+      .resolves.toEqual({ kind: 'conflict' })
+
+    const anotherOwner = await reserveProxmoxMutation({
+      ...scope,
+      ownerId: new mongoose.Types.ObjectId().toString(),
+    }, key, { action: 'start' })
+    const anotherServer = await reserveProxmoxMutation({
+      ...scope,
+      serverId: new mongoose.Types.ObjectId().toString(),
+    }, key, { action: 'start' })
+
+    expect(anotherOwner.kind).toBe('dispatch')
+    expect(anotherServer.kind).toBe('dispatch')
+  }, 30_000)
+})
