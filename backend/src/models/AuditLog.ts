@@ -1,4 +1,4 @@
-import { Schema, model, models, type Model } from 'mongoose'
+import mongoose, { type Model } from 'mongoose'
 
 export type AuditAction =
   | 'auth.login'
@@ -63,7 +63,7 @@ interface AuditLogRecord {
   updatedAt?: Date
 }
 
-const auditLogSchema = new Schema<AuditLogRecord>({
+const auditLogSchema = new mongoose.Schema<AuditLogRecord>({
   actorId: { type: String, default: null, index: true },
   actorEmail: { type: String, required: true, maxlength: 254 },
   action: {
@@ -91,5 +91,5 @@ const auditLogSchema = new Schema<AuditLogRecord>({
 
 auditLogSchema.index({ createdAt: -1 })
 
-export const AuditLog = (models.AuditLog as Model<AuditLogRecord> | undefined)
-  ?? model<AuditLogRecord>('AuditLog', auditLogSchema)
+export const AuditLog = (mongoose.models.AuditLog as Model<AuditLogRecord> | undefined)
+  ?? mongoose.model<AuditLogRecord>('AuditLog', auditLogSchema)
