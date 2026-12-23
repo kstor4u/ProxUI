@@ -1,6 +1,6 @@
-import { Schema, model, models, type InferSchemaType } from 'mongoose'
+import mongoose, { type InferSchemaType } from 'mongoose'
 
-const hisOperatorReviewSchema = new Schema({
+const hisOperatorReviewSchema = new mongoose.Schema({
   ownerId: { type: Schema.Types.ObjectId, required: true },
   findingId: { type: String, required: true, minlength: 1, maxlength: 256, match: /^[A-Za-z0-9:._*|\/-]+$/ },
   severity: { type: String, enum: ['critical', 'warning', 'info'], required: true },
@@ -16,5 +16,5 @@ hisOperatorReviewSchema.index({ ownerId: 1, findingId: 1 }, { unique: true })
 hisOperatorReviewSchema.index({ ownerId: 1, reviewedAt: -1 })
 
 export type HisOperatorReviewDocument = InferSchemaType<typeof hisOperatorReviewSchema>
-export const HisOperatorReview = models.HisOperatorReview
-  || model('HisOperatorReview', hisOperatorReviewSchema)
+export const HisOperatorReview = mongoose.models.HisOperatorReview
+  || mongoose.model('HisOperatorReview', hisOperatorReviewSchema)
