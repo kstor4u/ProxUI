@@ -356,3 +356,15 @@ class StaticExecutionBoundaryTests(unittest.TestCase):
                     if shell is not None:
                         self.assertIsInstance(shell, ast.Constant)
                         self.assertIs(shell.value, False, f"{source.name} must not enable shell execution")
+
+
+    def test_systemd_unit_uses_supported_executable_conditions(self):
+        agent_dir = Path(dispatch.__file__).resolve().parent
+        unit = (agent_dir / "systemd" / "his-agent.service").read_text(encoding="utf-8")
+        conditions = {
+            line.split("=", 1)[1]
+            for line in unit.splitlines()
+            if line.startswith("ConditionFileIsExecutable=")
+        }
+        self.assertEqual(conditions, {"/usr/bin/python3", "/usr/sbin/pct", "/usr/sbin/qm"})
+        self.assertNotIn("ConditionPathIsExecutable=", unit)
