@@ -51,7 +51,7 @@ This document defines the remaining integration and release work after the V0.9 
 - [ ] Add end-to-end coverage for login, owner isolation, catalog trust, preview creation, stale invalidation, approval CAS and exports.
 - [x] Run dependency, container and secret-scanning audits; CI now runs npm production audits, Gitleaks over tracked source, and Trivy HIGH/CRITICAL scans of both final images (unfixed findings are reported separately).
 - [x] Produce source SBOM, SHA-256 checksums, immutable backend/frontend image digests and keyless Cosign signatures. The signed annotated tag procedure is documented and remains a release-owner step.
-- [x] Publish a configuration reference, operational limitations and auto-generated GitHub release notes. A formal Proxmox support matrix remains open.
+- [x] Publish a configuration reference, operational limitations, a Proxmox compatibility/certification matrix and auto-generated GitHub release notes. Exact Proxmox builds remain uncertified until a release-specific validation record is attached.
 - [ ] Perform a release-candidate installation and smoke test before publishing V1.0.
 
 ## Non-negotiable release invariants
