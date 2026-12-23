@@ -1,8 +1,8 @@
 # Proxmox mutation idempotency contract
 
-**Status: specification only — not implemented.** ProxUI currently sends each mutation once and does not retry it. A transport timeout, disconnect or malformed response can leave the outcome unknown. A client-supplied key is not currently persisted or honored, and callers must not interpret the absence of a response as proof that no effect occurred.
+**Status: partially implemented; V1.0 certification remains open.** ProxUI persists scoped idempotency-key hashes and mutation receipts for the supported guest mutation routes. Each upstream mutation is still attempted once; transport timeout, disconnect, 5xx or malformed response can leave the outcome unknown. A repeated key can retrieve the existing receipt or in-progress state, but it never authorizes a second upstream dispatch.
 
-This document defines the minimum contract required before ProxUI may add mutation replay, automatic retries or user-triggered resubmission.
+This document defines the contract for the existing receipt-only duplicate handling and the additional evidence required before any automatic retry, upstream replay or background resubmission can be considered.
 
 ## Request identity
 
@@ -81,4 +81,4 @@ This is not yet a release-complete guarantee. Unit fault-injection tests now cov
 
 The Proxmox client deliberately performs one network attempt per call. Regression tests cover the supported mutation methods and assert that an upstream HTTP 503 produces one request only. This is a no-retry guarantee, **not** an end-to-end idempotency guarantee.
 
-Do not enable retry, replay or background resubmission until the durable reservation, receipt, crash-boundary tests and reconciliation workflow above are implemented and independently reviewed.
+Do not enable automatic retry, a second upstream dispatch, or background resubmission until durable reservation, receipt persistence, replica-set concurrency, real crash-boundary tests and reconciliation are complete and independently reviewed. Receipt-only duplicate handling must remain in place.
