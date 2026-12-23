@@ -109,6 +109,24 @@ Restore procedure (destructive to the target database):
 
 A backup is not considered operationally valid until a restore drill succeeds and the resulting application passes the smoke checks. CI exercises a local logical dump/restore path; production still requires scheduled encrypted off-host backups and an operator-led restore drill.
 
+### Off-host backup acceptance and restore evidence
+
+A local archive or a successful CI restore is not an off-host recovery strategy. Before production acceptance, configure an encrypted destination outside the ProxUI host and its failure domain (for example, a separately administered backup server or object-storage account with immutable retention). Use a dedicated backup identity with write-only upload permissions where supported; keep restore credentials separately controlled.
+
+For each scheduled backup, record the UTC completion time, database name, archive byte size, SHA-256, destination object/version identifier, encryption/retention policy and job result. Alert on missed schedules, upload failures, checksum mismatches and backups older than the agreed recovery-point objective. Never put credentials, encryption keys or unredacted connection strings in the evidence record.
+
+Minimum operator acceptance:
+- [ ] At least one encrypted backup is present in the independent off-host failure domain.
+- [ ] The uploaded object checksum matches the locally generated archive checksum.
+- [ ] Retention/immutability and deletion permissions have been reviewed.
+- [ ] Restore credentials are available to the recovery operator but not the routine application identity.
+- [ ] A restore was performed into an isolated disposable MongoDB instance from the off-host copy, not from the source host's local file.
+- [ ] Application-level checks passed after restore: readiness, authentication, owner isolation, server inventory visibility and audit history.
+- [ ] Measured backup/restore duration and observed data-loss window meet the service's agreed RPO/RTO.
+- [ ] Evidence references and operator/date are recorded in `V1_RELEASE_CANDIDATE_EVIDENCE.md`.
+
+If no independent destination or successful off-host restore evidence exists, mark the release gate **NO-GO**. Do not treat a mounted volume, same-host second directory or CI-only archive as off-host backup.
+
 ## 5. Encryption and credential recovery
 
 - PROXOS_ENCRYPTION_KEY protects encrypted Proxmox credentials and application secrets. Losing it can make stored ciphertext unrecoverable.
