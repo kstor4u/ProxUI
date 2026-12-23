@@ -114,6 +114,30 @@ describe('Proxmox target validation', () => {
     }
   })
 
+  it('releases a concurrency slot after a transport failure so queued requests can progress', async () => {
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    let calls = 0
+    const request = vi.fn<typeof fetch>().mockImplementation(async () => {
+      calls += 1
+      if (calls === 1) throw new Error('simulated upstream outage')
+      await gate
+      return new Response(JSON.stringify({ data: { version: '8.3.0', release: '8.3', repoid: 'recovered' } }))
+    })
+    const clients = Array.from({ length: 33 }, () => new ProxmoxClient(credentials, request, 8_000, allowedCidrs))
+    const pending = clients.map((client) => client.getVersion())
+    try {
+      while (request.mock.calls.length < 32) await new Promise((resolve) => setTimeout(resolve, 0))
+      while (request.mock.calls.length < 33) await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(request).toHaveBeenCalledTimes(33)
+    } finally {
+      release()
+    }
+    const results = await Promise.allSettled(pending)
+    expect(results.filter((result) => result.status === 'rejected')).toHaveLength(1)
+    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(32)
+  })
+
   it('rejects excess queued requests with a sanitized overload error', async () => {
     let release!: () => void
     const gate = new Promise<void>((resolve) => { release = resolve })
