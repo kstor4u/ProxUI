@@ -171,7 +171,7 @@ catalog_payload="$(jq -cn '{
 }')"
 status="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' \
   --cookie-jar "$admin_cookie" --cookie "$admin_cookie" -H "$origin_header" -H "$csrf_header" \
-  -H 'Content-Type: application/json' --data "$catalog_payload" "$api/application-catalog")"
+  -H 'Content-Type: application/json' --data "$catalog_payload" "$api/catalog/applications")"
 [[ "$status" == "201" ]] || { echo "Catalog entry creation failed: HTTP $status" >&2; cat "$response_file"; exit 1; }
 definition_digest="$(jq -r '.entry.definitionDigest' "$response_file")"
 printf '{"schemaVersion":1,"appId":"ci-smoke-app","version":"1.0.0","definitionDigest":"%s"}' "$definition_digest" > "$root_dir/.catalog-signing-payload.json"
@@ -181,7 +181,7 @@ signed_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 status="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' \
   --cookie-jar "$admin_cookie" --cookie "$admin_cookie" -H "$origin_header" -H "$csrf_header" \
   -H 'Content-Type: application/json' --data "$(jq -cn --arg signature "$catalog_signature" --arg signedAt "$signed_at" '{keyId:"ci-catalog-runner",signature:$signature,signedAt:$signedAt}')" \
-  "$api/application-catalog/ci-smoke-app/1.0.0/signature")"
+  "$api/catalog/applications/ci-smoke-app/1.0.0/signature")"
 [[ "$status" == "200" ]] || { echo "Catalog signature verification failed: HTTP $status" >&2; cat "$response_file"; exit 1; }
 jq -e '.verification.trustState == "trusted" and .entry.trustState == "trusted" and .entry.executionAvailable == false' "$response_file" >/dev/null
 
@@ -194,9 +194,9 @@ status="$(curl --silent --show-error --output "$response_file" --write-out '%{ht
 [[ "$status" == "200" ]] || { echo "User login failed: HTTP $status" >&2; cat "$response_file"; exit 1; }
 curl --fail --silent --show-error --cookie "$user_cookie" "$api/auth/me" | jq -e '.user.role == "user"' >/dev/null
 curl --fail --silent --show-error --cookie "$user_cookie" "$api/proxmox/servers" | jq -e '.servers | length == 0' >/dev/null
-curl --fail --silent --show-error --cookie "$user_cookie" "$api/application-catalog" | jq -e '.total == 0 and (.entries | length == 0)' >/dev/null
+curl --fail --silent --show-error --cookie "$user_cookie" "$api/catalog/applications" | jq -e '.total == 0 and (.entries | length == 0)' >/dev/null
 curl --fail --silent --show-error --cookie "$admin_cookie" "$api/proxmox/servers" | jq -e '.servers | length == 1' >/dev/null
-curl --fail --silent --show-error --cookie "$admin_cookie" "$api/application-catalog" | jq -e '.total == 1 and .entries[0].trustState == "trusted"' >/dev/null
+curl --fail --silent --show-error --cookie "$admin_cookie" "$api/catalog/applications" | jq -e '.total == 1 and .entries[0].trustState == "trusted"' >/dev/null
 
 status="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' \
   --cookie "$user_cookie" -H "$origin_header" -H "$csrf_header" -H 'Content-Type: application/json' \
@@ -206,13 +206,13 @@ status="$(curl --silent --show-error --output "$response_file" --write-out '%{ht
 
 status="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' \
   --cookie "$user_cookie" -H "$origin_header" -H "$csrf_header" -H 'Content-Type: application/json' \
-  --data "$catalog_payload" "$api/application-catalog")"
+  --data "$catalog_payload" "$api/catalog/applications")"
 [[ "$status" == "403" ]] || { echo "Non-admin catalog mutation was not rejected: HTTP $status" >&2; exit 1; }
 
 status="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' \
   --cookie "$user_cookie" -H "$origin_header" -H "$csrf_header" -H 'Content-Type: application/json' \
   --data "$(jq -cn --arg serverId "$server_id" --arg idempotencyKey "$(cat /proc/sys/kernel/random/uuid)" '{idempotencyKey:$idempotencyKey,templateId:"ci-smoke-app",appVersion:"1.0.0",serverId:$serverId,node:"pve",guestId:120}')" \
-  "$api/application-deployments/preview")"
+  "$api/catalog/deployments/preview")"
 [[ "$status" == "404" ]] || { echo "Cross-owner deployment preview was not hidden: HTTP $status" >&2; exit 1; }
 
 echo "Compose and API e2e smoke passed: auth, owner isolation, signed catalog trust, encrypted credentials and cross-owner preview rejection."
