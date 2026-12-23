@@ -10,6 +10,7 @@ describe('API error handler logging', () => {
     const secret = 'pve-api-token-secret-value'
     const error = new Error('upstream rejected Authorization: PVEAPIToken=admin!proxui=' + secret)
     error.stack = 'Error: ' + secret
+    error.name = secret
 
     errorHandler(error, {} as never, res as never, vi.fn())
 
