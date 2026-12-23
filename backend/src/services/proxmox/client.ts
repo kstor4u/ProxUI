@@ -156,7 +156,7 @@ export class ProxmoxClient {
   private async post<T>(path: string, form?: URLSearchParams): Promise<T> {
     let response: Response
     try {
-      response = await this.request(`${this.baseUrl}/api2/json${path}`, {
+      response = await boundedProxmoxRequest(this.request, `${this.baseUrl}/api2/json${path}`, {
         method: 'POST',
         headers: {
           Accept: 'application/json',
@@ -190,7 +190,7 @@ export class ProxmoxClient {
   private async put(path: string, form: URLSearchParams): Promise<void> {
     let response: Response
     try {
-      response = await this.request(`${this.baseUrl}/api2/json${path}`, {
+      response = await boundedProxmoxRequest(this.request, `${this.baseUrl}/api2/json${path}`, {
         method: 'PUT',
         headers: {
           Accept: 'application/json',
