@@ -359,10 +359,10 @@ class StaticExecutionBoundaryTests(unittest.TestCase):
             elif isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name):
                 module = module_aliases.get(node.func.value.id, node.func.value.id)
                 name = node.func.attr
-                if module == "builtins" and name in {"eval", "exec", "__import__"}:
-                    self.fail(f"{filename} uses forbidden builtins.{name}")
-                if module == "importlib" and name == "import_module":
-                    self.fail(f"{filename} uses forbidden dynamic importlib.import_module")
+            if module == "builtins" and name in {"eval", "exec", "__import__"}:
+                self.fail(f"{filename} uses forbidden builtins.{name}")
+            if module == "importlib" and name == "import_module":
+                self.fail(f"{filename} uses forbidden dynamic importlib.import_module")
 
             if module == "os" and name in forbidden_os_calls:
                 self.fail(f"{filename} uses forbidden os.{name}")
