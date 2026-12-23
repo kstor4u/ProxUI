@@ -36,7 +36,7 @@ This document defines the remaining integration and release work after the V0.9 
 - [x] Add schema-level regression tests that keep application-secret ciphertext/IV/authentication tags, HIS trust-key PEM material and user password hashes out of default Mongoose projections.
 - [x] Redact exception messages, stacks and attached data from API and database-startup logs; only fixed error categories are emitted.
 - [x] Apply the API `no-store` policy before CORS, JSON body parsing, session and CSRF middleware; integration tests cover preflight and malformed-JSON error responses.
-- [x] Mark accounts pending before owner-data erasure, invalidate HTTP and Socket.IO sessions, and verify all 25 cleanup queries are owner-scoped.
+- [x] Mark accounts pending before owner-data erasure, invalidate HTTP and Socket.IO sessions, and verify all 26 cleanup queries are owner-scoped.
 - [x] Document key generation, offline compare-and-set rotation, protected recovery copies and emergency credential/certificate revocation.
 - [x] Add regression coverage for HTTPS-only Proxmox URL parsing, literal IPv4, port 8006, explicit CIDR allowlists and reserved-range denylisting.
 - [x] Verify HIS mTLS client identity binding, URI SAN validation and hot certificate revocation through protocol tests.
