@@ -12,7 +12,7 @@ cleanup() {
     docker compose --env-file "$deployment_env" -f "$compose_file" logs --no-color backend frontend mongodb || true
   fi
   docker compose --env-file "$deployment_env" -f "$compose_file" down -v --remove-orphans || true
-  rm -f "$backend_env" "$deployment_env" "$root_dir/.compose-readiness.json" "$root_dir/.compose-backup.archive.gz" "$root_dir/.compose-admin.cookies" "$root_dir/.compose-user.cookies" "$root_dir/.compose-cleanup.cookies" "$root_dir/.compose-api-response.json" "$root_dir/.catalog-runner.key" "$root_dir/.catalog-runner.pub" "$root_dir/.catalog-signing-payload.json" "$root_dir/.catalog-signature.bin"
+  rm -f "$backend_env" "$deployment_env" "$root_dir/.compose-readiness.json" "$root_dir/.compose-backup.archive.gz" "$root_dir/.compose-admin.cookies" "$root_dir/.compose-user.cookies" "$root_dir/.compose-cleanup.cookies" "$root_dir/.compose-csrf.headers" "$root_dir/.compose-api-response.json" "$root_dir/.catalog-runner.key" "$root_dir/.catalog-runner.pub" "$root_dir/.catalog-signing-payload.json" "$root_dir/.catalog-signature.bin"
   exit "$status"
 }
 trap cleanup EXIT
@@ -191,6 +191,14 @@ status="$(curl --silent --show-error --output "$response_file" --write-out '%{ht
   -H 'Content-Type: application/json' --data "$(jq -cn --arg email "$admin_email" --arg password "$admin_password" '{email:$email,password:$password}')" \
   "$api/auth/bootstrap")"
 [[ "$status" == "201" ]] || { echo "Admin bootstrap failed: HTTP $status" >&2; cat "$response_file"; exit 1; }
+
+# CSRF rejection must still carry the API no-store policy.
+csrf_headers="$root_dir/.compose-csrf.headers"
+status="$(curl --silent --show-error --dump-header "$csrf_headers" --output "$response_file" --write-out '%{http_code}' \
+  --cookie "$admin_cookie" -H "$origin_header" -H 'Content-Type: application/json' \
+  --data '{"email":"csrf-blocked@proxui.test","password":"not-a-real-password-123"}' "$api/users")"
+[[ "$status" == "403" ]] || { echo "Missing CSRF token was not rejected: HTTP $status" >&2; exit 1; }
+grep -Eiq '^Cache-Control:[[:space:]]*no-store' "$csrf_headers" || { echo "CSRF error response was cacheable." >&2; exit 1; }
 
 status="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' \
   --cookie-jar "$admin_cookie" --cookie "$admin_cookie" -H "$origin_header" -H "$csrf_header" \
