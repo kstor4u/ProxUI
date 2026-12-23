@@ -315,8 +315,8 @@ proxmoxRouter.post('/servers/:id/guests/:node/:type/:vmid/actions', requireAdmin
     }
     res.status(execution.receipt.responseStatus ?? 202).json({ accepted: true, taskId, action, trackingWarning, operationId: execution.receipt.operationId })
   } catch (error) {
-    const message = error instanceof ProxmoxApiError ? error.message : 'Impossible d’exécuter cette action Proxmox.'
-    res.status(proxmoxUpstreamErrorStatus(error)).json({ error: message })
+    const message = error instanceof Error ? error.message : 'Impossible d’exécuter cette action Proxmox.'
+    res.status(proxmoxMutationErrorStatus(error)).json({ error: message })
   }
 }))
 
