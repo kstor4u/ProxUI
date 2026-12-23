@@ -39,6 +39,32 @@ describe('Proxmox target validation', () => {
   it('rejects a target when no allowlist is configured', () => {
     expect(() => validateProxmoxBaseUrl(credentials.baseUrl, [])).toThrow('PROXMOX_ALLOWED_CIDRS')
   })
+
+  it.each([
+    'https://user@192.168.1.10:8006',
+    'https://user:password@192.168.1.10:8006',
+    'https://192.168.1.10:8006/api2/json',
+    'https://192.168.1.10:8006/?token=secret',
+    'https://192.168.1.10:8006/#fragment',
+  ])('rejects Proxmox base URLs containing credentials or non-root URL components: %s', (url) => {
+    expect(() => validateProxmoxBaseUrl(url, ['192.168.1.0/24'])).toThrow()
+  })
+
+  it.each([
+    '0.1.2.3',
+    '100.64.0.1',
+    '127.0.0.1',
+    '169.254.1.1',
+    '192.0.0.1',
+    '192.0.2.1',
+    '198.18.0.1',
+    '198.51.100.1',
+    '203.0.113.1',
+    '224.0.0.1',
+    '240.0.0.1',
+  ])('rejects reserved or non-routable Proxmox IPv4 address %s even with a broad allowlist', (address) => {
+    expect(() => validateProxmoxBaseUrl('https://' + address + ':8006', ['0.0.0.0/0'])).toThrow()
+  })
 })
 
 describe('ProxmoxClient', () => {
