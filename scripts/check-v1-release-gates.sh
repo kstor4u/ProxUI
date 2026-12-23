@@ -1,7 +1,17 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-roadmap="${1:-docs/ROADMAP_V10_V1.md}"
+tag="${1:-v1.0.0}"
+roadmap="${2:-docs/ROADMAP_V10_V1.md}"
+[[ "$tag" =~ ^v([0-9]+)\\.[0-9]+\\.[0-9]+([+-][0-9A-Za-z.-]+)?$ ]] || {
+  echo "Invalid release tag: $tag" >&2
+  exit 2
+}
+major="${BASH_REMATCH[1]}"
+if (( major < 1 )); then
+  echo "V1.0 roadmap gates do not apply to $tag."
+  exit 0
+fi
 [[ -f "$roadmap" ]] || { echo "V1.0 roadmap not found: $roadmap" >&2; exit 2; }
 
 section="$(awk '
@@ -19,4 +29,4 @@ if grep -nF '[ ]' <<<"$section"; then
   exit 1
 fi
 
-echo "V1.0 roadmap gates are all checked."
+echo "V1.0 roadmap gates are all checked for $tag."
