@@ -38,4 +38,13 @@ if bash "$checker" v1.0.0 "$tmp/missing.md" >/dev/null 2>&1; then
   exit 1
 fi
 
+cat > "$tmp/missing-end.md" <<'EOF'
+## V1.0 — production readiness
+- [x] Looks complete but section terminator is missing
+EOF
+if bash "$checker" v1.0.0 "$tmp/missing-end.md" >/dev/null 2>&1; then
+  echo "Expected a missing V1.0 section terminator to fail closed." >&2
+  exit 1
+fi
+
 echo "V1.0 release-gate checker tests passed."
