@@ -58,10 +58,50 @@ fi
 
 curl --fail --silent --show-error http://127.0.0.1:8080/ | grep -q '<div id="app">'
 curl --fail --silent --show-error http://127.0.0.1:8080/api/health | jq -e '.status == "ok" and .service == "proxos-api"' >/dev/null
+
+# Verify Mongoose created the expected unique owner/login index at startup.
+docker compose --env-file "$deployment_env" -f "$compose_file" exec -T mongodb mongosh --quiet --eval "const indexes = db.getSiblingDB('proxos').users.getIndexes(); if (!indexes.some((index) => index.name === 'email_1' && index.unique === true)) quit(1)"
+
+# Confirm database writes survive an outage and automatic reconnection.
+docker compose --env-file "$deployment_env" -f "$compose_file" exec -T mongodb mongosh --quiet --eval "db.getSiblingDB('proxos').runtime_smoke.insertOne({_id: 'ci-smoke'}).acknowledged"
+docker compose --env-file "$deployment_env" -f "$compose_file" stop mongodb
+
+unavailable=0
+for attempt in $(seq 1 30); do
+  readiness_status="$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:8080/api/health/ready || true)"
+  if [[ "$readiness_status" == "503" ]]; then
+    unavailable=1
+    break
+  fi
+  sleep 2
+done
+if [[ "$unavailable" -ne 1 ]]; then
+  echo "Readiness did not fail when MongoDB became unavailable." >&2
+  exit 1
+fi
+curl --fail --silent --show-error http://127.0.0.1:8080/api/health | jq -e '.status == "ok"' >/dev/null
+
+docker compose --env-file "$deployment_env" -f "$compose_file" start mongodb
+recovered=0
+for attempt in $(seq 1 60); do
+  if curl --fail --silent --show-error http://127.0.0.1:8080/api/health/ready > "$root_dir/.compose-readiness.json"; then
+    if jq -e '.status == "ready" and .checks.database == "ready"' "$root_dir/.compose-readiness.json" >/dev/null; then
+      recovered=1
+      break
+    fi
+  fi
+  sleep 2
+done
+if [[ "$recovered" -ne 1 ]]; then
+  echo "Backend did not recover readiness after MongoDB restart." >&2
+  exit 1
+fi
+docker compose --env-file "$deployment_env" -f "$compose_file" exec -T mongodb mongosh --quiet --eval "if (!db.getSiblingDB('proxos').runtime_smoke.findOne({_id: 'ci-smoke'})) quit(1)"
+
 if grep -Eiq 'SESSION_SECRET|PROXOS_ENCRYPTION_KEY|mongodb://' "$root_dir/.compose-readiness.json"; then
   echo "Readiness endpoint exposed sensitive configuration." >&2
   exit 1
 fi
 
-echo "Compose runtime smoke passed: frontend, backend liveness and MongoDB readiness."
+echo "Compose runtime smoke passed: frontend, backend liveness, MongoDB indexes, outage detection, reconnection and data persistence."
 rm -f "$root_dir/.compose-readiness.json"
