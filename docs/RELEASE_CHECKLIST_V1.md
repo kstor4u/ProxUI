@@ -34,9 +34,18 @@ The tag workflow waits for successful CI on the exact tagged commit before it bu
 
 Download all release assets into one directory and run `bash scripts/verify-release.sh <release-directory> <tag>` with Cosign installed. This verifies the signed checksums, source archive, SBOM and immutable GHCR image signatures. Confirm the GitHub release tag resolves to the same commit SHA that passed CI. Then follow [the production runbook](PRODUCTION_RUNBOOK_V1.md).
 
-## 3. Evidence record
+## 3. Evidence bundle required for the exact candidate
 
-Complete one [V1.0 release-candidate evidence record](V1_RELEASE_CANDIDATE_EVIDENCE.md) for the exact candidate SHA. The record captures independent security review, disposable Proxmox TLS/mTLS validation, clean install/upgrade/rollback and off-host backup restoration. Missing or unknown evidence blocks production approval.
+Complete one [V1.0 release-candidate evidence record](V1_RELEASE_CANDIDATE_EVIDENCE.md) for the exact full commit SHA. Attach release-specific evidence for all of the following:
+
+- [ ] Proxmox API resilience CI and fault-injection results for timeout, disconnect, malformed response and service unavailability.
+- [ ] Encrypted off-host MongoDB backup, matching SHA-256 checksum, independent retention controls and successful isolated restore with application-level checks.
+- [ ] Proxmox TLS positive/negative matrix for the exact host IP, trust chain, certificate validity and IP subjectAltName, including renewal and redirect rejection.
+- [ ] Independent security review covering authentication, session/CSRF controls, owner isolation, secret lifecycle, Proxmox TLS and HIS mTLS/replay protection.
+- [ ] Clean installation, supported upgrade, rollback and MongoDB migration/recovery idempotency evidence.
+- [ ] Source and image SBOMs, provenance, immutable image digests, checksums and Cosign verification output.
+
+Unknown, missing or failed evidence means **NO-GO**. A documentation checklist or green CI alone is not evidence that a disposable Proxmox exercise, off-host restore or independent security review has passed.
 
 ## 4. Production approval gate
 
