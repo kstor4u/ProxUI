@@ -22,7 +22,7 @@ const scope = {
   operation: 'guest.start',
   target: { node: 'pve-1', guestType: 'qemu' as const, guestId: 100 },
 }
-const key = 'proxui-operation-0001'
+const key = 'x'.repeat(32)
 
 function query<T>(value: T) {
   return { lean: vi.fn().mockResolvedValue(value) }
