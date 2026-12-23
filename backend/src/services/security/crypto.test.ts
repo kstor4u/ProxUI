@@ -99,4 +99,13 @@ describe('credential encryption', () => {
     process.env.PROXOS_ENCRYPTION_KEY = Buffer.alloc(16).toString('base64')
     expect(() => encryptSecret('secret')).toThrow(/32-byte key/)
   })
+
+  it('rejects non-canonical base64 in every stored encrypted component', () => {
+    process.env.PROXOS_ENCRYPTION_KEY = Buffer.alloc(32, 11).toString('base64')
+    const encrypted = encryptSecret('strict-encoding')
+
+    expect(() => decryptSecret({ ...encrypted, iv: encrypted.iv.slice(0, -2) + '!!' })).toThrow(/invalid format/)
+    expect(() => decryptSecret({ ...encrypted, authTag: encrypted.authTag.slice(0, -2) + '!!' })).toThrow(/invalid format/)
+    expect(() => decryptSecret({ ...encrypted, ciphertext: 'legacy:!!' })).toThrow(/invalid format/)
+  })
 })
