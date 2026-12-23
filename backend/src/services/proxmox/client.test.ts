@@ -294,4 +294,26 @@ describe('ProxmoxClient', () => {
     expect(request).toHaveBeenCalledTimes(2)
   })
 
+  it('sanitizes transport failures for POST and PUT operations without retrying', async () => {
+    const postFailure = vi.fn<typeof fetch>().mockRejectedValue(new Error('socket detail 192.168.1.10 token-secret'))
+    const postClient = new ProxmoxClient(credentials, postFailure, 8_000, allowedCidrs)
+    await expect(postClient.runGuestAction('pve-1', 'qemu', 100, 'start'))
+      .rejects.toThrow('Connexion au serveur Proxmox impossible.')
+    expect(postFailure).toHaveBeenCalledTimes(1)
+
+    const putFailure = vi.fn<typeof fetch>().mockRejectedValue(new Error('socket detail 192.168.1.10 token-secret'))
+    const putClient = new ProxmoxClient(credentials, putFailure, 8_000, allowedCidrs)
+    await expect(putClient.updateGuestConfig('pve-1', 'qemu', 100, { cores: 2 }))
+      .rejects.toThrow('Connexion au serveur Proxmox impossible.')
+    expect(putFailure).toHaveBeenCalledTimes(1)
+  })
+
+  it('sanitizes DELETE transport failures without retrying', async () => {
+    const request = vi.fn<typeof fetch>().mockRejectedValue(new Error('socket detail 192.168.1.10 token-secret'))
+    const client = new ProxmoxClient(credentials, request, 8_000, allowedCidrs)
+    await expect(client.deleteGuestSnapshot('pve-1', 'qemu', 100, 'before-upgrade'))
+      .rejects.toThrow('Connexion au serveur Proxmox impossible.')
+    expect(request).toHaveBeenCalledTimes(1)
+  })
+
 })
