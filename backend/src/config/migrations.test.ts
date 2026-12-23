@@ -97,4 +97,33 @@ describe('versioned database migrations', () => {
     expect(records.size).toBe(0)
   })
 
+  it('does not build model indexes when the migration ledger index cannot be created', async () => {
+    const { database, collection } = createDatabase()
+    collection.createIndex.mockRejectedValue(new Error('migration ledger index unavailable'))
+    const createIndexes = vi.fn().mockResolvedValue([])
+
+    await expect(runDatabaseMigrations({
+      database: database as never,
+      models: [{ modelName: 'User', createIndexes }],
+    })).rejects.toThrow('migration ledger index unavailable')
+
+    expect(createIndexes).not.toHaveBeenCalled()
+    expect(collection.findOne).not.toHaveBeenCalled()
+    expect(collection.insertOne).not.toHaveBeenCalled()
+  })
+
+  it('fails startup when the migration completion record cannot be persisted', async () => {
+    const { database, collection, records } = createDatabase()
+    collection.insertOne.mockRejectedValue(new Error('migration ledger write unavailable'))
+    const createIndexes = vi.fn().mockResolvedValue([])
+
+    await expect(runDatabaseMigrations({
+      database: database as never,
+      models: [{ modelName: 'User', createIndexes }],
+    })).rejects.toThrow('migration ledger write unavailable')
+
+    expect(createIndexes).toHaveBeenCalledOnce()
+    expect(records.size).toBe(0)
+  })
+
 })
