@@ -1,8 +1,8 @@
 import mongoose, { type InferSchemaType } from 'mongoose'
 
 const hisOperatorChangePlanDraftSchema = new mongoose.Schema({
-  ownerId: { type: Schema.Types.ObjectId, required: true },
-  actorId: { type: Schema.Types.ObjectId, required: true },
+  ownerId: { type: mongoose.Schema.Types.ObjectId, required: true },
+  actorId: { type: mongoose.Schema.Types.ObjectId, required: true },
   previewId: { type: String, required: true, maxlength: 320 },
   findingId: { type: String, required: true, maxlength: 256 },
   serviceId: { type: String, required: true, maxlength: 64 },
@@ -13,14 +13,14 @@ const hisOperatorChangePlanDraftSchema = new mongoose.Schema({
   routeSnapshotDigest: { type: String, match: /^[a-f0-9]{64}$/, immutable: true },
   sourceObservedAt: { type: Date, immutable: true },
   sourceReviewedAt: { type: Date, immutable: true },
-  proposal: { type: Schema.Types.Mixed, required: true },
+  proposal: { type: mongoose.Schema.Types.Mixed, required: true },
   preconditions: { type: [String], required: true, maxlength: 12 },
   impacts: { type: [String], required: true, maxlength: 8 },
   rollback: { type: String, required: true, maxlength: 500 },
   status: { type: String, enum: ['draft', 'approved-for-manual-review', 'rejected', 'withdrawn', 'stale'], required: true, default: 'draft' },
   staleReason: { type: String, enum: ['observation-missing', 'observation-stale', 'observation-superseded', 'review-missing', 'snapshot-changed'], default: undefined },
   staleAt: { type: Date, default: undefined },
-  reviewedBy: { type: Schema.Types.ObjectId, default: undefined },
+  reviewedBy: { type: mongoose.Schema.Types.ObjectId, default: undefined },
   reviewedAt: { type: Date, default: undefined },
   executionAvailable: { type: Boolean, required: true, default: false, immutable: true },
   expiresAt: { type: Date, required: true },
