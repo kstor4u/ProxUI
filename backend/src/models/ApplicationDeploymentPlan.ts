@@ -1,6 +1,6 @@
-import { Schema, model, models, type InferSchemaType } from 'mongoose'
+import mongoose, { type InferSchemaType } from 'mongoose'
 
-const applicationDeploymentPlanSchema = new Schema({
+const applicationDeploymentPlanSchema = new mongoose.Schema({
   ownerId: { type: Schema.Types.ObjectId, required: true, immutable: true },
   createdBy: { type: Schema.Types.ObjectId, required: true, immutable: true },
   idempotencyKey: { type: String, required: true, immutable: true, match: /^[0-9a-f-]{36}$/ },
@@ -23,5 +23,5 @@ applicationDeploymentPlanSchema.index({ ownerId: 1, status: 1, createdAt: -1 })
 applicationDeploymentPlanSchema.index({ expiresAt: 1 })
 
 export type ApplicationDeploymentPlanDocument = InferSchemaType<typeof applicationDeploymentPlanSchema>
-export const ApplicationDeploymentPlan = models.ApplicationDeploymentPlan
-  || model('ApplicationDeploymentPlan', applicationDeploymentPlanSchema)
+export const ApplicationDeploymentPlan = mongoose.models.ApplicationDeploymentPlan
+  || mongoose.model('ApplicationDeploymentPlan', applicationDeploymentPlanSchema)
