@@ -237,7 +237,7 @@ status="$(curl --silent --show-error --output "$response_file" --write-out '%{ht
   --cookie-jar "$admin_cookie" --cookie "$admin_cookie" -H "$origin_header" -H "$csrf_header" -X DELETE \
   "$api/users/$cleanup_owner_id")"
 [[ "$status" == "204" ]] || { echo "Owner data erasure failed: HTTP $status" >&2; cat "$response_file"; exit 1; }
-docker compose --env-file "$deployment_env" -f "$compose_file" exec -T mongodb mongosh --quiet --eval "const ownerId = ObjectId('$cleanup_owner_id'); const dbx = db.getSiblingDB('proxos'); if (dbx.serverconnections.findOne({ownerId}) || dbx.applicationsecrets.findOne({ownerId}) || dbx.proxmoxtasks.findOne({ownerId})) quit(1)"
+docker compose --env-file "$deployment_env" -f "$compose_file" exec -T mongodb mongosh --quiet --eval "const ownerId = ObjectId('$cleanup_owner_id'); const dbx = db.getSiblingDB('proxos'); if (dbx.serverconnections.findOne({ownerId}) || dbx.applicationsecrets.findOne({ownerId}) || dbx.applicationsecrets.findOne({secretRef:'$cleanup_secret_ref'}) || dbx.proxmoxtasks.findOne({ownerId})) quit(1)"
 curl --fail --silent --show-error --cookie "$admin_cookie" "$api/users" | jq -e --arg id "$cleanup_owner_id" '.users | all(.[]; .id != $id)' >/dev/null
 status="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' \
   --cookie-jar "$cleanup_cookie" --cookie "$cleanup_cookie" -H "$origin_header" -H "$csrf_header" \
