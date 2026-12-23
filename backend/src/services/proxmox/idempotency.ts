@@ -192,3 +192,55 @@ export async function markProxmoxMutationUnknown(operationId: string, errorCode:
     { $set: { state: 'unknown', errorCode, completedAt: new Date() } },
   )
 }
+
+
+export type ProxmoxMutationExecution<T> =
+  | { kind: 'completed'; receipt: ProxmoxMutationReceipt; result: T }
+  | Exclude<ProxmoxMutationReservation, { kind: 'dispatch' }>
+
+export async function executeProxmoxMutation<T extends { responseStatus: number; taskId?: string }>(
+  scope: ProxmoxMutationScope,
+  rawKey: unknown,
+  request: unknown,
+  dispatch: () => Promise<T>,
+): Promise<ProxmoxMutationExecution<T>> {
+  const reservation = await reserveProxmoxMutation(scope, rawKey, request)
+  if (reservation.kind !== 'dispatch') return reservation
+
+  try {
+    const result = await dispatch()
+    await completeProxmoxMutation(reservation.receipt.operationId, result)
+    return {
+      kind: 'completed',
+      receipt: {
+        ...reservation.receipt,
+        state: 'succeeded',
+        responseStatus: result.responseStatus,
+        taskId: result.taskId ?? null,
+      },
+      result,
+    }
+  } catch (error) {
+    const status = error && typeof error === 'object' && 'status' in error ? Number(error.status) : 0
+    if (status >= 400 && status < 500) {
+      await rejectProxmoxMutation(reservation.receipt.operationId, {
+        responseStatus: status,
+        errorCode: 'upstream_rejected',
+      })
+    } else {
+      await markProxmoxMutationUnknown(reservation.receipt.operationId, 'upstream_outcome_unknown')
+    }
+    throw error
+  }
+}
+
+export async function getProxmoxMutationReceipt(
+  ownerId: string,
+  serverId: string,
+  operationId: string,
+): Promise<ProxmoxMutationReceipt | null> {
+  const record = await ProxmoxMutation.findOne({ ownerId, serverId, operationId })
+    .select('operationId state responseStatus taskId errorCode')
+    .lean()
+  return record ? toReceipt(record) : null
+}
