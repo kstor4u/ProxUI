@@ -6,11 +6,21 @@ import {
 } from './proxmoxIdempotency.js'
 
 describe('Proxmox client idempotency key helpers', () => {
-  it('matches only supported guest mutation endpoints', () => {
-    expect(isProxmoxMutationRequest('post', '/proxmox/servers/a/guests/node/qemu/100/actions')).toBe(true)
-    expect(isProxmoxMutationRequest('put', '/api/proxmox/servers/a/guests/node/lxc/101/disk/resize')).toBe(true)
-    expect(isProxmoxMutationRequest('post', '/proxmox/servers/a/guests/qemu')).toBe(true)
-    expect(isProxmoxMutationRequest('post', '/proxmox/servers/a/guests/node/qemu/100/backups/restore')).toBe(true)
+  it('matches every supported guest mutation endpoint and excludes read-only/server routes', () => {
+    const mutations: Array<[string, string]> = [
+      ['post', '/proxmox/servers/a/guests/node/qemu/100/actions'],
+      ['put', '/api/proxmox/servers/a/guests/node/lxc/101/config'],
+      ['put', '/proxmox/servers/a/guests/node/qemu/100/disk/resize'],
+      ['put', '/proxmox/servers/a/guests/node/lxc/101/network'],
+      ['post', '/proxmox/servers/a/guests/qemu'],
+      ['post', '/proxmox/servers/a/guests/lxc'],
+      ['post', '/proxmox/servers/a/guests/node/qemu/100/snapshots'],
+      ['delete', '/proxmox/servers/a/guests/node/qemu/100/snapshots/before-change'],
+      ['post', '/proxmox/servers/a/guests/node/qemu/100/snapshots/before-change/rollback'],
+      ['post', '/proxmox/servers/a/guests/node/qemu/100/backups'],
+      ['post', '/proxmox/servers/a/guests/node/qemu/100/backups/restore'],
+    ]
+    for (const [method, url] of mutations) expect(isProxmoxMutationRequest(method, url), url).toBe(true)
     expect(isProxmoxMutationRequest('get', '/proxmox/servers/a/guests/node/qemu/100/actions')).toBe(false)
     expect(isProxmoxMutationRequest('post', '/proxmox/servers')).toBe(false)
     expect(isProxmoxMutationRequest('post', '/proxmox/servers/a/test')).toBe(false)
