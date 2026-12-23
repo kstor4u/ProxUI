@@ -1,6 +1,6 @@
-import { Schema, model, models, type InferSchemaType } from 'mongoose'
+import mongoose, { type InferSchemaType } from 'mongoose'
 
-const proxmoxTaskSchema = new Schema({
+const proxmoxTaskSchema = new mongoose.Schema({
   ownerId: { type: Schema.Types.ObjectId, required: true, index: true },
   serverId: { type: Schema.Types.ObjectId, required: true, index: true },
   node: { type: String, required: true, maxlength: 64 },
@@ -21,4 +21,4 @@ proxmoxTaskSchema.index({ serverId: 1, taskId: 1 }, { unique: true })
 proxmoxTaskSchema.index({ ownerId: 1, createdAt: -1 })
 
 export type ProxmoxTaskDocument = InferSchemaType<typeof proxmoxTaskSchema>
-export const ProxmoxTask = models.ProxmoxTask || model('ProxmoxTask', proxmoxTaskSchema)
+export const ProxmoxTask = mongoose.models.ProxmoxTask || mongoose.model('ProxmoxTask', proxmoxTaskSchema)
