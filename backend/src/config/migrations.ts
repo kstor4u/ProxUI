@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import mongoose from 'mongoose'
+import '../models/ProxmoxMutation.js'
 
 type MigrationRecord = {
   id: string
