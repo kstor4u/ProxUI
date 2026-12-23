@@ -479,19 +479,26 @@ proxmoxRouter.put('/servers/:id/guests/:node/:type/:vmid/disk/resize', requireAd
     if (!guest) { res.status(404).json({ error: 'Machine introuvable sur ce nœud.' }); return }
     if (guest.status !== 'stopped') { res.status(409).json({ error: 'La machine doit être arrêtée avant l’agrandissement du disque.' }); return }
     const config = await client.getGuestConfig(req.params.node, type, vmid)
-    await client.resizeGuestDisk(req.params.node, type, vmid, parsed.data.disk, config, parsed.data.increaseGb)
-    let trackingWarning = false
-    let taskId: string | undefined
-    try {
-      // Proxmox resize may complete synchronously and return no UPID.
-      taskId = undefined
-    } catch { trackingWarning = true }
-    await recordAuditEvent(req, {
-      action: 'proxmox.guest.config.update', targetType: 'guest', targetId: req.params.vmid,
-      targetLabel: req.params.node + '/' + type + '/' + req.params.vmid,
-      details: { serverId: String(connection._id), disk: parsed.data.disk, increaseGb: parsed.data.increaseGb, operation: 'disk-grow' },
+    const execution = await executeProxmoxMutation({
+      ownerId: String(req.session.userId), serverId: String(connection._id),
+      route: 'PUT /servers/:id/guests/:node/:type/:vmid/disk/resize', operation: 'guest.disk.resize',
+      target: { node: req.params.node, guestType: type, guestId: vmid },
+    }, req.get('Idempotency-Key'), parsed.data, async () => {
+      await client.resizeGuestDisk(req.params.node, type, vmid, parsed.data.disk, config, parsed.data.increaseGb)
+      return { responseStatus: 200 }
     })
-    res.status(200).json({ resized: true, trackingWarning, ...(taskId ? { taskId } : {}) })
+    if (execution.kind === 'conflict') { res.status(409).json({ error: 'Cette clé d’idempotence est déjà liée à une autre mutation.' }); return }
+    if (execution.kind === 'unknown') { res.status(409).json({ error: 'Résultat distant indéterminé : réconciliation requise.', operationId: execution.receipt.operationId, state: 'unknown' }); return }
+    if (execution.kind === 'in_progress') { res.status(202).json({ accepted: false, inProgress: true, operationId: execution.receipt.operationId }); return }
+    if (execution.kind === 'replay' && execution.receipt.state === 'rejected') { res.status(execution.receipt.responseStatus ?? 409).json({ error: 'La tentative précédente a été rejetée.', operationId: execution.receipt.operationId }); return }
+    if (execution.kind === 'completed') {
+      await recordAuditEvent(req, {
+        action: 'proxmox.guest.config.update', targetType: 'guest', targetId: req.params.vmid,
+        targetLabel: req.params.node + '/' + type + '/' + req.params.vmid,
+        details: { serverId: String(connection._id), disk: parsed.data.disk, increaseGb: parsed.data.increaseGb, operation: 'disk-grow', operationId: execution.receipt.operationId },
+      })
+    }
+    res.status(execution.receipt.responseStatus ?? 200).json({ resized: true, operationId: execution.receipt.operationId })
   } catch (error) {
     res.status(proxmoxMutationErrorStatus(error)).json({ error: error instanceof Error ? error.message : 'Agrandissement du disque impossible.' })
   }
@@ -525,13 +532,26 @@ proxmoxRouter.put('/servers/:id/guests/:node/:type/:vmid/network', requireAdmin,
     if (!guest) { res.status(404).json({ error: 'Machine introuvable sur ce nœud.' }); return }
     if (guest.status !== 'stopped') { res.status(409).json({ error: 'La machine doit être arrêtée avant toute modification réseau.' }); return }
     const config = await client.getGuestConfig(req.params.node, type, vmid)
-    await client.updateGuestNetworkConfig(req.params.node, type, vmid, config, parsed.data)
-    await recordAuditEvent(req, {
-      action: 'proxmox.guest.config.update', targetType: 'guest', targetId: req.params.vmid,
-      targetLabel: req.params.node + '/' + type + '/' + req.params.vmid,
-      details: { serverId: String(connection._id), fields: parsed.data.interfaceName + '.bridge,' + parsed.data.interfaceName + '.firewall,' + parsed.data.interfaceName + '.tag' },
+    const execution = await executeProxmoxMutation({
+      ownerId: String(req.session.userId), serverId: String(connection._id),
+      route: 'PUT /servers/:id/guests/:node/:type/:vmid/network', operation: 'guest.network.update',
+      target: { node: req.params.node, guestType: type, guestId: vmid },
+    }, req.get('Idempotency-Key'), parsed.data, async () => {
+      await client.updateGuestNetworkConfig(req.params.node, type, vmid, config, parsed.data)
+      return { responseStatus: 200 }
     })
-    res.status(200).json({ updated: true })
+    if (execution.kind === 'conflict') { res.status(409).json({ error: 'Cette clé d’idempotence est déjà liée à une autre mutation.' }); return }
+    if (execution.kind === 'unknown') { res.status(409).json({ error: 'Résultat distant indéterminé : réconciliation requise.', operationId: execution.receipt.operationId, state: 'unknown' }); return }
+    if (execution.kind === 'in_progress') { res.status(202).json({ accepted: false, inProgress: true, operationId: execution.receipt.operationId }); return }
+    if (execution.kind === 'replay' && execution.receipt.state === 'rejected') { res.status(execution.receipt.responseStatus ?? 409).json({ error: 'La tentative précédente a été rejetée.', operationId: execution.receipt.operationId }); return }
+    if (execution.kind === 'completed') {
+      await recordAuditEvent(req, {
+        action: 'proxmox.guest.config.update', targetType: 'guest', targetId: req.params.vmid,
+        targetLabel: req.params.node + '/' + type + '/' + req.params.vmid,
+        details: { serverId: String(connection._id), fields: parsed.data.interfaceName + '.bridge,' + parsed.data.interfaceName + '.firewall,' + parsed.data.interfaceName + '.tag', operationId: execution.receipt.operationId },
+      })
+    }
+    res.status(execution.receipt.responseStatus ?? 200).json({ updated: true, operationId: execution.receipt.operationId })
   } catch (error) {
     res.status(proxmoxMutationErrorStatus(error)).json({ error: error instanceof Error ? error.message : 'Modification réseau impossible.' })
   }
