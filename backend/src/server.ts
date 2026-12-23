@@ -6,6 +6,7 @@ import { connectDatabase } from './config/database.js'
 import { runDatabaseMigrations } from './config/migrations.js'
 import { getSocketUserId, hasActiveSocketUser } from './socket/auth.js'
 import { User } from './models/User.js'
+import { logSafeError } from './middleware/safe-error-log.js'
 import { startTelegramBot } from './services/telegram/bot.js'
 
 const httpServer = createServer(app)
@@ -81,6 +82,6 @@ connectDatabase()
     })
   })
   .catch((error: unknown) => {
-    console.error('Unable to connect to MongoDB. API startup aborted.', error)
+    logSafeError('Unable to connect to MongoDB. API startup aborted.', error)
     process.exit(1)
   })
