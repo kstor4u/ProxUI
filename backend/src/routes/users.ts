@@ -5,11 +5,9 @@ import { z } from 'zod'
 import { asyncHandler } from '../middleware/async-handler.js'
 import { requireAdmin } from '../middleware/require-admin.js'
 import { User } from '../models/User.js'
-import { deleteApplicationSecretsForOwner } from '../services/application-secrets.js'
-import { ServerConnection } from '../models/ServerConnection.js'
-import { ProxmoxTask } from '../models/ProxmoxTask.js'
 import { recordAuditEvent } from '../services/audit/record.js'
 import { withAdminMutationLock } from '../services/security/admin-mutation-lock.js'
+import { deleteOwnerScopedData } from '../services/delete-owner-scoped-data.js'
 
 export const usersRouter = Router()
 usersRouter.use(requireAdmin)
@@ -141,9 +139,7 @@ usersRouter.delete('/:id', asyncHandler(async (req, res) => {
       }
     }
 
-    await deleteApplicationSecretsForOwner(String(user._id))
-    await ProxmoxTask.deleteMany({ ownerId: user._id })
-    await ServerConnection.deleteMany({ ownerId: user._id })
+    await deleteOwnerScopedData(String(user._id))
     await user.deleteOne()
     await recordAuditEvent(req, { action: 'user.delete', targetType: 'user', targetId: String(user._id), targetLabel: user.email, details: { role: user.role } })
     res.status(204).end()
