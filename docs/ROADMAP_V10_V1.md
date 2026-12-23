@@ -53,7 +53,7 @@ This document defines the remaining integration and release work after the V0.9 
 - [x] Exercise MongoDB logical backup creation and restore in the production-like Compose smoke; [ ] complete scheduled off-host backup, restore-drill and recovery-objective validation.
 - [x] Add a process-wide Proxmox API concurrency ceiling (32 active requests, 128 queued) and reject overload with a sanitized HTTP 503; regression tests cover cross-client concurrency and queue saturation.
 - [x] Start Proxmox network deadlines only after queue admission; regression coverage proves a queued request still has a live timeout signal after waiting beyond its configured network deadline.
-- [ ] Complete partial-outage, retry and idempotency behavior tests.
+- [x] Cover partial transport outages, semaphore-slot recovery, overload propagation on DELETE, and no-automatic-retry behavior for mutating calls. The client deliberately does not retry mutations; this is not an idempotency-key guarantee.\n- [ ] Define and test end-to-end idempotency keys/receipts for mutating Proxmox operations before introducing any retry or replay behavior.
 - [x] Publish operator runbooks for install, upgrade, backup/restore, credential rotation, incident response and rollback.
 
 ### Release engineering
