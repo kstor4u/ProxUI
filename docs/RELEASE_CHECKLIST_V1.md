@@ -34,7 +34,21 @@ The tag workflow waits for successful CI on the exact tagged commit before it bu
 
 Download all release assets into one directory and run `bash scripts/verify-release.sh <release-directory> <tag>` with Cosign installed. This verifies the signed checksums, source archive, SBOM and immutable GHCR image signatures. Confirm the GitHub release tag resolves to the same commit SHA that passed CI. Then follow [the production runbook](PRODUCTION_RUNBOOK_V1.md).
 
-## 3. Production approval gate
+
+## 3. Evidence bundle required for the exact candidate
+
+Complete and attach the [V1 release-candidate evidence record](V1_RELEASE_CANDIDATE_EVIDENCE.md) for the exact full commit SHA. The record must link the following release-specific evidence:
+
+- [ ] Resilience CI and fault-injection results for Proxmox API timeout, disconnect, malformed response and service unavailability.
+- [ ] Encrypted off-host MongoDB backup, matching checksum and a successful isolated restore with application-level checks.
+- [ ] Proxmox TLS positive/negative matrix for the exact host IP, certificate chain and IP SAN.
+- [ ] Independent security review and findings disposition.
+- [ ] Clean installation, supported upgrade, rollback and migration recovery evidence.
+- [ ] Artifact digests, SBOM, provenance and signature verification output.
+
+Unknown, missing or failed evidence means **NO-GO**. A documentation checklist or green CI alone does not assert that a real disposable Proxmox exercise has passed.
+
+## 4. Production approval gate
 
 Do not deploy merely because the release workflow succeeded. Before production:
 
