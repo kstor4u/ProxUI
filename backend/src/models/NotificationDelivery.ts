@@ -1,7 +1,7 @@
 import mongoose from 'mongoose'
 
 const notificationDeliverySchema = new mongoose.Schema({
-  ownerId: { type: Schema.Types.ObjectId, required: true, index: true },
+  ownerId: { type: mongoose.Schema.Types.ObjectId, required: true, index: true },
   channel: { type: String, enum: ['telegram'], required: true },
   eventType: { type: String, enum: ['node_state', 'task_completion', 'audit_event', 'storage_threshold'], required: true },
   eventKey: { type: String, required: true, maxlength: 256 },
