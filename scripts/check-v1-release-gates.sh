@@ -3,7 +3,7 @@ set -euo pipefail
 
 tag="${1:-v1.0.0}"
 roadmap="${2:-docs/ROADMAP_V10_V1.md}"
-[[ "$tag" =~ ^v([0-9]+)\\.[0-9]+\\.[0-9]+([+-][0-9A-Za-z.-]+)?$ ]] || {
+[[ "$tag" =~ ^v([0-9]+)\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.-]+)?$ ]] || {
   echo "Invalid release tag: $tag" >&2
   exit 2
 }
