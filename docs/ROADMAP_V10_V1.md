@@ -36,6 +36,7 @@ This document defines the remaining integration and release work after the V0.9 
 - [x] Document key generation, offline compare-and-set rotation, protected recovery copies and emergency credential/certificate revocation.
 - [x] Add regression coverage for HTTPS-only Proxmox URL parsing, literal IPv4, port 8006, explicit CIDR allowlists and reserved-range denylisting.
 - [x] Verify HIS mTLS client identity binding, URI SAN validation and hot certificate revocation through protocol tests.
+- [x] Add fail-closed authentication regression tests proving that database lookup failures are forwarded to error handling and never grant user or administrator access.
 - [ ] Validate Proxmox TLS certificate-chain and IP-SAN behavior against the exact release configuration during disposable preproduction certification.
 - [ ] Verify there is no remote shell, arbitrary command, arbitrary path or unbounded URL execution surface.
 - [ ] Keep remote mutating execution disabled until disposable preproduction, independent review and explicit human GO are recorded.
