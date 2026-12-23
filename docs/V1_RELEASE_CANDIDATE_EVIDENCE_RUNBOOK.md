@@ -92,7 +92,7 @@ Do not disable certificate verification or add broad CIDR ranges to make a faile
 
 ## 7. Proxmox mutation idempotency
 
-Use a disposable Proxmox cluster and the exact candidate commit. Follow `docs/PROXMOX_MUTATION_IDEMPOTENCY_CONTRACT.md`; do not enable automatic retries or replay.
+Use a disposable Proxmox cluster and the exact candidate commit. Follow `docs/PROXMOX_MUTATION_IDEMPOTENCY_CONTRACT.md`; receipt-only duplicate responses are allowed, but do not enable automatic retries or a second upstream dispatch.
 
 - [ ] Verify every supported mutation route requires a valid `Idempotency-Key` before any upstream mutation.
 - [ ] Submit concurrent identical requests with the same owner/server/route/key and prove exactly one upstream dispatch occurs.
