@@ -52,6 +52,8 @@ This document defines the remaining integration and release work after the V0.9 
 - [x] Cover failure of the migration ledger index and completion-record write; either failure aborts startup rather than reporting a migration as applied.
 - [x] Exercise MongoDB logical backup creation and restore in the production-like Compose smoke; [ ] complete scheduled off-host backup, restore-drill and recovery-objective validation.
 - [ ] Validate bounded concurrency, timeouts, retries, idempotency and behavior during partial Proxmox/agent outages.
+- [x] Add a process-wide Proxmox API concurrency ceiling (32 active requests, 128 queued) and reject overload with a sanitized HTTP 503; regression tests cover cross-client concurrency and queue saturation.
+- [ ] Verify request deadlines begin only after queue admission (regression coverage is in PR #284; merge pending CI), then complete outage/retry/idempotency behavior tests.
 - [x] Publish operator runbooks for install, upgrade, backup/restore, credential rotation, incident response and rollback.
 
 ### Release engineering
