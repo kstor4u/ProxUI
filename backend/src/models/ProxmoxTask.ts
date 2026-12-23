@@ -1,8 +1,8 @@
 import mongoose, { type InferSchemaType } from 'mongoose'
 
 const proxmoxTaskSchema = new mongoose.Schema({
-  ownerId: { type: Schema.Types.ObjectId, required: true, index: true },
-  serverId: { type: Schema.Types.ObjectId, required: true, index: true },
+  ownerId: { type: mongoose.Schema.Types.ObjectId, required: true, index: true },
+  serverId: { type: mongoose.Schema.Types.ObjectId, required: true, index: true },
   node: { type: String, required: true, maxlength: 64 },
   taskId: { type: String, required: true, maxlength: 255 },
   guestType: { type: String, enum: ['qemu', 'lxc'], required: true },
