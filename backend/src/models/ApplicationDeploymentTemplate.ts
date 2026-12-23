@@ -1,6 +1,6 @@
-import { Schema, model, models, type InferSchemaType } from 'mongoose'
+import mongoose, { type InferSchemaType } from 'mongoose'
 
-const applicationDeploymentTemplateSchema = new Schema({
+const applicationDeploymentTemplateSchema = new mongoose.Schema({
   ownerId: { type: Schema.Types.ObjectId, required: true, immutable: true },
   createdBy: { type: Schema.Types.ObjectId, required: true, immutable: true },
   schemaVersion: { type: Number, required: true, enum: [1], immutable: true },
@@ -17,5 +17,5 @@ applicationDeploymentTemplateSchema.index({ ownerId: 1, templateId: 1, appVersio
 applicationDeploymentTemplateSchema.index({ ownerId: 1, appId: 1, updatedAt: -1 })
 
 export type ApplicationDeploymentTemplateDocument = InferSchemaType<typeof applicationDeploymentTemplateSchema>
-export const ApplicationDeploymentTemplate = models.ApplicationDeploymentTemplate
-  || model('ApplicationDeploymentTemplate', applicationDeploymentTemplateSchema)
+export const ApplicationDeploymentTemplate = mongoose.models.ApplicationDeploymentTemplate
+  || mongoose.model('ApplicationDeploymentTemplate', applicationDeploymentTemplateSchema)
