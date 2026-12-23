@@ -3,6 +3,7 @@ import { Server } from 'socket.io'
 import { app, sessionMiddleware } from './app.js'
 import { env } from './config/env.js'
 import { connectDatabase } from './config/database.js'
+import { runDatabaseMigrations } from './config/migrations.js'
 import { getSocketUserId, hasActiveSocketUser } from './socket/auth.js'
 import { User } from './models/User.js'
 import { startTelegramBot } from './services/telegram/bot.js'
@@ -72,7 +73,8 @@ io.on('connection', (socket) => {
 })
 
 connectDatabase()
-  .then(() => {
+  .then(async () => {
+    await runDatabaseMigrations()
     startTelegramBot()
     httpServer.listen(env.PORT, () => {
       console.log(`ProxOS API listening on port ${env.PORT}`)
