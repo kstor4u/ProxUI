@@ -88,6 +88,7 @@ jobs:
         run: |
           docker run --detach --name proxui-mongo-rs --publish 27017:27017 mongo:7 mongod --replSet rs0 --bind_ip_all
           for attempt in $(seq 1 30); do
+            : "$attempt"
             if docker exec proxui-mongo-rs mongosh --quiet --eval 'db.adminCommand({ ping: 1 }).ok' | grep -q 1; then
               break
             fi
@@ -95,6 +96,7 @@ jobs:
           done
           docker exec proxui-mongo-rs mongosh --quiet --eval 'rs.initiate({_id: "rs0", members: [{_id: 0, host: "127.0.0.1:27017"}]})'
           for attempt in $(seq 1 30); do
+            : "$attempt"
             if docker exec proxui-mongo-rs mongosh --quiet --eval 'rs.status().myState' | grep -q 1; then
               exit 0
             fi
