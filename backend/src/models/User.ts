@@ -1,4 +1,4 @@
-import { Schema, model, models, type Model } from 'mongoose'
+import mongoose, { type Model } from 'mongoose'
 
 interface UserRecord {
   email: string
@@ -8,7 +8,7 @@ interface UserRecord {
   isInitialAdmin: boolean
 }
 
-const userSchema = new Schema<UserRecord>({
+const userSchema = new mongoose.Schema<UserRecord>({
   email: { type: String, required: true, unique: true, lowercase: true, trim: true, maxlength: 254 },
   passwordHash: { type: String, required: true, select: false },
   role: { type: String, enum: ['admin', 'user'], default: 'user', required: true },
@@ -27,5 +27,5 @@ userSchema.index(
   },
 )
 
-export const User = (models.User as Model<UserRecord> | undefined)
-  ?? model<UserRecord>('User', userSchema)
+export const User = (mongoose.models.User as Model<UserRecord> | undefined)
+  ?? mongoose.model<UserRecord>('User', userSchema)
