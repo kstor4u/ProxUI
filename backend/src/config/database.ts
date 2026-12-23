@@ -4,5 +4,6 @@ import { env } from './env.js'
 export async function connectDatabase(): Promise<void> {
   await mongoose.connect(env.MONGODB_URI, {
     serverSelectionTimeoutMS: 10_000,
+    autoIndex: env.NODE_ENV !== 'production',
   })
 }
