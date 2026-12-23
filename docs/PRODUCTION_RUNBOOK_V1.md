@@ -46,6 +46,16 @@ Review [the V1 configuration reference](CONFIGURATION_REFERENCE_V1.md) and this 
 
 8. Verify /api/health and /api/health/ready through the reverse proxy. Confirm that the frontend is served only over HTTPS and WebSocket upgrades for /socket.io/ are forwarded.
 
+## Database schema migrations
+
+The backend connects to MongoDB, applies pending versioned migrations, and only then opens the HTTP listener. Production disables implicit Mongoose index builds; the migration runner creates declared indexes in deterministic model-name order and records each migration ID, SHA-256 checksum and application time in `schema_migrations`.
+
+- A migration is applied once; its checksum is immutable. A changed checksum or failed migration aborts startup.
+- The initial migration creates indexes only. It never drops indexes or rewrites user data.
+- Concurrent backend starts are safe for this idempotent migration; duplicate migration-record insertion is accepted only when the stored checksum matches.
+- Before introducing a future destructive/data-shape migration, take and verify a restorable backup, define a forward-recovery procedure, and add an explicit migration with its own immutable ID/checksum.
+- Do not edit or remove an applied migration. Add a new forward migration instead.
+
 ## 3. Routine upgrades
 
 1. Read the release notes and check the documented upgrade path.
