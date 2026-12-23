@@ -1,0 +1,145 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('../../models/ProxmoxMutation.js', () => ({
+  ProxmoxMutation: {
+    updateOne: vi.fn(),
+    findOne: vi.fn(),
+    findOneAndUpdate: vi.fn(),
+  },
+}))
+
+import { ProxmoxMutation } from '../../models/ProxmoxMutation.js'
+import {
+  digestProxmoxMutation,
+  reserveProxmoxMutation,
+  validateIdempotencyKey,
+} from './idempotency.js'
+
+const scope = {
+  ownerId: '507f1f77bcf86cd799439011',
+  serverId: '507f191e810c19729de860ea',
+  route: '/servers/:id/guests/:node/:type/:vmid/actions',
+  operation: 'guest.start',
+  target: { node: 'pve-1', guestType: 'qemu' as const, guestId: 100 },
+}
+const key = 'x'.repeat(32)
+
+function query<T>(value: T) {
+  return { lean: vi.fn().mockResolvedValue(value) }
+}
+
+function record(overrides: Record<string, unknown> = {}) {
+  return {
+    _id: '507f1f77bcf86cd799439099',
+    operationId: 'e3b2a1c0-7f6e-4d5c-8b9a-0123456789ab',
+    requestDigest: digestProxmoxMutation({ scope, request: { action: 'start' } }),
+    state: 'reserved',
+    responseStatus: null,
+    taskId: null,
+    errorCode: null,
+    ...overrides,
+  }
+}
+
+describe('Proxmox mutation idempotency primitives', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('accepts only visible ASCII keys between 16 and 128 characters', () => {
+    expect(validateIdempotencyKey(key)).toBe(key)
+    for (const invalid of [undefined, null, '', 'short', 'contains spaces 123', 'non-ascii-é-123456', 'x'.repeat(129)]) {
+      expect(() => validateIdempotencyKey(invalid)).toThrow()
+    }
+  })
+
+  it('digests object keys deterministically while preserving array order', () => {
+    expect(digestProxmoxMutation({ b: 2, a: { y: true, x: 1 } }))
+      .toBe(digestProxmoxMutation({ a: { x: 1, y: true }, b: 2 }))
+    expect(digestProxmoxMutation({ items: [1, 2] })).not.toBe(digestProxmoxMutation({ items: [2, 1] }))
+  })
+
+  it('rejects non-JSON values instead of producing ambiguous digests', () => {
+    expect(() => digestProxmoxMutation({ value: Number.NaN })).toThrow()
+    expect(() => digestProxmoxMutation({ value: 1n })).toThrow()
+  })
+
+  it('atomically claims a new reservation before returning dispatch permission', async () => {
+    const created = record()
+    vi.mocked(ProxmoxMutation.updateOne).mockResolvedValue({ upsertedCount: 1 } as never)
+    vi.mocked(ProxmoxMutation.findOne).mockReturnValue(query(created) as never)
+    vi.mocked(ProxmoxMutation.findOneAndUpdate).mockReturnValue(query({ ...created, state: 'dispatching' }) as never)
+
+    const result = await reserveProxmoxMutation(scope, key, { action: 'start' })
+
+    expect(result).toMatchObject({ kind: 'dispatch', receipt: { state: 'dispatching' } })
+    expect(ProxmoxMutation.updateOne).toHaveBeenCalledWith(
+      expect.objectContaining({ ownerId: scope.ownerId, serverId: scope.serverId, route: scope.route }),
+      expect.objectContaining({ $setOnInsert: expect.objectContaining({ state: 'reserved', requestDigest: expect.any(String), keyHash: expect.any(String) }) }),
+      { upsert: true },
+    )
+    expect(ProxmoxMutation.findOneAndUpdate).toHaveBeenCalledWith(
+      { _id: created._id, state: 'reserved', requestDigest: created.requestDigest },
+      { $set: { state: 'dispatching', dispatchStartedAt: expect.any(Date) } },
+      { new: true },
+    )
+  })
+
+  it('returns in-progress and never claims a second dispatch for an existing dispatching key', async () => {
+    const existing = record({ state: 'dispatching' })
+    vi.mocked(ProxmoxMutation.updateOne).mockResolvedValue({ upsertedCount: 0 } as never)
+    vi.mocked(ProxmoxMutation.findOne).mockReturnValue(query(existing) as never)
+
+    await expect(reserveProxmoxMutation(scope, key, { action: 'start' }))
+      .resolves.toMatchObject({ kind: 'in_progress', receipt: { state: 'dispatching' } })
+    expect(ProxmoxMutation.findOneAndUpdate).not.toHaveBeenCalled()
+  })
+
+  it('returns stored success as a replay without a new dispatch', async () => {
+    const existing = record({ state: 'succeeded', responseStatus: 202, taskId: 'UPID:pve-1:abc' })
+    vi.mocked(ProxmoxMutation.updateOne).mockResolvedValue({ upsertedCount: 0 } as never)
+    vi.mocked(ProxmoxMutation.findOne).mockReturnValue(query(existing) as never)
+
+    await expect(reserveProxmoxMutation(scope, key, { action: 'start' }))
+      .resolves.toMatchObject({ kind: 'replay', receipt: { state: 'succeeded', responseStatus: 202, taskId: 'UPID:pve-1:abc' } })
+    expect(ProxmoxMutation.findOneAndUpdate).not.toHaveBeenCalled()
+  })
+
+  it('returns unknown without replay when an earlier dispatch has an ambiguous outcome', async () => {
+    const existing = record({ state: 'unknown', errorCode: 'transport_timeout' })
+    vi.mocked(ProxmoxMutation.updateOne).mockResolvedValue({ upsertedCount: 0 } as never)
+    vi.mocked(ProxmoxMutation.findOne).mockReturnValue(query(existing) as never)
+
+    await expect(reserveProxmoxMutation(scope, key, { action: 'start' }))
+      .resolves.toMatchObject({ kind: 'unknown', receipt: { state: 'unknown', errorCode: 'transport_timeout' } })
+    expect(ProxmoxMutation.findOneAndUpdate).not.toHaveBeenCalled()
+  })
+
+  it('rejects reuse of the same scoped key for a different validated request', async () => {
+    const existing = record()
+    vi.mocked(ProxmoxMutation.updateOne).mockResolvedValue({ upsertedCount: 0 } as never)
+    vi.mocked(ProxmoxMutation.findOne).mockReturnValue(query(existing) as never)
+
+    await expect(reserveProxmoxMutation(scope, key, { action: 'reboot' })).resolves.toEqual({ kind: 'conflict' })
+    expect(ProxmoxMutation.findOneAndUpdate).not.toHaveBeenCalled()
+  })
+
+  it('fails closed on database reservation errors before reading or dispatching', async () => {
+    vi.mocked(ProxmoxMutation.updateOne).mockRejectedValue(new Error('database unavailable'))
+
+    await expect(reserveProxmoxMutation(scope, key, { action: 'start' })).rejects.toThrow('database unavailable')
+    expect(ProxmoxMutation.findOne).not.toHaveBeenCalled()
+    expect(ProxmoxMutation.findOneAndUpdate).not.toHaveBeenCalled()
+  })
+
+  it('fails closed when another concurrent request wins the reserved-to-dispatching compare-and-set', async () => {
+    const existing = record()
+    const inProgress = record({ state: 'dispatching' })
+    vi.mocked(ProxmoxMutation.updateOne).mockResolvedValue({ upsertedCount: 0 } as never)
+    vi.mocked(ProxmoxMutation.findOne)
+      .mockReturnValueOnce(query(existing) as never)
+      .mockReturnValueOnce(query(inProgress) as never)
+    vi.mocked(ProxmoxMutation.findOneAndUpdate).mockReturnValue(query(null) as never)
+
+    await expect(reserveProxmoxMutation(scope, key, { action: 'start' }))
+      .resolves.toMatchObject({ kind: 'in_progress', receipt: { state: 'dispatching' } })
+  })
+})

@@ -1,4 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
+
+vi.mock('../models/ProxmoxMutation.js', () => ({
+  ProxmoxMutation: { createIndexes: vi.fn().mockResolvedValue([]) },
+}))
+
+import { ProxmoxMutation } from '../models/ProxmoxMutation.js'
 import { runDatabaseMigrations } from './migrations.js'
 
 function createDatabase() {
@@ -32,7 +38,8 @@ describe('versioned database migrations', () => {
     expect(createB).toHaveBeenCalledOnce()
     expect(createA.mock.invocationCallOrder[0]).toBeLessThan(createB.mock.invocationCallOrder[0])
     expect(collection.createIndex).toHaveBeenCalledWith({ id: 1 }, { unique: true, name: 'uniq_schema_migration_id' })
-    expect(records.size).toBe(1)
+    expect(records.size).toBe(2)
+    expect(ProxmoxMutation.createIndexes).toHaveBeenCalledOnce()
     expect([...records.values()][0].appliedAt).toBe(now)
 
     await runDatabaseMigrations({
@@ -42,7 +49,20 @@ describe('versioned database migrations', () => {
     })
     expect(createA).toHaveBeenCalledOnce()
     expect(createB).toHaveBeenCalledOnce()
-    expect(collection.insertOne).toHaveBeenCalledOnce()
+    expect(collection.insertOne).toHaveBeenCalledTimes(2)
+    expect(ProxmoxMutation.createIndexes).toHaveBeenCalledOnce()
+  })
+
+
+  it('creates the Proxmox mutation ledger indexes through a dedicated upgrade migration', async () => {
+    const { database, records } = createDatabase()
+    const createIndexes = vi.mocked(ProxmoxMutation.createIndexes)
+    createIndexes.mockClear()
+
+    await runDatabaseMigrations({ database: database as never, models: [] })
+
+    expect(createIndexes).toHaveBeenCalledOnce()
+    expect([...records.values()].map(record => record.id)).toContain('2026-12-24-001-proxmox-mutation-ledger-indexes')
   })
 
   it('fails closed when an applied migration checksum changes', async () => {

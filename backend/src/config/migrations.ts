@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import mongoose from 'mongoose'
+import { ProxmoxMutation } from '../models/ProxmoxMutation.js'
 
 type MigrationRecord = {
   id: string
@@ -39,6 +40,14 @@ const migrations: Migration[] = [
       for (const model of [...models].sort((a, b) => a.modelName.localeCompare(b.modelName))) {
         await model.createIndexes()
       }
+    },
+  },
+  {
+    id: '2026-12-24-001-proxmox-mutation-ledger-indexes',
+    checksum: createHash('sha256').update('proxui:migration:2026-12-24-001-proxmox-mutation-ledger-indexes:v1').digest('hex'),
+    description: 'Create the unique scoped idempotency index and lookup indexes for Proxmox mutation receipts.',
+    async up() {
+      await ProxmoxMutation.createIndexes()
     },
   },
 ]
