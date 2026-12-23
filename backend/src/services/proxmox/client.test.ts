@@ -126,6 +126,9 @@ describe('Proxmox target validation', () => {
     })
     const clients = Array.from({ length: 33 }, () => new ProxmoxClient(credentials, request, 8_000, allowedCidrs))
     const pending = clients.map((client) => client.getVersion())
+    // Attach rejection handlers immediately: the simulated first request fails
+    // before the remaining requests leave the semaphore queue.
+    const settled = Promise.allSettled(pending)
     try {
       while (request.mock.calls.length < 32) await new Promise((resolve) => setTimeout(resolve, 0))
       while (request.mock.calls.length < 33) await new Promise((resolve) => setTimeout(resolve, 0))
@@ -133,7 +136,7 @@ describe('Proxmox target validation', () => {
     } finally {
       release()
     }
-    const results = await Promise.allSettled(pending)
+    const results = await settled
     expect(results.filter((result) => result.status === 'rejected')).toHaveLength(1)
     expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(32)
   })
