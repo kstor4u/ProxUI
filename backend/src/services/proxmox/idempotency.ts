@@ -1,0 +1,192 @@
+import { createHash, randomUUID } from 'node:crypto'
+import { ProxmoxMutation } from '../../models/ProxmoxMutation.js'
+
+export type ProxmoxMutationState = 'reserved' | 'dispatching' | 'succeeded' | 'rejected' | 'unknown'
+
+export interface ProxmoxMutationScope {
+  ownerId: string
+  serverId: string
+  route: string
+  operation: string
+  target: { node: string; guestType: 'qemu' | 'lxc'; guestId: number }
+}
+
+export interface ProxmoxMutationReceipt {
+  operationId: string
+  state: ProxmoxMutationState
+  responseStatus: number | null
+  taskId: string | null
+  errorCode: string | null
+}
+
+export type ProxmoxMutationReservation =
+  | { kind: 'dispatch'; receipt: ProxmoxMutationReceipt }
+  | { kind: 'in_progress'; receipt: ProxmoxMutationReceipt }
+  | { kind: 'replay'; receipt: ProxmoxMutationReceipt }
+  | { kind: 'unknown'; receipt: ProxmoxMutationReceipt }
+  | { kind: 'conflict' }
+
+export class ProxmoxIdempotencyError extends Error {
+  constructor(message: string, public readonly status: number) {
+    super(message)
+    this.name = 'ProxmoxIdempotencyError'
+  }
+}
+
+export function validateIdempotencyKey(value: unknown): string {
+  if (typeof value !== 'string' || !/^[\x21-\x7e]{16,128}$/.test(value)) {
+    throw new ProxmoxIdempotencyError('En-tête Idempotency-Key invalide.', 400)
+  }
+  return value
+}
+
+function canonicalValue(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonicalValue)
+  if (value && typeof value === 'object') {
+    const prototype = Object.getPrototypeOf(value)
+    if (prototype !== Object.prototype && prototype !== null) {
+      throw new ProxmoxIdempotencyError('Paramètres de mutation non canoniques.', 400)
+    }
+    return Object.fromEntries(
+      Object.keys(value as Record<string, unknown>).sort()
+        .map((key) => [key, canonicalValue((value as Record<string, unknown>)[key])]),
+    )
+  }
+  if (typeof value === 'number' && !Number.isFinite(value)) {
+    throw new ProxmoxIdempotencyError('Paramètres numériques non valides.', 400)
+  }
+  if (typeof value === 'undefined' || typeof value === 'function' || typeof value === 'symbol' || typeof value === 'bigint') {
+    throw new ProxmoxIdempotencyError('Paramètres de mutation non sérialisables.', 400)
+  }
+  return value
+}
+
+export function digestProxmoxMutation(value: unknown): string {
+  return createHash('sha256').update(JSON.stringify(canonicalValue(value))).digest('hex')
+}
+
+function keyDigest(key: string): string {
+  return createHash('sha256').update(key, 'utf8').digest('hex')
+}
+
+function toReceipt(record: {
+  operationId: string
+  state: ProxmoxMutationState
+  responseStatus?: number | null
+  taskId?: string | null
+  errorCode?: string | null
+}): ProxmoxMutationReceipt {
+  return {
+    operationId: record.operationId,
+    state: record.state,
+    responseStatus: record.responseStatus ?? null,
+    taskId: record.taskId ?? null,
+    errorCode: record.errorCode ?? null,
+  }
+}
+
+function isDuplicateKeyError(error: unknown): boolean {
+  return Boolean(error && typeof error === 'object' && 'code' in error && error.code === 11000)
+}
+
+/**
+ * Reserve a mutation key durably, then CAS reserved -> dispatching before any
+ * upstream call. A process crash after dispatching is deliberately ambiguous:
+ * it must be reconciled, never dispatched again automatically.
+ */
+export async function reserveProxmoxMutation(
+  scope: ProxmoxMutationScope,
+  rawKey: unknown,
+  request: unknown,
+): Promise<ProxmoxMutationReservation> {
+  const key = validateIdempotencyKey(rawKey)
+  const keyHash = keyDigest(key)
+  const requestDigest = digestProxmoxMutation({ scope, request })
+  const filter = {
+    ownerId: scope.ownerId,
+    serverId: scope.serverId,
+    route: scope.route,
+    keyHash,
+  }
+
+  try {
+    await ProxmoxMutation.updateOne(filter, {
+      $setOnInsert: {
+        operationId: randomUUID(),
+        ...scope,
+        keyHash,
+        requestDigest,
+        state: 'reserved',
+      },
+    }, { upsert: true })
+  } catch (error) {
+    // A concurrent upsert can win the unique-key race. Read the winner below;
+    // all other persistence errors fail closed and must prevent dispatch.
+    if (!isDuplicateKeyError(error)) throw error
+  }
+
+  const existing = await ProxmoxMutation.findOne(filter).lean()
+  if (!existing) throw new Error('Mutation reservation could not be read after persistence.')
+  if (existing.requestDigest !== requestDigest) return { kind: 'conflict' }
+
+  if (existing.state === 'succeeded' || existing.state === 'rejected') {
+    return { kind: 'replay', receipt: toReceipt(existing) }
+  }
+  if (existing.state === 'unknown') return { kind: 'unknown', receipt: toReceipt(existing) }
+  if (existing.state === 'dispatching') return { kind: 'in_progress', receipt: toReceipt(existing) }
+
+  const claimed = await ProxmoxMutation.findOneAndUpdate(
+    { _id: existing._id, state: 'reserved', requestDigest },
+    { $set: { state: 'dispatching', dispatchStartedAt: new Date() } },
+    { new: true },
+  ).lean()
+
+  if (claimed) return { kind: 'dispatch', receipt: toReceipt(claimed) }
+
+  const latest = await ProxmoxMutation.findOne(filter).lean()
+  if (!latest) throw new Error('Mutation reservation disappeared before dispatch.')
+  if (latest.requestDigest !== requestDigest) return { kind: 'conflict' }
+  if (latest.state === 'succeeded' || latest.state === 'rejected') return { kind: 'replay', receipt: toReceipt(latest) }
+  if (latest.state === 'unknown') return { kind: 'unknown', receipt: toReceipt(latest) }
+  return { kind: 'in_progress', receipt: toReceipt(latest) }
+}
+
+export async function completeProxmoxMutation(
+  operationId: string,
+  result: { responseStatus: number; taskId?: string },
+): Promise<void> {
+  if (!Number.isInteger(result.responseStatus) || result.responseStatus < 200 || result.responseStatus > 299) {
+    throw new ProxmoxIdempotencyError('Statut de succès de reçu invalide.', 400)
+  }
+  if (result.taskId !== undefined && !/^UPID:[A-Za-z0-9._:@-]{1,240}$/.test(result.taskId)) {
+    throw new ProxmoxIdempotencyError('Identifiant de tâche de reçu invalide.', 400)
+  }
+  const updated = await ProxmoxMutation.updateOne(
+    { operationId, state: 'dispatching' },
+    { $set: { state: 'succeeded', responseStatus: result.responseStatus, taskId: result.taskId ?? null, completedAt: new Date() } },
+  )
+  if (updated.modifiedCount !== 1) throw new Error('Mutation receipt state transition was not applied.')
+}
+
+export async function rejectProxmoxMutation(
+  operationId: string,
+  result: { responseStatus: number; errorCode: string },
+): Promise<void> {
+  if (!Number.isInteger(result.responseStatus) || result.responseStatus < 400 || result.responseStatus > 499 ||
+      !/^[a-z0-9_.-]{1,80}$/i.test(result.errorCode)) {
+    throw new ProxmoxIdempotencyError('Reçu de rejet définitif invalide.', 400)
+  }
+  const updated = await ProxmoxMutation.updateOne(
+    { operationId, state: 'dispatching' },
+    { $set: { state: 'rejected', responseStatus: result.responseStatus, errorCode: result.errorCode, completedAt: new Date() } },
+  )
+  if (updated.modifiedCount !== 1) throw new Error('Mutation rejection state transition was not applied.')
+}
+
+export async function markProxmoxMutationUnknown(operationId: string, errorCode: string): Promise<void> {
+  if (!/^[a-z0-9_.-]{1,80}$/i.test(errorCode)) throw new ProxmoxIdempotencyError('Code d’incertitude invalide.', 400)
+  await ProxmoxMutation.updateOne(
+    { operationId, state: 'dispatching' },
+    { $set: { state: 'unknown', errorCode, completedAt: new Date() } },
+  )
+}
