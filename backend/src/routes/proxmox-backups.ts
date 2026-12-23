@@ -184,7 +184,7 @@ proxmoxBackupsRouter.post('/servers/:id/guests/:node/:type/:vmid/backups', requi
     const taskId = execution.receipt.taskId
     if (!taskId) throw new ProxmoxApiError('Le reçu de mutation ne contient pas de tâche.')
     const trackingWarning = execution.kind === 'completed'
-      ? await registerBackupTask(req, target, taskId, 'backup-create', target.vmid, { storage: storage.storage, operationId: execution.receipt.operationId })
+      ? await registerBackupTask(req, target, taskId, 'backup-create', target.vmid, { storage: parsed.data.storage, operationId: execution.receipt.operationId })
       : true
     res.status(execution.receipt.responseStatus ?? 202).json({ accepted: true, taskId, action: 'backup-create', trackingWarning, operationId: execution.receipt.operationId })
   } catch (error) {
