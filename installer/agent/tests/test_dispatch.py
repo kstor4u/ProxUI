@@ -389,13 +389,13 @@ class StaticExecutionBoundaryTests(unittest.TestCase):
 
     def test_rejects_aliased_module_and_imported_execution_apis(self):
         forbidden_sources = [
-            "import os as operating_system\\noperating_system.system('id')",
-            "import subprocess as process\\nprocess.Popen(['id'], shell=True)",
-            "from os import system as run_command\\nrun_command('id')",
-            "from subprocess import Popen as Process\\nProcess(['id'], shell=True)",
-            "import builtins as runtime\\nruntime.exec('print(1)')",
-            "from builtins import eval as evaluate\\nevaluate('1 + 1')",
-            "import importlib\\nimportlib.import_module('os')",
+            "import os as operating_system\noperating_system.system('id')",
+            "import subprocess as process\nprocess.Popen(['id'], shell=True)",
+            "from os import system as run_command\nrun_command('id')",
+            "from subprocess import Popen as Process\nProcess(['id'], shell=True)",
+            "import builtins as runtime\nruntime.exec('print(1)')",
+            "from builtins import eval as evaluate\nevaluate('1 + 1')",
+            "import importlib\nimportlib.import_module('os')",
             "__import__('os')",
         ]
         for index, source in enumerate(forbidden_sources):
@@ -405,7 +405,7 @@ class StaticExecutionBoundaryTests(unittest.TestCase):
 
     def test_accepts_explicit_shell_false_through_aliased_subprocess_module(self):
         self.assert_source_has_safe_execution_boundary(
-            "import subprocess as process\\nprocess.Popen(['pct', 'list'], shell=False)",
+            "import subprocess as process\nprocess.Popen(['pct', 'list'], shell=False)",
             "safe-aliased-subprocess.py",
         )
 
