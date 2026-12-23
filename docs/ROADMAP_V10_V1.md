@@ -48,7 +48,7 @@ This document defines the remaining integration and release work after the V0.9 
 ### Release engineering
 - [x] Add an exact-commit CI gate to the tag release workflow; green status is still required on the release commit before publishing.
 - [ ] Add end-to-end coverage for login, owner isolation, catalog trust, preview creation, stale invalidation, approval CAS and exports.
-- [ ] Run dependency, container and secret-scanning audits; resolve or explicitly document accepted findings (dependency audit is in CI; container and secret scanning still need explicit coverage).
+- [x] Run dependency, container and secret-scanning audits; CI now runs npm production audits, Gitleaks over tracked source, and Trivy HIGH/CRITICAL scans of both final images (unfixed findings are reported separately).
 - [x] Produce source SBOM, SHA-256 checksums, immutable backend/frontend image digests and keyless Cosign signatures. The signed annotated tag procedure is documented and remains a release-owner step.
 - [x] Publish a configuration reference, operational limitations and auto-generated GitHub release notes. A formal Proxmox support matrix remains open.
 - [ ] Perform a release-candidate installation and smoke test before publishing V1.0.

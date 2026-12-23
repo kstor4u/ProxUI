@@ -30,6 +30,7 @@ The tag workflow waits for successful CI on the exact tagged commit before it bu
 - Signs immutable image digests and release files with keyless Cosign.
 - Publishes a source archive, SBOM, `IMAGE_DIGESTS.txt`, checksums and signature/certificate pairs.
 - Generates GitHub release notes.
+- Requires Gitleaks to find no tracked-source secrets and Trivy to report no fixed HIGH/CRITICAL vulnerabilities in the backend and frontend images.
 
 Download all release assets into one directory and run `bash scripts/verify-release.sh <release-directory> <tag>` with Cosign installed. This verifies the signed checksums, source archive, SBOM and immutable GHCR image signatures. Confirm the GitHub release tag resolves to the same commit SHA that passed CI. Then follow [the production runbook](PRODUCTION_RUNBOOK_V1.md).
 
