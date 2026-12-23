@@ -320,3 +320,51 @@ class DispatcherTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StaticExecutionBoundaryTests(unittest.TestCase):
+    def test_dispatcher_and_fixed_wrappers_never_enable_shell_execution(self):
+        import ast
+
+        agent_dir = Path(dispatch.__file__).resolve().parent
+        sources = [agent_dir / "dispatch.py", *sorted((agent_dir / "wrappers").glob("*.py"))]
+        forbidden_os_calls = {"system", "popen", "popen2", "popen3", "popen4"}
+        forbidden_subprocess_calls = {"getoutput", "getstatusoutput"}
+
+        for source in sources:
+            tree = ast.parse(source.read_text(encoding="utf-8"), filename=str(source))
+            for node in ast.walk(tree):
+                if not isinstance(node, ast.Call):
+                    continue
+                function = node.func
+                if isinstance(function, ast.Name) and function.id in {"eval", "exec"}:
+                    self.fail(f"{source.name} uses dynamic {function.id} execution")
+                if not isinstance(function, ast.Attribute) or not isinstance(function.value, ast.Name):
+                    continue
+                module, name = function.value.id, function.attr
+                if module == "os" and name in forbidden_os_calls:
+                    self.fail(f"{source.name} uses forbidden os.{name}")
+                if module == "subprocess" and name in forbidden_subprocess_calls:
+                    self.fail(f"{source.name} uses forbidden subprocess.{name}")
+                if module == "subprocess" and name == "Popen":
+                    shell = next((keyword.value for keyword in node.keywords if keyword.arg == "shell"), None)
+                    self.assertIsNotNone(shell, f"{source.name} must explicitly set shell=False")
+                    self.assertIsInstance(shell, ast.Constant)
+                    self.assertIs(shell.value, False, f"{source.name} must not enable shell execution")
+                if module == "subprocess":
+                    shell = next((keyword.value for keyword in node.keywords if keyword.arg == "shell"), None)
+                    if shell is not None:
+                        self.assertIsInstance(shell, ast.Constant)
+                        self.assertIs(shell.value, False, f"{source.name} must not enable shell execution")
+
+
+    def test_systemd_unit_uses_supported_executable_conditions(self):
+        agent_dir = Path(dispatch.__file__).resolve().parent
+        unit = (agent_dir / "systemd" / "his-agent.service").read_text(encoding="utf-8")
+        conditions = {
+            line.split("=", 1)[1]
+            for line in unit.splitlines()
+            if line.startswith("ConditionFileIsExecutable=")
+        }
+        self.assertEqual(conditions, {"/usr/bin/python3", "/usr/sbin/pct", "/usr/sbin/qm"})
+        self.assertNotIn("ConditionPathIsExecutable=", unit)
