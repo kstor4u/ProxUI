@@ -16,9 +16,9 @@ fi
 
 section="$(awk '
   /^## V1.0 — production readiness$/ { in_section = 1; found = 1; next }
-  /^## Non-negotiable release invariants$/ { in_section = 0 }
+  /^## Non-negotiable release invariants$/ { in_section = 0; found_end = 1 }
   in_section { print }
-  END { if (!found) exit 3 }
+  END { if (!found || !found_end) exit 3 }
 ' "$roadmap")" || {
   echo "V1.0 release-gate section is missing." >&2
   exit 2
