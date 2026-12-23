@@ -349,7 +349,13 @@ onMounted(async () => { await Promise.all([load(), loadOptions()]) })
         </section>
         <section v-if="selected.preview.dependencyOrder.length" class="dependency-order">
           <h3>{{ t('Ordre de résolution des dépendances') }}</h3>
-          <ol><li v-for="dependency in selected.preview.dependencyOrder" :key="dependency">{{ dependency }}</li></ol>
+          <p class="muted">{{ t('Chemin déterministe calculé à partir du graphe de dépendances déclaré. Il décrit l’ordre requis, sans lancer d’installation.') }}</p>
+          <ol class="dependency-flow" :aria-label="t('Ordre de résolution des dépendances')">
+            <li v-for="(dependency, index) in selected.preview.dependencyOrder" :key="dependency">
+              <span class="dependency-step">{{ index + 1 }}</span>
+              <strong>{{ dependency }}</strong>
+            </li>
+          </ol>
         </section>
         <div class="check-list">
           <div v-for="check in selected.preview.checks" :key="check.code" class="check-row">
@@ -395,7 +401,12 @@ onMounted(async () => { await Promise.all([load(), loadOptions()]) })
 .approval-panel input{padding:.65rem;border:1px solid var(--surface-border);border-radius:.5rem;background:var(--surface-ground);color:var(--text-color);font-family:monospace}
 .export-actions{display:flex;flex-wrap:wrap;gap:.6rem;margin:.75rem 0}
 .dependency-order{margin:1rem 0}
-.dependency-order ol{display:grid;gap:.35rem;padding-left:1.4rem}
+.dependency-flow{display:flex;flex-wrap:wrap;align-items:stretch;gap:.55rem;list-style:none;padding:0;margin:.65rem 0}
+.dependency-flow li{display:flex;align-items:center;gap:.5rem;min-width:0;padding:.6rem .75rem;border:1px solid var(--surface-border);border-radius:.55rem;background:var(--surface-ground)}
+.dependency-flow li:not(:last-child)::after{content:'→';margin-left:.15rem;color:var(--text-color-secondary);font-weight:700}
+.dependency-flow li strong{overflow-wrap:anywhere}
+.dependency-step{display:inline-grid;place-items:center;flex:0 0 1.5rem;width:1.5rem;height:1.5rem;border-radius:50%;background:var(--surface-border);font-size:.8rem;font-weight:700}
+
 .state-comparison{margin:1rem 0}
 .state-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:.65rem}
 .state-grid article{display:grid;gap:.3rem;padding:.75rem;border:1px solid var(--surface-border);border-radius:.5rem}
