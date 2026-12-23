@@ -6,6 +6,7 @@ export const errorHandler: ErrorRequestHandler = (error, _req, res, next) => {
     next(error)
     return
   }
-  console.error('Unhandled API request error:', error)
+  const errorType = error instanceof Error ? error.name : 'UnknownError'
+  console.error('Unhandled API request error:', errorType)
   res.status(500).json({ error: 'Une erreur interne est survenue.' })
 }
