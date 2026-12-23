@@ -62,6 +62,27 @@ curl --fail --silent --show-error http://127.0.0.1:8080/api/health | jq -e '.sta
 # Verify Mongoose created the expected unique owner/login index at startup.
 docker compose --env-file "$deployment_env" -f "$compose_file" exec -T mongodb mongosh --quiet --eval "const indexes = db.getSiblingDB('proxos').users.getIndexes(); if (!indexes.some((index) => index.name === 'email_1' && index.unique === true)) quit(1)"
 
+# Verify the versioned migration was recorded with its immutable checksum exactly once.
+docker compose --env-file "$deployment_env" -f "$compose_file" exec -T mongodb mongosh --quiet --eval "const records = db.getSiblingDB('proxos').schema_migrations.find({id: '2026-12-23-001-model-indexes'}).toArray(); if (records.length !== 1 || records[0].checksum !== '5ec31128c7397a5956912ac92a7163ef038f55a05d8665d489a92c45d9b2741e') quit(1)"
+
+# Restart the backend and verify an already-applied migration is not duplicated.
+docker compose --env-file "$deployment_env" -f "$compose_file" restart backend
+migration_restart_ready=0
+for attempt in $(seq 1 60); do
+  if curl --fail --silent --show-error http://127.0.0.1:8080/api/health/ready > "$root_dir/.compose-readiness.json"; then
+    if jq -e '.status == "ready" and .checks.database == "ready"' "$root_dir/.compose-readiness.json" >/dev/null; then
+      migration_restart_ready=1
+      break
+    fi
+  fi
+  sleep 2
+done
+if [[ "$migration_restart_ready" -ne 1 ]]; then
+  echo "Backend did not recover readiness after a migration-safe restart." >&2
+  exit 1
+fi
+docker compose --env-file "$deployment_env" -f "$compose_file" exec -T mongodb mongosh --quiet --eval "const records = db.getSiblingDB('proxos').schema_migrations.find({id: '2026-12-23-001-model-indexes'}).toArray(); if (records.length !== 1 || records[0].checksum !== '5ec31128c7397a5956912ac92a7163ef038f55a05d8665d489a92c45d9b2741e') quit(1)"
+
 # Confirm database writes survive an outage and automatic reconnection.
 docker compose --env-file "$deployment_env" -f "$compose_file" exec -T mongodb mongosh --quiet --eval "db.getSiblingDB('proxos').runtime_smoke.insertOne({_id: 'ci-smoke'}).acknowledged"
 docker compose --env-file "$deployment_env" -f "$compose_file" stop mongodb
@@ -103,5 +124,5 @@ if grep -Eiq 'SESSION_SECRET|PROXOS_ENCRYPTION_KEY|mongodb://' "$root_dir/.compo
   exit 1
 fi
 
-echo "Compose runtime smoke passed: frontend, backend liveness, MongoDB indexes, outage detection, reconnection and data persistence."
+echo "Compose runtime smoke passed: frontend, backend liveness, MongoDB indexes, migration checksum/idempotency, outage detection, reconnection and data persistence."
 rm -f "$root_dir/.compose-readiness.json"
