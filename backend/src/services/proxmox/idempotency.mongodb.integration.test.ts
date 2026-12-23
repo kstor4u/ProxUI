@@ -1,5 +1,5 @@
 import mongoose from 'mongoose'
-import { afterAll, beforeAll, beforeEach, describe, expect, it }
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { ProxmoxMutation } from '../../models/ProxmoxMutation.js'
 import {
   completeProxmoxMutation,
