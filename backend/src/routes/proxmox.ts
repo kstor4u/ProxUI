@@ -321,6 +321,17 @@ proxmoxRouter.post('/servers/:id/guests/:node/:type/:vmid/actions', requireAdmin
 }))
 
 
+proxmoxRouter.get('/servers/:id/mutations/:operationId', asyncHandler(async (req, res) => {
+  if (!isValidObjectId(req.params.id)) { res.status(400).json({ error: 'Identifiant serveur invalide.' }); return }
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(req.params.operationId)) {
+    res.status(400).json({ error: 'Identifiant d’opération invalide.' }); return
+  }
+  const receipt = await getProxmoxMutationReceipt(String(req.session.userId), req.params.id, req.params.operationId)
+  if (!receipt) { res.status(404).json({ error: 'Reçu de mutation introuvable.' }); return }
+  res.setHeader('Cache-Control', 'no-store')
+  res.json({ receipt })
+}))
+
 proxmoxRouter.get('/servers/:id/tasks', asyncHandler(async (req, res) => {
   if (!isValidObjectId(req.params.id)) { res.status(400).json({ error: 'Identifiant serveur invalide.' }); return }
   const limitResult = z.coerce.number().int().min(1).max(50).safeParse(req.query.limit ?? 20)
