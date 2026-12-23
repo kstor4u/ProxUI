@@ -13,7 +13,7 @@ cat > "$tmp/open.md" <<'EOF'
 - [x] Inline completed item; [ ] off-host restore pending
 ## Non-negotiable release invariants
 EOF
-if bash "$checker" "$tmp/open.md" >/dev/null 2>&1; then
+if bash "$checker" v1.0.0 "$tmp/open.md" >/dev/null 2>&1; then
   echo "Expected an open V1.0 gate to block release." >&2
   exit 1
 fi
@@ -24,13 +24,16 @@ cat > "$tmp/closed.md" <<'EOF'
 - [x] Independent review
 ## Non-negotiable release invariants
 EOF
-bash "$checker" "$tmp/closed.md" >/dev/null
+bash "$checker" v1.0.0 "$tmp/closed.md" >/dev/null
+
+# Earlier release lines must not be blocked by V1.0-only gates.
+bash "$checker" v0.10.0 "$tmp/open.md" >/dev/null
 
 cat > "$tmp/missing.md" <<'EOF'
 ## Other section
 - [ ] Not a V1.0 gate
 EOF
-if bash "$checker" "$tmp/missing.md" >/dev/null 2>&1; then
+if bash "$checker" v1.0.0 "$tmp/missing.md" >/dev/null 2>&1; then
   echo "Expected a missing V1.0 section to fail closed." >&2
   exit 1
 fi
