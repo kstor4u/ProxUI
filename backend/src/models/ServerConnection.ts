@@ -1,7 +1,7 @@
 import mongoose, { type InferSchemaType } from 'mongoose'
 
 const serverConnectionSchema = new mongoose.Schema({
-  ownerId: { type: Schema.Types.ObjectId, required: true, index: true },
+  ownerId: { type: mongoose.Schema.Types.ObjectId, required: true, index: true },
   name: { type: String, required: true, trim: true, maxlength: 80 },
   baseUrl: { type: String, required: true, trim: true },
   username: { type: String, required: true, trim: true },
