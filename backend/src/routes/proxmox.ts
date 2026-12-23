@@ -9,6 +9,7 @@ import { ServerConnection } from '../models/ServerConnection.js'
 import { ProxmoxTask } from '../models/ProxmoxTask.js'
 import { decryptSecret, encryptSecret } from '../services/security/crypto.js'
 import { ProxmoxApiError, ProxmoxClient, type ProxmoxRrdTimeframe, type ProxmoxGuestType } from '../services/proxmox/client.js'
+import { toPublicServerConnection } from '../services/proxmox/public-connection.js'
 import { ProxmoxTargetError, validateProxmoxBaseUrl } from '../services/proxmox/target.js'
 import { recordAuditEvent } from '../services/audit/record.js'
 import { collectNodeOverview, mapWithConcurrency, summarizeOverviewServer } from '../services/proxmox/overview.js'
@@ -48,23 +49,11 @@ function publicNodeNetwork(item: Record<string, unknown>) {
   return result
 }
 
-function publicConnection(connection: any) {
-  return {
-    id: String(connection._id),
-    name: connection.name,
-    baseUrl: connection.baseUrl,
-    username: connection.username,
-    tokenId: connection.tokenId,
-    lastCheckedAt: connection.lastCheckedAt,
-    lastStatus: connection.lastStatus,
-    createdAt: connection.createdAt,
-  }
-}
 
 proxmoxRouter.get('/servers', asyncHandler(async (req, res) => {
   const connections = await ServerConnection.find({ ownerId: req.session.userId })
     .sort({ createdAt: -1 }).lean()
-  res.json({ servers: connections.map(publicConnection) })
+  res.json({ servers: connections.map(toPublicServerConnection) })
 }))
 
 proxmoxRouter.get('/overview', asyncHandler(async (req, res) => {
@@ -144,7 +133,7 @@ proxmoxRouter.post('/servers', requireAdmin, asyncHandler(async (req, res) => {
       encryptionAuthTag: encrypted.authTag,
     })
     await recordAuditEvent(req, { action: 'proxmox.server.create', targetType: 'server', targetId: String(connection._id), targetLabel: connection.name })
-    res.status(201).json({ server: publicConnection(connection) })
+    res.status(201).json({ server: toPublicServerConnection(connection) })
   } catch (error) {
     if (error && typeof error === 'object' && 'code' in error && error.code === 11000) {
       res.status(409).json({ error: 'Ce serveur est déjà enregistré.' })
