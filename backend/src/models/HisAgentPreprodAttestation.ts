@@ -1,12 +1,12 @@
-import { Schema, model, models, type InferSchemaType } from 'mongoose'
+import mongoose, { type InferSchemaType } from 'mongoose'
 
-const hisAgentPreprodCheckSchema = new Schema({
+const hisAgentPreprodCheckSchema = new mongoose.Schema({
   id: { type: String, required: true, immutable: true, maxlength: 64, match: /^[a-z0-9][a-z0-9.-]*$/ },
   status: { type: String, enum: ['passed', 'failed'], required: true, immutable: true },
   evidenceDigest: { type: String, required: true, immutable: true, match: /^[a-f0-9]{64}$/ },
 }, { _id: false, strict: 'throw' })
 
-const hisAgentPreprodAttestationSchema = new Schema({
+const hisAgentPreprodAttestationSchema = new mongoose.Schema({
   ownerId: { type: Schema.Types.ObjectId, required: true, immutable: true },
   instanceId: { type: String, required: true, immutable: true, maxlength: 128 },
   runId: { type: String, required: true, immutable: true, match: /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i },
@@ -39,5 +39,5 @@ hisAgentPreprodAttestationSchema.index({ ownerId: 1, instanceId: 1, runId: 1 }, 
 hisAgentPreprodAttestationSchema.index({ ownerId: 1, instanceId: 1, status: 1, expiresAt: 1 })
 
 export type HisAgentPreprodAttestationDocument = InferSchemaType<typeof hisAgentPreprodAttestationSchema>
-export const HisAgentPreprodAttestation = models.HisAgentPreprodAttestation
-  || model('HisAgentPreprodAttestation', hisAgentPreprodAttestationSchema)
+export const HisAgentPreprodAttestation = mongoose.models.HisAgentPreprodAttestation
+  || mongoose.model('HisAgentPreprodAttestation', hisAgentPreprodAttestationSchema)
