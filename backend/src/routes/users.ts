@@ -20,18 +20,19 @@ const createUserSchema = z.object({
 
 const roleSchema = z.object({ role: z.enum(['admin', 'user']) }).strict()
 
-function publicUser(user: { _id: unknown; email: string; role: 'admin' | 'user'; createdAt?: Date }) {
+function publicUser(user: { _id: unknown; email: string; role: 'admin' | 'user'; createdAt?: Date; deletionPendingAt?: Date | null }) {
   return {
     id: String(user._id),
     email: user.email,
     role: user.role,
     createdAt: user.createdAt,
+    deletionPendingAt: user.deletionPendingAt,
   }
 }
 
 usersRouter.get('/', asyncHandler(async (_req, res) => {
   const users = await User.find({})
-    .select('email role createdAt')
+    .select('email role createdAt deletionPendingAt')
     .sort({ createdAt: 1 })
     .lean()
   res.setHeader('Cache-Control', 'no-store')
