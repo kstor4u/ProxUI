@@ -28,6 +28,14 @@ function mockVersion(sessionVersion: number | null) {
   } as never)
 }
 
+function mockLookupFailure(error: Error) {
+  vi.mocked(User.findById).mockReturnValue({
+    select: vi.fn().mockReturnValue({
+      exec: vi.fn().mockRejectedValue(error),
+    }),
+  } as never)
+}
+
 describe('requireAuth', () => {
   beforeEach(() => vi.clearAllMocks())
 
@@ -69,5 +77,15 @@ describe('requireAuth', () => {
     const h = harness('user-1')
     await requireAuth(h.req, h.res, h.next)
     expect(h.next).toHaveBeenCalledOnce()
+  })
+
+  it('forwards database failures instead of allowing an unverified session', async () => {
+    const failure = new Error('database unavailable')
+    mockLookupFailure(failure)
+    const h = harness('user-1', 0)
+    requireAuth(h.req, h.res, h.next)
+    await vi.waitFor(() => expect(h.next).toHaveBeenCalledWith(failure))
+    expect(h.res.status).not.toHaveBeenCalled()
+    expect(h.req.session.destroy).not.toHaveBeenCalled()
   })
 })

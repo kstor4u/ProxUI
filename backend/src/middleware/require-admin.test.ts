@@ -26,6 +26,14 @@ function mockUser(user: { role: 'admin' | 'user'; sessionVersion?: number } | nu
   } as never)
 }
 
+function mockLookupFailure(error: Error) {
+  vi.mocked(User.findById).mockReturnValue({
+    select: vi.fn().mockReturnValue({
+      exec: vi.fn().mockRejectedValue(error),
+    }),
+  } as never)
+}
+
 describe('requireAdmin', () => {
   beforeEach(() => vi.clearAllMocks())
 
@@ -66,5 +74,15 @@ describe('requireAdmin', () => {
     const h = harness('admin-1', 2)
     await requireAdmin(h.req, h.res, h.next)
     expect(h.next).toHaveBeenCalledOnce()
+  })
+
+  it('forwards database failures instead of granting privileged access', async () => {
+    const failure = new Error('database unavailable')
+    mockLookupFailure(failure)
+    const h = harness('admin-1', 0)
+    requireAdmin(h.req, h.res, h.next)
+    await vi.waitFor(() => expect(h.next).toHaveBeenCalledWith(failure))
+    expect(h.res.status).not.toHaveBeenCalled()
+    expect(h.req.session.destroy).not.toHaveBeenCalled()
   })
 })
