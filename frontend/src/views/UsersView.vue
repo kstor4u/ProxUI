@@ -7,7 +7,7 @@ import { useAuthStore, type AuthUser } from '../stores/auth'
 import { api, apiError } from '../services/api'
 
 const { t } = useI18n()
-interface ManagedUser extends AuthUser { createdAt?: string }
+interface ManagedUser extends AuthUser { createdAt?: string; deletionPendingAt?: string | null }
 
 const auth = useAuthStore()
 const router = useRouter()
@@ -59,6 +59,7 @@ async function deleteUser(user: ManagedUser) {
     success.value = t('Compte supprimé.')
   } catch (cause) {
     error.value = apiError(cause, t('Impossible de supprimer cet utilisateur.'))
+    try { await loadUsers() } catch { /* Keep the original deletion error visible. */ }
   }
 }
 
@@ -119,11 +120,12 @@ onMounted(async () => {
         <article v-for="user in users" :key="user.id" class="managed-user-row">
           <div class="managed-user-info">
             <strong>{{ user.email }}</strong>
-            <small>{{ t(user.id === auth.user?.id ? 'Ton compte' : 'Compte ProxOS') }}</small>
+            <small>{{ user.deletionPendingAt ? t('Suppression en attente — accès bloqué') : t(user.id === auth.user?.id ? 'Ton compte' : 'Compte ProxOS') }}</small>
           </div>
           <select
             v-if="user.id !== auth.user?.id"
             :value="user.role"
+            :disabled="Boolean(user.deletionPendingAt)"
             :aria-label="`Rôle de ${user.email}`"
             @change="changeRole(user, ($event.target as HTMLSelectElement).value as 'admin' | 'user')"
           >
@@ -136,7 +138,7 @@ onMounted(async () => {
             class="danger-button"
             type="button"
             @click="deleteUser(user)"
-          >{{ t("Supprimer") }}</button>
+          >{{ t(user.deletionPendingAt ? 'Réessayer la suppression' : 'Supprimer') }}</button>
           <span v-else class="current-user-label">{{ t("Connecté") }}</span>
         </article>
       </div>
