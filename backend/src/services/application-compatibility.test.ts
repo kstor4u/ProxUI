@@ -57,6 +57,12 @@ describe('application compatibility evaluator', () => {
     expect(evaluateApplicationCompatibility(value).status).toBe('unknown')
   })
 
+  it('rejects unsafe integer version components instead of assuming compatibility', () => {
+    const value = input()
+    value.environment.proxmoxVersion = '8.999999999999999999999.1'
+    expect(evaluateApplicationCompatibility(value).status).toBe('unsupported')
+  })
+
   it('marks malformed version constraints unsupported instead of assuming compatibility', () => {
     const value = input()
     value.requirements.minProxmoxVersion = 'latest'
