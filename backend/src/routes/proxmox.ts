@@ -12,6 +12,7 @@ import { ProxmoxApiError, ProxmoxClient, type ProxmoxRrdTimeframe, type ProxmoxG
 import { toPublicServerConnection } from '../services/proxmox/public-connection.js'
 import { ProxmoxTargetError, validateProxmoxBaseUrl } from '../services/proxmox/target.js'
 import { recordAuditEvent } from '../services/audit/record.js'
+import { requireProxmoxMutationGate } from '../services/proxmox/mutation-gate.js'
 import { collectNodeOverview, mapWithConcurrency, summarizeOverviewServer } from '../services/proxmox/overview.js'
 import { executeProxmoxMutation, getProxmoxMutationReceipt } from '../services/proxmox/idempotency.js'
 import type { AuditAction } from '../models/AuditLog.js'
@@ -28,6 +29,7 @@ function proxmoxMutationErrorStatus(error: unknown): number {
 }
 
 export const proxmoxRouter = Router()
+proxmoxRouter.use('/servers/:id/guests', requireProxmoxMutationGate)
 proxmoxRouter.use(requireAuth)
 
 const credentialsSchema = z.object({
