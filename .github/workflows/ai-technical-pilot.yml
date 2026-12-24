@@ -46,6 +46,10 @@ jobs:
               core.warning('Issue #3 is not authored by the repository owner; AI analysis skipped.');
               return;
             }
+            if (issue3.data.user?.login !== owner) {
+              core.warning('Issue #3 is not authored by the repository owner; AI analysis skipped.');
+              return;
+            }
             // Public repository: only pull requests written by the owner or collaborators,
             // from branches of this repository, may reach the model. Anything else is
             // attacker-controlled text that could steer the Codex task it produces.
