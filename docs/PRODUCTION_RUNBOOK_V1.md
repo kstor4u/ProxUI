@@ -105,7 +105,7 @@ Restore procedure (destructive to the target database):
    docker compose start backend
    ~~~
 
-5. Start the backend with the mutation lock still enabled, then verify readiness, user login, server ownership boundaries, inventory reads and audit records. Verify every guest mutation route returns HTTP 423 while read-only GET routes remain available.
+5. With the mutation lock still enabled, verify readiness, user login, server ownership boundaries, inventory reads and audit records. Verify every guest mutation route returns HTTP 423 while read-only GET routes remain available.
 6. Reconcile mutation receipts against Proxmox task history and current guest state. Preserve ambiguous receipts as unresolved; never redispatch them automatically.
 7. Keep the mutation lock enabled until ledger continuity is proven and an operator signs off. Only then set `PROXMOX_MUTATIONS_DISABLED=false` and recreate the backend container.
 8. Keep the failed instance isolated until recovery is confirmed.
