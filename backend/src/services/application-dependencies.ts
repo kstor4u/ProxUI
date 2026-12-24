@@ -2,6 +2,11 @@ export type ApplicationDependencyDefinition = { appId: string; versionConstraint
 export type ApplicationDependencyNode = { appId: string; version: string; dependencies: ApplicationDependencyDefinition[] }
 export type ApplicationDependencyResolutionStatus = 'resolved' | 'missing' | 'version_conflict' | 'cycle' | 'unsupported'
 
+// Keep untrusted catalog snapshots bounded before sorting or traversing their graph.
+const MAX_CATALOG_ENTRIES = 1000
+const MAX_DEPENDENCIES_PER_ENTRY = 50
+const MAX_DEPENDENCY_DEPTH = 100
+
 function parseVersion(value: string): [number, number, number] | null {
   const match = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.exec(value)
   if (!match) return null
@@ -44,7 +49,7 @@ export function resolveApplicationDependencies(input: {
   catalog: ApplicationDependencyNode[]
   root: { appId: string; version: string }
 }) {
-  if (!Array.isArray(input.catalog) || !input.root
+  if (!Array.isArray(input.catalog) || input.catalog.length > MAX_CATALOG_ENTRIES || !input.root
     || !/^[a-z0-9][a-z0-9.-]{0,95}$/.test(input.root.appId) || !parseVersion(input.root.version)) {
     return { status: 'unsupported' as const, order: [], selected: {}, issue: { appId: input.root?.appId ?? '' } }
   }
@@ -52,7 +57,7 @@ export function resolveApplicationDependencies(input: {
   const definitionKeys = new Set<string>()
   for (const entry of input.catalog) {
     if (!entry || !/^[a-z0-9][a-z0-9.-]{0,95}$/.test(entry.appId) || !parseVersion(entry.version)
-      || !Array.isArray(entry.dependencies)) {
+      || !Array.isArray(entry.dependencies) || entry.dependencies.length > MAX_DEPENDENCIES_PER_ENTRY) {
       return { status: 'unsupported' as const, order: [], selected: {}, issue: { appId: typeof entry?.appId === 'string' ? entry.appId : '', version: typeof entry?.version === 'string' ? entry.version : undefined } }
     }
     const definitionKey = entry.appId + '@' + entry.version
@@ -97,6 +102,11 @@ export function resolveApplicationDependencies(input: {
     }
     const key = entry.appId + '@' + entry.version
     if (visited.has(key)) return true
+    if (visiting.length >= MAX_DEPENDENCY_DEPTH) {
+      status = 'unsupported'
+      issue = { appId: entry.appId, dependency: 'maximum dependency depth exceeded' }
+      return false
+    }
     selected.set(entry.appId, entry.version)
     visiting.push(entry.appId)
     for (const dependency of [...entry.dependencies].sort((a, b) => String(a?.appId).localeCompare(String(b?.appId)))) {

@@ -80,6 +80,63 @@ describe('application dependency resolver', () => {
     }
   })
 
+  it('bounds untrusted catalog size, dependency fan-out and graph depth', () => {
+    const oversizedCatalog: ApplicationDependencyNode[] = Array.from({ length: 1001 }, (_, index) => ({
+      appId: 'app-' + index,
+      version: '1.0.0',
+      dependencies: [],
+    }))
+    expect(resolveApplicationDependencies({
+      catalog: oversizedCatalog,
+      root: { appId: 'app-0', version: '1.0.0' },
+    })).toMatchObject({ status: 'unsupported', order: [], selected: {} })
+
+    const excessiveFanOut: ApplicationDependencyNode[] = [{
+      appId: 'root',
+      version: '1.0.0',
+      dependencies: Array.from({ length: 51 }, (_, index) => ({
+        appId: 'dep-' + index,
+        versionConstraint: '*',
+      })),
+    }]
+    expect(resolveApplicationDependencies({
+      catalog: excessiveFanOut,
+      root: { appId: 'root', version: '1.0.0' },
+    })).toMatchObject({ status: 'unsupported', order: [], selected: {} })
+
+    const deepGraph: ApplicationDependencyNode[] = Array.from({ length: 102 }, (_, index) => ({
+      appId: 'node-' + index,
+      version: '1.0.0',
+      dependencies: index === 101 ? [] : [{ appId: 'node-' + (index + 1), versionConstraint: '*' }],
+    }))
+    expect(resolveApplicationDependencies({
+      catalog: deepGraph,
+      root: { appId: 'node-0', version: '1.0.0' },
+    })).toMatchObject({ status: 'unsupported', order: [], selected: {} })
+  })
+
+  it('reuses an already-resolved shared node even when a later path reaches the depth limit', () => {
+    const deep: ApplicationDependencyNode[] = [
+      { appId: 'root', version: '1.0.0', dependencies: [
+        { appId: 'a-shallow', versionConstraint: '*' },
+        { appId: 'z-deep', versionConstraint: '*' },
+      ] },
+      { appId: 'a-shallow', version: '1.0.0', dependencies: [{ appId: 'shared', versionConstraint: '*' }] },
+      { appId: 'shared', version: '1.0.0', dependencies: [] },
+      { appId: 'z-deep', version: '1.0.0', dependencies: [{ appId: 'deep-000', versionConstraint: '*' }] },
+    ]
+    for (let index = 0; index < 98; index += 1) {
+      deep.push({
+        appId: 'deep-' + String(index).padStart(3, '0'),
+        version: '1.0.0',
+        dependencies: [{ appId: index === 97 ? 'shared' : 'deep-' + String(index + 1).padStart(3, '0'), versionConstraint: '*' }],
+      })
+    }
+    const result = resolveApplicationDependencies({ catalog: deep, root: { appId: 'root', version: '1.0.0' } })
+    expect(result.status).toBe('resolved')
+    expect(result.order.filter((item) => item === 'shared@1.0.0')).toHaveLength(1)
+  })
+
   it('produces an identical dependency resolution for every catalog permutation', () => {
     const entries = catalog()
     const permutations = (items: ApplicationDependencyNode[]): ApplicationDependencyNode[][] => {
