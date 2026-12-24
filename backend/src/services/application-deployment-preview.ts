@@ -61,6 +61,7 @@ export type ApplicationDeploymentPreviewInput = {
   backupPolicyDigest?: string
   parameterDigest?: string
   dnsEvidence?: { state: 'passed' | 'blocked' | 'unknown'; digest: string; observedAt: string }
+  tlsEvidence?: { state: 'passed' | 'blocked' | 'unknown'; digest: string; observedAt: string; records: Array<{ hostname: string; state: 'passed' | 'blocked' | 'unknown'; observedAt: string; address: string | null; protocol: string | null; validTo: string | null; fingerprint256: string | null; reason: string }> }
   now?: Date
 }
 
@@ -247,12 +248,15 @@ export function buildApplicationDeploymentPreview(input: ApplicationDeploymentPr
           : 'DNS requirements are declared but authoritative read-only evidence is unavailable.',
   })
   const tlsRequirements = spec.integrations?.tls ?? []
+  const tlsEvidenceState = tlsRequirements.length === 0 ? 'passed' : input.tlsEvidence?.state ?? 'unknown'
+  if (input.tlsEvidence && !/^[a-f0-9]{64}$/.test(input.tlsEvidence.digest)) throw new Error('Invalid TLS evidence digest')
   checks.push({
     code: 'tls-evidence',
-    state: tlsRequirements.length === 0 ? 'passed' : 'unknown',
-    summary: tlsRequirements.length === 0
-      ? 'No TLS integration evidence is required.'
-      : 'TLS requirements are declared but certificate and protocol evidence has not been verified.',
+    state: tlsEvidenceState,
+    summary: tlsRequirements.length === 0 ? 'No TLS integration evidence is required.'
+      : tlsEvidenceState === 'passed' ? 'All declared TLS endpoints have a trusted, hostname-matched certificate and meet the minimum protocol.'
+        : tlsEvidenceState === 'blocked' ? 'One or more declared TLS endpoints have an invalid certificate or do not meet the minimum protocol.'
+          : 'TLS requirements are declared but read-only certificate evidence is unavailable.',
   })
 
   const blockers = checks.filter((check) => check.state === 'blocked').map((check) => check.code)
@@ -264,6 +268,7 @@ export function buildApplicationDeploymentPreview(input: ApplicationDeploymentPr
     policyDigest,
     parameterDigest,
     dnsEvidenceDigest: input.dnsEvidence?.digest ?? createHash('sha256').update('dns-evidence:not-collected', 'utf8').digest('hex'),
+    tlsEvidenceDigest: input.tlsEvidence?.digest ?? createHash('sha256').update('tls-evidence:not-collected', 'utf8').digest('hex'),
     resourceProfile: selectedProfile.profile,
     allocatedResources: allocation,
     target: { serverId: inventory.serverId, node: inventory.node, guestId: target.guestId },
@@ -304,10 +309,10 @@ export function buildApplicationDeploymentPreview(input: ApplicationDeploymentPr
     catalogDigest: catalog.definitionDigest,
     policyDigest,
     parameterDigest,
-    integrationEvidenceDigest: createHash('sha256').update(JSON.stringify({ dns: input.dnsEvidence?.digest ?? null, tls: tlsRequirements.length === 0 ? 'not-required' : 'not-collected' }), 'utf8').digest('hex'),
+    integrationEvidenceDigest: createHash('sha256').update(JSON.stringify({ dns: input.dnsEvidence?.digest ?? null, tls: input.tlsEvidence?.digest ?? null, tlsState: tlsEvidenceState }), 'utf8').digest('hex'),
     integrationEvidence: {
       dns: input.dnsEvidence ?? null,
-      tls: { state: tlsRequirements.length === 0 ? 'passed' as const : 'unknown' as const, observedAt: now.toISOString() },
+      tls: input.tlsEvidence ?? { state: tlsRequirements.length === 0 ? 'passed' as const : 'unknown' as const, observedAt: now.toISOString(), digest: null, records: [] },
     },
     planDigest,
     generatedAt: now.toISOString(),
@@ -332,7 +337,7 @@ export function buildApplicationDeploymentPreview(input: ApplicationDeploymentPr
       'This preview reserves no guest ID, CPU, memory, storage, bridge, VLAN or host port; every observation can change before approval.',
       'The preview checks raw observed capacity only; no external resource quota or tenant quota is enforced.',
       'DNS declarations are preview-only: no authoritative zone, record propagation or target resolution is checked.',
-      'TLS declarations are preview-only: certificate chain, hostname match, expiry and minimum protocol are not checked or provisioned.',
+      'TLS evidence is a point-in-time read-only handshake against one deterministic public IP per hostname; multi-address endpoints may differ and must be rechecked before any future apply.',
       'Persistent data volumes may outlive the guest and must not be deleted as an implicit rollback side effect.',
       'Catalog metadata, signatures, dependency versions, backup evidence and inventory snapshots must remain trusted and fresh until approval.',
     ],
