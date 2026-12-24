@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import type { NextFunction, Request, Response } from 'express'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { requireProxmoxMutationGate } from './mutation-gate.js'
@@ -33,6 +34,20 @@ describe('Proxmox mutation safety gate', () => {
       const { response, next } = invoke(method)
       expect(response.status).not.toHaveBeenCalled()
       expect(next).toHaveBeenCalledOnce()
+    }
+  })
+
+
+  it('is mounted on every guest route family that can mutate Proxmox', () => {
+    const routeFiles = [
+      'proxmox.ts',
+      'proxmox-snapshots.ts',
+      'proxmox-backups.ts',
+      'proxmox-provisioning.ts',
+    ]
+    for (const routeFile of routeFiles) {
+      const source = readFileSync(new URL('../../routes/' + routeFile, import.meta.url), 'utf8')
+      expect(source).toMatch(/Router\.use\('\/servers\/:id\/guests', requireProxmoxMutationGate\)/)
     }
   })
 
