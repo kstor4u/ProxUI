@@ -305,32 +305,6 @@ export async function recordProxmoxMutationReconciliation(
 }
 
 export async function getProxmoxMutationReceipt(
-'()*+,;=%-]{1,500}$/.test(input.evidenceRef) ||
-      (input.note !== undefined && (typeof input.note !== 'string' || input.note.length > 1000))) {
-    throw new ProxmoxIdempotencyError('Preuve de réconciliation invalide.', 400)
-  }
-  const reviewedAt = new Date()
-  const updated = await ProxmoxMutation.findOneAndUpdate(
-    { ownerId, serverId, operationId, state: 'unknown', 'reconciliation.effectState': null },
-    { $set: {
-      reconciliation: {
-        effectState: input.effectState,
-        evidenceRef: input.evidenceRef,
-        evidenceDigest: input.evidenceDigest,
-        note: input.note?.trim() || null,
-        reviewedBy: reviewerId,
-        reviewedAt,
-      },
-    } },
-    { new: true },
-  ).lean()
-  if (updated) return toReceipt(updated)
-  const existing = await ProxmoxMutation.findOne({ ownerId, serverId, operationId }).lean()
-  if (!existing) return null
-  throw new ProxmoxIdempotencyError('Cette opération n’est plus réconciliable ou possède déjà une décision.', 409)
-}
-
-export async function getProxmoxMutationReceipt(
   ownerId: string,
   serverId: string,
   operationId: string,
