@@ -30,7 +30,7 @@ const loading = ref(false)
 const detailLoading = ref(false)
 const error = ref('')
 const creating = ref(false)
-type TemplateOption = { templateId: string; appId: string; appVersion: string; trustState: string; spec: { resources: { minimum: { vcpu: number; memoryMiB: number; diskGiB: number }; recommended: { vcpu: number; memoryMiB: number; diskGiB: number } }; parameters: Array<{ key: string; type: 'string' | 'integer' | 'boolean' | 'secret'; required: boolean; description: string; defaultValue?: string | number | boolean; minLength?: number; maxLength?: number; minimum?: number; maximum?: number; allowedValues?: Array<string | number | boolean> }> } }
+type TemplateOption = { templateId: string; appId: string; appVersion: string; trustState: string; spec: { resources: { minimum: { vcpu: number; memoryMiB: number; diskGiB: number }; recommended: { vcpu: number; memoryMiB: number; diskGiB: number } }; disk: { sizeGiB: number }; parameters: Array<{ key: string; type: 'string' | 'integer' | 'boolean' | 'secret'; required: boolean; description: string; defaultValue?: string | number | boolean; minLength?: number; maxLength?: number; minimum?: number; maximum?: number; allowedValues?: Array<string | number | boolean> }> } }
 const templates = ref<TemplateOption[]>([])
 const selectedTemplate = computed(() => templates.value.find((item) => item.templateId + '@' + item.appVersion === templateSelection.value))
 const parameterValues = ref<Record<string, string | number | boolean>>({})
@@ -42,7 +42,7 @@ const customResourceErrors = computed(() => {
   const errors: string[] = []
   if (!Number.isSafeInteger(values.vcpu) || values.vcpu < minimum.vcpu || values.vcpu > 256) errors.push(t('vCPU doit respecter le minimum déclaré et la limite de 256.'))
   if (!Number.isSafeInteger(values.memoryMiB) || values.memoryMiB < minimum.memoryMiB || values.memoryMiB > 1048576) errors.push(t('La mémoire doit respecter le minimum déclaré et la limite globale.'))
-  if (!Number.isSafeInteger(values.diskGiB) || values.diskGiB < minimum.diskGiB || values.diskGiB > 1048576) errors.push(t('Le disque doit respecter le minimum déclaré et la limite globale.'))
+  if (!Number.isSafeInteger(values.diskGiB) || values.diskGiB < Math.max(minimum.diskGiB, selectedTemplate.value.spec.disk.sizeGiB) || values.diskGiB > 1048576) errors.push(t('Le disque doit respecter la taille du template et la limite globale.'))
   return errors
 })
 function parameterErrorMessage(key: string) {
@@ -276,7 +276,7 @@ onMounted(async () => { await Promise.all([load(), loadOptions()]) })
           <option value="custom">{{ t('Personnalisé') }}</option>
         </select></label>
         <div v-if="selectedTemplate" class="resource-profile-summary">
-          <small>{{ t('Minimum déclaré') }}: {{ selectedTemplate.spec.resources.minimum.vcpu }} vCPU · {{ selectedTemplate.spec.resources.minimum.memoryMiB }} MiB · {{ selectedTemplate.spec.resources.minimum.diskGiB }} GiB</small>
+          <small>{{ t('Minimum déclaré') }}: {{ selectedTemplate.spec.resources.minimum.vcpu }} vCPU · {{ selectedTemplate.spec.resources.minimum.memoryMiB }} MiB · {{ Math.max(selectedTemplate.spec.resources.minimum.diskGiB, selectedTemplate.spec.disk.sizeGiB) }} GiB</small>
           <small>{{ t('Recommandé') }}: {{ selectedTemplate.spec.resources.recommended.vcpu }} vCPU · {{ selectedTemplate.spec.resources.recommended.memoryMiB }} MiB · {{ selectedTemplate.spec.resources.recommended.diskGiB }} GiB</small>
         </div>
         <div v-if="customResourceErrors.length" class="parameter-error" role="alert"><p v-for="message in customResourceErrors" :key="message">{{ message }}</p></div>
