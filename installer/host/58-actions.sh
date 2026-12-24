@@ -254,7 +254,7 @@ fi
 # Serialize the failure counter, TOTP consumption and privileged action.
 # Fail closed when flock or its lock file is unavailable.
 command -v flock >/dev/null 2>&1 || { echo "Verrou atomique indisponible."; exit 3; }
-exec 9>"\${LOCK}.guard" || { echo "Verrou de sécurité indisponible."; exit 3; }
+exec 9>"${LOCK}.guard" || { echo "Verrou de sécurité indisponible."; exit 3; }
 flock -x 9 || { echo "Impossible de verrouiller les actions."; exit 3; }
 
 now="$(date +%s)"
@@ -276,7 +276,7 @@ if (( rc != 0 )); then
     (( first == 0 )) && first=$now
     fails=$(( fails + 1 ))
     if (( fails >= 3 )); then until=$(( now + 1800 )); fails=0; first=0; fi
-    lock_tmp="\${LOCK}.tmp.$"
+    lock_tmp="${LOCK}.tmp.$"
     printf '%s|%s|%s\n' "$fails" "$first" "$until" > "$lock_tmp"
     chmod 600 "$lock_tmp"
     mv -f "$lock_tmp" "$LOCK"
