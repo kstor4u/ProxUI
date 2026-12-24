@@ -15,6 +15,7 @@ import {
   getProxmoxMutationReceipt,
   reserveProxmoxMutation,
   recordProxmoxMutationReconciliation,
+  listUnknownProxmoxMutationReceipts,
   validateIdempotencyKey,
 } from './idempotency.js'
 
@@ -30,9 +31,13 @@ const key = 'x'.repeat(32)
 function query<T>(value: T) {
   const result = {
     select: vi.fn(),
+    sort: vi.fn(),
+    limit: vi.fn(),
     lean: vi.fn().mockResolvedValue(value),
   }
   result.select.mockReturnValue(result)
+  result.sort.mockReturnValue(result)
+  result.limit.mockReturnValue(result)
   return result
 }
 
@@ -349,5 +354,28 @@ describe('Proxmox mutation receipt reconciliation', () => {
       effectState: 'verified_no_effect', evidenceRef: 'https://evidence.example/1', evidenceDigest: 'b'.repeat(64),
     })).rejects.toMatchObject({ status: 409 })
     expect(ProxmoxMutation.findOneAndUpdate).toHaveBeenCalledOnce()
+  })
+})
+
+
+describe('Proxmox unknown receipt queue', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('lists only owner/server-scoped unknown receipts with a bounded limit', async () => {
+    const unknown = record({ state: 'unknown', errorCode: 'upstream_outcome_unknown' })
+    const pending = query([unknown])
+    vi.mocked(ProxmoxMutation.findOne as never)
+    vi.mocked(ProxmoxMutation.findOneAndUpdate)
+    vi.mocked(ProxmoxMutation.find as never).mockReturnValue(pending as never)
+
+    await expect(listUnknownProxmoxMutationReceipts(scope.ownerId, scope.serverId, 500))
+      .resolves.toMatchObject([{ operationId: unknown.operationId, state: 'unknown' }])
+    expect(ProxmoxMutation.find).toHaveBeenCalledWith({
+      ownerId: scope.ownerId,
+      serverId: scope.serverId,
+      state: 'unknown',
+    })
+    expect(pending.sort).toHaveBeenCalledWith({ dispatchStartedAt: -1 })
+    expect(pending.limit).toHaveBeenCalledWith(100)
   })
 })
