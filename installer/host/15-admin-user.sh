@@ -83,7 +83,7 @@ configure_admin_user() {
         local delivery_dir="/root/.homelab" delivery_file="/root/.homelab/admin-password" delivery_tmp
         install -d -m 700 "$delivery_dir"
         delivery_tmp="$(mktemp "${delivery_file}.XXXXXX")"
-        printf '%s\\n' "$password" > "$delivery_tmp"
+        printf '%s\n' "$password" > "$delivery_tmp"
         chmod 600 "$delivery_tmp"
         mv -f "$delivery_tmp" "$delivery_file"
         info "Mot de passe initial enregistré dans ${delivery_file} (root uniquement) ; il n'est pas affiché ni ajouté au journal."
