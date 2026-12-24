@@ -16,8 +16,8 @@ const parameter = z.object({
   defaultValue: z.union([z.string().max(512), z.number().int(), z.boolean()]).optional(),
   minLength: z.number().int().min(0).max(512).optional(),
   maxLength: z.number().int().min(1).max(512).optional(),
-  minimum: z.number().int().optional(),
-  maximum: z.number().int().optional(),
+  minimum: z.number().int().refine(Number.isSafeInteger, 'minimum must be a safe integer').optional(),
+  maximum: z.number().int().refine(Number.isSafeInteger, 'maximum must be a safe integer').optional(),
   allowedValues: z.array(z.union([z.string().max(128), z.number().int(), z.boolean()])).max(50).optional(),
 }).strict().superRefine((value, ctx) => {
   if (value.type === 'secret' && value.defaultValue !== undefined) {
