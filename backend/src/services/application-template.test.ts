@@ -179,4 +179,21 @@ describe('declarative application template DSL', () => {
     expect(applicationDeploymentTemplateInputSchema.safeParse(secretAllowed).success).toBe(false)
   })
 
+
+  it('accepts only versions and dependency constraints supported by the catalog resolver', () => {
+    for (const appVersion of ['2.14.7-alpha.1', '2.14.7+build.4', '999999999999999999999.0.0']) {
+      expect(applicationDeploymentTemplateInputSchema.safeParse({ ...input(), appVersion }).success).toBe(false)
+    }
+    for (const versionConstraint of ['^16.0', '>=16.0.0 <17.0.0', 'latest', '==16.0.0', '^999999999999999999999.0.0']) {
+      const value = input()
+      value.dependencies = [{ appId: 'postgresql', versionConstraint }]
+      expect(applicationDeploymentTemplateInputSchema.safeParse(value).success).toBe(false)
+    }
+    for (const versionConstraint of ['*', '16.0.0', '^16.0.0', '~16.0.0', '>=16.0.0', '<17.0.0']) {
+      const value = input()
+      value.dependencies = [{ appId: 'postgresql', versionConstraint }]
+      expect(applicationDeploymentTemplateInputSchema.safeParse(value).success).toBe(true)
+    }
+  })
+
 })

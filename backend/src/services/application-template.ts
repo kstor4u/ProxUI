@@ -97,7 +97,7 @@ export const applicationDeploymentTemplateInputSchema = z.object({
   schemaVersion: z.literal(1),
   templateId: identifier,
   appId: identifier,
-  appVersion: z.string().min(1).max(128).regex(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/),
+  appVersion: z.string().min(1).max(128).regex(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/).refine((value) => value.split('.').every((part) => Number.isSafeInteger(Number(part))), 'Application version components must be safe integers'),
   guestType: z.enum(['qemu', 'lxc']),
   architecture: z.enum(['amd64', 'arm64']),
   resources: z.object({ minimum: resource, recommended: resource }).strict(),
@@ -133,7 +133,7 @@ export const applicationDeploymentTemplateInputSchema = z.object({
   }).strict()).max(32),
   dependencies: z.array(z.object({
     appId: identifier,
-    versionConstraint: z.string().min(1).max(128).regex(/^[0-9A-Za-z.*^~<>=| -]+$/),
+    versionConstraint: z.string().min(1).max(128).regex(/^(?:\*|(?:\^|~|>=|<=|>|<)?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*))$/).refine((value) => value === '*' || value.replace(/^(?:\^|~|>=|<=|>|<)/, '').split('.').every((part) => Number.isSafeInteger(Number(part))), 'Dependency version components must be safe integers'),
   }).strict()).max(50),
   parameters: z.array(parameter).max(100),
 }).strict().superRefine((value, ctx) => {

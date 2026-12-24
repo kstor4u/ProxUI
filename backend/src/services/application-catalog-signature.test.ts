@@ -30,6 +30,17 @@ describe('application catalog signature verification', () => {
       .toMatchObject({ trustState: 'unverified', reason: 'unknown_key' })
   })
 
+  it('rejects prerelease versions that the catalog resolver cannot order', () => {
+    const value = signed()
+    expect(verifyApplicationCatalogSignature({
+      entry: { ...entry, version: '2.14.7-alpha.1' },
+      signature: value.signature,
+      trustedKeys: value.keys,
+      now,
+    })).toMatchObject({ trustState: 'rejected', reason: 'invalid_signature' })
+  })
+
+
   it('rejects altered payloads and malformed signature encodings', () => {
     const value = signed()
     expect(verifyApplicationCatalogSignature({

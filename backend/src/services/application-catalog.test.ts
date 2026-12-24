@@ -16,7 +16,7 @@ const input = () => ({
     recommended: { vcpu: 4, memoryMiB: 4096, diskGiB: 80 },
   },
   compatibility: { minProxmoxVersion: '8.2.0', maxProxmoxVersionExclusive: '9.0.0', requiredStorageTypes: ['zfspool'], requiredBridges: ['vmbr0'] },
-  dependencies: [{ appId: 'postgresql', versionConstraint: '^16.0' }],
+  dependencies: [{ appId: 'postgresql', versionConstraint: '^16.0.0' }],
   documentationUrl: 'https://docs.paperless-ngx.com/',
   source: { kind: 'github-release', locator: 'paperless-ngx/paperless-ngx', digest: 'a'.repeat(64) },
 })
@@ -45,7 +45,7 @@ describe('ProxUI application catalog contract', () => {
     self.dependencies = [{ appId: self.appId, versionConstraint: '*' }]
     expect(applicationCatalogEntryInputSchema.safeParse(self).success).toBe(false)
     const duplicate = input()
-    duplicate.dependencies.push({ appId: 'postgresql', versionConstraint: '^16.0' })
+    duplicate.dependencies.push({ appId: 'postgresql', versionConstraint: '^16.0.0' })
     expect(applicationCatalogEntryInputSchema.safeParse(duplicate).success).toBe(false)
   })
 
@@ -101,6 +101,23 @@ describe('ProxUI application catalog contract', () => {
     const extraResourceField = input()
     ;(extraResourceField.resources.minimum as Record<string, unknown>).command = 'id'
     expect(applicationCatalogEntryInputSchema.safeParse(extraResourceField).success).toBe(false)
+  })
+
+
+  it('keeps catalog versions and dependency constraints aligned with the resolver grammar', () => {
+    for (const version of ['1.2.3-alpha.1', '1.2.3+build.4', '999999999999999999999.0.0']) {
+      expect(applicationCatalogEntryInputSchema.safeParse({ ...input(), version }).success).toBe(false)
+    }
+    for (const versionConstraint of ['^16.0', '>=16.0.0 <17.0.0', 'latest', '==16.0.0', '^999999999999999999999.0.0']) {
+      const value = input()
+      value.dependencies = [{ appId: 'postgresql', versionConstraint }]
+      expect(applicationCatalogEntryInputSchema.safeParse(value).success).toBe(false)
+    }
+    for (const versionConstraint of ['*', '16.0.0', '^16.0.0', '~16.0.0', '>=16.0.0', '<17.0.0']) {
+      const value = input()
+      value.dependencies = [{ appId: 'postgresql', versionConstraint }]
+      expect(applicationCatalogEntryInputSchema.safeParse(value).success).toBe(true)
+    }
   })
 
 })
