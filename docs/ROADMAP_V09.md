@@ -36,7 +36,9 @@ Faire passer ProxUI du pilotage d'infrastructure et de la préparation des opér
 - [ ] B3 — Résoudre les dépendances en graphe acyclique, détecter cycles, dépendances manquantes et conflits de versions.
 
   **Contrat déjà implémenté :** les versions de catalogue/templates sont limitées au format stable `MAJOR.MINOR.PATCH` avec composantes entières sûres ; les contraintes admises sont `*`, une version exacte, `^`, `~` ou un comparateur simple. Les formes non prises en charge (préversions, plages composites, versions abrégées) sont refusées à la validation au lieu d'être acceptées puis résolues en `unsupported`.
-- [ ] B4 — Ajouter les profils de ressources (minimal, recommandé, personnalisé) et estimer CPU/RAM/disque/stockage.
+- [x] B4 — Ajouter les profils de ressources (minimal, recommandé, personnalisé) et estimer CPU/RAM/disque/stockage.
+
+  **Implémentation intégrée :** la prévisualisation, le digest du plan, le contrôle de capacité, le stockage requis et la revalidation CAS à l'approbation utilisent la même allocation effective. Le profil personnalisé est borné et ne peut pas réduire les minima du template. La sélection est disponible dans l'assistant, y compris les lots.
 - [ ] B5 — Gérer les secrets via références chiffrées et injection à l'exécution seulement ; jamais dans les plans, logs ou exports.
 - [ ] B6 — Ajouter des tests de fuzzing/validation des paramètres, du graphe et des limites de ressources.
 
@@ -46,6 +48,8 @@ Faire passer ProxUI du pilotage d'infrastructure et de la préparation des opér
 
 - [ ] C1 — Produire un plan déterministe lié à un snapshot d'inventaire, au digest du catalogue et à la version du modèle.
 - [ ] C2 — Vérifier capacité, quotas, stockage, bridges/VLAN, conflits d'ID, ports, DNS/TLS et dépendances.
+
+  **Garde DNS/TLS ajoutée :** les intégrations déclarées sans preuve de lecture seule restent `unknown` et bloquent l'état prêt pour revue. La collecte effective des preuves DNS/TLS reste à implémenter ; aucun contrôle réseau arbitraire n'est effectué.
 - [ ] C3 — Afficher les effets exacts, les risques, les préconditions, les sauvegardes requises et les étapes de rollback.
 - [ ] C4 — Invalider le plan si inventaire, politique, modèle, paramètres ou catalogue changent.
 - [ ] C5 — Ajouter une approbation admin compare-and-set, avec confirmation explicite des effets et audit.
