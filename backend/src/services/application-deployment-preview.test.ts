@@ -145,8 +145,8 @@ describe('application deployment preview', () => {
   it('binds selected minimal, recommended and custom resources to the preview and digest', () => {
     const minimal = buildApplicationDeploymentPreview(input())
     expect(minimal.desired.resourceProfile).toBe('minimal')
-    expect(minimal.desired.allocatedResources).toEqual({ vcpu: 2, memoryMiB: 2048, diskGiB: 20 })
-    expect(minimal.desired.disk.sizeGiB).toBe(20)
+    expect(minimal.desired.allocatedResources).toEqual({ vcpu: 2, memoryMiB: 2048, diskGiB: 80 })
+    expect(minimal.desired.disk.sizeGiB).toBe(80)
 
     const recommendedInput = input()
     recommendedInput.resourceProfile = 'recommended'
@@ -185,6 +185,10 @@ describe('application deployment preview', () => {
     invalid.resourceProfile = 'custom'
     invalid.customResources = { vcpu: 1, memoryMiB: 4096, diskGiB: 80 }
     expect(() => buildApplicationDeploymentPreview(invalid)).toThrow('Custom resource allocation is below the declared minimum')
+    const undersizedDisk = input()
+    undersizedDisk.resourceProfile = 'custom'
+    undersizedDisk.customResources = { vcpu: 4, memoryMiB: 4096, diskGiB: 40 }
+    expect(() => buildApplicationDeploymentPreview(undersizedDisk)).toThrow('Custom disk allocation is below the template disk size')
   })
 
   it('rejects malformed backup policy digests', () => {
