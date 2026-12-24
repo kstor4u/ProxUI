@@ -34,10 +34,10 @@ const applicationCatalogEntrySchema = new mongoose.Schema({
     requiredStorageTypes: { type: [{ type: String, maxlength: 64 }], immutable: true },
     requiredBridges: { type: [{ type: String, maxlength: 64 }], immutable: true },
   },
-  dependencies: [{
+  dependencies: { type: [{
     appId: { type: String, required: true, maxlength: 96, match: /^[a-z0-9][a-z0-9.-]{0,95}$/ },
     versionConstraint: { type: String, required: true, maxlength: 128, immutable: true, match: /^(?:\*|(?:\^|~|>=|<=|>|<)?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*))$/ },
-  }],
+  }], immutable: true },
   documentationUrl: { type: String, required: true, maxlength: 2048, immutable: true },
   source: {
     kind: { type: String, enum: ['his-manifest', 'github-release', 'oci-image', 'apt-package', 'local'], required: true, immutable: true },
