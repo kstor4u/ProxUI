@@ -6,7 +6,7 @@ const applicationDeploymentTemplateSchema = new mongoose.Schema({
   schemaVersion: { type: Number, required: true, enum: [1], immutable: true },
   templateId: { type: String, required: true, maxlength: 96, match: /^[a-z0-9][a-z0-9.-]{0,95}$/, immutable: true },
   appId: { type: String, required: true, maxlength: 96, match: /^[a-z0-9][a-z0-9.-]{0,95}$/, immutable: true },
-  appVersion: { type: String, required: true, maxlength: 128, immutable: true },
+  appVersion: { type: String, required: true, maxlength: 128, match: /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/, immutable: true },
   spec: { type: mongoose.Schema.Types.Mixed, required: true, immutable: true },
   specDigest: { type: String, required: true, match: /^[a-f0-9]{64}$/, immutable: true },
   trustState: { type: String, enum: ['unverified', 'trusted', 'rejected'], required: true, default: 'unverified' },
