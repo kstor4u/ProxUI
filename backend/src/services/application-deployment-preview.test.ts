@@ -63,6 +63,17 @@ describe('application deployment preview', () => {
     expect(result.blockers).toEqual(['guest-id', 'cpu', 'memory', 'storage', 'network', 'ports', 'backup-policy'])
   })
 
+  it('blocks duplicate host port mappings within one deployment preview', () => {
+    const value = input()
+    value.template.spec.ports.push({ protocol: 'tcp', hostPort: 18000, guestPort: 8080 })
+    value.inventory.usedHostPorts = []
+    const result = buildApplicationDeploymentPreview(value)
+    expect(result.readyForReview).toBe(false)
+    expect(result.blockers).toContain('ports')
+    expect(result.checks.find((check) => check.code === 'ports')?.summary)
+      .toContain('same host port more than once')
+  })
+
   it('checks free capacity independently for every volume storage class', () => {
     const value = input()
     value.template.spec.volumes.push({ storageClass: 'archive', sizeGiB: 40, mountPath: '/srv/archive' })
