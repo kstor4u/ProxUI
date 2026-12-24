@@ -54,6 +54,17 @@ const deploymentPreviewSchema = z.object({
   policyDigest: z.string().regex(digestPattern),
   parameterDigest: z.string().regex(digestPattern),
   integrationEvidenceDigest: z.string().regex(digestPattern),
+  integrationEvidence: z.object({
+    dns: z.object({
+      state: z.enum(['passed', 'blocked', 'unknown']), observedAt: z.string().datetime(), digest: z.string().regex(digestPattern),
+      records: z.array(z.object({
+        hostname: z.string().min(3).max(253), recordType: z.enum(['A', 'AAAA', 'CNAME']),
+        state: z.enum(['passed', 'blocked', 'unknown']), observedAt: z.string().datetime(),
+        observedValues: z.array(z.string().max(253)).max(16), minimumTtlSeconds: z.number().int().min(0).nullable(),
+      }).strict()).max(32),
+    }).strict().nullable(),
+    tls: z.object({ state: z.enum(['passed', 'blocked', 'unknown']), observedAt: z.string().datetime() }).strict(),
+  }).strict(),
   planDigest: z.string().regex(digestPattern),
   generatedAt: z.string().datetime(),
   expiresAt: z.string().datetime(),
