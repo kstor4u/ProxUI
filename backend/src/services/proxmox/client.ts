@@ -83,6 +83,56 @@ class BoundedRequestSemaphore {
   }
 }
 
+const MAX_PROXMOX_RESPONSE_BYTES = 8 * 1024 * 1024
+
+async function readBoundedProxmoxJson<T>(response: Response): Promise<T> {
+  const contentLength = response.headers.get('content-length')
+  if (contentLength !== null) {
+    if (!/^[0-9]+$/.test(contentLength)) throw new ProxmoxApiError('Taille de réponse Proxmox invalide.')
+    if (Number(contentLength) > MAX_PROXMOX_RESPONSE_BYTES) {
+      await response.body?.cancel().catch(() => undefined)
+      throw new ProxmoxApiError('Réponse Proxmox trop volumineuse.')
+    }
+  }
+  if (!response.body) throw new ProxmoxApiError('Réponse JSON Proxmox invalide.')
+
+  const reader = response.body.getReader()
+  const chunks: Uint8Array[] = []
+  let total = 0
+  let oversized = false
+  try {
+    while (true) {
+      const part = await reader.read()
+      if (part.done) break
+      total += part.value.byteLength
+      if (total > MAX_PROXMOX_RESPONSE_BYTES) {
+        oversized = true
+        await reader.cancel().catch(() => undefined)
+        break
+      }
+      chunks.push(part.value)
+    }
+  } catch (error) {
+    await reader.cancel().catch(() => undefined)
+    if (error instanceof ProxmoxApiError) throw error
+    throw new ProxmoxApiError('Réponse JSON Proxmox invalide.')
+  }
+
+  if (oversized) throw new ProxmoxApiError('Réponse Proxmox trop volumineuse.')
+
+  const bytes = new Uint8Array(total)
+  let offset = 0
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  try {
+    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)) as T
+  } catch {
+    throw new ProxmoxApiError('Réponse JSON Proxmox invalide.')
+  }
+}
+
 const proxmoxRequestSemaphore = new BoundedRequestSemaphore(32, 128)
 
 async function boundedProxmoxRequest(request: FetchLike, input: RequestInfo | URL, init: RequestInit, timeoutMs: number): Promise<Response> {
@@ -143,8 +193,9 @@ export class ProxmoxClient {
 
     let payload: { data?: T }
     try {
-      payload = await response.json() as { data?: T }
-    } catch {
+      payload = await readBoundedProxmoxJson<{ data?: T }>(response)
+    } catch (error) {
+      if (error instanceof ProxmoxApiError) throw error
       throw new ProxmoxApiError('Réponse JSON Proxmox invalide.')
     }
     if (payload.data === undefined) {
@@ -180,8 +231,11 @@ export class ProxmoxClient {
       throw new ProxmoxApiError(`Erreur renvoyée par Proxmox (HTTP ${response.status}).`, response.status)
     }
     let payload: { data?: T }
-    try { payload = await response.json() as { data?: T } }
-    catch { throw new ProxmoxApiError('Réponse JSON Proxmox invalide.') }
+    try { payload = await readBoundedProxmoxJson<{ data?: T }>(response) }
+    catch (error) {
+      if (error instanceof ProxmoxApiError) throw error
+      throw new ProxmoxApiError('Réponse JSON Proxmox invalide.')
+    }
     if (payload.data === undefined) throw new ProxmoxApiError('La réponse Proxmox ne contient pas de données.')
     return payload.data
   }
@@ -337,8 +391,11 @@ export class ProxmoxClient {
       throw new ProxmoxApiError(`Erreur renvoyée par Proxmox (HTTP ${response.status}).`, response.status)
     }
     let payload: { data?: string }
-    try { payload = await response.json() as { data?: string } }
-    catch { throw new ProxmoxApiError('Réponse JSON Proxmox invalide.') }
+    try { payload = await readBoundedProxmoxJson<{ data?: string }>(response) }
+    catch (error) {
+      if (error instanceof ProxmoxApiError) throw error
+      throw new ProxmoxApiError('Réponse JSON Proxmox invalide.')
+    }
     if (typeof payload.data !== 'string') throw new ProxmoxApiError('La réponse Proxmox ne contient pas de données.')
     return payload.data
   }
