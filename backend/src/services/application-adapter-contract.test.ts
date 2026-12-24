@@ -37,6 +37,25 @@ describe('HIS plan-only adapter contract', () => {
     expect(result.executionAvailable).toBe(false)
   })
 
+  it('preserves fail-closed invariants across every generated read-only capability subset', () => {
+    const allowed = ['status', 'inspect', 'plan', 'prepare', 'verify'] as const
+    for (let mask = 0; mask < 1 << allowed.length; mask += 1) {
+      const capabilities = allowed.filter((_, index) => (mask & (1 << index)) !== 0)
+      const input = { ...manifest(), capabilities }
+      if (!capabilities.includes('status') || !capabilities.includes('plan')) {
+        expect(() => buildHisPlanOnlyAdapterDescriptor(input), `mask ${mask}`).toThrow()
+        continue
+      }
+      const descriptor = buildHisPlanOnlyAdapterDescriptor(input)
+      expect(descriptor.capabilities, `capabilities at mask ${mask}`).toEqual([...capabilities].sort())
+      expect(descriptor.readOnlyCapabilities).toEqual([...capabilities].sort())
+      expect(descriptor.executionAvailable).toBe(false)
+      expect(descriptor.mutatingCapabilities).toEqual([])
+      expect(descriptor.safety.prepareMutatesTarget).toBe(false)
+      expect(descriptor.safety.verifyMutatesTarget).toBe(false)
+    }
+  })
+
   it('rejects mutating or arbitrary capabilities and unknown command fields', () => {
     expect(() => buildHisPlanOnlyAdapterDescriptor({
       ...manifest(), capabilities: ['status', 'apply'],
