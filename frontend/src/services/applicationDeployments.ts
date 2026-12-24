@@ -40,6 +40,10 @@ export type ApplicationDeploymentPlan = {
     catalogDigest: string
     policyDigest: string
     parameterDigest: string
+    integrationEvidence?: {
+      dns: { state: 'passed' | 'blocked' | 'unknown'; observedAt: string; digest: string; records: Array<{ hostname: string; recordType: 'A' | 'AAAA' | 'CNAME'; state: 'passed' | 'blocked' | 'unknown'; observedAt: string; observedValues: string[]; minimumTtlSeconds: number | null }> } | null
+      tls: { state: 'passed' | 'blocked' | 'unknown'; observedAt: string; digest: string | null; records: Array<{ hostname: string; state: 'passed' | 'blocked' | 'unknown'; observedAt: string; address: string | null; protocol: string | null; validTo: string | null; fingerprint256: string | null; reason: string }> }
+    }
     planDigest: string
     generatedAt: string
     expiresAt: string
