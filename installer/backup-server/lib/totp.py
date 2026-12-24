@@ -4,7 +4,7 @@
   totp.py verify <secret> <état> <code>    0 = bon ; 1 = faux ; 2 = déjà utilisé (rejeu)
   totp.py uri <secret> <libellé> <émetteur>
 La variable TOTP_NOW (secondes) sert aux tests."""
-import base64, hashlib, hmac, os, secrets, struct, sys, time
+import base64, fcntl, hashlib, hmac, os, secrets, struct, sys, time
 from urllib.parse import quote
 
 
@@ -31,27 +31,46 @@ def main():
         key, state, code = load(sys.argv[2]), sys.argv[3], sys.argv[4]
         if len(code) != 6 or not code.isdigit():
             sys.exit(1)
-        step = int(float(os.environ.get("TOTP_NOW", time.time()))) // 30
+        # Lock a stable sidecar inode: the state file itself is atomically replaced.
+        lock_fd = os.open(state + ".lock", os.O_RDWR | os.O_CREAT, 0o600)
         try:
-            last = int(open(state).read().strip() or 0)
-        except Exception:
-            last = 0
-        found = None
-        for s in (step - 1, step, step + 1):
-            if hmac.compare_digest("%06d" % hotp(key, s), code):
-                found = s
-        if found is None:
-            sys.exit(1)
-        if found <= last:
-            sys.exit(2)
-        tmp = state + ".tmp"
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w") as f:
-            f.write(str(found))
-        os.replace(tmp, state)
-        sys.exit(0)
+            fcntl.flock(lock_fd, fcntl.LOCK_EX)
+            step = int(float(os.environ.get("TOTP_NOW", time.time()))) // 30
+            try:
+                with open(state, "r", encoding="ascii") as state_file:
+                    last = int(state_file.read().strip() or 0)
+            except FileNotFoundError:
+                last = 0
+            found = None
+            for candidate in (step - 1, step, step + 1):
+                if hmac.compare_digest("%06d" % hotp(key, candidate), code):
+                    found = candidate
+            if found is None:
+                sys.exit(1)
+            if found <= last:
+                sys.exit(2)
+            tmp = state + ".tmp." + str(os.getpid())
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            try:
+                with os.fdopen(fd, "w", encoding="ascii") as state_file:
+                    state_file.write(str(found))
+                    state_file.flush()
+                    os.fsync(state_file.fileno())
+                os.replace(tmp, state)
+            finally:
+                try:
+                    os.unlink(tmp)
+                except FileNotFoundError:
+                    pass
+            sys.exit(0)
+        finally:
+            fcntl.flock(lock_fd, fcntl.LOCK_UN)
+            os.close(lock_fd)
     else:
         sys.exit(64)
+
+
+main()
 
 
 main()
