@@ -20,6 +20,8 @@ Faire passer ProxUI du pilotage d'infrastructure et de la préparation des opér
 
 - [ ] A1 — Définir un contrat versionné d'application : identité, éditeur, licence, catégories, versions, architectures, guests supportés, ressources minimales/recommandées et liens documentaires.
 - [ ] A2 — Ajouter un stockage du catalogue avec provenance, signature/digest, statut de confiance et historique de versions.
+
+  **Intégrité de définition :** les champs couverts par `definitionDigest` (identité, métadonnées, compatibilité, dépendances, documentation et provenance) sont immuables au niveau du modèle ; seuls l'enveloppe de signature et l'état de confiance peuvent évoluer après création.
 - [ ] A3 — Construire recherche, filtres, fiches et favoris sans exposer de secrets ni de paramètres d'exécution.
 - [ ] A4 — Ajouter des règles de compatibilité explicites pour versions Proxmox, types de guests, architecture, stockage et réseau.
 - [ ] A5 — Synchroniser les métadonnées depuis des sources allowlistées, avec cache, fraîcheur et validation stricte ; aucune URL utilisateur arbitraire.
