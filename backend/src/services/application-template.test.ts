@@ -81,6 +81,20 @@ describe('declarative application template DSL', () => {
   })
 
 
+  it('rejects duplicate port names and guest port mappings', () => {
+    const duplicateName = input()
+    duplicateName.ports.push({ name: 'web', protocol: 'udp', guestPort: 9000 })
+    expect(applicationDeploymentTemplateInputSchema.safeParse(duplicateName).success).toBe(false)
+
+    const duplicateGuestPort = input()
+    duplicateGuestPort.ports.push({ name: 'web-alt', protocol: 'tcp', guestPort: 8000, hostPort: 18001 })
+    expect(applicationDeploymentTemplateInputSchema.safeParse(duplicateGuestPort).success).toBe(false)
+
+    const differentProtocols = input()
+    differentProtocols.ports.push({ name: 'web-udp', protocol: 'udp', guestPort: 8000, hostPort: 18000 })
+    expect(applicationDeploymentTemplateInputSchema.safeParse(differentProtocols).success).toBe(true)
+  })
+
   it('rejects unsafe integer parameter bounds and defaults', () => {
     for (const patch of [
       { minimum: Number.MAX_SAFE_INTEGER + 1 },
