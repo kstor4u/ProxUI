@@ -92,7 +92,10 @@ const MAX_PROXMOX_RESPONSE_BYTES = 8 * 1024 * 1024
 async function readBoundedProxmoxJson<T>(response: Response): Promise<T> {
   const contentLength = response.headers.get('content-length')
   if (contentLength !== null) {
-    if (!/^[0-9]+$/.test(contentLength)) throw new ProxmoxApiError('Taille de réponse Proxmox invalide.')
+    if (!/^[0-9]+$/.test(contentLength)) {
+      await response.body?.cancel().catch(() => undefined)
+      throw new ProxmoxApiError('Taille de réponse Proxmox invalide.')
+    }
     if (Number(contentLength) > MAX_PROXMOX_RESPONSE_BYTES) {
       await response.body?.cancel().catch(() => undefined)
       throw new ProxmoxApiError('Réponse Proxmox trop volumineuse.')
