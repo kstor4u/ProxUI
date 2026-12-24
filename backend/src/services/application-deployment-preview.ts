@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { evaluateApplicationCompatibility } from './application-compatibility.js'
 import { resolveApplicationDependencies, type ApplicationDependencyNode } from './application-dependencies.js'
+import { resolveApplicationResourceProfile, type ApplicationResourceProfile, type ApplicationResourceAllocation } from './application-resource-profiles.js'
 
 type CheckState = 'passed' | 'blocked' | 'unknown'
 type PreviewCheck = { code: string; state: CheckState; summary: string }
@@ -54,6 +55,8 @@ export type ApplicationDeploymentPreviewInput = {
   }
   target: { guestId: number }
   dependencyCatalog?: ApplicationDependencyNode[]
+  resourceProfile?: ApplicationResourceProfile
+  customResources?: unknown
   backupPolicyStatus?: 'compliant' | 'not_required' | 'non_compliant' | 'unknown'
   backupPolicyDigest?: string
   parameterDigest?: string
@@ -74,6 +77,8 @@ function addCompatibilityChecks(checks: PreviewCheck[], status: 'compatible' | '
 export function buildApplicationDeploymentPreview(input: ApplicationDeploymentPreviewInput) {
   const { template, catalog, inventory, target } = input
   const spec = template.spec
+  const selectedProfile = resolveApplicationResourceProfile(spec.resources, input.resourceProfile ?? 'minimal', input.customResources)
+  const allocation = selectedProfile.resources
   if (![template.specDigest, catalog.definitionDigest, inventory.snapshotDigest].every((value) => /^[a-f0-9]{64}$/.test(value))) {
     throw new Error('Invalid deployment preview digest')
   }
@@ -120,21 +125,21 @@ export function buildApplicationDeploymentPreview(input: ApplicationDeploymentPr
   checks.push({
     code: 'cpu',
     state: inventory.availableVcpu === undefined ? 'unknown'
-      : inventory.availableVcpu >= spec.resources.minimum.vcpu ? 'passed' : 'blocked',
+      : inventory.availableVcpu >= allocation.vcpu ? 'passed' : 'blocked',
     summary: inventory.availableVcpu === undefined ? 'Available CPU capacity is unknown.'
-      : inventory.availableVcpu >= spec.resources.minimum.vcpu ? 'Available CPU capacity satisfies the minimum.'
+      : inventory.availableVcpu >= spec.resources.minimum.vcpu ? 'Available CPU capacity satisfies the selected profile.'
         : 'Available CPU capacity is below the minimum requirement.',
   })
   checks.push({
     code: 'memory',
     state: inventory.availableMemoryMiB === undefined ? 'unknown'
-      : inventory.availableMemoryMiB >= spec.resources.minimum.memoryMiB ? 'passed' : 'blocked',
+      : inventory.availableMemoryMiB >= allocation.memoryMiB ? 'passed' : 'blocked',
     summary: inventory.availableMemoryMiB === undefined ? 'Available memory capacity is unknown.'
-      : inventory.availableMemoryMiB >= spec.resources.minimum.memoryMiB ? 'Available memory satisfies the minimum.'
+      : inventory.availableMemoryMiB >= spec.resources.minimum.memoryMiB ? 'Available memory satisfies the selected profile.'
         : 'Available memory is below the minimum requirement.',
   })
 
-  const requiredStorage = new Map<string, number>([[spec.disk.storageClass, spec.disk.sizeGiB]])
+  const requiredStorage = new Map<string, number>([[spec.disk.storageClass, allocation.diskGiB]])
   for (const volume of spec.volumes) {
     requiredStorage.set(volume.storageClass, (requiredStorage.get(volume.storageClass) ?? 0) + volume.sizeGiB)
   }
@@ -230,6 +235,8 @@ export function buildApplicationDeploymentPreview(input: ApplicationDeploymentPr
     inventoryDigest: inventory.snapshotDigest,
     policyDigest,
     parameterDigest,
+    resourceProfile: selectedProfile.profile,
+    allocatedResources: allocation,
     target: { serverId: inventory.serverId, node: inventory.node, guestId: target.guestId },
     backupPolicy,
     dependencyResolution: dependencies ?? null,
@@ -246,7 +253,9 @@ export function buildApplicationDeploymentPreview(input: ApplicationDeploymentPr
       guestType: spec.guestType,
       architecture: spec.architecture,
       resources: spec.resources,
-      disk: spec.disk,
+      resourceProfile: selectedProfile.profile,
+      allocatedResources: allocation,
+      disk: { ...spec.disk, sizeGiB: allocation.diskGiB },
       network: spec.network,
       ports: spec.ports,
       volumes: spec.volumes,
@@ -276,8 +285,8 @@ export function buildApplicationDeploymentPreview(input: ApplicationDeploymentPr
     dependencyOrder: dependencies?.status === 'resolved' ? dependencies.order : [],
     effects: [
       'Create exactly one ' + spec.guestType + ' guest with ID ' + target.guestId + ' on ' + inventory.serverId + '/' + inventory.node + '.',
-      'Assign ' + spec.resources.minimum.vcpu + ' vCPU and ' + spec.resources.minimum.memoryMiB + ' MiB memory; recommended capacity is advisory only.',
-      'Allocate ' + spec.disk.sizeGiB + ' GiB on storage class ' + spec.disk.storageClass + '.',
+      'Assign ' + allocation.vcpu + ' vCPU and ' + allocation.memoryMiB + ' MiB memory using the ' + selectedProfile.profile + ' resource profile.',
+      'Allocate ' + allocation.diskGiB + ' GiB on storage class ' + spec.disk.storageClass + '.',
       ...spec.volumes.map((volume) => 'Allocate ' + volume.sizeGiB + ' GiB on ' + volume.storageClass + ' and mount it at ' + volume.mountPath + '.'),
       'Attach bridge ' + spec.network.bridge + (spec.network.vlanTag === undefined ? '' : ' with VLAN ' + spec.network.vlanTag) + (spec.network.firewall ? ' and enable the guest firewall.' : ' without enabling the guest firewall.'),
       ...spec.ports.map((port) => 'Declare ' + port.protocol.toUpperCase() + ' guest port ' + port.guestPort + (port.hostPort === undefined ? ' without a host mapping.' : ' mapped to host port ' + port.hostPort + '; no port is reserved.')),
