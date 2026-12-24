@@ -30,6 +30,7 @@ export type ApplicationCatalogEntry = {
 export type ApplicationCatalogResponse = {
   entries: ApplicationCatalogEntry[]
   total: number
+  categories: string[]
   limit: number
   offset: number
 }
