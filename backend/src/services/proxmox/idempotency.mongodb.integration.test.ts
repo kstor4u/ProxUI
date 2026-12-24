@@ -1,4 +1,5 @@
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
+import { createServer } from 'node:http'
 import { fileURLToPath } from 'node:url'
 import mongoose from 'mongoose'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
@@ -77,6 +78,54 @@ mongoDescribe('Proxmox mutation ledger against a MongoDB replica set', () => {
       ownerId: scope.ownerId,
       serverId: scope.serverId,
     })).toBe(1)
+  }, 30_000)
+
+  it('does not redispatch after the upstream accepts a request and the worker is killed before its response', async () => {
+    let acceptedRequests = 0
+    let markAccepted!: () => void
+    const accepted = new Promise<void>((resolve) => { markAccepted = resolve })
+    const upstream = createServer((_request, _response) => {
+      acceptedRequests += 1
+      markAccepted()
+      // Simulate an upstream that has accepted the mutation but whose response
+      // is lost. The child process is killed while this request remains open.
+    })
+    await new Promise<void>((resolve, reject) => {
+      upstream.once('error', reject)
+      upstream.listen(0, '127.0.0.1', resolve)
+    })
+    const address = upstream.address()
+    if (!address || typeof address === 'string') throw new Error('Transport fixture did not bind')
+
+    const workerPath = fileURLToPath(new URL('../../../scripts/proxmox-idempotency-transport-crash-worker.mjs', import.meta.url))
+    const worker = spawn(process.execPath, [workerPath], {
+      env: {
+        ...process.env,
+        MONGODB_TEST_URI: mongoUri,
+        PROXMOX_TEST_TRANSPORT_URL: 'http://127.0.0.1:' + address.port + '/mutate',
+      },
+      stdio: 'ignore',
+    })
+
+    try {
+      await Promise.race([
+        accepted,
+        new Promise<never>((_, reject) => setTimeout(() => reject(new Error('Upstream did not receive the mutation')), 15_000)),
+      ])
+      expect(acceptedRequests).toBe(1)
+      worker.kill('SIGKILL')
+      await new Promise<void>((resolve, reject) => {
+        worker.once('exit', (code, signal) => signal === 'SIGKILL' ? resolve() : reject(new Error('Worker exited unexpectedly: ' + code + '/' + signal)))
+        worker.once('error', reject)
+      })
+      await expect(reserveProxmoxMutation(scope, 'transport-crash-after-accept-0001', { action: 'start' }))
+        .resolves.toMatchObject({ kind: 'in_progress', receipt: { state: 'dispatching' } })
+      expect(acceptedRequests).toBe(1)
+      expect(await ProxmoxMutation.countDocuments({ ownerId: scope.ownerId, serverId: scope.serverId })).toBe(1)
+    } finally {
+      if (worker.exitCode === null && worker.signalCode === null) worker.kill('SIGKILL')
+      await new Promise<void>((resolve) => upstream.close(() => resolve()))
+    }
   }, 30_000)
 
   it('isolates identical keys by owner and server and conflicts on changed payloads', async () => {
