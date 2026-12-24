@@ -63,7 +63,16 @@ const deploymentPreviewSchema = z.object({
         observedValues: z.array(z.string().max(253)).max(16), minimumTtlSeconds: z.number().int().min(0).nullable(),
       }).strict()).max(32),
     }).strict().nullable(),
-    tls: z.object({ state: z.enum(['passed', 'blocked', 'unknown']), observedAt: z.string().datetime() }).strict(),
+    tls: z.object({
+      state: z.enum(['passed', 'blocked', 'unknown']), observedAt: z.string().datetime(),
+      digest: z.string().regex(digestPattern).nullable(),
+      records: z.array(z.object({
+        hostname: z.string().min(3).max(253), state: z.enum(['passed', 'blocked', 'unknown']), observedAt: z.string().datetime(),
+        address: z.string().max(64).nullable(), protocol: z.string().max(32).nullable(), validTo: z.string().max(64).nullable(),
+        fingerprint256: z.string().max(128).nullable(),
+        reason: z.enum(['verified', 'invalid-hostname', 'no-address', 'non-public-address', 'certificate-invalid', 'protocol-too-old', 'connection-unavailable', 'address-limit-exceeded']),
+      }).strict()).max(32),
+    }).strict(),
   }).strict(),
   planDigest: z.string().regex(digestPattern),
   generatedAt: z.string().datetime(),
