@@ -28,6 +28,14 @@ describe('HIS plan-only adapter contract', () => {
     })
   })
 
+  it('binds a deterministic digest to the normalized, versioned manifest', () => {
+    const first = buildHisPlanOnlyAdapterDescriptor(manifest())
+    const second = buildHisPlanOnlyAdapterDescriptor({ ...manifest(), capabilities: [...manifest().capabilities].reverse() })
+    expect(first.protocolVersion).toBe(2)
+    expect(first.manifestDigest).toMatch(/^[a-f0-9]{64}$/)
+    expect(second.manifestDigest).toBe(first.manifestDigest)
+  })
+
   it('supports a status-only adapter without implying plan or mutation', () => {
     const result = buildHisPlanOnlyAdapterDescriptor({
       ...manifest(), mode: 'status-only', capabilities: ['status'],
