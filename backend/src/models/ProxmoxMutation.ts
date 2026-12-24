@@ -33,6 +33,7 @@ proxmoxMutationSchema.index(
   { ownerId: 1, serverId: 1, route: 1, keyHash: 1 },
   { unique: true, name: 'uniq_proxmox_mutation_scope_key' },
 )
+proxmoxMutationSchema.index({ ownerId: 1, serverId: 1, state: 1, dispatchStartedAt: -1 }, { name: 'proxmox_mutations_owner_server_state' })
 proxmoxMutationSchema.index({ ownerId: 1, createdAt: -1 }, { name: 'proxmox_mutations_owner_created' })
 
 export type ProxmoxMutationDocument = InferSchemaType<typeof proxmoxMutationSchema>
