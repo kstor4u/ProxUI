@@ -125,6 +125,40 @@ describe('declarative application template DSL', () => {
     expect(values.secretKeys).toEqual(['PAPERLESS_SECRET_KEY'])
   })
 
+  it('rejects a deterministic adversarial corpus of runtime parameter values', () => {
+    const spec = applicationDeploymentTemplateInputSchema.parse(input())
+    const invalidSecrets: unknown[] = [
+      null, false, 0, 'plaintext-secret', [], ['vault.key'],
+      {}, { secretRef: '../etc/passwd' }, { secretRef: 'vault.key', extra: 'plaintext' },
+      { secretRef: '' }, { secretRef: ' vault.key' }, { secretRef: 'vault/key' },
+    ]
+    for (let index = 0; index < 128; index += 1) {
+      invalidSecrets.push({ secretRef: '../escape-' + index })
+    }
+    for (const secret of invalidSecrets) {
+      expect(() => validateApplicationTemplateParameters(spec, {
+        PAPERLESS_URL: 'https://paperless.example.test',
+        PAPERLESS_SECRET_KEY: secret,
+        PAPERLESS_PORT: 8080,
+      })).toThrow()
+    }
+
+    const invalidIntegers: unknown[] = [
+      null, false, '8080', 'NaN', NaN, Infinity, -Infinity, 1.5,
+      Number.MAX_SAFE_INTEGER + 1, Number.MIN_SAFE_INTEGER - 1, [], {},
+    ]
+    for (let index = 0; index < 128; index += 1) {
+      invalidIntegers.push(Number.MAX_SAFE_INTEGER + 1 + index)
+    }
+    for (const port of invalidIntegers) {
+      expect(() => validateApplicationTemplateParameters(spec, {
+        PAPERLESS_URL: 'https://paperless.example.test',
+        PAPERLESS_SECRET_KEY: { secretRef: 'vault.paperless.secret-key' },
+        PAPERLESS_PORT: port,
+      })).toThrow()
+    }
+  })
+
   it('rejects raw secret values, unknown keys, missing required values and invalid bounds', () => {
     const spec = applicationDeploymentTemplateInputSchema.parse(input())
     expect(() => validateApplicationTemplateParameters(spec, {
