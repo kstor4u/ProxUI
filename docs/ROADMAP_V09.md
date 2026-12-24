@@ -87,13 +87,21 @@ Faire passer ProxUI du pilotage d'infrastructure et de la préparation des opér
 ## V0.9-E — Expérience opérateur
 
 - [ ] E1 — Créer un assistant de déploiement en étapes : application, version, cible, ressources, réseau, stockage, secrets et revue.
-- [ ] E2 — Présenter côte à côte état actuel, état désiré, différences et preuves de compatibilité.
+- [x] E2 — Présenter côte à côte état actuel, état désiré, différences et preuves de compatibilité.
+
+  **Implémentation intégrée :** état observé et état désiré, allocations, différences de ressources et contrôles de compatibilité sont présentés dans le dossier de revue ; les preuves DNS/TLS sont également exposées.
 - [ ] E3 — Ajouter une vue de dépendances et un ordre de déploiement lisible.
 
   **En cours dans la PR #364 :** graphe d'adjacence borné à 1 000 nœuds et 5 000 arêtes, affichage dans le dossier opérateur et export JSON/Markdown ; l'ordre de résolution complet reste disponible si le graphe est tronqué.
 - [ ] E4 — Suivre les jobs et reçus avec timeline, événements d'attention et état final vérifié.
-- [ ] E5 — Ajouter une vue multi-cibles et une planification par lots, avec limites de concurrence et arrêt sur erreur.
-- [ ] E6 — Fournir un historique d'audit et des exports de diagnostic pour chaque déploiement.
+
+  **Socle partiel :** timeline d'événements de plan et réconciliation humaine disponibles ; la timeline de jobs d'exécution et reçus post-déploiement attend le protocole mutateur, toujours désactivé.
+- [x] E5 — Ajouter une vue multi-cibles et une planification par lots, avec limites de concurrence et arrêt sur erreur.
+
+  **Implémentation intégrée :** prévisualisation multi-cibles (10 maximum), concurrence bornée à 2, arrêt de la planification au premier échec, rejet des cibles et clés d'idempotence dupliquées. Les cibles déjà lancées terminent ; aucune exécution mutatrice n'est déclenchée.
+- [x] E6 — Fournir un historique d'audit et des exports de diagnostic pour chaque déploiement.
+
+  **Implémentation intégrée :** événements de plan owner-scoped et audités, historique de revue, exports JSON/Markdown avec digests, contrôles, effets, risques, rollback, dépendances et preuves DNS/TLS.
 
 ## Critères de sortie V0.9
 
