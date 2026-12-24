@@ -150,6 +150,10 @@ function integrationCheckState(code: 'dns-evidence' | 'tls-evidence') {
   return selected.value?.preview.checks.find((check) => check.code === code)?.state ?? 'unknown'
 }
 
+function dependencyGraphDependencies(node: string) {
+  return selected.value?.preview.dependencyGraph?.edges.filter((edge) => edge.from === node).map((edge) => edge.to) ?? []
+}
+
 async function createPreview() {
   creating.value = true
   error.value = ''
@@ -383,7 +387,7 @@ onMounted(async () => { await Promise.all([load(), loadOptions()]) })
           <ul>
             <li v-for="node in selected.preview.dependencyGraph.nodes" :key="node">
               <strong>{{ node }}</strong>
-              <span v-if="selected.preview.dependencyGraph.edges.some(edge => edge.from === node)"> → {{ selected.preview.dependencyGraph.edges.filter(edge => edge.from === node).map(edge => edge.to).join(', ') }}</span>
+              <span v-if="dependencyGraphDependencies(node).length"> → {{ dependencyGraphDependencies(node).join(', ') }}</span>
             </li>
           </ul>
           <p v-if="selected.preview.dependencyGraph.truncated" class="muted">{{ t('Graphe tronqué à la limite d’affichage ; l’ordre complet reste conservé.') }}</p>
