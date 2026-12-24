@@ -36,3 +36,29 @@ export async function recordAuditEvent(req: Request, event: AuditEvent): Promise
     console.error('Unable to persist audit event.')
   }
 }
+
+
+/**
+ * Critical actions must not be dispatched unless their audit intent is durable.
+ * Unlike recordAuditEvent(), this function deliberately propagates persistence errors.
+ */
+export async function recordCriticalAuditEvent(input: {
+  actorId: string
+  action: AuditAction
+  targetType: 'user' | 'server' | 'session' | 'guest' | 'service' | 'attention-event'
+  targetId?: string
+  targetLabel?: string
+  details?: Record<string, string | number | boolean>
+}): Promise<void> {
+  const actor = await User.findById(input.actorId).select('email').lean()
+  if (!actor?.email) throw new Error('Critical audit actor could not be resolved.')
+  await AuditLog.create({
+    actorId: input.actorId,
+    actorEmail: actor.email,
+    action: input.action,
+    targetType: input.targetType,
+    targetId: input.targetId,
+    targetLabel: input.targetLabel,
+    details: input.details,
+  })
+}
