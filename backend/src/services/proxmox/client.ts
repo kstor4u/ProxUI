@@ -100,54 +100,55 @@ function releaseProxmoxResponseLease(response: Response): void {
 
 async function readBoundedProxmoxJson<T>(response: Response): Promise<T> {
   try {
-  const contentLength = response.headers.get('content-length')
-  if (contentLength !== null) {
-    if (!/^[0-9]+$/.test(contentLength)) {
-      await response.body?.cancel().catch(() => undefined)
-      throw new ProxmoxApiError('Taille de réponse Proxmox invalide.')
-    }
-    if (Number(contentLength) > MAX_PROXMOX_RESPONSE_BYTES) {
-      await response.body?.cancel().catch(() => undefined)
-      throw new ProxmoxApiError('Réponse Proxmox trop volumineuse.')
-    }
-  }
-  if (!response.body) throw new ProxmoxApiError('Réponse JSON Proxmox invalide.')
-
-  const reader = response.body.getReader()
-  const chunks: Uint8Array[] = []
-  let total = 0
-  let oversized = false
-  try {
-    while (true) {
-      const part = await reader.read()
-      if (part.done) break
-      total += part.value.byteLength
-      if (total > MAX_PROXMOX_RESPONSE_BYTES) {
-        oversized = true
-        await reader.cancel().catch(() => undefined)
-        break
+    const contentLength = response.headers.get('content-length')
+    if (contentLength !== null) {
+      if (!/^[0-9]+$/.test(contentLength)) {
+        await response.body?.cancel().catch(() => undefined)
+        throw new ProxmoxApiError('Taille de réponse Proxmox invalide.')
       }
-      chunks.push(part.value)
+      if (Number(contentLength) > MAX_PROXMOX_RESPONSE_BYTES) {
+        await response.body?.cancel().catch(() => undefined)
+        throw new ProxmoxApiError('Réponse Proxmox trop volumineuse.')
+      }
     }
-  } catch (error) {
-    await reader.cancel().catch(() => undefined)
-    if (error instanceof ProxmoxApiError) throw error
-    throw new ProxmoxApiError('Réponse JSON Proxmox invalide.')
-  }
+    if (!response.body) throw new ProxmoxApiError('Réponse JSON Proxmox invalide.')
 
-  if (oversized) throw new ProxmoxApiError('Réponse Proxmox trop volumineuse.')
+    const reader = response.body.getReader()
+    const chunks: Uint8Array[] = []
+    let total = 0
+    let oversized = false
+    try {
+      while (true) {
+        const part = await reader.read()
+        if (part.done) break
+        total += part.value.byteLength
+        if (total > MAX_PROXMOX_RESPONSE_BYTES) {
+          oversized = true
+          await reader.cancel().catch(() => undefined)
+          break
+        }
+        chunks.push(part.value)
+      }
+    } catch (error) {
+      await reader.cancel().catch(() => undefined)
+      if (error instanceof ProxmoxApiError) throw error
+      throw new ProxmoxApiError('Réponse JSON Proxmox invalide.')
+    }
 
-  const bytes = new Uint8Array(total)
-  let offset = 0
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset)
-    offset += chunk.byteLength
-  }
-  try {
-    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)) as T
-  } catch {
-    throw new ProxmoxApiError('Réponse JSON Proxmox invalide.')
-  }  } finally {
+    if (oversized) throw new ProxmoxApiError('Réponse Proxmox trop volumineuse.')
+
+    const bytes = new Uint8Array(total)
+    let offset = 0
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset)
+      offset += chunk.byteLength
+    }
+    try {
+      return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)) as T
+    } catch {
+      throw new ProxmoxApiError('Réponse JSON Proxmox invalide.')
+    }
+  } finally {
     releaseProxmoxResponseLease(response)
   }
 }
