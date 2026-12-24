@@ -305,6 +305,7 @@ describe('Proxmox mutation receipt reconciliation', () => {
         evidenceRef: 'https://evidence.example/review/123',
         evidenceDigest: 'a'.repeat(64),
         note: 'UPID retrouvé dans les tâches Proxmox',
+        reviewedBy: scope.ownerId,
         reviewedAt: new Date('2026-12-24T00:00:00.000Z'),
       },
     })
