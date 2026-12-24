@@ -1,4 +1,5 @@
-import type { ApplicationDependencyNode, ApplicationDependencyResolution } from './application-dependencies.js'
+import { resolveApplicationDependencies, type ApplicationDependencyNode } from './application-dependencies.js'
+type ApplicationDependencyResolution = ReturnType<typeof resolveApplicationDependencies>
 
 export type ApplicationDependencyGraph = {
   nodes: string[]
