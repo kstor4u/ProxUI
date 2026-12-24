@@ -16,7 +16,7 @@ fail() {
 expect_failure() {
   local label="$1"
   shift
-  if PATH="$tmp_dir/bin:$PATH" "$script" "$@" >/dev/null 2>&1; then
+  if PATH="$tmp_dir/bin:$PATH" bash "$script" "$@" >/dev/null 2>&1; then
     fail "$label unexpectedly succeeded"
   fi
 }
@@ -36,7 +36,7 @@ expect_failure "invalid IPv4" 999.1.1.1 "$tmp_dir/ca.pem"
 expect_failure "invalid port" 192.0.2.10 "$tmp_dir/ca.pem" 70000
 expect_failure "missing CA" 192.0.2.10 "$tmp_dir/missing-ca.pem"
 
-PATH="$tmp_dir/bin:$PATH" "$script" 192.0.2.10 "$tmp_dir/ca.pem" 8006 >/dev/null
+PATH="$tmp_dir/bin:$PATH" bash "$script" 192.0.2.10 "$tmp_dir/ca.pem" 8006 >/dev/null
 grep -Fxq '15s' "$TLS_ARGS_CAPTURE" || fail "timeout is not bounded"
 grep -Fxq 'openssl' "$TLS_ARGS_CAPTURE" || fail "OpenSSL is not invoked"
 grep -Fxq 's_client' "$TLS_ARGS_CAPTURE" || fail "OpenSSL TLS client is not invoked"
@@ -46,7 +46,7 @@ grep -Fxq -- '-verify_return_error' "$TLS_ARGS_CAPTURE" || fail "certificate err
 grep -Fxq -- '-CAfile' "$TLS_ARGS_CAPTURE" || fail "trusted CA is not passed"
 if grep -Fxq -- '-servername' "$TLS_ARGS_CAPTURE"; then fail "unexpected DNS SNI option"; fi
 
-if TLS_STUB_STATUS=1 PATH="$tmp_dir/bin:$PATH" "$script" 192.0.2.10 "$tmp_dir/ca.pem" >/dev/null 2>&1; then
+if TLS_STUB_STATUS=1 PATH="$tmp_dir/bin:$PATH" bash "$script" 192.0.2.10 "$tmp_dir/ca.pem" >/dev/null 2>&1; then
   fail "TLS handshake failure was accepted"
 fi
 
