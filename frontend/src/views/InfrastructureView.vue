@@ -5,6 +5,7 @@ import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { api, apiError } from '../services/api'
+import ProxmoxMutationReconciliation from '../components/ProxmoxMutationReconciliation.vue'
 
 const { t, locale } = useI18n()
 interface Server { id: string; name: string }
@@ -129,6 +130,7 @@ onMounted(async () => {
       </template>
       <p v-else-if="!servers.length" class="muted">Aucun serveur Proxmox enregistré.</p>
     </section>
+    <ProxmoxMutationReconciliation v-if="auth.user?.role === 'admin' && selectedServer" :server-id="selectedServer" />
     <p class="footer-note">ProxOS · Les modifications de réseau hôte et de configuration des stockages ne sont pas proposées dans cette vue.</p>
   </main>
 </template>
