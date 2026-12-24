@@ -74,6 +74,16 @@ describe('application TLS evidence SSRF boundary', () => {
     expect(oldProtocol.records[0]).toMatchObject({ state: 'blocked', reason: 'protocol-too-old' })
   })
 
+  it('keeps TLS evidence digest stable when only observation time changes', async () => {
+    const first = await collectApplicationTlsEvidence([{ hostname: 'service.example.com' }], {
+      now, lookup: async () => [{ address: '1.1.1.1', family: 4 }], probe: async () => validCertificate,
+    })
+    const second = await collectApplicationTlsEvidence([{ hostname: 'service.example.com' }], {
+      now: new Date('2026-12-24T12:00:30.000Z'), lookup: async () => [{ address: '1.1.1.1', family: 4 }], probe: async () => validCertificate,
+    })
+    expect(first.digest).toBe(second.digest)
+  })
+
   it('keeps network errors unknown and enforces the request/concurrency bounds', async () => {
     const unavailable = await collectApplicationTlsEvidence([{ hostname: 'service.example.com' }], {
       now, lookup: async () => [{ address: '1.1.1.1', family: 4 }],
