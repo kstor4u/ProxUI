@@ -80,7 +80,13 @@ configure_admin_user() {
     info "Compte administrateur ${user} prêt (sudo : $([[ "${ADMIN_SUDO_NOPASSWD:-false}" == "true" ]] && echo "sans mot de passe" || echo "avec mot de passe"))."
 
     if [[ "$generated" == "true" ]]; then
-        warn "Mot de passe généré pour ${user} : ${password}  (notez-le puis changez-le avec 'passwd')."
+        local delivery_dir="/root/.homelab" delivery_file="/root/.homelab/admin-password" delivery_tmp
+        install -d -m 700 "$delivery_dir"
+        delivery_tmp="$(mktemp "${delivery_file}.XXXXXX")"
+        printf '%s\\n' "$password" > "$delivery_tmp"
+        chmod 600 "$delivery_tmp"
+        mv -f "$delivery_tmp" "$delivery_file"
+        info "Mot de passe initial enregistré dans ${delivery_file} (root uniquement) ; il n'est pas affiché ni ajouté au journal."
     fi
 }
 
