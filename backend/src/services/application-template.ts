@@ -16,8 +16,8 @@ const parameter = z.object({
   defaultValue: z.union([z.string().max(512), z.number().int(), z.boolean()]).optional(),
   minLength: z.number().int().min(0).max(512).optional(),
   maxLength: z.number().int().min(1).max(512).optional(),
-  minimum: z.number().int().optional(),
-  maximum: z.number().int().optional(),
+  minimum: z.number().int().refine(Number.isSafeInteger, 'minimum must be a safe integer').optional(),
+  maximum: z.number().int().refine(Number.isSafeInteger, 'maximum must be a safe integer').optional(),
   allowedValues: z.array(z.union([z.string().max(128), z.number().int(), z.boolean()])).max(50).optional(),
 }).strict().superRefine((value, ctx) => {
   if (value.type === 'secret' && value.defaultValue !== undefined) {
@@ -156,6 +156,12 @@ export const applicationDeploymentTemplateInputSchema = z.object({
   }
   if (new Set(value.volumes.map((item) => item.name)).size !== value.volumes.length) {
     ctx.addIssue({ code: 'custom', path: ['volumes'], message: 'Volume names must be unique' })
+  }
+  if (new Set(value.ports.map((item) => item.name)).size !== value.ports.length) {
+    ctx.addIssue({ code: 'custom', path: ['ports'], message: 'Port names must be unique' })
+  }
+  if (new Set(value.ports.map((item) => item.protocol + ':' + item.guestPort)).size !== value.ports.length) {
+    ctx.addIssue({ code: 'custom', path: ['ports'], message: 'Guest port mappings must be unique per protocol' })
   }
   if (new Set(value.ports.filter((item) => item.hostPort).map((item) => item.protocol + ':' + item.hostPort)).size
     !== value.ports.filter((item) => item.hostPort).length) {
