@@ -159,7 +159,7 @@ Le rapport ci-dessus décrit l'état exact du commit audité `807db6194db27cffbb
 
 ### Points secondaires
 
-- Limitation de taille des réponses Proxmox et maintien du slot de concurrence pendant la lecture du body : correction en cours dans la [PR #338](https://github.com/kstor4u/ProxUI/pull/338), dont les tests backend sont verts ; le job conteneurs/Compose reste à terminer.
+- Limitation de taille des réponses Proxmox et maintien du slot de concurrence pendant la lecture du body : **corrigé et fusionné** dans la [PR #338](https://github.com/kstor4u/ProxUI/pull/338) après validation de tous les jobs CI, y compris le smoke test Compose.
 - La CI inclut désormais un job de build/test de `host-agent`.
 - `.gitignore` couvre `__pycache__/` et `*.py[cod]`. Cela empêche les nouveaux artefacts non suivis, mais ne prouve pas à lui seul que tous les anciens artefacts éventuellement déjà suivis ont été retirés.
 - La recommandation de migration PrimeVue doit être réévaluée séparément sur les dépendances actuellement verrouillées.
