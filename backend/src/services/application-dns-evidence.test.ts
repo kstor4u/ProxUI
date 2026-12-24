@@ -75,6 +75,16 @@ describe('application DNS read-only evidence', () => {
     await expect(collectApplicationDnsEvidence([], { now, concurrency: 5 })).rejects.toThrow('Invalid DNS evidence concurrency')
   })
 
+  it('keeps the evidence digest stable when only observation time and remaining TTL change', async () => {
+    const first = await collectApplicationDnsEvidence([{ hostname: 'app.example.com', recordType: 'A', target: '192.0.2.10' }], {
+      now, resolverFactory: resolver({ a: [{ address: '192.0.2.10', ttl: 120 }] }),
+    })
+    const second = await collectApplicationDnsEvidence([{ hostname: 'app.example.com', recordType: 'A', target: '192.0.2.10' }], {
+      now: new Date('2026-12-24T12:00:30.000Z'), resolverFactory: resolver({ a: [{ address: '192.0.2.10', ttl: 90 }] }),
+    })
+    expect(first.digest).toBe(second.digest)
+  })
+
   it('produces a stable digest for identical evidence and time', async () => {
     const options = { now, resolverFactory: resolver({ a: [{ address: '192.0.2.10', ttl: 60 }] }) }
     const first = await collectApplicationDnsEvidence([{ hostname: 'app.example.com', recordType: 'A', target: '192.0.2.10' }], options)
