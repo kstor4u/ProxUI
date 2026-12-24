@@ -365,7 +365,7 @@ describe('Proxmox unknown receipt queue', () => {
   it('lists only owner/server-scoped unknown receipts with a bounded limit', async () => {
     const unknown = record({ state: 'unknown', errorCode: 'upstream_outcome_unknown' })
     const pending = query([unknown])
-    vi.mocked(ProxmoxMutation.find as never).mockReturnValue(pending as never)
+    vi.mocked(ProxmoxMutation.find).mockReturnValue(pending as never)
 
     await expect(listUnknownProxmoxMutationReceipts(scope.ownerId, scope.serverId, 500))
       .resolves.toMatchObject([{ operationId: unknown.operationId, state: 'unknown' }])
