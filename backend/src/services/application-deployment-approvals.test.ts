@@ -6,7 +6,10 @@ const { findOne, findOneAndUpdate, updateOne, livePreview, revalidate, appendEve
 vi.mock('../models/ApplicationDeploymentPlan.js', () => ({
   ApplicationDeploymentPlan: { findOne, findOneAndUpdate, updateOne },
 }))
-vi.mock('./application-deployment-live-preview.js', () => ({ createLiveApplicationDeploymentPreview: livePreview }))
+vi.mock('./application-deployment-live-preview.js', async (importOriginal) => ({
+  ...await importOriginal<typeof import('./application-deployment-live-preview.js')>(),
+  createLiveApplicationDeploymentPreview: livePreview,
+}))
 vi.mock('./application-deployment-plans.js', () => ({ revalidateApplicationDeploymentPlan: revalidate }))
 vi.mock('./application-deployment-plan-events.js', () => ({ appendApplicationDeploymentPlanEvent: appendEvent }))
 
