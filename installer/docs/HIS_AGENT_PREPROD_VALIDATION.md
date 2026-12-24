@@ -465,3 +465,8 @@ The canonical digest object uses this property order: `ownerId`, `instanceId`, `
 An administrator must still review and approve the exact attestation digest using the `APPROVE <digest>` confirmation. Approval expires after 30 days and is bound to the exact pending adapter key fingerprint and Proxmox target. Activation and every subsequent trust lookup re-check the approved, unexpired attestation. Revoking the attestation revokes pending and active keys for that adapter instance.
 
 This signature establishes provenance from the configured runner; it does not replace review of the underlying evidence artifacts. Preserve the artifacts, their SHA-256 values, runner logs and environment versions for independent review. If the runner key is compromised, remove it from the allowlist and revoke affected adapter trust immediately. The current agent remains status/inspect/plan-only: this gate does not enable apply, rollback or arbitrary shell execution.
+
+
+## 8. HIS V2 operation queue retention
+
+The active admission limit counts only live `accepted`, `queued`, `running` and `cancel_requested` operations. Expired `accepted`/`queued` work is transitioned to `expired` before admission is evaluated; terminal expired records follow the configured terminal retention cleanup. `reconciliation_required` records are **retained indefinitely until an operator resolves them** and are excluded from active queue capacity, so an ambiguous operation remains auditable without permanently starving new work. They must never be auto-replayed or automatically deleted.

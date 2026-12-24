@@ -64,6 +64,35 @@ class OperationStoreTests(unittest.TestCase):
         self.assertEqual(accepted["status"], "accepted")
         return self.store.queue(self.manifest["operationId"])
 
+    def test_accept_expires_stale_unstarted_operations_before_capacity_check(self):
+        for _ in range(128):
+            manifest = _manifest(expiresAt=(datetime.now(timezone.utc) + timedelta(minutes=5)).isoformat())
+            self.store.accept(manifest, manifest_digest(manifest))
+            with sqlite3.connect(self.path) as connection:
+                connection.execute("UPDATE lifecycle_operations SET expires_at=? WHERE operation_id=?", (int(datetime.now(timezone.utc).timestamp()) - 1, manifest["operationId"]))
+        replacement = _manifest()
+        accepted, created = self.store.accept(replacement, manifest_digest(replacement))
+        self.assertTrue(created)
+        self.assertEqual(accepted["status"], "accepted")
+        with sqlite3.connect(self.path) as connection:
+            expired = connection.execute("SELECT COUNT(*) FROM lifecycle_operations WHERE status='expired'").fetchone()[0]
+        self.assertEqual(expired, 0)
+
+    def test_reconciliation_required_does_not_consume_active_queue_capacity(self):
+        for _ in range(128):
+            manifest = _manifest()
+            self.store.accept(manifest, manifest_digest(manifest))
+            self.store.queue(manifest["operationId"])
+            self.store.claim_specific(manifest["operationId"])
+            self.store.finish(manifest["operationId"], "reconciliation_required", receipt=_receipt("unknown", "result_unknown"))
+        replacement = _manifest()
+        accepted, created = self.store.accept(replacement, manifest_digest(replacement))
+        self.assertTrue(created)
+        self.assertEqual(accepted["status"], "accepted")
+        with sqlite3.connect(self.path) as connection:
+            unresolved = connection.execute("SELECT COUNT(*) FROM lifecycle_operations WHERE status='reconciliation_required'").fetchone()[0]
+        self.assertEqual(unresolved, 128)
+
     def test_accept_is_idempotent_for_exact_manifest(self):
         first, created = self.store.accept(self.manifest, self.digest)
         second, created_again = self.store.accept(self.manifest, self.digest)
