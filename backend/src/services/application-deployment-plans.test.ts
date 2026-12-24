@@ -30,6 +30,7 @@ const preview = () => ({
   target: { serverId: 'server-1', node: 'pve-1', guestType: 'lxc' as const, guestId: 204 },
   desired: {
     guestType: 'lxc', architecture: 'amd64',
+    resourceProfile: 'minimal', allocatedResources: { vcpu: 1, memoryMiB: 512, diskGiB: 8 },
     resources: { minimum: { vcpu: 1, memoryMiB: 512, diskGiB: 8 }, recommended: { vcpu: 2, memoryMiB: 1024, diskGiB: 16 } },
     disk: { storageClass: 'local-lvm', sizeGiB: 8 }, network: { bridge: 'vmbr0', firewall: true },
     ports: [], volumes: [], backupPolicy: { required: false },

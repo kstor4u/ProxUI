@@ -12,6 +12,7 @@ import { buildApplicationDeploymentPreview } from './application-deployment-prev
 import { persistApplicationDeploymentPreview } from './application-deployment-plans.js'
 import { buildHisBackupSnapshotDigest } from './his/backup-verification.js'
 import { validateApplicationTemplateParameters, type ApplicationTemplateSpec } from './application-template.js'
+import { applicationResourceProfileSchema, type ApplicationResourceProfile } from './application-resource-profiles.js'
 
 export class LiveDeploymentPreviewError extends Error {
   constructor(public readonly code: 'invalid' | 'not_found' | 'unavailable', message: string) {
@@ -114,10 +115,17 @@ export async function createLiveApplicationDeploymentPreview(input: {
   node: string
   guestId: number
   parameters?: unknown
+  resourceProfile?: ApplicationResourceProfile
+  customResources?: unknown
   persist?: boolean
   allowedCidrs: string[]
   now?: Date
 }) {
+  if ((input.resourceProfile !== undefined && !applicationResourceProfileSchema.safeParse(input.resourceProfile).success)
+    || (input.resourceProfile !== 'custom' && input.customResources !== undefined)
+    || (input.resourceProfile === 'custom' && input.customResources === undefined)) {
+    throw new LiveDeploymentPreviewError('invalid', 'Invalid resource profile selection.')
+  }
   if (![input.ownerId, input.actorId, input.serverId].every(Types.ObjectId.isValid)
     || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(input.idempotencyKey)
     || !/^[a-z0-9][a-z0-9.-]{0,95}$/.test(input.templateId)
@@ -273,6 +281,8 @@ export async function createLiveApplicationDeploymentPreview(input: {
     }
     const snapshotDigest = createHash('sha256').update(JSON.stringify(inventoryFacts), 'utf8').digest('hex')
     const preview = buildApplicationDeploymentPreview({
+      resourceProfile: input.resourceProfile ?? 'minimal',
+      customResources: input.customResources,
       template: {
         templateId: template.templateId,
         appId: template.appId,

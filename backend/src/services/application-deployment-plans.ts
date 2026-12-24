@@ -27,6 +27,8 @@ const deploymentPreviewSchema = z.object({
   desired: z.object({
     guestType: z.enum(['qemu', 'lxc']),
     architecture: z.string().min(1).max(32),
+    resourceProfile: z.enum(['minimal', 'recommended', 'custom']),
+    allocatedResources: z.object({ vcpu: z.number().int().min(1).max(256), memoryMiB: z.number().int().min(128).max(1048576), diskGiB: z.number().int().min(1).max(1048576) }).strict(),
     resources: z.object({
       minimum: z.object({ vcpu: z.number().int().positive(), memoryMiB: z.number().int().positive(), diskGiB: z.number().int().positive() }).strict(),
       recommended: z.object({ vcpu: z.number().int().positive(), memoryMiB: z.number().int().positive(), diskGiB: z.number().int().positive() }).strict(),

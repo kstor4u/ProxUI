@@ -141,6 +141,56 @@ describe('application deployment preview', () => {
     expect(result.rollback.some((step) => step.includes('ambiguous effect'))).toBe(true)
     expect(result.rollback.some((step) => step.includes('Never delete persistent data volumes'))).toBe(true)
   })
+
+  it('binds selected minimal, recommended and custom resources to the preview and digest', () => {
+    const minimal = buildApplicationDeploymentPreview(input())
+    expect(minimal.desired.resourceProfile).toBe('minimal')
+    expect(minimal.desired.allocatedResources).toEqual({ vcpu: 2, memoryMiB: 2048, diskGiB: 80 })
+    expect(minimal.desired.disk.sizeGiB).toBe(80)
+
+    const recommendedInput = input()
+    recommendedInput.resourceProfile = 'recommended'
+    const recommended = buildApplicationDeploymentPreview(recommendedInput)
+    expect(recommended.desired.allocatedResources).toEqual({ vcpu: 4, memoryMiB: 4096, diskGiB: 80 })
+    expect(recommended.planDigest).not.toBe(minimal.planDigest)
+
+    const customInput = input()
+    customInput.resourceProfile = 'custom'
+    customInput.customResources = { vcpu: 6, memoryMiB: 8192, diskGiB: 120 }
+    const custom = buildApplicationDeploymentPreview(customInput)
+    expect(custom.desired.allocatedResources).toEqual({ vcpu: 6, memoryMiB: 8192, diskGiB: 120 })
+    expect(custom.desired.disk.sizeGiB).toBe(120)
+    expect(custom.planDigest).not.toBe(recommended.planDigest)
+  })
+
+  it('checks storage capacity against the selected disk allocation', () => {
+    const value = input()
+    value.resourceProfile = 'recommended'
+    value.inventory.storageClasses = [{ id: 'ssd', availableGiB: 90 }]
+    const result = buildApplicationDeploymentPreview(value)
+    expect(result.blockers).toContain('storage')
+    expect(result.checks.find((check) => check.code === 'storage')?.state).toBe('blocked')
+  })
+
+  it('checks selected resource capacity and rejects custom resources below declared minima', () => {
+    const value = input()
+    value.resourceProfile = 'recommended'
+    value.inventory.availableVcpu = 2
+    value.inventory.availableMemoryMiB = 2048
+    const result = buildApplicationDeploymentPreview(value)
+    expect(result.blockers).toContain('cpu')
+    expect(result.blockers).toContain('memory')
+
+    const invalid = input()
+    invalid.resourceProfile = 'custom'
+    invalid.customResources = { vcpu: 1, memoryMiB: 4096, diskGiB: 80 }
+    expect(() => buildApplicationDeploymentPreview(invalid)).toThrow('Custom resource allocation is below the declared minimum')
+    const undersizedDisk = input()
+    undersizedDisk.resourceProfile = 'custom'
+    undersizedDisk.customResources = { vcpu: 4, memoryMiB: 4096, diskGiB: 40 }
+    expect(() => buildApplicationDeploymentPreview(undersizedDisk)).toThrow('Custom disk allocation is below the template disk size')
+  })
+
   it('rejects malformed backup policy digests', () => {
     const value = input()
     value.backupPolicyDigest = 'not-a-digest'

@@ -50,6 +50,8 @@ export async function approveApplicationDeploymentPlan(input: {
       node: stored.preview.target.node,
       guestId: stored.preview.target.guestId,
       parameters: input.parameters ?? {},
+      resourceProfile: stored.preview.desired?.resourceProfile ?? 'minimal',
+      customResources: stored.preview.desired?.resourceProfile === 'custom' ? stored.preview.desired.allocatedResources : undefined,
       allowedCidrs: input.allowedCidrs,
       now,
       persist: false,
