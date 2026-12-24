@@ -46,6 +46,7 @@ describe('application deployment preview', () => {
     expect(first.executionAvailable).toBe(false)
     expect(first.planDigest).toBe(second.planDigest)
     expect(first.dependencyOrder).toEqual(['postgresql@16.2.0', 'paperless@2.14.7'])
+    expect(first.dependencyGraph).toEqual({ nodes: first.dependencyOrder, edges: [{ from: 'paperless@2.14.7', to: 'postgresql@16.2.0' }], truncated: false })
     expect(first.expiresAt).toBe('2026-12-22T12:05:00.000Z')
   })
 
