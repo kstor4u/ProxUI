@@ -33,7 +33,9 @@ Faire passer ProxUI du pilotage d'infrastructure et de la préparation des opér
 
 - [ ] B1 — Définir un DSL déclaratif limité : ressources VM/CT, disques, interfaces, bridges, VLAN, ports et volumes.
 - [ ] B2 — Valider les paramètres avec JSON Schema/Zod, limites strictes, valeurs par défaut explicites et masquage des secrets.
-- [ ] B3 — Résoudre les dépendances en graphe acyclique, détecter cycles, dépendances manquantes et conflits de versions.
+- [x] B3 — Résoudre les dépendances en graphe acyclique, détecter cycles, dépendances manquantes et conflits de versions.
+
+  **Implémentation intégrée :** résolution semver déterministe, ordre topologique et échec fermé sur cycles, dépendances absentes, conflits de versions et catalogues hors limites.
 
   **Contrat déjà implémenté :** les versions de catalogue/templates sont limitées au format stable `MAJOR.MINOR.PATCH` avec composantes entières sûres ; les contraintes admises sont `*`, une version exacte, `^`, `~` ou un comparateur simple. Les formes non prises en charge (préversions, plages composites, versions abrégées) sont refusées à la validation au lieu d'être acceptées puis résolues en `unsupported`.
 - [x] B4 — Ajouter les profils de ressources (minimal, recommandé, personnalisé) et estimer CPU/RAM/disque/stockage.
@@ -87,6 +89,8 @@ Faire passer ProxUI du pilotage d'infrastructure et de la préparation des opér
 - [ ] E1 — Créer un assistant de déploiement en étapes : application, version, cible, ressources, réseau, stockage, secrets et revue.
 - [ ] E2 — Présenter côte à côte état actuel, état désiré, différences et preuves de compatibilité.
 - [ ] E3 — Ajouter une vue de dépendances et un ordre de déploiement lisible.
+
+  **En cours dans la PR #363 :** graphe d'adjacence borné à 1 000 nœuds et 5 000 arêtes, affichage dans le dossier opérateur et export JSON/Markdown ; l'ordre de résolution complet reste disponible si le graphe est tronqué.
 - [ ] E4 — Suivre les jobs et reçus avec timeline, événements d'attention et état final vérifié.
 - [ ] E5 — Ajouter une vue multi-cibles et une planification par lots, avec limites de concurrence et arrêt sur erreur.
 - [ ] E6 — Fournir un historique d'audit et des exports de diagnostic pour chaque déploiement.
