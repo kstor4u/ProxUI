@@ -61,10 +61,9 @@ describe('application dependency resolver generated invariants', () => {
         const parentPosition = positions.get(`${entry.appId}@${entry.version}`)
         expect(parentPosition, `missing node at seed ${seed}`).toBeDefined()
         for (const dependency of entry.dependencies) {
-          const selectedVersion = first.selected[dependency.appId]
-          expect(selectedVersion, `missing selection at seed ${seed}`).toBeDefined()
-          expect(positions.get(`${dependency.appId}@${selectedVersion}`))
-            .toBeLessThan(parentPosition!)
+          const selectedKey = first.order.find((key) => key.startsWith(`${dependency.appId}@`))
+          expect(selectedKey, `missing selection at seed ${seed}`).toBeDefined()
+          expect(positions.get(selectedKey!)).toBeLessThan(parentPosition!)
         }
       }
       expect(first.order.at(-1)).toBe('generated-root@1.0.0')
