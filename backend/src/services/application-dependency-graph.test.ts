@@ -42,7 +42,7 @@ describe('application dependency graph', () => {
       appId: `leaf-${index}`, versionConstraint: '*',
     }))
     const catalog: ApplicationDependencyNode[] = Array.from({ length: 101 }, (_, index) => ({
-      appId: `node-${index}`, version: '1.0.0', dependencies: index < 100 ? dependencies : [],
+      appId: `node-${index}`, version: '1.0.0', dependencies,
     }))
     const selected = Object.fromEntries(catalog.map((node) => [node.appId, node.version]))
     const order = catalog.map((node) => `${node.appId}@${node.version}`)
