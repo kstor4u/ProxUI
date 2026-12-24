@@ -304,7 +304,11 @@ export function buildApplicationDeploymentPreview(input: ApplicationDeploymentPr
     catalogDigest: catalog.definitionDigest,
     policyDigest,
     parameterDigest,
-    integrationEvidenceDigest: createHash('sha256').update(JSON.stringify({ dns: input.dnsEvidence?.digest ?? null, tls: 'not-collected' }), 'utf8').digest('hex'),
+    integrationEvidenceDigest: createHash('sha256').update(JSON.stringify({ dns: input.dnsEvidence?.digest ?? null, tls: tlsRequirements.length === 0 ? 'not-required' : 'not-collected' }), 'utf8').digest('hex'),
+    integrationEvidence: {
+      dns: input.dnsEvidence ?? null,
+      tls: { state: tlsRequirements.length === 0 ? 'passed' as const : 'unknown' as const, observedAt: now.toISOString() },
+    },
     planDigest,
     generatedAt: now.toISOString(),
     expiresAt: expiresAt.toISOString(),
