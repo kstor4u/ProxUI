@@ -2,8 +2,8 @@ import { createHash } from 'node:crypto'
 import { z } from 'zod'
 
 const identifier = z.string().min(1).max(96).regex(/^[a-z0-9][a-z0-9.-]{0,95}$/)
-const version = z.string().min(1).max(128).regex(/^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$/).refine((value) => value.split('.').every((part) => Number.isSafeInteger(Number(part))), 'Version components must be safe integers')
-const versionConstraint = z.string().min(1).max(128).regex(/^(?:\\*|(?:\\^|~|>=|<=|>|<)?(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*))$/).refine((value) => value === '*' || value.replace(/^(?:\\^|~|>=|<=|>|<)/, '').split('.').every((part) => Number.isSafeInteger(Number(part))), 'Dependency version components must be safe integers')
+const version = z.string().min(1).max(128).regex(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/).refine((value) => value.split('.').every((part) => Number.isSafeInteger(Number(part))), 'Version components must be safe integers')
+const versionConstraint = z.string().min(1).max(128).regex(/^(?:\*|(?:\^|~|>=|<=|>|<)?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*))$/).refine((value) => value === '*' || value.replace(/^(?:\^|~|>=|<=|>|<)/, '').split('.').every((part) => Number.isSafeInteger(Number(part))), 'Dependency version components must be safe integers')
 const resourceProfile = z.object({
   vcpu: z.number().int().min(1).max(256),
   memoryMiB: z.number().int().min(128).max(1048576),
