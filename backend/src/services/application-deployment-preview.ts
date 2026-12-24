@@ -278,6 +278,7 @@ export function buildApplicationDeploymentPreview(input: ApplicationDeploymentPr
     target: { serverId: inventory.serverId, node: inventory.node, guestId: target.guestId },
     backupPolicy,
     dependencyResolution: dependencies ?? null,
+    dependencyGraph,
   }
   const planDigest = createHash('sha256').update(JSON.stringify(digestInput), 'utf8').digest('hex')
   const now = input.now ?? new Date()
