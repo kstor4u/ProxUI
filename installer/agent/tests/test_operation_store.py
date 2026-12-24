@@ -92,7 +92,9 @@ class OperationStoreTests(unittest.TestCase):
         accepted, created = self.store.accept(replacement, manifest_digest(replacement))
         self.assertTrue(created)
         self.assertEqual(accepted["status"], "accepted")
-        self.assertEqual(sum(self.store.get(m["operationId"])["status"] == "reconciliation_required" for m in [replacement]), 0)
+        with sqlite3.connect(self.path) as connection:
+            unresolved = connection.execute("SELECT COUNT(*) FROM lifecycle_operations WHERE status='reconciliation_required'").fetchone()[0]
+        self.assertEqual(unresolved, 128)
 
     def test_accept_is_idempotent_for_exact_manifest(self):
         first, created = self.store.accept(self.manifest, self.digest)
