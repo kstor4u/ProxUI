@@ -38,8 +38,8 @@ describe('versioned database migrations', () => {
     expect(createB).toHaveBeenCalledOnce()
     expect(createA.mock.invocationCallOrder[0]).toBeLessThan(createB.mock.invocationCallOrder[0])
     expect(collection.createIndex).toHaveBeenCalledWith({ id: 1 }, { unique: true, name: 'uniq_schema_migration_id' })
-    expect(records.size).toBe(2)
-    expect(ProxmoxMutation.createIndexes).toHaveBeenCalledOnce()
+    expect(records.size).toBe(3)
+    expect(ProxmoxMutation.createIndexes).toHaveBeenCalledTimes(2)
     expect([...records.values()][0].appliedAt).toBe(now)
 
     await runDatabaseMigrations({
@@ -49,7 +49,7 @@ describe('versioned database migrations', () => {
     })
     expect(createA).toHaveBeenCalledOnce()
     expect(createB).toHaveBeenCalledOnce()
-    expect(collection.insertOne).toHaveBeenCalledTimes(2)
+    expect(collection.insertOne).toHaveBeenCalledTimes(3)
     expect(ProxmoxMutation.createIndexes).toHaveBeenCalledOnce()
   })
 
@@ -63,6 +63,7 @@ describe('versioned database migrations', () => {
 
     expect(createIndexes).toHaveBeenCalledOnce()
     expect([...records.values()].map(record => record.id)).toContain('2026-12-24-001-proxmox-mutation-ledger-indexes')
+    expect([...records.values()].map(record => record.id)).toContain('2026-12-24-002-proxmox-mutation-reconciliation-index')
   })
 
   it('fails closed when an applied migration checksum changes', async () => {
