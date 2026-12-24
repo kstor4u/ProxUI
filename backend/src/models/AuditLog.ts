@@ -10,6 +10,7 @@ export type AuditAction =
   | 'proxmox.server.delete'
   | 'proxmox.server.test'
   | 'proxmox.mutation.reconcile'
+  | 'proxmox.mutation.intent'
   | 'proxmox.guest.start'
   | 'proxmox.guest.shutdown'
   | 'proxmox.guest.reboot'
