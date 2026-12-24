@@ -32,6 +32,8 @@ Faire passer ProxUI du pilotage d'infrastructure et de la préparation des opér
 - [ ] B1 — Définir un DSL déclaratif limité : ressources VM/CT, disques, interfaces, bridges, VLAN, ports et volumes.
 - [ ] B2 — Valider les paramètres avec JSON Schema/Zod, limites strictes, valeurs par défaut explicites et masquage des secrets.
 - [ ] B3 — Résoudre les dépendances en graphe acyclique, détecter cycles, dépendances manquantes et conflits de versions.
+
+  **Contrat déjà implémenté :** les versions de catalogue/templates sont limitées au format stable `MAJOR.MINOR.PATCH` avec composantes entières sûres ; les contraintes admises sont `*`, une version exacte, `^`, `~` ou un comparateur simple. Les formes non prises en charge (préversions, plages composites, versions abrégées) sont refusées à la validation au lieu d'être acceptées puis résolues en `unsupported`.
 - [ ] B4 — Ajouter les profils de ressources (minimal, recommandé, personnalisé) et estimer CPU/RAM/disque/stockage.
 - [ ] B5 — Gérer les secrets via références chiffrées et injection à l'exécution seulement ; jamais dans les plans, logs ou exports.
 - [ ] B6 — Ajouter des tests de fuzzing/validation des paramètres, du graphe et des limites de ressources.
