@@ -60,6 +60,7 @@ export type ApplicationDeploymentPreviewInput = {
   backupPolicyStatus?: 'compliant' | 'not_required' | 'non_compliant' | 'unknown'
   backupPolicyDigest?: string
   parameterDigest?: string
+  dnsEvidence?: { state: 'passed' | 'blocked' | 'unknown'; digest: string; observedAt: string }
   now?: Date
 }
 
@@ -235,12 +236,15 @@ export function buildApplicationDeploymentPreview(input: ApplicationDeploymentPr
   })
 
   const dnsRequirements = spec.integrations?.dns ?? []
+  const dnsEvidenceState = dnsRequirements.length === 0 ? 'passed' : input.dnsEvidence?.state ?? 'unknown'
+  if (input.dnsEvidence && !/^[a-f0-9]{64}$/.test(input.dnsEvidence.digest)) throw new Error('Invalid DNS evidence digest')
   checks.push({
     code: 'dns-evidence',
-    state: dnsRequirements.length === 0 ? 'passed' : 'unknown',
-    summary: dnsRequirements.length === 0
-      ? 'No DNS integration evidence is required.'
-      : 'DNS requirements are declared but no authoritative read-only evidence has been collected.',
+    state: dnsEvidenceState,
+    summary: dnsRequirements.length === 0 ? 'No DNS integration evidence is required.'
+      : dnsEvidenceState === 'passed' ? 'All declared DNS records match the authoritative read-only DNS answers.'
+        : dnsEvidenceState === 'blocked' ? 'One or more declared DNS records do not match authoritative DNS answers.'
+          : 'DNS requirements are declared but authoritative read-only evidence is unavailable.',
   })
   const tlsRequirements = spec.integrations?.tls ?? []
   checks.push({
@@ -259,6 +263,7 @@ export function buildApplicationDeploymentPreview(input: ApplicationDeploymentPr
     inventoryDigest: inventory.snapshotDigest,
     policyDigest,
     parameterDigest,
+    dnsEvidenceDigest: input.dnsEvidence?.digest ?? createHash('sha256').update('dns-evidence:not-collected', 'utf8').digest('hex'),
     resourceProfile: selectedProfile.profile,
     allocatedResources: allocation,
     target: { serverId: inventory.serverId, node: inventory.node, guestId: target.guestId },
@@ -299,6 +304,11 @@ export function buildApplicationDeploymentPreview(input: ApplicationDeploymentPr
     catalogDigest: catalog.definitionDigest,
     policyDigest,
     parameterDigest,
+    integrationEvidenceDigest: createHash('sha256').update(JSON.stringify({ dns: input.dnsEvidence?.digest ?? null, tls: tlsRequirements.length === 0 ? 'not-required' : 'not-collected' }), 'utf8').digest('hex'),
+    integrationEvidence: {
+      dns: input.dnsEvidence ?? null,
+      tls: { state: tlsRequirements.length === 0 ? 'passed' as const : 'unknown' as const, observedAt: now.toISOString() },
+    },
     planDigest,
     generatedAt: now.toISOString(),
     expiresAt: expiresAt.toISOString(),

@@ -49,7 +49,7 @@ Faire passer ProxUI du pilotage d'infrastructure et de la préparation des opér
 - [ ] C1 — Produire un plan déterministe lié à un snapshot d'inventaire, au digest du catalogue et à la version du modèle.
 - [ ] C2 — Vérifier capacité, quotas, stockage, bridges/VLAN, conflits d'ID, ports, DNS/TLS et dépendances.
 
-  **Garde DNS/TLS ajoutée :** les intégrations déclarées sans preuve de lecture seule restent `unknown` et bloquent l'état prêt pour revue. La collecte effective des preuves DNS/TLS reste à implémenter ; aucun contrôle réseau arbitraire n'est effectué.
+  **Preuves DNS/TLS :** les enregistrements DNS déclarés sont maintenant interrogés en lecture seule (A/AAAA/CNAME), avec concurrence maximale de 4, timeout DNS borné, résultats/TTL expurgés et digest lié au plan. Les divergences sont `blocked`, les erreurs transitoires `unknown`. Les requêtes DNS sont limitées aux noms du template de confiance et n'ouvrent aucune connexion vers les adresses résolues. La collecte TLS (chaîne, SAN, expiration et version négociée) reste à implémenter avec protection SSRF stricte ; elle demeure `unknown`.
 - [ ] C3 — Afficher les effets exacts, les risques, les préconditions, les sauvegardes requises et les étapes de rollback.
 - [ ] C4 — Invalider le plan si inventaire, politique, modèle, paramètres ou catalogue changent.
 - [ ] C5 — Ajouter une approbation admin compare-and-set, avec confirmation explicite des effets et audit.

@@ -9,6 +9,7 @@ import { decryptSecret } from './security/crypto.js'
 import { ProxmoxApiError, ProxmoxClient } from './proxmox/client.js'
 import { mapWithConcurrency } from './proxmox/overview.js'
 import { buildApplicationDeploymentPreview } from './application-deployment-preview.js'
+import { collectApplicationDnsEvidence } from './application-dns-evidence.js'
 import { persistApplicationDeploymentPreview } from './application-deployment-plans.js'
 import { buildHisBackupSnapshotDigest } from './his/backup-verification.js'
 import { validateApplicationTemplateParameters, type ApplicationTemplateSpec } from './application-template.js'
@@ -260,6 +261,11 @@ export async function createLiveApplicationDeploymentPreview(input: {
       ? 'rejected'
       : template.trustState === 'trusted' && catalogEntry.trustState === 'trusted' ? 'trusted' : 'unverified'
 
+    const dnsRequirements = (template.spec as ApplicationTemplateSpec).integrations?.dns ?? []
+    const dnsEvidence = trustState === 'trusted' && dnsRequirements.length > 0
+      ? await collectApplicationDnsEvidence(dnsRequirements, { now: input.now })
+      : undefined
+
     const backupPolicyEvaluation = await evaluateLiveBackupPolicy({
       client,
       ownerId: input.ownerId,
@@ -316,6 +322,7 @@ export async function createLiveApplicationDeploymentPreview(input: {
       backupPolicyStatus: backupPolicyEvaluation.status,
       backupPolicyDigest: backupPolicyEvaluation.digest,
       parameterDigest,
+      dnsEvidence,
       now: input.now,
     })
 
