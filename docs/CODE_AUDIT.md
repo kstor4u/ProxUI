@@ -167,7 +167,7 @@ Le rapport ci-dessus décrit l'état exact du commit audité `807db6194db27cffbb
 - Limites explicites sur les catalogues et graphes de dépendances pour prévenir les entrées excessives ou trop profondes : **corrigé et fusionné** dans la [PR #345](https://github.com/kstor4u/ProxUI/pull/345).
 - Validation renforcée des paramètres entiers et des ports déclarés : en cours de validation CI dans la [PR #346](https://github.com/kstor4u/ProxUI/pull/346).
 - La CI inclut désormais un job de build/test de `host-agent`.
-- `.gitignore` couvre `__pycache__/` et `*.py[cod]`. Cela empêche les nouveaux artefacts non suivis, mais ne prouve pas à lui seul que tous les anciens artefacts éventuellement déjà suivis ont été retirés.
+- `.gitignore` couvre `__pycache__/` et `*.py[cod]` ; l'arbre Git courant de `main` a également été vérifié : aucun fichier `__pycache__` ni `.pyc` n'est suivi.
 - La recommandation de migration PrimeVue doit être réévaluée séparément sur les dépendances actuellement verrouillées.
 
 **Conclusion de suivi :** les constats de sécurité prioritaires 1 à 3 et 6, ainsi que le contrôle d'audit préalable aux mutations Proxmox, sont corrigés dans le code examiné. Le point 5 est maintenant durci : les workflows vérifient les auteurs de leurs issues de suivi et le pilote IA ne dispatch aucune tâche automatiquement. Les changements #338, #339, #340, #341, #342, #344 et #345 sont désormais fusionnés dans `main`. La PR #346 complète les validations du DSL de déploiement et reste soumise à la CI.
