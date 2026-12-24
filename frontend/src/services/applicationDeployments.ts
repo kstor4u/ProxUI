@@ -17,6 +17,8 @@ export type ApplicationDeploymentPlan = {
     desired: {
       guestType: 'qemu' | 'lxc'
       architecture: string
+      resourceProfile: 'minimal' | 'recommended' | 'custom'
+      allocatedResources: { vcpu: number; memoryMiB: number; diskGiB: number }
       resources: { minimum: { vcpu: number; memoryMiB: number; diskGiB: number }; recommended: { vcpu: number; memoryMiB: number; diskGiB: number } }
       disk: { storageClass: string; sizeGiB: number }
       network: { bridge: string; vlanTag?: number; firewall: boolean }
@@ -85,10 +87,12 @@ export async function createApplicationDeploymentPreview(input: {
   node: string
   guestId: number
   parameters?: Record<string, unknown>
+  resourceProfile?: 'minimal' | 'recommended' | 'custom'
+  customResources?: { vcpu: number; memoryMiB: number; diskGiB: number }
 }) {
   const response = await api.post<{ plan: ApplicationDeploymentPlan; preview: ApplicationDeploymentPlan['preview']; reused: boolean }>(
     '/catalog/deployments/preview',
-    { ...input, idempotencyKey: crypto.randomUUID() },
+    { resourceProfile: input.resourceProfile ?? 'minimal', ...input, idempotencyKey: crypto.randomUUID() },
   )
   return response.data
 }
