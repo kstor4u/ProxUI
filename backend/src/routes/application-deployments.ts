@@ -26,7 +26,12 @@ const createPreviewSchema = z.object({
   node: z.string().regex(/^[A-Za-z0-9._-]{1,64}$/),
   guestId: z.number().int().min(100).max(999999999),
   parameters: z.record(z.string(), z.unknown()).optional(),
-}).strict().refine((value) => value.parameters === undefined
+  resourceProfile: z.enum(['minimal', 'recommended', 'custom']).default('minimal'),
+  customResources: z.object({ vcpu: z.number().int().min(1).max(256).refine(Number.isSafeInteger), memoryMiB: z.number().int().min(128).max(1048576).refine(Number.isSafeInteger), diskGiB: z.number().int().min(1).max(1048576).refine(Number.isSafeInteger) }).strict().optional(),
+}).strict().superRefine((value, ctx) => {
+  if (value.resourceProfile === 'custom' && value.customResources === undefined) ctx.addIssue({ code: 'custom', path: ['customResources'], message: 'Custom resources are required.' })
+  if (value.resourceProfile !== 'custom' && value.customResources !== undefined) ctx.addIssue({ code: 'custom', path: ['customResources'], message: 'Custom resources require the custom profile.' })
+}).refine((value) => value.parameters === undefined
   || (Object.keys(value.parameters).length <= 100 && JSON.stringify(value.parameters).length <= 16384), 'Parameter payload exceeds its bounds')
 
 applicationDeploymentsRouter.post('/preview', asyncHandler(async (req, res) => {
