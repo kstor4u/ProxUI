@@ -87,6 +87,8 @@ Faire passer ProxUI du pilotage d'infrastructure et de la préparation des opér
 ## V0.9-E — Expérience opérateur
 
 - [ ] E1 — Créer un assistant de déploiement en étapes : application, version, cible, ressources, réseau, stockage, secrets et revue.
+
+  **Formulaire de prévisualisation disponible :** les champs application/version/cible, ressources, réseau, stockage et paramètres sont déjà présents ; le véritable stepper multi-étapes et la navigation guidée restent à réaliser.
 - [x] E2 — Présenter côte à côte état actuel, état désiré, différences et preuves de compatibilité.
 
   **Implémentation intégrée :** état observé et état désiré, allocations, différences de ressources et contrôles de compatibilité sont présentés dans le dossier de revue ; les preuves DNS/TLS sont également exposées.
