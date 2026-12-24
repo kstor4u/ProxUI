@@ -91,4 +91,42 @@ describe('application dependency resolver generated invariants', () => {
       expect(result.selected).toEqual({})
     }
   })
+  it('fails closed for 96 generated dependency cycles of different lengths', () => {
+    for (let seed = 1; seed <= 96; seed += 1) {
+      const next = random(seed * 101)
+      const count = 2 + Math.floor(next() * 29)
+      const nodes: ApplicationDependencyNode[] = Array.from({ length: count }, (_, index) => ({
+        appId: `cycle-${seed}-${index}`,
+        version: '1.0.0',
+        dependencies: [{
+          appId: `cycle-${seed}-${(index + 1) % count}`,
+          versionConstraint: '*',
+        }],
+      }))
+      const result = resolveApplicationDependencies({
+        catalog: nodes,
+        root: { appId: nodes[0]!.appId, version: '1.0.0' },
+      })
+      expect(result.status, `cycle seed ${seed}`).toBe('cycle')
+      expect(result.order).toEqual([])
+      expect(result.selected).toEqual({})
+    }
+  })
+
+  it('fails closed for 128 generated missing-dependency references', () => {
+    for (let seed = 1; seed <= 128; seed += 1) {
+      const root: ApplicationDependencyNode = {
+        appId: `missing-root-${seed}`,
+        version: '1.0.0',
+        dependencies: [{ appId: `not-in-catalog-${seed}`, versionConstraint: '*' }],
+      }
+      const result = resolveApplicationDependencies({
+        catalog: [root],
+        root: { appId: root.appId, version: root.version },
+      })
+      expect(result.status, `missing dependency seed ${seed}`).toBe('missing')
+      expect(result.order).toEqual([])
+      expect(result.selected).toEqual({})
+    }
+  })
 })
