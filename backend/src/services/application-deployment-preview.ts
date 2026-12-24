@@ -173,15 +173,20 @@ export function buildApplicationDeploymentPreview(input: ApplicationDeploymentPr
   })
 
   const hostPorts = spec.ports.filter((port) => port.hostPort !== undefined)
+  const requestedHostPortKeys = hostPorts.map((port) => port.protocol + ':' + port.hostPort)
+  const hasInternalHostPortCollision = new Set(requestedHostPortKeys).size !== requestedHostPortKeys.length
+  const hasInventoryHostPortCollision = inventory.usedHostPorts !== undefined
+    && requestedHostPortKeys.some((key) => inventory.usedHostPorts!.includes(key))
   checks.push({
     code: 'ports',
-    state: !hostPorts.length ? 'passed'
-      : inventory.usedHostPorts === undefined ? 'unknown'
-        : hostPorts.some((port) => inventory.usedHostPorts!.includes(port.protocol + ':' + port.hostPort)) ? 'blocked' : 'passed',
-    summary: !hostPorts.length ? 'No host port mappings are requested.'
-      : inventory.usedHostPorts === undefined ? 'Host port usage inventory is unknown.'
-        : hostPorts.some((port) => inventory.usedHostPorts!.includes(port.protocol + ':' + port.hostPort))
-          ? 'One or more requested host ports are already in use.' : 'Requested host ports are available in the recorded inventory.',
+    state: hasInternalHostPortCollision || hasInventoryHostPortCollision ? 'blocked'
+      : !hostPorts.length ? 'passed'
+        : inventory.usedHostPorts === undefined ? 'unknown' : 'passed',
+    summary: hasInternalHostPortCollision ? 'The deployment requests the same host port more than once for the same protocol.'
+      : hasInventoryHostPortCollision ? 'One or more requested host ports are already in use.'
+        : !hostPorts.length ? 'No host port mappings are requested.'
+          : inventory.usedHostPorts === undefined ? 'Host port usage inventory is unknown.'
+            : 'Requested host ports are available in the recorded inventory.',
   })
 
   const dependencyCatalog = input.dependencyCatalog?.map((entry) =>
