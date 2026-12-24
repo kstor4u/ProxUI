@@ -211,6 +211,9 @@ export function buildApplicationDeploymentPreview(input: ApplicationDeploymentPr
   const dependencies = dependencyCatalog
     ? resolveApplicationDependencies({ catalog: dependencyCatalog, root: { appId: template.appId, version: template.appVersion } })
     : undefined
+  const dependencyGraph = dependencies?.status === 'resolved' && dependencyCatalog
+    ? buildApplicationDependencyGraph(dependencies, dependencyCatalog)
+    : { nodes: [], edges: [], truncated: false }
   checks.push({
     code: 'dependencies',
     state: !dependencies ? 'unknown' : dependencies.status === 'resolved' ? 'passed' : 'blocked',
@@ -322,6 +325,7 @@ export function buildApplicationDeploymentPreview(input: ApplicationDeploymentPr
     unknowns,
     readyForReview: blockers.length === 0 && unknowns.length === 0,
     dependencyOrder: dependencies?.status === 'resolved' ? dependencies.order : [],
+    dependencyGraph,
     effects: [
       'Create exactly one ' + spec.guestType + ' guest with ID ' + target.guestId + ' on ' + inventory.serverId + '/' + inventory.node + '.',
       'Assign ' + allocation.vcpu + ' vCPU and ' + allocation.memoryMiB + ' MiB memory using the ' + selectedProfile.profile + ' resource profile.',
