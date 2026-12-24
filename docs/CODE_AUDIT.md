@@ -160,8 +160,9 @@ Le rapport ci-dessus décrit l'état exact du commit audité `807db6194db27cffbb
 ### Points secondaires
 
 - Limitation de taille des réponses Proxmox et maintien du slot de concurrence pendant la lecture du body : **corrigé et fusionné** dans la [PR #338](https://github.com/kstor4u/ProxUI/pull/338) après validation de tous les jobs CI, y compris le smoke test Compose.
+- Propagation des erreurs locales de surcharge `503` dans la collecte de télémétrie optionnelle : **corrigé et fusionné** dans la [PR #339](https://github.com/kstor4u/ProxUI/pull/339).
 - La CI inclut désormais un job de build/test de `host-agent`.
 - `.gitignore` couvre `__pycache__/` et `*.py[cod]`. Cela empêche les nouveaux artefacts non suivis, mais ne prouve pas à lui seul que tous les anciens artefacts éventuellement déjà suivis ont été retirés.
 - La recommandation de migration PrimeVue doit être réévaluée séparément sur les dépendances actuellement verrouillées.
 
-**Conclusion de suivi :** les constats de sécurité prioritaires 1 à 3 et 6, ainsi que le contrôle d'audit préalable aux mutations Proxmox, sont corrigés dans le code examiné. Le point 5 est maintenant durci : les workflows vérifient les auteurs de leurs issues de suivi et le pilote IA ne dispatch aucune tâche automatiquement. Les changements #338 et #340 ne sont pas réputés intégrés tant qu'ils ne sont pas fusionnés.
+**Conclusion de suivi :** les constats de sécurité prioritaires 1 à 3 et 6, ainsi que le contrôle d'audit préalable aux mutations Proxmox, sont corrigés dans le code examiné. Le point 5 est maintenant durci : les workflows vérifient les auteurs de leurs issues de suivi et le pilote IA ne dispatch aucune tâche automatiquement. Les changements #338 (bail de concurrence conservé jusqu'à la consommation/annulation du body Proxmox), #339 (propagation des surcharges 503 depuis la télémétrie optionnelle) et #340 (contrôle de l'auteur des issues de suivi) sont désormais fusionnés dans `main`.
