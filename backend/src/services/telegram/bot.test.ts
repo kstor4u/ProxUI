@@ -30,7 +30,7 @@ describe('Telegram Proxmox mutation boundary', () => {
     expect(source).toContain('executeProxmoxMutation(')
     expect(source).toContain('idempotencyKey: randomBytes(32).toString(\'hex\')')
     expect(source).toContain('deletionPendingAt: null')
-    expect(source.match(/client\\.runGuestAction\\(/g)).toHaveLength(1)
+    expect(source.match(/client\.runGuestAction\(/g)).toHaveLength(1)
     expect(source.indexOf('executeProxmoxMutation(')).toBeLessThan(source.indexOf('client.runGuestAction('))
   })
 })
