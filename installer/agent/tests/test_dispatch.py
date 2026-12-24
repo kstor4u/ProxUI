@@ -383,7 +383,7 @@ class StaticExecutionBoundaryTests(unittest.TestCase):
 
     def test_dispatcher_and_fixed_wrappers_never_enable_shell_execution(self):
         agent_dir = Path(dispatch.__file__).resolve().parent
-        sources = [agent_dir / "dispatch.py", *sorted((agent_dir / "wrappers").glob("*.py"))]
+        sources = [*sorted(agent_dir.glob("*.py")), *sorted((agent_dir / "wrappers").glob("*.py"))]
         for source in sources:
             self.assert_source_has_safe_execution_boundary(source.read_text(encoding="utf-8"), source.name)
 
