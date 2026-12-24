@@ -14,7 +14,7 @@ import { ProxmoxTargetError, validateProxmoxBaseUrl } from '../services/proxmox/
 import { recordAuditEvent } from '../services/audit/record.js'
 import { requireProxmoxMutationGate } from '../services/proxmox/mutation-gate.js'
 import { collectNodeOverview, mapWithConcurrency, summarizeOverviewServer } from '../services/proxmox/overview.js'
-import { executeProxmoxMutation, getProxmoxMutationReceipt, ProxmoxIdempotencyError, recordProxmoxMutationReconciliation, type ProxmoxMutationReceipt } from '../services/proxmox/idempotency.js'
+import { executeProxmoxMutation, getProxmoxMutationReceipt, ProxmoxIdempotencyError, recordProxmoxMutationReconciliation, listUnknownProxmoxMutationReceipts, type ProxmoxMutationReceipt } from '../services/proxmox/idempotency.js'
 import type { AuditAction } from '../models/AuditLog.js'
 
 
@@ -322,6 +322,15 @@ proxmoxRouter.post('/servers/:id/guests/:node/:type/:vmid/actions', requireAdmin
   }
 }))
 
+
+proxmoxRouter.get('/servers/:id/mutations', requireAdmin, asyncHandler(async (req, res) => {
+  if (!isValidObjectId(req.params.id)) { res.status(400).json({ error: 'Identifiant serveur invalide.' }); return }
+  const limit = z.coerce.number().int().min(1).max(100).safeParse(req.query.limit ?? 50)
+  if (!limit.success) { res.status(400).json({ error: 'Limite de reçus invalide.' }); return }
+  const receipts = await listUnknownProxmoxMutationReceipts(String(req.session.userId), req.params.id, limit.data)
+  res.setHeader('Cache-Control', 'no-store')
+  res.json({ receipts })
+}))
 
 proxmoxRouter.get('/servers/:id/mutations/:operationId', asyncHandler(async (req, res) => {
   if (!isValidObjectId(req.params.id)) { res.status(400).json({ error: 'Identifiant serveur invalide.' }); return }
