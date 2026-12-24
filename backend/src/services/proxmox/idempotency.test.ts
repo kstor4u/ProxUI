@@ -316,7 +316,7 @@ describe('Proxmox mutation receipt reconciliation', () => {
 
     expect(result).toMatchObject({
       state: 'unknown',
-      reconciliation: { effectState: 'verified_complete', evidenceDigest: 'a'.repeat(64) },
+      reconciliation: { effectState: 'verified_complete', evidenceDigest: 'a'.repeat(64), reviewedBy: scope.ownerId },
     })
     expect(ProxmoxMutation.findOneAndUpdate).toHaveBeenCalledWith(
       { ownerId: scope.ownerId, serverId: scope.serverId, operationId: reconciled.operationId, state: 'unknown', 'reconciliation.effectState': null },
@@ -331,6 +331,12 @@ describe('Proxmox mutation receipt reconciliation', () => {
     })).rejects.toThrow()
     await expect(recordProxmoxMutationReconciliation(scope.ownerId, scope.serverId, 'op', scope.ownerId, {
       effectState: 'verified_no_effect', evidenceRef: 'https://evidence.example/1', evidenceDigest: 'bad',
+    })).rejects.toThrow()
+    await expect(recordProxmoxMutationReconciliation(scope.ownerId, scope.serverId, 'op', scope.ownerId, {
+      effectState: 'verified_no_effect', evidenceRef: 'https://user:secret@evidence.example/1', evidenceDigest: 'a'.repeat(64),
+    })).rejects.toThrow()
+    await expect(recordProxmoxMutationReconciliation(scope.ownerId, scope.serverId, 'op', scope.ownerId, {
+      effectState: 'verified_no_effect', evidenceRef: 'https://evidence.example/1?token=secret', evidenceDigest: 'a'.repeat(64),
     })).rejects.toThrow()
     expect(ProxmoxMutation.findOneAndUpdate).not.toHaveBeenCalled()
   })
