@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { evaluateApplicationCompatibility } from './application-compatibility.js'
 import { resolveApplicationDependencies, type ApplicationDependencyNode } from './application-dependencies.js'
+import { buildApplicationDependencyGraph } from './application-dependency-graph.js'
 import { resolveApplicationResourceProfile, type ApplicationResourceProfile, type ApplicationResourceAllocation } from './application-resource-profiles.js'
 
 type CheckState = 'passed' | 'blocked' | 'unknown'
