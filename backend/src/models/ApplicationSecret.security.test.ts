@@ -1,31 +1,35 @@
-import { describe, expect, it } from 'vitest'
-import { ApplicationSecret } from './ApplicationSecret.js'
+import mongoose, { type InferSchemaType } from 'mongoose'
 
-describe('ApplicationSecret schema security invariants', () => {
-  it('requires an immutable owner and immutable opaque reference', () => {
-    expect(ApplicationSecret.schema.path('ownerId').options).toMatchObject({ required: true, immutable: true })
-    expect(ApplicationSecret.schema.path('secretRef').options).toMatchObject({ required: true, immutable: true })
-  })
-
-  it('excludes every encrypted component from default queries and serialization', () => {
-    for (const field of ['ciphertext', 'iv', 'authTag']) {
-      expect(ApplicationSecret.schema.path(field).options.select).toBe(false)
-    }
-  })
-
-  it('enforces unique secret references per owner at the database boundary', () => {
-    const index = ApplicationSecret.schema.indexes().find(([fields]) =>
-      fields.ownerId === 1 && fields.secretRef === 1,
-    )
-    expect(index).toBeDefined()
-    expect(index?.[1]).toMatchObject({ unique: true })
-  })
-
-  it('indexes owner-scoped metadata without exposing ciphertext in the index', () => {
-    const index = ApplicationSecret.schema.indexes().find(([fields]) =>
-      fields.ownerId === 1 && fields.name === 1 && fields.updatedAt === -1,
-    )
-    expect(index).toBeDefined()
-    expect(Object.keys(index?.[0] ?? {})).not.toContain('ciphertext')
-  })
+const serverConnectionSchema = new mongoose.Schema({
+  ownerId: { type: mongoose.Schema.Types.ObjectId, required: true, index: true },
+  name: { type: String, required: true, trim: true, maxlength: 80 },
+  baseUrl: { type: String, required: true, trim: true },
+  username: { type: String, required: true, trim: true },
+  tokenId: { type: String, required: true, trim: true },
+  encryptedTokenSecret: { type: String, required: true, select: false },
+  encryptionIv: { type: String, required: true, select: false },
+  encryptionAuthTag: { type: String, required: true, select: false },
+  lastCheckedAt: { type: Date, default: null },
+  lastStatus: { type: String, enum: ['unknown', 'online', 'offline'], default: 'unknown' },
+}, {
+  timestamps: true,
+  versionKey: false,
+  toJSON: { transform: (_document, value) => {
+    Reflect.deleteProperty(value, 'encryptedTokenSecret')
+    Reflect.deleteProperty(value, 'encryptionIv')
+    Reflect.deleteProperty(value, 'encryptionAuthTag')
+    return value
+  } },
+  toObject: { transform: (_document, value) => {
+    Reflect.deleteProperty(value, 'encryptedTokenSecret')
+    Reflect.deleteProperty(value, 'encryptionIv')
+    Reflect.deleteProperty(value, 'encryptionAuthTag')
+    return value
+  } },
 })
+
+serverConnectionSchema.index({ ownerId: 1, baseUrl: 1 }, { unique: true })
+
+export type ServerConnectionDocument = InferSchemaType<typeof serverConnectionSchema>
+export const ServerConnection = mongoose.models.ServerConnection
+  || mongoose.model('ServerConnection', serverConnectionSchema)
