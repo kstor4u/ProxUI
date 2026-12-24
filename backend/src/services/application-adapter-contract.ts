@@ -9,7 +9,7 @@ export const applicationAdapterManifestSchema = z.object({
   version: semver,
   provider: z.literal('his'),
   mode: z.enum(['status-only', 'plan-only']),
-  capabilities: z.array(z.enum(['status', 'inspect', 'plan'])).min(1).max(3),
+  capabilities: z.array(z.enum(['status', 'inspect', 'plan', 'prepare', 'verify'])).min(1).max(5),
   target: z.object({
     serverId: z.string().min(1).max(128),
     guestType: z.enum(['qemu', 'lxc']),
@@ -41,12 +41,15 @@ export function buildHisPlanOnlyAdapterDescriptor(input: unknown) {
   return {
     ...manifest,
     capabilities: [...manifest.capabilities].sort(),
+    readOnlyCapabilities: [...manifest.capabilities].sort(),
     executionAvailable: false as const,
     mutatingCapabilities: [] as const,
     safety: {
       shellAccess: false as const,
       remoteCommandExecution: false as const,
       secretMaterialAccess: false as const,
+      prepareMutatesTarget: false as const,
+      verifyMutatesTarget: false as const,
       requiresHumanApprovalForFutureMutation: true as const,
     },
   }
