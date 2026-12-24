@@ -42,6 +42,8 @@ Faire passer ProxUI du pilotage d'infrastructure et de la préparation des opér
 - [ ] B5 — Gérer les secrets via références chiffrées et injection à l'exécution seulement ; jamais dans les plans, logs ou exports.
 - [ ] B6 — Ajouter des tests de fuzzing/validation des paramètres, du graphe et des limites de ressources.
 
+  **Couverture générée intégrée :** 160 catalogues DAG reproductibles testent l'ordre topologique et l'indépendance à l'ordre d'entrée ; 400 jeux de paramètres testent les bornes, la normalisation et les références de secrets malformées. Une campagne de fuzzing à mutations continues reste à ajouter.
+
 **Sortie B :** une définition d'application décrit ce qui doit exister, sans embarquer de commandes arbitraires.
 
 ## V0.9-C — Prévisualisation de déploiement
@@ -49,7 +51,7 @@ Faire passer ProxUI du pilotage d'infrastructure et de la préparation des opér
 - [ ] C1 — Produire un plan déterministe lié à un snapshot d'inventaire, au digest du catalogue et à la version du modèle.
 - [ ] C2 — Vérifier capacité, quotas, stockage, bridges/VLAN, conflits d'ID, ports, DNS/TLS et dépendances.
 
-  **Preuves DNS/TLS :** les enregistrements DNS déclarés sont maintenant interrogés en lecture seule (A/AAAA/CNAME), avec concurrence maximale de 4, timeout DNS borné, résultats/TTL expurgés et digest lié au plan. Les divergences sont `blocked`, les erreurs transitoires `unknown`. Les requêtes DNS sont limitées aux noms du template de confiance et n'ouvrent aucune connexion vers les adresses résolues. La collecte TLS (chaîne, SAN, expiration et version négociée) reste à implémenter avec protection SSRF stricte ; elle demeure `unknown`.
+  **Preuves DNS/TLS :** les enregistrements DNS déclarés sont maintenant interrogés en lecture seule via le résolveur récursif configuré (A/AAAA/CNAME), avec concurrence maximale de 4, timeout DNS borné, résultats/TTL expurgés et digest lié au plan. Les divergences sont `blocked`, les erreurs transitoires `unknown`. Les requêtes DNS sont limitées aux noms du template de confiance et n'ouvrent aucune connexion vers les adresses résolues. Les preuves TLS sont maintenant collectées par handshake strictement borné sur le port 443 : les réponses DNS sont résolues puis épinglées à une IP publique littérale (une IP déterministe échantillonnée par hostname), les plages privées/réservées et réponses mixtes sont bloquées, SNI/hostname, chaîne système, expiration et version minimale sont vérifiés. Aucun HTTP, redirection, proxy ou port arbitraire n'est utilisé ; les endpoints multi-IP peuvent nécessiter une vérification complémentaire.
 - [ ] C3 — Afficher les effets exacts, les risques, les préconditions, les sauvegardes requises et les étapes de rollback.
 - [ ] C4 — Invalider le plan si inventaire, politique, modèle, paramètres ou catalogue changent.
 - [ ] C5 — Ajouter une approbation admin compare-and-set, avec confirmation explicite des effets et audit.

@@ -116,7 +116,7 @@ describe('application deployment preview', () => {
     expect(second.planDigest).not.toBe(first.planDigest)
   })
 
-  it('shows DNS and TLS requirements without claiming to provision or validate them', () => {
+  it('shows DNS and TLS requirements without provisioning them', () => {
     const value = input()
     value.template.spec.integrations = {
       dns: [{ hostname: 'paperless.example.com', recordType: 'A', target: '192.0.2.10' }],
@@ -126,11 +126,11 @@ describe('application deployment preview', () => {
     expect(result.effects).toContain('DNS requirement: A paperless.example.com -> 192.0.2.10 (not provisioned).')
     expect(result.effects).toContain('TLS requirement: paperless.example.com via externally-managed with minimum TLSv1.3 (not provisioned).')
     expect(result.risks.some((risk) => risk.includes('authoritative zone'))).toBe(true)
-    expect(result.risks.some((risk) => risk.includes('certificate chain'))).toBe(true)
+    expect(result.risks.some((risk) => risk.includes('TLS evidence is a point-in-time read-only handshake'))).toBe(true)
     expect(result.executionAvailable).toBe(false)
   })
 
-  it('accepts DNS requirements only when digest-bound authoritative evidence passes', () => {
+  it('accepts DNS requirements only when digest-bound recursive resolver evidence passes', () => {
     const value = input()
     value.template.spec.integrations = { dns: [{ hostname: 'paperless.example.com', recordType: 'A', target: '192.0.2.10' }], tls: [] }
     value.dnsEvidence = { state: 'passed', digest: 'f'.repeat(64), observedAt: '2026-12-22T12:00:00.000Z' }
@@ -142,6 +142,19 @@ describe('application deployment preview', () => {
     value.dnsEvidence = { state: 'blocked', digest: 'e'.repeat(64), observedAt: '2026-12-22T12:00:00.000Z' }
     const blocked = buildApplicationDeploymentPreview(value)
     expect(blocked.blockers).toContain('dns-evidence')
+    expect(blocked.planDigest).not.toBe(passed.planDigest)
+  })
+
+  it('binds successful TLS evidence to the plan and blocks certificate or protocol failures', () => {
+    const value = input()
+    value.template.spec.integrations = { dns: [], tls: [{ hostname: 'paperless.example.com', mode: 'existing', minimumVersion: 'TLSv1.3' }] }
+    value.tlsEvidence = { state: 'passed', digest: 'f'.repeat(64), observedAt: '2026-12-22T12:00:00.000Z', records: [] }
+    const passed = buildApplicationDeploymentPreview(value)
+    expect(passed.checks.find((check) => check.code === 'tls-evidence')?.state).toBe('passed')
+    expect(passed.unknowns).not.toContain('tls-evidence')
+    value.tlsEvidence = { state: 'blocked', digest: 'e'.repeat(64), observedAt: '2026-12-22T12:00:00.000Z', records: [] }
+    const blocked = buildApplicationDeploymentPreview(value)
+    expect(blocked.blockers).toContain('tls-evidence')
     expect(blocked.planDigest).not.toBe(passed.planDigest)
   })
 
@@ -164,8 +177,8 @@ describe('application deployment preview', () => {
     expect(result.effects).toContain('Create exactly one lxc guest with ID 204 on server-1/pve-1.')
     expect(result.effects).toContain('Allocate 20 GiB on ssd and mount it at /srv/data.')
     expect(result.effects).toContain('Declare TCP guest port 8000 mapped to host port 18000; no port is reserved.')
-    expect(result.risks.some((risk) => risk.includes('DNS declarations'))).toBe(true)
-    expect(result.risks.some((risk) => risk.includes('TLS declarations'))).toBe(true)
+    expect(result.risks.some((risk) => risk.includes('DNS evidence is a point-in-time recursive-resolver lookup'))).toBe(true)
+    expect(result.risks.some((risk) => risk.includes('TLS evidence is a point-in-time read-only handshake'))).toBe(true)
     expect(result.risks.some((risk) => risk.includes('quota'))).toBe(true)
     expect(result.rollback.some((step) => step.includes('ambiguous effect'))).toBe(true)
     expect(result.rollback.some((step) => step.includes('Never delete persistent data volumes'))).toBe(true)

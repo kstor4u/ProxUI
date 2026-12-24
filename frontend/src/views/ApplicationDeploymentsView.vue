@@ -146,6 +146,10 @@ function statusLabel(status: ApplicationDeploymentPlan['status']) {
   return t(({ preview: 'Prévisualisation fraîche', blocked: 'Bloquée', invalidated: 'Invalidée', expired: 'Expirée', approved: 'Approuvée', revoked: 'Approbation révoquée' })[status])
 }
 
+function integrationCheckState(code: 'dns-evidence' | 'tls-evidence') {
+  return selected.value?.preview.checks.find((check) => check.code === code)?.state ?? 'unknown'
+}
+
 async function createPreview() {
   creating.value = true
   error.value = ''
@@ -373,6 +377,28 @@ onMounted(async () => { await Promise.all([load(), loadOptions()]) })
           </div>
           <div v-if="selected.preview.desired.ports.length" class="desired-list"><strong>{{ t("Ports déclarés") }}</strong><span v-for="port in selected.preview.desired.ports" :key="port.name">{{ port.name }} · {{ port.protocol }} {{ port.guestPort }}<span v-if="port.hostPort"> → {{ port.hostPort }}</span></span></div>
           <div v-if="selected.preview.desired.volumes.length" class="desired-list"><strong>{{ t("Volumes déclarés") }}</strong><span v-for="volume in selected.preview.desired.volumes" :key="volume.name">{{ volume.name }} · {{ volume.storageClass }} · {{ volume.sizeGiB }} GiB · {{ volume.mountPath }}</span></div>
+        </section>
+        <section v-if="selected.preview.integrationEvidence" class="integration-evidence">
+          <h3>{{ t('Preuves d’intégration DNS / TLS') }}</h3>
+          <div class="state-grid">
+            <article>
+              <strong>{{ t('DNS') }} · {{ t(integrationCheckState('dns-evidence')) }}</strong>
+              <p v-if="!selected.preview.integrationEvidence.dns?.records.length" class="muted">{{ t('Aucune preuve DNS enregistrée.') }}</p>
+              <small v-for="record in selected.preview.integrationEvidence.dns?.records ?? []" :key="record.hostname + ':' + record.recordType">
+                {{ record.hostname }} · {{ record.recordType }} · {{ t(record.state) }} · {{ record.observedValues.join(', ') || t('Aucune réponse') }} · TTL {{ record.minimumTtlSeconds ?? '—' }} s
+              </small>
+              <small v-if="selected.preview.integrationEvidence.dns?.observedAt">{{ t('Observé le') }} {{ new Date(selected.preview.integrationEvidence.dns.observedAt).toLocaleString() }}</small>
+            </article>
+            <article>
+              <strong>{{ t('TLS') }} · {{ t(integrationCheckState('tls-evidence')) }}</strong>
+              <p v-if="!selected.preview.integrationEvidence.tls.records.length" class="muted">{{ t('Aucune preuve TLS enregistrée.') }}</p>
+              <small v-for="record in selected.preview.integrationEvidence.tls.records" :key="record.hostname + ':' + (record.address ?? 'none')">
+                {{ record.hostname }} · {{ t(record.state) }} · {{ record.address ?? t('Adresse inconnue') }} · {{ record.protocol ?? t('Protocole inconnu') }} · {{ t('Certificat jusqu’au') }} {{ record.validTo ?? '—' }} · {{ t(record.reason) }}
+              </small>
+              <small>{{ t('Observé le') }} {{ new Date(selected.preview.integrationEvidence.tls.observedAt).toLocaleString() }}</small>
+            </article>
+          </div>
+          <p class="muted">{{ t('Ces contrôles sont des observations ponctuelles en lecture seule. Les endpoints multi-IP peuvent nécessiter des vérifications complémentaires.') }}</p>
         </section>
         <div class="export-actions">
           <button class="text-button" type="button" @click="download('json')">{{ t('Exporter JSON') }}</button>
