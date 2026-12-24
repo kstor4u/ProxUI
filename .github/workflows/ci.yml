@@ -204,6 +204,17 @@ jobs:
         working-directory: frontend
         run: npm audit --omit=dev --audit-level=high
 
+      - name: Setup Node.js for host-agent audit
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.12.0
+          cache: npm
+          cache-dependency-path: host-agent/package-lock.json
+
+      - name: Audit host-agent production dependencies
+        working-directory: host-agent
+        run: npm audit --omit=dev --audit-level=high
+
   containers:
     name: Container images - build and compose validation
     runs-on: ubuntu-latest
