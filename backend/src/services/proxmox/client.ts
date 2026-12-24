@@ -99,14 +99,16 @@ async function readBoundedProxmoxJson<T>(response: Response): Promise<T> {
   const reader = response.body.getReader()
   const chunks: Uint8Array[] = []
   let total = 0
+  let oversized = false
   try {
     while (true) {
       const part = await reader.read()
       if (part.done) break
       total += part.value.byteLength
       if (total > MAX_PROXMOX_RESPONSE_BYTES) {
+        oversized = true
         await reader.cancel().catch(() => undefined)
-        throw new ProxmoxApiError('Réponse Proxmox trop volumineuse.')
+        break
       }
       chunks.push(part.value)
     }
@@ -115,6 +117,8 @@ async function readBoundedProxmoxJson<T>(response: Response): Promise<T> {
     if (error instanceof ProxmoxApiError) throw error
     throw new ProxmoxApiError('Réponse JSON Proxmox invalide.')
   }
+
+  if (oversized) throw new ProxmoxApiError('Réponse Proxmox trop volumineuse.')
 
   const bytes = new Uint8Array(total)
   let offset = 0
@@ -190,7 +194,8 @@ export class ProxmoxClient {
     let payload: { data?: T }
     try {
       payload = await readBoundedProxmoxJson<{ data?: T }>(response)
-    } catch {
+    } catch (error) {
+      if (error instanceof ProxmoxApiError) throw error
       throw new ProxmoxApiError('Réponse JSON Proxmox invalide.')
     }
     if (payload.data === undefined) {
@@ -227,7 +232,10 @@ export class ProxmoxClient {
     }
     let payload: { data?: T }
     try { payload = await readBoundedProxmoxJson<{ data?: T }>(response) }
-    catch { throw new ProxmoxApiError('Réponse JSON Proxmox invalide.') }
+    catch (error) {
+      if (error instanceof ProxmoxApiError) throw error
+      throw new ProxmoxApiError('Réponse JSON Proxmox invalide.')
+    }
     if (payload.data === undefined) throw new ProxmoxApiError('La réponse Proxmox ne contient pas de données.')
     return payload.data
   }
@@ -384,7 +392,10 @@ export class ProxmoxClient {
     }
     let payload: { data?: string }
     try { payload = await readBoundedProxmoxJson<{ data?: string }>(response) }
-    catch { throw new ProxmoxApiError('Réponse JSON Proxmox invalide.') }
+    catch (error) {
+      if (error instanceof ProxmoxApiError) throw error
+      throw new ProxmoxApiError('Réponse JSON Proxmox invalide.')
+    }
     if (typeof payload.data !== 'string') throw new ProxmoxApiError('La réponse Proxmox ne contient pas de données.')
     return payload.data
   }
