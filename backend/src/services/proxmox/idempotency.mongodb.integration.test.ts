@@ -108,16 +108,20 @@ mongoDescribe('Proxmox mutation ledger against a MongoDB replica set', () => {
     })
 
     try {
+      let timeout: ReturnType<typeof setTimeout> | undefined
       await Promise.race([
         accepted,
-        new Promise<never>((_, reject) => setTimeout(() => reject(new Error('Upstream did not receive the mutation')), 15_000)),
-      ])
+        new Promise<never>((_, reject) => {
+          timeout = setTimeout(() => reject(new Error('Upstream did not receive the mutation')), 15_000)
+        }),
+      ]).finally(() => { if (timeout) clearTimeout(timeout) })
       expect(acceptedRequests).toBe(1)
-      worker.kill('SIGKILL')
-      await new Promise<void>((resolve, reject) => {
+      const exited = new Promise<void>((resolve, reject) => {
         worker.once('exit', (code, signal) => signal === 'SIGKILL' ? resolve() : reject(new Error('Worker exited unexpectedly: ' + code + '/' + signal)))
         worker.once('error', reject)
       })
+      worker.kill('SIGKILL')
+      await exited
       await expect(reserveProxmoxMutation(scope, 'transport-crash-after-accept-0001', { action: 'start' }))
         .resolves.toMatchObject({ kind: 'in_progress', receipt: { state: 'dispatching' } })
       expect(acceptedRequests).toBe(1)
