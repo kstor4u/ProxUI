@@ -36,7 +36,7 @@ jobs:
           conclusion="$(jq -r '.conclusion // "none"' <<< "$latest_run")"
           run_sha="$(jq -r '.head_sha // "none"' <<< "$latest_run")"
           state="${commit_sha}|${run_id}|${run_status}|${conclusion}|${run_sha}"
-          issue_number="$(gh issue list --repo "$GH_REPO" --state all --search '"ProxUI main branch monitor" in:title' --json number --jq '.[0].number // empty')"
+          issue_number="$(gh issue list --repo "$GH_REPO" --state all --search '"ProxUI main branch monitor" in:title' --json number,author,body --jq '[.[] | select(.author.login == "github-actions[bot]" and (.body | contains("<!-- proxos-watch-state:")))] | .[0].number // empty')"
           if [[ -z "$issue_number" ]]; then
             body="$(printf '%s\n\n%s\n' 'Suivi automatique de la branche main et de son CI.' "<!-- proxos-watch-state:${state} -->")"
             gh api --method POST "repos/${GH_REPO}/issues" -f title="ProxUI main branch monitor" -f body="$body" >/dev/null
