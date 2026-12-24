@@ -40,6 +40,8 @@ describe('deployment plan exports', () => {
     expect(result.desired.resourceProfile).toBe('recommended')
     expect(result.desired.allocatedResources).toEqual({ vcpu: 2, memoryMiB: 1024, diskGiB: 16 })
     expect(result.integrationEvidenceDigest).toBe('2'.repeat(64))
+    expect(result.integrationEvidence.dns).toBeNull()
+    expect(result.integrationEvidence.tls.state).toBe('passed')
     expect(result).not.toHaveProperty('ownerId')
     expect(result).not.toHaveProperty('freshness')
   })
@@ -50,6 +52,8 @@ describe('deployment plan exports', () => {
     expect(result).toContain('## Checks')
     expect(result).toContain('Resource profile: recommended')
     expect(result).toContain('Allocated resources: 2 vCPU, 1024 MiB RAM, 16 GiB disk')
+    expect(result).toContain('## Integration evidence')
+    expect(result).toContain('TLS: passed')
     expect(result).toContain('This is a review artifact only')
   })
 
