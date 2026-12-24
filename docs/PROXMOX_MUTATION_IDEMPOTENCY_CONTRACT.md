@@ -81,7 +81,7 @@ This is not yet a release-complete guarantee. Unit fault-injection tests now cov
 
 ## Operator receipt reconciliation
 
-An administrator can attach a one-time reconciliation record to an `unknown` receipt using the owner-scoped reconciliation endpoint. The record requires an HTTPS evidence reference and a SHA-256 digest of the evidence, optionally with a bounded note. The update is compare-and-set: only an unresolved `unknown` receipt without an existing decision can be annotated, and a second decision is rejected.
+An administrator can list owner/server-scoped `unknown` receipts (bounded to 100 per request) and attach a one-time reconciliation record to an individual receipt using the owner-scoped reconciliation endpoint. A dedicated versioned startup migration creates the unresolved-receipt lookup index. The record requires an HTTPS evidence reference and a SHA-256 digest of the evidence, optionally with a bounded note. The update is compare-and-set: only an unresolved `unknown` receipt without an existing decision can be annotated, and a second decision is rejected.
 
 The reconciliation record captures the effect assessment (`verified_complete` or `verified_no_effect`), evidence reference/digest, reviewer identity and timestamp. It is included in the owner-scoped receipt response and an audit event records the operation ID, assessment and digest. Evidence content is not copied into MongoDB or audit logs.
 
