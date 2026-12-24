@@ -21,7 +21,7 @@ const limit = 30
 const loading = ref(false)
 const error = ref('')
 const selected = ref<ApplicationCatalogEntry | null>(null)
-const categories = computed(() => [...new Set(entries.value.flatMap((entry) => entry.categories))].sort())
+const categories = ref<string[]>([])
 
 async function load() {
   loading.value = true
@@ -32,6 +32,7 @@ async function load() {
       trustState: trustState.value || undefined, limit, offset: offset.value,
     })
     entries.value = result.entries
+    categories.value = result.categories
     const templateResult = await api.get<{ templates: typeof templates.value }>('/catalog/templates', { params: { limit: 100, offset: 0 } })
     templates.value = templateResult.data.templates
     total.value = result.total
