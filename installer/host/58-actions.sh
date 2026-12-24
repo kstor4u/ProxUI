@@ -373,16 +373,18 @@ telegram_totp_show() {
     local uri
     uri="$(python3 /usr/local/lib/homelab/totp.py uri /etc/homelab/totp.secret "$(hostname -s)" Homelab)"
 
-    echo
-    echo "=== Double authentification des actions Telegram ==="
-    echo "Ajoute ce secret dans une application d'authentification (Aegis, Google Authenticator, 2FAS...) :"
-    echo "  Secret : $(cat /etc/homelab/totp.secret)   (base32, 6 chiffres, 30 s)"
-    echo "  URI    : ${uri}"
-    if command -v qrencode >/dev/null 2>&1 || apt-get install -y qrencode >/dev/null 2>&1; then
-        qrencode -t ansiutf8 "$uri" || true
-    fi
-    echo "Ne le stocke PAS dans Telegram ni dans un fichier synchronisé avec lui. Régénérer : ./install.sh --run telegram_totp_reset"
-    echo
+    local delivery_dir="/root/.homelab" delivery_file="/root/.homelab/telegram-totp.txt" delivery_tmp
+    install -d -m 700 "$delivery_dir"
+    delivery_tmp="$(mktemp "${delivery_file}.XXXXXX")"
+    {
+        printf 'Secret: %s\\n' "$(cat /etc/homelab/totp.secret)"
+        printf 'URI: %s\\n' "$uri"
+        printf 'Algorithm: SHA1\\nDigits: 6\\nPeriod: 30 seconds\\n'
+    } > "$delivery_tmp"
+    chmod 600 "$delivery_tmp"
+    mv -f "$delivery_tmp" "$delivery_file"
+    info "Configuration TOTP enregistrée dans ${delivery_file} (root uniquement) ; le secret et l'URI ne sont pas affichés ni journalisés."
+    info "Ne copie pas ce fichier vers Telegram ni vers un espace synchronisé. Régénérer : ./install.sh --run telegram_totp_reset"
 }
 
 # ./install.sh --run telegram_totp_reset : nouveau secret (l'ancien code cesse de fonctionner)
