@@ -7,20 +7,23 @@ const manifest = () => ({
   version: '1.0.0',
   provider: 'his',
   mode: 'plan-only',
-  capabilities: ['plan', 'status', 'inspect'],
+  capabilities: ['plan', 'status', 'inspect', 'prepare', 'verify'],
   target: { serverId: 'server-1', guestType: 'lxc', guestId: 114 },
 })
 
 describe('HIS plan-only adapter contract', () => {
   it('normalizes a target-bound, non-mutating capability declaration', () => {
     const result = buildHisPlanOnlyAdapterDescriptor(manifest())
-    expect(result.capabilities).toEqual(['inspect', 'plan', 'status'])
+    expect(result.capabilities).toEqual(['inspect', 'plan', 'prepare', 'status', 'verify'])
+    expect(result.readOnlyCapabilities).toEqual(['inspect', 'plan', 'prepare', 'status', 'verify'])
     expect(result.executionAvailable).toBe(false)
     expect(result.mutatingCapabilities).toEqual([])
     expect(result.safety).toEqual({
       shellAccess: false,
       remoteCommandExecution: false,
       secretMaterialAccess: false,
+      prepareMutatesTarget: false,
+      verifyMutatesTarget: false,
       requiresHumanApprovalForFutureMutation: true,
     })
   })
@@ -30,12 +33,16 @@ describe('HIS plan-only adapter contract', () => {
       ...manifest(), mode: 'status-only', capabilities: ['status'],
     })
     expect(result.capabilities).toEqual(['status'])
+    expect(result.readOnlyCapabilities).toEqual(['status'])
     expect(result.executionAvailable).toBe(false)
   })
 
   it('rejects mutating or arbitrary capabilities and unknown command fields', () => {
     expect(() => buildHisPlanOnlyAdapterDescriptor({
       ...manifest(), capabilities: ['status', 'apply'],
+    })).toThrow()
+    expect(() => buildHisPlanOnlyAdapterDescriptor({
+      ...manifest(), capabilities: ['status', 'rollback'],
     })).toThrow()
     expect(() => buildHisPlanOnlyAdapterDescriptor({
       ...manifest(), command: 'anything',
