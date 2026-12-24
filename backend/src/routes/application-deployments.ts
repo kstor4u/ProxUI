@@ -10,6 +10,7 @@ import { approveApplicationDeploymentPlan, revokeApplicationDeploymentPlanApprov
 import { listApplicationDeploymentPlanEvents } from '../services/application-deployment-plan-events.js'
 import { recordAuditEvent } from '../services/audit/record.js'
 import { mapWithConcurrency } from '../services/proxmox/overview.js'
+import { findApplicationDeploymentBatchConflicts } from '../services/application-deployment-batch.js'
 import {
   getApplicationDeploymentPlan,
   listApplicationDeploymentPlans,
@@ -80,6 +81,11 @@ applicationDeploymentsRouter.post('/batch-preview', asyncHandler(async (req, res
   if (!req.session.userId) { res.status(401).json({ error: 'Authentification requise.' }); return }
   const parsed = batchPreviewSchema.safeParse(req.body)
   if (!parsed.success) { res.status(400).json({ error: 'Lot de prévisualisations invalide.' }); return }
+  const conflicts = findApplicationDeploymentBatchConflicts(parsed.data.items)
+  if (conflicts.length) {
+    res.status(409).json({ error: 'Le lot contient des cibles ou clés d’idempotence en double.', conflicts })
+    return
+  }
   let stopScheduling = false
   const results = await mapWithConcurrency(parsed.data.items, 2, async (item, index) => {
     if (stopScheduling) return { index, guestId: item.guestId, node: item.node, status: 'skipped' as const, error: 'Non lancé après un échec précédent.' }
