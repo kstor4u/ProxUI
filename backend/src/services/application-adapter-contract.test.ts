@@ -61,6 +61,12 @@ describe('HIS plan-only adapter contract', () => {
     })).toThrow()
   })
 
+  it('requires plan capability before prepare or verify can be declared', () => {
+    expect(() => buildHisPlanOnlyAdapterDescriptor({
+      ...manifest(), capabilities: ['status', 'prepare', 'verify'],
+    })).toThrow()
+  })
+
   it('rejects status-only manifests that claim planning capability', () => {
     expect(() => buildHisPlanOnlyAdapterDescriptor({
       ...manifest(), mode: 'status-only',
