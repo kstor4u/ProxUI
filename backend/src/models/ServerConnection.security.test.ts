@@ -12,6 +12,15 @@ describe('ServerConnection credential schema security', () => {
     }
   })
 
+  it('redacts encrypted token components from JSON and object serialization even when selected', () => {
+    const document = new ServerConnection({ ownerId: '507f1f77bcf86cd799439011', name: 'PVE', baseUrl: 'https://192.0.2.10:8006', username: 'proxui@pve', tokenId: 'proxui-token', encryptedTokenSecret: 'ciphertext-secret', encryptionIv: 'iv-secret', encryptionAuthTag: 'tag-secret' })
+    for (const serialized of [document.toJSON(), document.toObject()]) {
+      expect(serialized).not.toHaveProperty('encryptedTokenSecret')
+      expect(serialized).not.toHaveProperty('encryptionIv')
+      expect(serialized).not.toHaveProperty('encryptionAuthTag')
+    }
+  })
+
   it('enforces unique server endpoints per owner', () => {
     const index = ServerConnection.schema.indexes().find(([fields]) =>
       fields.ownerId === 1 && fields.baseUrl === 1,

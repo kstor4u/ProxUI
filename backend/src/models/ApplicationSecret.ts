@@ -8,7 +8,22 @@ const applicationSecretSchema = new mongoose.Schema({
   iv: { type: String, required: true, select: false },
   authTag: { type: String, required: true, select: false },
   revokedAt: { type: Date, default: null },
-}, { timestamps: true, versionKey: false })
+}, {
+  timestamps: true,
+  versionKey: false,
+  toJSON: { transform: (_document, value) => {
+    Reflect.deleteProperty(value, 'ciphertext')
+    Reflect.deleteProperty(value, 'iv')
+    Reflect.deleteProperty(value, 'authTag')
+    return value
+  } },
+  toObject: { transform: (_document, value) => {
+    Reflect.deleteProperty(value, 'ciphertext')
+    Reflect.deleteProperty(value, 'iv')
+    Reflect.deleteProperty(value, 'authTag')
+    return value
+  } },
+})
 
 applicationSecretSchema.index({ ownerId: 1, secretRef: 1 }, { unique: true })
 applicationSecretSchema.index({ ownerId: 1, name: 1, updatedAt: -1 })

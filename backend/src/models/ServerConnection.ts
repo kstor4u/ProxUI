@@ -11,7 +11,22 @@ const serverConnectionSchema = new mongoose.Schema({
   encryptionAuthTag: { type: String, required: true, select: false },
   lastCheckedAt: { type: Date, default: null },
   lastStatus: { type: String, enum: ['unknown', 'online', 'offline'], default: 'unknown' },
-}, { timestamps: true, versionKey: false })
+}, {
+  timestamps: true,
+  versionKey: false,
+  toJSON: { transform: (_document, value) => {
+    Reflect.deleteProperty(value, 'encryptedTokenSecret')
+    Reflect.deleteProperty(value, 'encryptionIv')
+    Reflect.deleteProperty(value, 'encryptionAuthTag')
+    return value
+  } },
+  toObject: { transform: (_document, value) => {
+    Reflect.deleteProperty(value, 'encryptedTokenSecret')
+    Reflect.deleteProperty(value, 'encryptionIv')
+    Reflect.deleteProperty(value, 'encryptionAuthTag')
+    return value
+  } },
+})
 
 serverConnectionSchema.index({ ownerId: 1, baseUrl: 1 }, { unique: true })
 
