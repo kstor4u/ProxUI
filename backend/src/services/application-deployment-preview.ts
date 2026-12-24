@@ -254,8 +254,8 @@ export function buildApplicationDeploymentPreview(input: ApplicationDeploymentPr
     code: 'tls-evidence',
     state: tlsEvidenceState,
     summary: tlsRequirements.length === 0 ? 'No TLS integration evidence is required.'
-      : tlsEvidenceState === 'passed' ? 'All declared TLS endpoints have a trusted, hostname-matched certificate and meet the minimum protocol.'
-        : tlsEvidenceState === 'blocked' ? 'One or more declared TLS endpoints have an invalid certificate or do not meet the minimum protocol.'
+      : tlsEvidenceState === 'passed' ? 'All sampled public TLS endpoints have a trusted, hostname-matched certificate and meet the minimum protocol.'
+        : tlsEvidenceState === 'blocked' ? 'One or more TLS endpoints resolve to a non-public address, have an invalid certificate or do not meet the minimum protocol.'
           : 'TLS requirements are declared but read-only certificate evidence is unavailable.',
   })
 
