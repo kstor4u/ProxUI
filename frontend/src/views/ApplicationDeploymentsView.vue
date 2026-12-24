@@ -35,6 +35,16 @@ const templates = ref<TemplateOption[]>([])
 const selectedTemplate = computed(() => templates.value.find((item) => item.templateId + '@' + item.appVersion === templateSelection.value))
 const parameterValues = ref<Record<string, string | number | boolean>>({})
 const parameterErrors = computed(() => validateApplicationTemplateParameters(selectedTemplate.value?.spec.parameters ?? [], parameterValues.value))
+const customResourceErrors = computed(() => {
+  if (resourceProfile.value !== 'custom' || !selectedTemplate.value) return []
+  const minimum = selectedTemplate.value.spec.resources.minimum
+  const values = customResources.value
+  const errors: string[] = []
+  if (!Number.isSafeInteger(values.vcpu) || values.vcpu < minimum.vcpu || values.vcpu > 256) errors.push(t('vCPU doit respecter le minimum déclaré et la limite de 256.'))
+  if (!Number.isSafeInteger(values.memoryMiB) || values.memoryMiB < minimum.memoryMiB || values.memoryMiB > 1048576) errors.push(t('La mémoire doit respecter le minimum déclaré et la limite globale.'))
+  if (!Number.isSafeInteger(values.diskGiB) || values.diskGiB < minimum.diskGiB || values.diskGiB > 1048576) errors.push(t('Le disque doit respecter le minimum déclaré et la limite globale.'))
+  return errors
+})
 function parameterErrorMessage(key: string) {
   const code = parameterErrors.value.find((item) => item.key === key)?.code
   if (!code) return ''
@@ -269,6 +279,7 @@ onMounted(async () => { await Promise.all([load(), loadOptions()]) })
           <small>{{ t('Minimum déclaré') }}: {{ selectedTemplate.spec.resources.minimum.vcpu }} vCPU · {{ selectedTemplate.spec.resources.minimum.memoryMiB }} MiB · {{ selectedTemplate.spec.resources.minimum.diskGiB }} GiB</small>
           <small>{{ t('Recommandé') }}: {{ selectedTemplate.spec.resources.recommended.vcpu }} vCPU · {{ selectedTemplate.spec.resources.recommended.memoryMiB }} MiB · {{ selectedTemplate.spec.resources.recommended.diskGiB }} GiB</small>
         </div>
+        <div v-if="customResourceErrors.length" class="parameter-error" role="alert"><p v-for="message in customResourceErrors" :key="message">{{ message }}</p></div>
         <div v-if="resourceProfile === 'custom'" class="resource-custom-fields">
           <label>{{ t('vCPU') }}<input v-model.number="customResources.vcpu" type="number" min="1" max="256" step="1" required /></label>
           <label>{{ t('Mémoire (MiB)') }}<input v-model.number="customResources.memoryMiB" type="number" min="128" max="1048576" step="1" required /></label>
@@ -289,7 +300,7 @@ onMounted(async () => { await Promise.all([load(), loadOptions()]) })
             <small v-if="parameterErrorMessage(parameter.key)" class="parameter-error" role="alert">{{ parameterErrorMessage(parameter.key) }}</small>
           </label>
         </div>
-        <button class="primary-button" type="submit" :disabled="creating || parameterErrors.length > 0">{{ t(creating ? 'Collecte en cours…' : 'Créer la prévisualisation') }}</button>
+        <button class="primary-button" type="submit" :disabled="creating || parameterErrors.length > 0 || customResourceErrors.length > 0">{{ t(creating ? 'Collecte en cours…' : 'Créer la prévisualisation') }}</button>
       </form>
       <div v-if="batchResults.length" class="batch-results">
         <h3>{{ t('Résultats du lot') }}</h3>
