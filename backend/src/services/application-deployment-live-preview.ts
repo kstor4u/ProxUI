@@ -262,7 +262,7 @@ export async function createLiveApplicationDeploymentPreview(input: {
       : template.trustState === 'trusted' && catalogEntry.trustState === 'trusted' ? 'trusted' : 'unverified'
 
     const dnsRequirements = (template.spec as ApplicationTemplateSpec).integrations?.dns ?? []
-    const dnsEvidence = trustState === 'trusted'
+    const dnsEvidence = trustState === 'trusted' && dnsRequirements.length > 0
       ? await collectApplicationDnsEvidence(dnsRequirements, { now: input.now })
       : undefined
 
