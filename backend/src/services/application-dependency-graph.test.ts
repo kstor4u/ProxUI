@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildApplicationDependencyGraph } from './application-dependency-graph.js'
-import type { ApplicationDependencyNode } from './application-dependencies.js'
+import { resolveApplicationDependencies, type ApplicationDependencyNode } from './application-dependencies.js'
 
 describe('application dependency graph', () => {
   it('builds deterministic root-to-dependency edges in resolved order', () => {
@@ -29,9 +29,12 @@ describe('application dependency graph', () => {
   })
 
   it('returns an empty graph for unresolved dependencies', () => {
-    expect(buildApplicationDependencyGraph({
-      status: 'cycle', order: [], selected: {}, issue: 'cycle',
-    }, [])).toEqual({ nodes: [], edges: [], truncated: false })
+    const catalog: ApplicationDependencyNode[] = [
+      { appId: 'cycle-a', version: '1.0.0', dependencies: [{ appId: 'cycle-b', versionConstraint: '*' }] },
+      { appId: 'cycle-b', version: '1.0.0', dependencies: [{ appId: 'cycle-a', versionConstraint: '*' }] },
+    ]
+    const resolution = resolveApplicationDependencies({ catalog, root: { appId: 'cycle-a', version: '1.0.0' } })
+    expect(buildApplicationDependencyGraph(resolution, catalog)).toEqual({ nodes: [], edges: [], truncated: false })
   })
 
   it('caps graph edges and reports truncation for oversized resolved graphs', () => {
