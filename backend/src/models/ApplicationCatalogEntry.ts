@@ -1,9 +1,9 @@
 import mongoose, { type InferSchemaType } from 'mongoose'
 
 const resourceProfileSchema = new mongoose.Schema({
-  vcpu: { type: Number, required: true, min: 1, max: 256 },
-  memoryMiB: { type: Number, required: true, min: 128, max: 1048576 },
-  diskGiB: { type: Number, required: true, min: 1, max: 1048576 },
+  vcpu: { type: Number, required: true, min: 1, max: 256, immutable: true },
+  memoryMiB: { type: Number, required: true, min: 128, max: 1048576, immutable: true },
+  diskGiB: { type: Number, required: true, min: 1, max: 1048576, immutable: true },
 }, { _id: false })
 
 const catalogSignatureSchema = new mongoose.Schema({
@@ -18,31 +18,31 @@ const applicationCatalogEntrySchema = new mongoose.Schema({
   schemaVersion: { type: Number, required: true, enum: [1], immutable: true },
   appId: { type: String, required: true, maxlength: 96, match: /^[a-z0-9][a-z0-9.-]{0,95}$/, immutable: true },
   version: { type: String, required: true, maxlength: 128, match: /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/, immutable: true },
-  displayName: { type: String, required: true, minlength: 1, maxlength: 120 },
-  publisher: { type: String, required: true, minlength: 1, maxlength: 120 },
-  license: { type: String, required: true, minlength: 1, maxlength: 64 },
-  categories: [{ type: String, maxlength: 48 }],
-  architectures: [{ type: String, enum: ['amd64', 'arm64'] }],
-  guestTypes: [{ type: String, enum: ['qemu', 'lxc'] }],
+  displayName: { type: String, required: true, minlength: 1, maxlength: 120, immutable: true },
+  publisher: { type: String, required: true, minlength: 1, maxlength: 120, immutable: true },
+  license: { type: String, required: true, minlength: 1, maxlength: 64, immutable: true },
+  categories: { type: [{ type: String, maxlength: 48 }], immutable: true },
+  architectures: { type: [{ type: String, enum: ['amd64', 'arm64'] }], immutable: true },
+  guestTypes: { type: [{ type: String, enum: ['qemu', 'lxc'] }], immutable: true },
   resources: {
     minimum: { type: resourceProfileSchema, required: true },
     recommended: { type: resourceProfileSchema, required: true },
   },
   compatibility: {
-    minProxmoxVersion: { type: String, maxlength: 32, match: /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/ },
-    maxProxmoxVersionExclusive: { type: String, maxlength: 32, match: /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/ },
-    requiredStorageTypes: [{ type: String, maxlength: 64 }],
-    requiredBridges: [{ type: String, maxlength: 64 }],
+    minProxmoxVersion: { type: String, maxlength: 32, immutable: true, match: /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/ },
+    maxProxmoxVersionExclusive: { type: String, maxlength: 32, immutable: true, match: /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/ },
+    requiredStorageTypes: { type: [{ type: String, maxlength: 64 }], immutable: true },
+    requiredBridges: { type: [{ type: String, maxlength: 64 }], immutable: true },
   },
   dependencies: [{
     appId: { type: String, required: true, maxlength: 96, match: /^[a-z0-9][a-z0-9.-]{0,95}$/ },
-    versionConstraint: { type: String, required: true, maxlength: 128, match: /^(?:\*|(?:\^|~|>=|<=|>|<)?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*))$/ },
+    versionConstraint: { type: String, required: true, maxlength: 128, immutable: true, match: /^(?:\*|(?:\^|~|>=|<=|>|<)?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*))$/ },
   }],
-  documentationUrl: { type: String, required: true, maxlength: 2048 },
+  documentationUrl: { type: String, required: true, maxlength: 2048, immutable: true },
   source: {
-    kind: { type: String, enum: ['his-manifest', 'github-release', 'oci-image', 'apt-package', 'local'], required: true },
-    locator: { type: String, required: true, maxlength: 200 },
-    digest: { type: String, required: true, match: /^[a-f0-9]{64}$/ },
+    kind: { type: String, enum: ['his-manifest', 'github-release', 'oci-image', 'apt-package', 'local'], required: true, immutable: true },
+    locator: { type: String, required: true, maxlength: 200, immutable: true },
+    digest: { type: String, required: true, match: /^[a-f0-9]{64}$/, immutable: true },
   },
   definitionDigest: { type: String, required: true, match: /^[a-f0-9]{64}$/, immutable: true },
   signature: { type: catalogSignatureSchema, required: false },
