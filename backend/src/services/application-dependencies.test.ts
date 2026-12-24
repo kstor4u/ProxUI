@@ -80,6 +80,41 @@ describe('application dependency resolver', () => {
     }
   })
 
+  it('bounds untrusted catalog size, dependency fan-out and graph depth', () => {
+    const oversizedCatalog: ApplicationDependencyNode[] = Array.from({ length: 1001 }, (_, index) => ({
+      appId: 'app-' + index,
+      version: '1.0.0',
+      dependencies: [],
+    }))
+    expect(resolveApplicationDependencies({
+      catalog: oversizedCatalog,
+      root: { appId: 'app-0', version: '1.0.0' },
+    })).toMatchObject({ status: 'unsupported', order: [], selected: {} })
+
+    const excessiveFanOut: ApplicationDependencyNode[] = [{
+      appId: 'root',
+      version: '1.0.0',
+      dependencies: Array.from({ length: 51 }, (_, index) => ({
+        appId: 'dep-' + index,
+        versionConstraint: '*',
+      })),
+    }]
+    expect(resolveApplicationDependencies({
+      catalog: excessiveFanOut,
+      root: { appId: 'root', version: '1.0.0' },
+    })).toMatchObject({ status: 'unsupported', order: [], selected: {} })
+
+    const deepGraph: ApplicationDependencyNode[] = Array.from({ length: 102 }, (_, index) => ({
+      appId: 'node-' + index,
+      version: '1.0.0',
+      dependencies: index === 101 ? [] : [{ appId: 'node-' + (index + 1), versionConstraint: '*' }],
+    }))
+    expect(resolveApplicationDependencies({
+      catalog: deepGraph,
+      root: { appId: 'node-0', version: '1.0.0' },
+    })).toMatchObject({ status: 'unsupported', order: [], selected: {} })
+  })
+
   it('produces an identical dependency resolution for every catalog permutation', () => {
     const entries = catalog()
     const permutations = (items: ApplicationDependencyNode[]): ApplicationDependencyNode[][] => {
