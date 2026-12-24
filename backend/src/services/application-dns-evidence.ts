@@ -62,14 +62,14 @@ async function collectOne(
     let ttls: number[] = []
     if (requirement.recordType === 'A') {
       const answers = await resolver.resolve4(requirement.hostname, { ttl: true })
-      values = answers.map((answer) => answer.address)
-      ttls = answers.map((answer) => answer.ttl).filter((ttl) => Number.isSafeInteger(ttl) && ttl >= 0)
+      values = answers.slice(0, 16).map((answer) => answer.address)
+      ttls = answers.slice(0, 16).map((answer) => answer.ttl).filter((ttl) => Number.isSafeInteger(ttl) && ttl >= 0)
     } else if (requirement.recordType === 'AAAA') {
       const answers = await resolver.resolve6(requirement.hostname, { ttl: true })
-      values = answers.map((answer) => answer.address)
-      ttls = answers.map((answer) => answer.ttl).filter((ttl) => Number.isSafeInteger(ttl) && ttl >= 0)
+      values = answers.slice(0, 16).map((answer) => answer.address)
+      ttls = answers.slice(0, 16).map((answer) => answer.ttl).filter((ttl) => Number.isSafeInteger(ttl) && ttl >= 0)
     } else {
-      values = await resolver.resolveCname(requirement.hostname)
+      values = (await resolver.resolveCname(requirement.hostname)).slice(0, 16)
     }
     const normalized = [...new Set(values.map((value) => normalizeValue(value, requirement.recordType)))].sort().slice(0, 16)
     const expected = normalizeValue(requirement.target, requirement.recordType)
