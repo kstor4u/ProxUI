@@ -36,7 +36,7 @@ const preview = () => ({
     ports: [], volumes: [], backupPolicy: { required: false },
   },
   observed: { proxmoxVersion: '8.3', architecture: 'amd64', availableVcpu: 8, availableMemoryMiB: 8192, storageClasses: [], bridges: [{ name: 'vmbr0' }], guestIdAvailable: true, backupPolicyStatus: 'not_required' },
-  inventoryDigest: 'c'.repeat(64), catalogDigest: 'b'.repeat(64), policyDigest: 'd'.repeat(64), parameterDigest: '1'.repeat(64), integrationEvidenceDigest: '2'.repeat(64), integrationEvidence: { dns: null, tls: { state: 'passed' as const, observedAt: now.toISOString() } },
+  inventoryDigest: 'c'.repeat(64), catalogDigest: 'b'.repeat(64), policyDigest: 'd'.repeat(64), parameterDigest: '1'.repeat(64), integrationEvidenceDigest: '2'.repeat(64), integrationEvidence: { dns: null, tls: { state: 'passed' as const, observedAt: now.toISOString(), digest: null, records: [] } },
   planDigest: 'e'.repeat(64), generatedAt: now.toISOString(), expiresAt: '2026-12-22T12:05:00.000Z',
   checks: [{ code: 'cpu', state: 'passed' as const, summary: 'CPU available' }],
   blockers: [], unknowns: [], readyForReview: true,
