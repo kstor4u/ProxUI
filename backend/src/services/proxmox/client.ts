@@ -73,6 +73,10 @@ class BoundedRequestSemaphore {
     return new Promise((resolve) => this.queue.push(resolve))
   }
 
+  async acquireForRequest(): Promise<() => void> {
+    return this.acquire()
+  }
+
   async run<T>(operation: () => Promise<T>): Promise<T> {
     const release = await this.acquire()
     try {
@@ -85,59 +89,94 @@ class BoundedRequestSemaphore {
 
 const MAX_PROXMOX_RESPONSE_BYTES = 8 * 1024 * 1024
 
+const proxmoxResponseLeases = new WeakMap<Response, () => void>()
+
+function releaseProxmoxResponseLease(response: Response): void {
+  const release = proxmoxResponseLeases.get(response)
+  if (!release) return
+  proxmoxResponseLeases.delete(response)
+  release()
+}
+
 async function readBoundedProxmoxJson<T>(response: Response): Promise<T> {
-  const contentLength = response.headers.get('content-length')
-  if (contentLength !== null) {
-    if (!/^[0-9]+$/.test(contentLength)) throw new ProxmoxApiError('Taille de réponse Proxmox invalide.')
-    if (Number(contentLength) > MAX_PROXMOX_RESPONSE_BYTES) {
-      await response.body?.cancel().catch(() => undefined)
-      throw new ProxmoxApiError('Réponse Proxmox trop volumineuse.')
-    }
-  }
-  if (!response.body) throw new ProxmoxApiError('Réponse JSON Proxmox invalide.')
-
-  const reader = response.body.getReader()
-  const chunks: Uint8Array[] = []
-  let total = 0
-  let oversized = false
   try {
-    while (true) {
-      const part = await reader.read()
-      if (part.done) break
-      total += part.value.byteLength
-      if (total > MAX_PROXMOX_RESPONSE_BYTES) {
-        oversized = true
-        await reader.cancel().catch(() => undefined)
-        break
+    const contentLength = response.headers.get('content-length')
+    if (contentLength !== null) {
+      if (!/^[0-9]+$/.test(contentLength)) {
+        await response.body?.cancel().catch(() => undefined)
+        throw new ProxmoxApiError('Taille de réponse Proxmox invalide.')
       }
-      chunks.push(part.value)
+      if (Number(contentLength) > MAX_PROXMOX_RESPONSE_BYTES) {
+        await response.body?.cancel().catch(() => undefined)
+        throw new ProxmoxApiError('Réponse Proxmox trop volumineuse.')
+      }
     }
-  } catch (error) {
-    await reader.cancel().catch(() => undefined)
-    if (error instanceof ProxmoxApiError) throw error
-    throw new ProxmoxApiError('Réponse JSON Proxmox invalide.')
-  }
+    if (!response.body) throw new ProxmoxApiError('Réponse JSON Proxmox invalide.')
 
-  if (oversized) throw new ProxmoxApiError('Réponse Proxmox trop volumineuse.')
+    const reader = response.body.getReader()
+    const chunks: Uint8Array[] = []
+    let total = 0
+    let oversized = false
+    try {
+      while (true) {
+        const part = await reader.read()
+        if (part.done) break
+        total += part.value.byteLength
+        if (total > MAX_PROXMOX_RESPONSE_BYTES) {
+          oversized = true
+          await reader.cancel().catch(() => undefined)
+          break
+        }
+        chunks.push(part.value)
+      }
+    } catch (error) {
+      await reader.cancel().catch(() => undefined)
+      if (error instanceof ProxmoxApiError) throw error
+      throw new ProxmoxApiError('Réponse JSON Proxmox invalide.')
+    }
 
-  const bytes = new Uint8Array(total)
-  let offset = 0
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset)
-    offset += chunk.byteLength
-  }
-  try {
-    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)) as T
-  } catch {
-    throw new ProxmoxApiError('Réponse JSON Proxmox invalide.')
+    if (oversized) throw new ProxmoxApiError('Réponse Proxmox trop volumineuse.')
+
+    const bytes = new Uint8Array(total)
+    let offset = 0
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset)
+      offset += chunk.byteLength
+    }
+    try {
+      return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)) as T
+    } catch {
+      throw new ProxmoxApiError('Réponse JSON Proxmox invalide.')
+    }
+  } finally {
+    releaseProxmoxResponseLease(response)
   }
 }
 
 const proxmoxRequestSemaphore = new BoundedRequestSemaphore(32, 128)
 
 async function boundedProxmoxRequest(request: FetchLike, input: RequestInfo | URL, init: RequestInit, timeoutMs: number): Promise<Response> {
-  // Start the network deadline only after a queue slot is acquired.
-  return proxmoxRequestSemaphore.run(() => request(input, { ...init, signal: AbortSignal.timeout(timeoutMs) }))
+  const release = await proxmoxRequestSemaphore.acquireForRequest()
+  let released = false
+  const releaseOnce = () => {
+    if (released) return
+    released = true
+    release()
+  }
+  try {
+    const response = await request(input, { ...init, signal: AbortSignal.timeout(timeoutMs) })
+    if (!response.body || !response.ok) {
+      await response.body?.cancel().catch(() => undefined)
+      releaseOnce()
+      return new Response(null, { status: response.status, statusText: response.statusText, headers: response.headers })
+    }
+    // The JSON reader or a body-discarding mutation releases this lease when done.
+    proxmoxResponseLeases.set(response, releaseOnce)
+    return response
+  } catch (error) {
+    releaseOnce()
+    throw error
+  }
 }
 
 export class ProxmoxClient {
@@ -262,6 +301,8 @@ export class ProxmoxClient {
       if (response.status === 401 || response.status === 403) throw new ProxmoxApiError('Authentification refusée ou permissions API insuffisantes.', response.status)
       throw new ProxmoxApiError(`Erreur renvoyée par Proxmox (HTTP ${response.status}).`, response.status)
     }
+    // PUT callers do not need a response payload; discard it and release the request lease.
+    try { await response.body?.cancel().catch(() => undefined) } finally { releaseProxmoxResponseLease(response) }
   }
 
   updateGuestConfig(node: string, guestType: ProxmoxGuestType, vmid: number, config: { name?: string; hostname?: string; cores?: number; memory?: number; onboot?: boolean }): Promise<void> {
