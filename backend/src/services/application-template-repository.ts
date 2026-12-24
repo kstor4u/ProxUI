@@ -50,7 +50,7 @@ export async function decideApplicationDeploymentTemplateTrust(input: {
 }) {
   if (!Types.ObjectId.isValid(input.ownerId)
     || !/^[a-z0-9][a-z0-9.-]{0,95}$/.test(input.templateId)
-    || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(input.appVersion)
+    || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(input.appVersion)
     || !/^[a-f0-9]{64}$/.test(input.specDigest)
     || !['trust', 'reject'].includes(input.decision)) throw new Error('Invalid template trust decision')
   return ApplicationDeploymentTemplate.findOneAndUpdate({
