@@ -45,7 +45,7 @@ class TotpAtomicityTests(unittest.TestCase):
         source = SHELL_SOURCE.read_text(encoding='utf-8')
         self.assertIn('exec 9>"${LOCK}.guard"', source)
         self.assertIn('flock -x 9', source)
-        self.assertIn('lock_tmp="${LOCK}.tmp.$"', source)
+        self.assertIn('lock_tmp="$(mktemp "${LOCK}.tmp.XXXXXX")"', source)
         self.assertIn('mv -f "$lock_tmp" "$LOCK"', source)
 
     def test_installer_embeds_the_same_atomic_totp_implementation(self):
