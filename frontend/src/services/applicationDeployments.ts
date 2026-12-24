@@ -50,6 +50,7 @@ export type ApplicationDeploymentPlan = {
     readyForReview: boolean
     checks: Array<{ code: string; state: 'passed' | 'blocked' | 'unknown'; summary: string }>
     dependencyOrder: string[]
+    dependencyGraph?: { nodes: string[]; edges: Array<{ from: string; to: string }>; truncated: boolean }
     blockers: string[]
     unknowns: string[]
     effects: string[]
