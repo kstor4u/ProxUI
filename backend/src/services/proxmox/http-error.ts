@@ -13,3 +13,17 @@ export function proxmoxRouteErrorStatus(error: unknown): number {
 export function isProxmoxOverload(error: unknown): boolean {
   return proxmoxRouteErrorStatus(error) === 503
 }
+
+/** Keep optional telemetry best-effort without hiding local overload protection. */
+export async function collectOptionalProxmoxData<T>(
+  operation: Promise<T>,
+  fallback: T,
+  fallbackMessage: string,
+): Promise<{ data: T; error?: string }> {
+  try {
+    return { data: await operation }
+  } catch (error) {
+    if (isProxmoxOverload(error)) throw error
+    return { data: fallback, error: error instanceof ProxmoxApiError ? error.message : fallbackMessage }
+  }
+}
