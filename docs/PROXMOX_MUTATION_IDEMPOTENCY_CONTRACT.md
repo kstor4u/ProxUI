@@ -58,6 +58,8 @@ The current policy is deliberately **no automatic TTL expiry**. A receipt and it
 
 A database restore can roll the ledger back behind the actual Proxmox state. After any restore, point-in-time recovery or migration rollback where receipt continuity cannot be proven, all Proxmox mutation routes must remain disabled until receipts and Proxmox task/guest state have been reconciled. Restoring an older ledger must never be treated as permission to resend an operation. The release-candidate restore drill must verify this fail-closed behavior.
 
+The backend enforces an operator-controlled lock with `PROXMOX_MUTATIONS_DISABLED=true`. It blocks POST/PUT/PATCH/DELETE guest routes across lifecycle, configuration, creation, snapshots, backups and restore with HTTP 423 and `Cache-Control: no-store`; read-only GET/HEAD/OPTIONS routes remain available. Set the lock before a restore and leave it enabled until reconciliation is signed off, then restart with the value set to `false`.
+
 ## Required verification before enabling retries
 
 1. Concurrent duplicate requests reserve exactly one operation and cause at most one upstream dispatch.
