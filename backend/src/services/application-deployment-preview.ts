@@ -234,6 +234,23 @@ export function buildApplicationDeploymentPreview(input: ApplicationDeploymentPr
           : 'Backup policy compliance is unknown.',
   })
 
+  const dnsRequirements = spec.integrations?.dns ?? []
+  checks.push({
+    code: 'dns-evidence',
+    state: dnsRequirements.length === 0 ? 'passed' : 'unknown',
+    summary: dnsRequirements.length === 0
+      ? 'No DNS integration evidence is required.'
+      : 'DNS requirements are declared but no authoritative read-only evidence has been collected.',
+  })
+  const tlsRequirements = spec.integrations?.tls ?? []
+  checks.push({
+    code: 'tls-evidence',
+    state: tlsRequirements.length === 0 ? 'passed' : 'unknown',
+    summary: tlsRequirements.length === 0
+      ? 'No TLS integration evidence is required.'
+      : 'TLS requirements are declared but certificate and protocol evidence has not been verified.',
+  })
+
   const blockers = checks.filter((check) => check.state === 'blocked').map((check) => check.code)
   const unknowns = checks.filter((check) => check.state === 'unknown').map((check) => check.code)
   const digestInput = {
