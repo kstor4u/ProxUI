@@ -89,7 +89,17 @@ class BoundedRequestSemaphore {
 
 const MAX_PROXMOX_RESPONSE_BYTES = 8 * 1024 * 1024
 
+const proxmoxResponseLeases = new WeakMap<Response, () => void>()
+
+function releaseProxmoxResponseLease(response: Response): void {
+  const release = proxmoxResponseLeases.get(response)
+  if (!release) return
+  proxmoxResponseLeases.delete(response)
+  release()
+}
+
 async function readBoundedProxmoxJson<T>(response: Response): Promise<T> {
+  try {
   const contentLength = response.headers.get('content-length')
   if (contentLength !== null) {
     if (!/^[0-9]+$/.test(contentLength)) {
@@ -137,13 +147,14 @@ async function readBoundedProxmoxJson<T>(response: Response): Promise<T> {
     return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)) as T
   } catch {
     throw new ProxmoxApiError('Réponse JSON Proxmox invalide.')
+  }  } finally {
+    releaseProxmoxResponseLease(response)
   }
 }
 
 const proxmoxRequestSemaphore = new BoundedRequestSemaphore(32, 128)
 
 async function boundedProxmoxRequest(request: FetchLike, input: RequestInfo | URL, init: RequestInit, timeoutMs: number): Promise<Response> {
-  // Keep the slot and deadline alive until the response body has been consumed or cancelled.
   const release = await proxmoxRequestSemaphore.acquireForRequest()
   let released = false
   const releaseOnce = () => {
@@ -158,25 +169,9 @@ async function boundedProxmoxRequest(request: FetchLike, input: RequestInfo | UR
       releaseOnce()
       return new Response(null, { status: response.status, statusText: response.statusText, headers: response.headers })
     }
-    const reader = response.body.getReader()
-    const body = new ReadableStream<Uint8Array>({
-      async pull(controller) {
-        try {
-          const part = await reader.read()
-          if (part.done) {
-            controller.close()
-            releaseOnce()
-          } else controller.enqueue(part.value)
-        } catch (error) {
-          releaseOnce()
-          controller.error(error)
-        }
-      },
-      async cancel(reason) {
-        try { await reader.cancel(reason) } finally { releaseOnce() }
-      },
-    })
-    return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers })
+    // The JSON reader or a body-discarding mutation releases this lease when done.
+    proxmoxResponseLeases.set(response, releaseOnce)
+    return response
   } catch (error) {
     releaseOnce()
     throw error
@@ -305,8 +300,8 @@ export class ProxmoxClient {
       if (response.status === 401 || response.status === 403) throw new ProxmoxApiError('Authentification refusée ou permissions API insuffisantes.', response.status)
       throw new ProxmoxApiError(`Erreur renvoyée par Proxmox (HTTP ${response.status}).`, response.status)
     }
-    // PUT callers do not need a response payload; cancel it to release the request lease.
-    await response.body?.cancel().catch(() => undefined)
+    // PUT callers do not need a response payload; discard it and release the request lease.
+    try { await response.body?.cancel().catch(() => undefined) } finally { releaseProxmoxResponseLease(response) }
   }
 
   updateGuestConfig(node: string, guestType: ProxmoxGuestType, vmid: number, config: { name?: string; hostname?: string; cores?: number; memory?: number; onboot?: boolean }): Promise<void> {
