@@ -20,7 +20,7 @@ const plan = () => ({
       ports: [], volumes: [], backupPolicy: { required: false },
     },
     observed: { proxmoxVersion: '8.3', architecture: 'amd64', availableVcpu: 8, availableMemoryMiB: 8192, storageClasses: [], bridges: [{ name: 'vmbr0' }], guestIdAvailable: true, backupPolicyStatus: 'not_required' },
-    inventoryDigest: 'c'.repeat(64), catalogDigest: 'b'.repeat(64), policyDigest: 'd'.repeat(64), parameterDigest: '1'.repeat(64), integrationEvidenceDigest: '2'.repeat(64), integrationEvidence: { dns: null, tls: { state: 'passed' as const, observedAt: '2026-12-22T12:00:00.000Z' } },
+    inventoryDigest: 'c'.repeat(64), catalogDigest: 'b'.repeat(64), policyDigest: 'd'.repeat(64), parameterDigest: '1'.repeat(64), integrationEvidenceDigest: '2'.repeat(64), integrationEvidence: { dns: null, tls: { state: 'passed' as const, observedAt: '2026-12-22T12:00:00.000Z', digest: null, records: [] } },
     planDigest: 'e'.repeat(64),
     generatedAt: '2026-12-22T12:00:00.000Z',
     expiresAt: '2026-12-22T12:05:00.000Z',
