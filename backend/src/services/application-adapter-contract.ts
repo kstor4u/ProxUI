@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { z } from 'zod'
 
 const identifier = z.string().min(1).max(96).regex(/^[a-z0-9][a-z0-9.-]{0,95}$/)
@@ -9,7 +10,7 @@ export const applicationAdapterManifestSchema = z.object({
   version: semver,
   provider: z.literal('his'),
   mode: z.enum(['status-only', 'plan-only']),
-  capabilities: z.array(z.enum(['status', 'inspect', 'plan'])).min(1).max(3),
+  capabilities: z.array(z.enum(['status', 'inspect', 'plan', 'prepare', 'verify'])).min(1).max(5),
   target: z.object({
     serverId: z.string().min(1).max(128),
     guestType: z.enum(['qemu', 'lxc']),
@@ -38,15 +39,21 @@ export type ApplicationAdapterManifest = z.infer<typeof applicationAdapterManife
  */
 export function buildHisPlanOnlyAdapterDescriptor(input: unknown) {
   const manifest = applicationAdapterManifestSchema.parse(input)
+  const normalized = { ...manifest, capabilities: [...manifest.capabilities].sort() }
+  const manifestDigest = createHash('sha256').update(JSON.stringify(normalized), 'utf8').digest('hex')
   return {
-    ...manifest,
-    capabilities: [...manifest.capabilities].sort(),
+    ...normalized,
+    protocolVersion: 2 as const,
+    manifestDigest,
+    readOnlyCapabilities: normalized.capabilities,
     executionAvailable: false as const,
     mutatingCapabilities: [] as const,
     safety: {
       shellAccess: false as const,
       remoteCommandExecution: false as const,
       secretMaterialAccess: false as const,
+      prepareMutatesTarget: false as const,
+      verifyMutatesTarget: false as const,
       requiresHumanApprovalForFutureMutation: true as const,
     },
   }

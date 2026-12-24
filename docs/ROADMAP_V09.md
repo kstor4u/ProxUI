@@ -62,11 +62,23 @@ Faire passer ProxUI du pilotage d'infrastructure et de la préparation des opér
 ## V0.9-D — Adaptateurs d'installation bornés
 
 - [ ] D1 — Définir des capacités d'adaptateur déclaratives et versionnées : prepare, inspect, apply, verify, rollback.
-- [ ] D2 — Construire un adaptateur HIS status/plan-only et comparer son catalogue local au catalogue ProxUI.
-- [ ] D3 — Définir un protocole d'agent signé, cible-lié, à allowlist de capacités et sans shell distant.
+
+  **Contrat non mutateur intégré :** les manifests HIS `status-only` et `plan-only` sont stricts, versionnés et liés à une cible exacte. `prepare` est défini comme préflight en lecture seule et `verify` comme inspection de postconditions sans réparation. `apply` et `rollback` restent rejetés par le schéma ; `executionAvailable` reste toujours `false`. Le vocabulaire et les gardes de sûreté sont prêts, mais le protocole mutateur séparé et ses gates ne sont pas implémentés.
+- [x] D2 — Construire un adaptateur HIS status/plan-only et comparer son catalogue local au catalogue ProxUI.
+
+  **Implémentation intégrée :** statut HIS limité aux capacités annoncées par l'agent, manifeste status/plan-only lié à une cible exacte et comparaison owner-scoped du catalogue HIS avec le catalogue ProxUI. L'exécution reste désactivée.
+- [x] D3 — Définir un protocole d'agent signé, cible-lié, à allowlist de capacités et sans shell distant.
+
+  **Protocole V2 documenté et testé :** enveloppes Ed25519, identité/version d'adaptateur, cible exacte, digest de plan, nonce, expiration et reçu signé. Les manifests refusent toute capacité mutatrice ; aucun dispatch distant n'est branché.
 - [ ] D4 — Exiger idempotence, reçu signé, postconditions, limites de temps/volume, reprise explicite et anti-rejeu.
-- [ ] D5 — Conserver un mode simulation et une préproduction jetable ; aucun adaptateur mutateur activé par défaut.
-- [ ] D6 — Documenter la révocation, la rotation des identités, le retour arrière et la procédure d'arrêt d'urgence.
+
+  **Socle intégré, tranche d'exécution restante :** anti-rejeu MongoDB atomique des requestId/nonces et receiptId, reçus signés, postconditions bornées (32), enveloppes limitées à 16 KiB, fenêtres de validité et réconciliation humaine. L'idempotence d'un dispatch distant et une reprise contrôlée restent non activées.
+- [x] D5 — Conserver un mode simulation et une préproduction jetable ; aucun adaptateur mutateur activé par défaut.
+
+  **Gates intégrés :** simulation HIS locale, attestations de préproduction signées par runner de confiance, liste de contrôles obligatoire, approbation administrateur et service agent désactivé par défaut.
+- [x] D6 — Documenter la révocation, la rotation des identités, le retour arrière et la procédure d'arrêt d'urgence.
+
+  **Procédure intégrée :** révocation immédiate, arrêt d'urgence `STOP <instanceId>`, rotation fail-closed avec nouvelle clé pending, attestation préproduction, révocation de l'ancienne identité puis activation de la nouvelle ; rollback par ré-enrôlement et nouvelle attestation. Le runbook décrit aussi l'arrêt systemd et le retrait de la règle firewall.
 
 **Sortie D :** les contrats d'adaptateur sont testés et simulables ; l'exécution reste fermée par défaut.
 
