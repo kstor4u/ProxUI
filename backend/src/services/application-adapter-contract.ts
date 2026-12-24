@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { z } from 'zod'
 
 const identifier = z.string().min(1).max(96).regex(/^[a-z0-9][a-z0-9.-]{0,95}$/)
@@ -38,10 +39,13 @@ export type ApplicationAdapterManifest = z.infer<typeof applicationAdapterManife
  */
 export function buildHisPlanOnlyAdapterDescriptor(input: unknown) {
   const manifest = applicationAdapterManifestSchema.parse(input)
+  const normalized = { ...manifest, capabilities: [...manifest.capabilities].sort() }
+  const manifestDigest = createHash('sha256').update(JSON.stringify(normalized), 'utf8').digest('hex')
   return {
-    ...manifest,
-    capabilities: [...manifest.capabilities].sort(),
-    readOnlyCapabilities: [...manifest.capabilities].sort(),
+    ...normalized,
+    protocolVersion: 2 as const,
+    manifestDigest,
+    readOnlyCapabilities: normalized.capabilities,
     executionAvailable: false as const,
     mutatingCapabilities: [] as const,
     safety: {
