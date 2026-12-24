@@ -378,7 +378,7 @@ onMounted(async () => { await Promise.all([load(), loadOptions()]) })
           <h3>{{ t('Preuves d’intégration DNS / TLS') }}</h3>
           <div class="state-grid">
             <article>
-              <strong>{{ t('DNS') }} · {{ t(selected.preview.integrationEvidence.dns?.state ?? 'unknown') }}</strong>
+              <strong>{{ t('DNS') }} · {{ t(selected.preview.integrationEvidence.dns ? selected.preview.integrationEvidence.dns.state : 'Non requis') }}</strong>
               <p v-if="!selected.preview.integrationEvidence.dns?.records.length" class="muted">{{ t('Aucune preuve DNS enregistrée.') }}</p>
               <small v-for="record in selected.preview.integrationEvidence.dns?.records ?? []" :key="record.hostname + ':' + record.recordType">
                 {{ record.hostname }} · {{ record.recordType }} · {{ t(record.state) }} · {{ record.observedValues.join(', ') || t('Aucune réponse') }} · TTL {{ record.minimumTtlSeconds ?? '—' }} s
@@ -386,7 +386,7 @@ onMounted(async () => { await Promise.all([load(), loadOptions()]) })
               <small v-if="selected.preview.integrationEvidence.dns?.observedAt">{{ t('Observé le') }} {{ new Date(selected.preview.integrationEvidence.dns.observedAt).toLocaleString() }}</small>
             </article>
             <article>
-              <strong>{{ t('TLS') }} · {{ t(selected.preview.integrationEvidence.tls.state) }}</strong>
+              <strong>{{ t('TLS') }} · {{ t(selected.preview.integrationEvidence.tls.records.length ? selected.preview.integrationEvidence.tls.state : selected.preview.integrationEvidence.tls.state === 'passed' ? 'Non requis' : selected.preview.integrationEvidence.tls.state) }}</strong>
               <p v-if="!selected.preview.integrationEvidence.tls.records.length" class="muted">{{ t('Aucune preuve TLS enregistrée.') }}</p>
               <small v-for="record in selected.preview.integrationEvidence.tls.records" :key="record.hostname + ':' + (record.address ?? 'none')">
                 {{ record.hostname }} · {{ t(record.state) }} · {{ record.address ?? t('Adresse inconnue') }} · {{ record.protocol ?? t('Protocole inconnu') }} · {{ t('Certificat jusqu’au') }} {{ record.validTo ?? '—' }} · {{ t(record.reason) }}
