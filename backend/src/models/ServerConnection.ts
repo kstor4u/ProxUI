@@ -15,15 +15,15 @@ const serverConnectionSchema = new mongoose.Schema({
   timestamps: true,
   versionKey: false,
   toJSON: { transform: (_document, value) => {
-    delete value.encryptedTokenSecret
-    delete value.encryptionIv
-    delete value.encryptionAuthTag
+    Reflect.deleteProperty(value, 'encryptedTokenSecret')
+    Reflect.deleteProperty(value, 'encryptionIv')
+    Reflect.deleteProperty(value, 'encryptionAuthTag')
     return value
   } },
   toObject: { transform: (_document, value) => {
-    delete value.encryptedTokenSecret
-    delete value.encryptionIv
-    delete value.encryptionAuthTag
+    Reflect.deleteProperty(value, 'encryptedTokenSecret')
+    Reflect.deleteProperty(value, 'encryptionIv')
+    Reflect.deleteProperty(value, 'encryptionAuthTag')
     return value
   } },
 })
