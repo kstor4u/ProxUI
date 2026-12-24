@@ -142,3 +142,26 @@ Le log est en `0600`, ce qui limite l’exposition au root et à la session, mai
 ---
 
 Ce document ne contient aucun secret. Il décrit des constats de code et des limites de vérification, pas une validation de sécurité en production.
+
+
+## Suivi des constats sur la branche main
+
+Le rapport ci-dessus décrit l'état exact du commit audité `807db6194db27cffbb06f9942be17de2e7b5293a`. Les vérifications suivantes ont été faites sur l'état ultérieur de `main` (après les évolutions de décembre 2026) afin de ne pas présenter comme encore ouverts des défauts déjà corrigés.
+
+| Constat | État observé sur main | Vérification |
+|---|---|---|
+| 1. Actions Telegram hors verrou/idempotence | **Corrigé** | `confirmGuestAction` vérifie le verrou, puis passe par `executeProxmoxMutation`; `resolveUser` exclut les comptes avec `deletionPendingAt`. |
+| 2. Rejeu TOTP et verrou anti-bruteforce | **Corrigé dans l'installateur** | Le helper Python verrouille un inode sidecar avec `flock`, remplace l'état atomiquement et le wrapper sérialise compteur, consommation TOTP et action privilégiée. |
+| 3. File HIS V2 saturée par opérations expirées | **Corrigé** | `OperationStore.accept` marque `accepted/queued` expirées comme `expired` avant le calcul de capacité ; les opérations ambiguës restent conservées pour réconciliation. |
+| 4. Audit best-effort | **Corrigé pour le dispatch des mutations Proxmox** | `executeProxmoxMutation` persiste `proxmox.mutation.intent` via `recordCriticalAuditEvent` avant tout appel upstream et refuse le dispatch si cette écriture échoue. `recordAuditEvent` reste best-effort pour les événements non critiques. |
+| 5. Confiance des issues/workflows IA | **Partiellement corrigé** | Le monitor de branche filtre déjà l'auteur du tracker ; le pilote vérifie l'auteur de l'issue #3, filtre les PR de contributeurs de confiance et ne dispatch aucune tâche automatiquement. Le contrôle de l'auteur de l'issue de suivi homonyme est traité dans la PR [#340](https://github.com/kstor4u/ProxUI/pull/340), encore soumise à CI. |
+| 6. Secrets dans les logs | **Corrigé pour les chemins examinés** | Le mot de passe admin généré et le secret TOTP sont remis dans des fichiers root-only ; le résumé affiche des emplacements protégés, pas les valeurs des secrets. Les mots de passe DNS/ntfy ne sont pas imprimés par les lignes de résumé auditées. |
+
+### Points secondaires
+
+- Limitation de taille des réponses Proxmox et maintien du slot de concurrence pendant la lecture du body : correction en cours dans la [PR #338](https://github.com/kstor4u/ProxUI/pull/338), dont les tests backend sont verts ; le job conteneurs/Compose reste à terminer.
+- La CI inclut désormais un job de build/test de `host-agent`.
+- `.gitignore` couvre `__pycache__/` et `*.py[cod]`. Cela empêche les nouveaux artefacts non suivis, mais ne prouve pas à lui seul que tous les anciens artefacts éventuellement déjà suivis ont été retirés.
+- La recommandation de migration PrimeVue doit être réévaluée séparément sur les dépendances actuellement verrouillées.
+
+**Conclusion de suivi :** les constats de sécurité prioritaires 1 à 3 et 6, ainsi que le contrôle d'audit préalable aux mutations Proxmox, sont corrigés dans le code examiné. Le point 5 est presque entièrement durci et attend la validation CI de la PR #340. Les changements #338 et #340 ne sont pas réputés intégrés tant qu'ils ne sont pas fusionnés.
