@@ -127,7 +127,7 @@ export function buildApplicationDeploymentPreview(input: ApplicationDeploymentPr
     state: inventory.availableVcpu === undefined ? 'unknown'
       : inventory.availableVcpu >= allocation.vcpu ? 'passed' : 'blocked',
     summary: inventory.availableVcpu === undefined ? 'Available CPU capacity is unknown.'
-      : inventory.availableVcpu >= spec.resources.minimum.vcpu ? 'Available CPU capacity satisfies the selected profile.'
+      : inventory.availableVcpu >= allocation.vcpu ? 'Available CPU capacity satisfies the selected profile.'
         : 'Available CPU capacity is below the minimum requirement.',
   })
   checks.push({
@@ -135,7 +135,7 @@ export function buildApplicationDeploymentPreview(input: ApplicationDeploymentPr
     state: inventory.availableMemoryMiB === undefined ? 'unknown'
       : inventory.availableMemoryMiB >= allocation.memoryMiB ? 'passed' : 'blocked',
     summary: inventory.availableMemoryMiB === undefined ? 'Available memory capacity is unknown.'
-      : inventory.availableMemoryMiB >= spec.resources.minimum.memoryMiB ? 'Available memory satisfies the selected profile.'
+      : inventory.availableMemoryMiB >= allocation.memoryMiB ? 'Available memory satisfies the selected profile.'
         : 'Available memory is below the minimum requirement.',
   })
 
