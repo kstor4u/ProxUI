@@ -302,6 +302,8 @@ export class ProxmoxClient {
       if (response.status === 401 || response.status === 403) throw new ProxmoxApiError('Authentification refusée ou permissions API insuffisantes.', response.status)
       throw new ProxmoxApiError(`Erreur renvoyée par Proxmox (HTTP ${response.status}).`, response.status)
     }
+    // PUT callers do not need a response payload; cancel it to release the request lease.
+    await response.body?.cancel().catch(() => undefined)
   }
 
   updateGuestConfig(node: string, guestType: ProxmoxGuestType, vmid: number, config: { name?: string; hostname?: string; cores?: number; memory?: number; onboot?: boolean }): Promise<void> {
