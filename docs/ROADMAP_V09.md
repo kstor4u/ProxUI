@@ -42,7 +42,7 @@ Faire passer ProxUI du pilotage d'infrastructure et de la préparation des opér
 - [ ] B5 — Gérer les secrets via références chiffrées et injection à l'exécution seulement ; jamais dans les plans, logs ou exports.
 - [ ] B6 — Ajouter des tests de fuzzing/validation des paramètres, du graphe et des limites de ressources.
 
-  **Couverture générée intégrée :** 160 catalogues DAG reproductibles testent l'ordre topologique et l'indépendance à l'ordre d'entrée ; 400 jeux de paramètres testent les bornes, la normalisation et les références de secrets malformées. Une campagne de fuzzing à mutations continues reste à ajouter.
+  **Couverture générée intégrée :** 160 catalogues DAG reproductibles testent l'ordre topologique et l'indépendance à l'ordre d'entrée ; 96 cycles, 64 conflits de versions partagées et 128 dépendances absentes sont générés avec vérification fail-closed sans résultat partiel ; 400 jeux de paramètres testent les bornes, la normalisation et les références de secrets malformées. Une campagne de fuzzing à mutations continues reste à ajouter.
 
 **Sortie B :** une définition d'application décrit ce qui doit exister, sans embarquer de commandes arbitraires.
 
