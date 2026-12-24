@@ -120,6 +120,8 @@ export async function collectApplicationDnsEvidence(
   const state = records.some((record) => record.state === 'blocked') ? 'blocked'
     : records.some((record) => record.state === 'unknown') ? 'unknown' : 'passed'
   const observedAt = now.toISOString()
-  const digest = createHash('sha256').update(JSON.stringify({ state, records }), 'utf8').digest('hex')
+  // Observation time and remaining TTL are audit metadata, not desired-state identity; excluding them keeps approval CAS stable across an otherwise identical recheck.
+  const digestRecords = records.map(({ observedAt: _observedAt, minimumTtlSeconds: _ttl, ...record }) => record)
+  const digest = createHash('sha256').update(JSON.stringify({ state, records: digestRecords }), 'utf8').digest('hex')
   return { state, observedAt, digest, records }
 }
