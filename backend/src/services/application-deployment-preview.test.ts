@@ -145,6 +145,19 @@ describe('application deployment preview', () => {
     expect(blocked.planDigest).not.toBe(passed.planDigest)
   })
 
+  it('binds successful TLS evidence to the plan and blocks certificate or protocol failures', () => {
+    const value = input()
+    value.template.spec.integrations = { dns: [], tls: [{ hostname: 'paperless.example.com', mode: 'existing', minimumVersion: 'TLSv1.3' }] }
+    value.tlsEvidence = { state: 'passed', digest: 'f'.repeat(64), observedAt: '2026-12-22T12:00:00.000Z', records: [] }
+    const passed = buildApplicationDeploymentPreview(value)
+    expect(passed.checks.find((check) => check.code === 'tls-evidence')?.state).toBe('passed')
+    expect(passed.unknowns).not.toContain('tls-evidence')
+    value.tlsEvidence = { state: 'blocked', digest: 'e'.repeat(64), observedAt: '2026-12-22T12:00:00.000Z', records: [] }
+    const blocked = buildApplicationDeploymentPreview(value)
+    expect(blocked.blockers).toContain('tls-evidence')
+    expect(blocked.planDigest).not.toBe(passed.planDigest)
+  })
+
   it('does not mark declared DNS or TLS integrations ready without collected evidence', () => {
     const value = input()
     value.template.spec.integrations = {
