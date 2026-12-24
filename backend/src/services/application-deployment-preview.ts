@@ -78,7 +78,14 @@ export function buildApplicationDeploymentPreview(input: ApplicationDeploymentPr
   const { template, catalog, inventory, target } = input
   const spec = template.spec
   const selectedProfile = resolveApplicationResourceProfile(spec.resources, input.resourceProfile ?? 'minimal', input.customResources)
-  const allocation = selectedProfile.resources
+  if (selectedProfile.profile === 'custom' && selectedProfile.resources.diskGiB < spec.disk.sizeGiB) {
+    throw new Error('Custom disk allocation is below the template disk size')
+  }
+  const allocation = {
+    ...selectedProfile.resources,
+    // The template's declared disk size is an independent lower bound, even for the minimal profile.
+    diskGiB: Math.max(selectedProfile.resources.diskGiB, spec.disk.sizeGiB),
+  }
   if (![template.specDigest, catalog.definitionDigest, inventory.snapshotDigest].every((value) => /^[a-f0-9]{64}$/.test(value))) {
     throw new Error('Invalid deployment preview digest')
   }
