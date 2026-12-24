@@ -112,6 +112,31 @@ describe('Proxmox target validation', () => {
   })
 
 
+  it('holds process-wide concurrency slots until successful response bodies are consumed', async () => {
+    const releases: Array<() => void> = []
+    const request = vi.fn<typeof fetch>().mockImplementation(async () => new Response(new ReadableStream<Uint8Array>({
+      start(controller) {
+        releases.push(() => {
+          controller.enqueue(new TextEncoder().encode(JSON.stringify({ data: { version: '8.3.0', release: '8.3', repoid: 'bounded' } })))
+          controller.close()
+        })
+      },
+    })))
+    const clients = Array.from({ length: 32 }, () => new ProxmoxClient(credentials, request, 8_000, allowedCidrs))
+    const pending = clients.map((client) => client.getVersion())
+    try {
+      await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(32), { timeout: 4_000 })
+      expect(releases).toHaveLength(32)
+      const overflowClient = new ProxmoxClient(credentials, vi.fn<typeof fetch>(), 8_000, allowedCidrs)
+      await expect(overflowClient.getVersion()).rejects.toMatchObject({ status: 503 })
+      expect(request).toHaveBeenCalledTimes(32)
+    } finally {
+      for (const release of releases) release()
+    }
+    await expect(Promise.all(pending)).resolves.toHaveLength(32)
+  }, 10_000)
+
+
   it('starts the request timeout only after a queued request acquires a slot', async () => {
     let release!: () => void
     const gate = new Promise<void>((resolve) => { release = resolve })
@@ -485,30 +510,6 @@ describe('ProxmoxClient', () => {
       expect(request, operation.name).toHaveBeenCalledTimes(1)
       expect((request.mock.calls[0]?.[1] as RequestInit | undefined)?.method, operation.name).toBe(operation.method)
     }
-  })
-
-  it('holds process-wide concurrency slots until successful response bodies are consumed', async () => {
-    const releases: Array<() => void> = []
-    const request = vi.fn<typeof fetch>().mockImplementation(async () => new Response(new ReadableStream<Uint8Array>({
-      start(controller) {
-        releases.push(() => {
-          controller.enqueue(new TextEncoder().encode(JSON.stringify({ data: { version: '8.3.0', release: '8.3', repoid: 'bounded' } })))
-          controller.close()
-        })
-      },
-    })))
-    const clients = Array.from({ length: 32 }, () => new ProxmoxClient(credentials, request, 8_000, allowedCidrs))
-    const pending = clients.map((client) => client.getVersion())
-    try {
-      await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(32), { timeout: 4_000 })
-      expect(releases).toHaveLength(32)
-      const overflowClient = new ProxmoxClient(credentials, vi.fn<typeof fetch>(), 8_000, allowedCidrs)
-      await expect(overflowClient.getVersion()).rejects.toMatchObject({ status: 503 })
-      expect(request).toHaveBeenCalledTimes(32)
-    } finally {
-      for (const release of releases) release()
-    }
-    await expect(Promise.all(pending)).resolves.toHaveLength(32)
   })
 
 })
