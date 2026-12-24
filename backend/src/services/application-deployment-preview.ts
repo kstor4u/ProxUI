@@ -245,7 +245,7 @@ export function buildApplicationDeploymentPreview(input: ApplicationDeploymentPr
     summary: dnsRequirements.length === 0 ? 'No DNS integration evidence is required.'
       : dnsEvidenceState === 'passed' ? 'All declared DNS records match the configured recursive DNS resolver answers.'
         : dnsEvidenceState === 'blocked' ? 'One or more declared DNS records do not match configured recursive DNS resolver answers.'
-          : 'DNS requirements are declared but authoritative read-only evidence is unavailable.',
+          : 'DNS requirements are declared but configured recursive DNS resolver evidence is unavailable.',
   })
   const tlsRequirements = spec.integrations?.tls ?? []
   const tlsEvidenceState = tlsRequirements.length === 0 ? 'passed' : input.tlsEvidence?.state ?? 'unknown'
