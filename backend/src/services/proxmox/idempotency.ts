@@ -317,3 +317,17 @@ export async function getProxmoxMutationReceipt(
     .lean()
   return record ? toReceipt(record) : null
 }
+
+export async function listUnknownProxmoxMutationReceipts(
+  ownerId: string,
+  serverId: string,
+  limit = 50,
+): Promise<ProxmoxMutationReceipt[]> {
+  const boundedLimit = Math.max(1, Math.min(100, Math.trunc(limit)))
+  const records = await ProxmoxMutation.find({ ownerId, serverId, state: 'unknown' })
+    .sort({ dispatchStartedAt: -1 })
+    .limit(boundedLimit)
+    .select('operationId state responseStatus taskId errorCode reconciliation')
+    .lean()
+  return records.map(toReceipt)
+}
