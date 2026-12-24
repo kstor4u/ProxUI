@@ -13,6 +13,18 @@ describe('ApplicationSecret schema security invariants', () => {
     }
   })
 
+  it('redacts encrypted components from JSON and object serialization even when selected', () => {
+    const document = new ApplicationSecret({
+      ownerId: '507f1f77bcf86cd799439011', secretRef: '00000000-0000-4000-8000-000000000001',
+      name: 'database', ciphertext: 'ciphertext-secret', iv: 'iv-secret', authTag: 'tag-secret',
+    })
+    for (const serialized of [document.toJSON(), document.toObject()]) {
+      expect(serialized).not.toHaveProperty('ciphertext')
+      expect(serialized).not.toHaveProperty('iv')
+      expect(serialized).not.toHaveProperty('authTag')
+    }
+  })
+
   it('enforces unique secret references per owner at the database boundary', () => {
     const index = ApplicationSecret.schema.indexes().find(([fields]) =>
       fields.ownerId === 1 && fields.secretRef === 1,
