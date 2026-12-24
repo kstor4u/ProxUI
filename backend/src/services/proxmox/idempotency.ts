@@ -84,22 +84,30 @@ function toReceipt(record: {
   responseStatus?: number | null
   taskId?: string | null
   errorCode?: string | null
+  reconciliation?: {
+    effectState?: 'verified_complete' | 'verified_no_effect' | null
+    evidenceRef?: string | null
+    evidenceDigest?: string | null
+    note?: string | null
+    reviewedAt?: Date | string | null
+  } | null
 }): ProxmoxMutationReceipt {
+  const reconciliation = record.reconciliation
   return {
     operationId: record.operationId,
     state: record.state,
     responseStatus: record.responseStatus ?? null,
     taskId: record.taskId ?? null,
     errorCode: record.errorCode ?? null,
-    reconciliation: record.reconciliation?.effectState && record.reconciliation.evidenceRef && record.reconciliation.evidenceDigest
+    reconciliation: reconciliation?.effectState && reconciliation.evidenceRef && reconciliation.evidenceDigest
       ? {
-          effectState: record.reconciliation.effectState,
-          evidenceRef: record.reconciliation.evidenceRef,
-          evidenceDigest: record.reconciliation.evidenceDigest,
-          note: record.reconciliation.note ?? null,
-          reviewedAt: record.reconciliation.reviewedAt instanceof Date
-            ? record.reconciliation.reviewedAt.toISOString()
-            : String(record.reconciliation.reviewedAt),
+          effectState: reconciliation.effectState,
+          evidenceRef: reconciliation.evidenceRef,
+          evidenceDigest: reconciliation.evidenceDigest,
+          note: reconciliation.note ?? null,
+          reviewedAt: reconciliation.reviewedAt instanceof Date
+            ? reconciliation.reviewedAt.toISOString()
+            : String(reconciliation.reviewedAt ?? ''),
         }
       : null,
   }
@@ -264,8 +272,39 @@ export async function recordProxmoxMutationReconciliation(
     note?: string
   },
 ): Promise<ProxmoxMutationReceipt | null> {
-  if (!/^[0-9a-f]{64}$/.test(input.evidenceDigest) ||
-      !/^https:\/\/[A-Za-z0-9._~:/?#\[\]@!export async function getProxmoxMutationReceipt(
+  let evidenceUrl: URL
+  try {
+    evidenceUrl = new URL(input.evidenceRef)
+  } catch {
+    throw new ProxmoxIdempotencyError('Preuve de réconciliation invalide.', 400)
+  }
+  if (evidenceUrl.protocol !== 'https:' || input.evidenceRef.length > 512 ||
+      !/^[0-9a-f]{64}$/.test(input.evidenceDigest) ||
+      (input.note !== undefined && (typeof input.note !== 'string' || input.note.length > 1000))) {
+    throw new ProxmoxIdempotencyError('Preuve de réconciliation invalide.', 400)
+  }
+  const reviewedAt = new Date()
+  const updated = await ProxmoxMutation.findOneAndUpdate(
+    { ownerId, serverId, operationId, state: 'unknown', 'reconciliation.effectState': null },
+    { $set: {
+      reconciliation: {
+        effectState: input.effectState,
+        evidenceRef: input.evidenceRef,
+        evidenceDigest: input.evidenceDigest,
+        note: input.note?.trim() || null,
+        reviewedBy: reviewerId,
+        reviewedAt,
+      },
+    } },
+    { new: true },
+  ).lean()
+  if (updated) return toReceipt(updated)
+  const existing = await ProxmoxMutation.findOne({ ownerId, serverId, operationId }).lean()
+  if (!existing) return null
+  throw new ProxmoxIdempotencyError('Cette opération n’est plus réconciliable ou possède déjà une décision.', 409)
+}
+
+export async function getProxmoxMutationReceipt(
 '()*+,;=%-]{1,500}$/.test(input.evidenceRef) ||
       (input.note !== undefined && (typeof input.note !== 'string' || input.note.length > 1000))) {
     throw new ProxmoxIdempotencyError('Preuve de réconciliation invalide.', 400)
@@ -297,7 +336,7 @@ export async function getProxmoxMutationReceipt(
   operationId: string,
 ): Promise<ProxmoxMutationReceipt | null> {
   const record = await ProxmoxMutation.findOne({ ownerId, serverId, operationId })
-    .select('operationId state responseStatus taskId errorCode')
+    .select('operationId state responseStatus taskId errorCode reconciliation')
     .lean()
   return record ? toReceipt(record) : null
 }
