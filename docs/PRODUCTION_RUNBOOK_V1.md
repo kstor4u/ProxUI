@@ -94,9 +94,10 @@ Copy the archive and checksum to encrypted off-host storage. Perform scheduled r
 
 Restore procedure (destructive to the target database):
 
-1. Stop the backend so no application writes occur.
-2. Preserve a copy of the current backup and confirm the restore archive checksum.
-3. Restore into the intended database:
+1. Set `PROXMOX_MUTATIONS_DISABLED=true` in `backend/.env` **before** stopping or restoring anything. In production, the backend also fails closed when this variable is missing or malformed; only the explicit value `false` enables mutations.
+2. Stop the backend so no application writes occur.
+3. Preserve a copy of the current backup and confirm the restore archive checksum.
+4. Restore into the intended database:
 
    ~~~bash
    docker compose stop backend
@@ -104,8 +105,10 @@ Restore procedure (destructive to the target database):
    docker compose start backend
    ~~~
 
-4. Verify readiness, user login, server ownership boundaries, inventory reads and audit records.
-5. Keep the failed instance isolated until recovery is confirmed.
+5. With the mutation lock still enabled, verify readiness, user login, server ownership boundaries, inventory reads and audit records. Verify every guest mutation route returns HTTP 423 while read-only GET routes remain available.
+6. Reconcile mutation receipts against Proxmox task history and current guest state. Preserve ambiguous receipts as unresolved; never redispatch them automatically.
+7. Keep the mutation lock enabled until ledger continuity is proven and an operator signs off. Only then set `PROXMOX_MUTATIONS_DISABLED=false` and recreate the backend container.
+8. Keep the failed instance isolated until recovery is confirmed.
 
 A backup is not considered operationally valid until a restore drill succeeds and the resulting application passes the smoke checks. CI exercises a local logical dump/restore path; production still requires scheduled encrypted off-host backups and an operator-led restore drill.
 
