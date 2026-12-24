@@ -500,7 +500,8 @@ describe('ProxmoxClient', () => {
     const clients = Array.from({ length: 32 }, () => new ProxmoxClient(credentials, request, 8_000, allowedCidrs))
     const pending = clients.map((client) => client.getVersion())
     try {
-      while (request.mock.calls.length < 32 || releases.length < 32) await new Promise((resolve) => setTimeout(resolve, 0))
+      await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(32), { timeout: 4_000 })
+      expect(releases).toHaveLength(32)
       const overflowClient = new ProxmoxClient(credentials, vi.fn<typeof fetch>(), 8_000, allowedCidrs)
       await expect(overflowClient.getVersion()).rejects.toMatchObject({ status: 503 })
       expect(request).toHaveBeenCalledTimes(32)
