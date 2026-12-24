@@ -13,7 +13,8 @@ const plan = () => ({
     template: { templateId: 'paperless-default', appId: 'paperless', version: '2.14.7', digest: 'a'.repeat(64) },
     target: { serverId: 'server-1', node: 'pve-1', guestType: 'lxc' as const, guestId: 204 },
     desired: {
-      guestType: 'lxc', architecture: 'amd64',
+      guestType: 'lxc', architecture: 'amd64', resourceProfile: 'recommended',
+      allocatedResources: { vcpu: 2, memoryMiB: 1024, diskGiB: 16 },
       resources: { minimum: { vcpu: 1, memoryMiB: 512, diskGiB: 8 }, recommended: { vcpu: 2, memoryMiB: 1024, diskGiB: 16 } },
       disk: { storageClass: 'local-lvm', sizeGiB: 8 }, network: { bridge: 'vmbr0', firewall: true },
       ports: [], volumes: [], backupPolicy: { required: false },
@@ -36,6 +37,8 @@ describe('deployment plan exports', () => {
     const result = JSON.parse(renderApplicationDeploymentPlanExport(plan(), 'json'))
     expect(result.plan.digest).toBe('e'.repeat(64))
     expect(result.executionAvailable).toBe(false)
+    expect(result.desired.resourceProfile).toBe('recommended')
+    expect(result.desired.allocatedResources).toEqual({ vcpu: 2, memoryMiB: 1024, diskGiB: 16 })
     expect(result).not.toHaveProperty('ownerId')
     expect(result).not.toHaveProperty('freshness')
   })
@@ -44,6 +47,8 @@ describe('deployment plan exports', () => {
     const result = renderApplicationDeploymentPlanExport(plan(), 'markdown')
     expect(result).toContain('# ProxUI deployment preview')
     expect(result).toContain('## Checks')
+    expect(result).toContain('Resource profile: recommended')
+    expect(result).toContain('Allocated resources: 2 vCPU, 1024 MiB RAM, 16 GiB disk')
     expect(result).toContain('This is a review artifact only')
   })
 
