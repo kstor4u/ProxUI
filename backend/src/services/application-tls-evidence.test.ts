@@ -82,7 +82,12 @@ describe('application TLS evidence SSRF boundary', () => {
     expect(unavailable.records[0]).toMatchObject({ state: 'unknown', reason: 'connection-unavailable' })
     await expect(collectApplicationTlsEvidence(new Array(33).fill({ hostname: 'service.example.com' }), { now }))
       .rejects.toThrow('Invalid TLS evidence request')
-    await expect(collectApplicationTlsEvidence([], { now, concurrency: 3 }))
+    await expect(collectApplicationTlsEvidence([], { now, concurrency: 5 }))
       .rejects.toThrow('Invalid TLS evidence concurrency')
+    const tooManyAddresses = await collectApplicationTlsEvidence([{ hostname: 'many.example.com' }], {
+      now, lookup: async () => Array.from({ length: 17 }, (_, index) => ({ address: `1.1.1.${index + 1}`, family: 4 })),
+      probe: async () => { throw new Error('must not be called') },
+    })
+    expect(tooManyAddresses.records[0]).toMatchObject({ state: 'blocked', reason: 'address-limit-exceeded' })
   })
 })
