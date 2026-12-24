@@ -157,6 +157,12 @@ export const applicationDeploymentTemplateInputSchema = z.object({
   if (new Set(value.volumes.map((item) => item.name)).size !== value.volumes.length) {
     ctx.addIssue({ code: 'custom', path: ['volumes'], message: 'Volume names must be unique' })
   }
+  if (new Set(value.ports.map((item) => item.name)).size !== value.ports.length) {
+    ctx.addIssue({ code: 'custom', path: ['ports'], message: 'Port names must be unique' })
+  }
+  if (new Set(value.ports.map((item) => item.protocol + ':' + item.guestPort)).size !== value.ports.length) {
+    ctx.addIssue({ code: 'custom', path: ['ports'], message: 'Guest port mappings must be unique per protocol' })
+  }
   if (new Set(value.ports.filter((item) => item.hostPort).map((item) => item.protocol + ':' + item.hostPort)).size
     !== value.ports.filter((item) => item.hostPort).length) {
     ctx.addIssue({ code: 'custom', path: ['ports'], message: 'Host port mappings must be unique per protocol' })
