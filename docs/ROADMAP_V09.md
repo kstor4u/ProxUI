@@ -76,7 +76,9 @@ Faire passer ProxUI du pilotage d'infrastructure et de la préparation des opér
 - [x] D5 — Conserver un mode simulation et une préproduction jetable ; aucun adaptateur mutateur activé par défaut.
 
   **Gates intégrés :** simulation HIS locale, attestations de préproduction signées par runner de confiance, liste de contrôles obligatoire, approbation administrateur et service agent désactivé par défaut.
-- [ ] D6 — Documenter la révocation, la rotation des identités, le retour arrière et la procédure d'arrêt d'urgence.
+- [x] D6 — Documenter la révocation, la rotation des identités, le retour arrière et la procédure d'arrêt d'urgence.
+
+  **Procédure intégrée :** révocation immédiate, arrêt d'urgence `STOP <instanceId>`, rotation fail-closed avec nouvelle clé pending, attestation préproduction, révocation de l'ancienne identité puis activation de la nouvelle ; rollback par ré-enrôlement et nouvelle attestation. Le runbook décrit aussi l'arrêt systemd et le retrait de la règle firewall.
 
 **Sortie D :** les contrats d'adaptateur sont testés et simulables ; l'exécution reste fermée par défaut.
 
