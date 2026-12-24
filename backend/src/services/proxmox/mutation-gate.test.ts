@@ -9,7 +9,7 @@ function invoke(method: string) {
     status: vi.fn().mockReturnThis(),
     json: vi.fn(),
   }
-  const next = vi.fn<NextFunction>()
+  const next = vi.fn() as unknown as NextFunction
   requireProxmoxMutationGate({ method } as Request, response as unknown as Response, next)
   return { response, next }
 }
