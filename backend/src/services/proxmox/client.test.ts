@@ -15,10 +15,8 @@ describe('Proxmox target validation', () => {
     const releases: Array<() => void> = []
     const request = vi.fn<typeof fetch>().mockImplementation(async () => new Response(new ReadableStream<Uint8Array>({
       start(controller) {
-        releases.push(() => {
-          controller.enqueue(new TextEncoder().encode(JSON.stringify({ data: { version: '8.3.0', release: '8.3', repoid: 'bounded' } })))
-          controller.close()
-        })
+        controller.enqueue(new TextEncoder().encode(JSON.stringify({ data: { version: '8.3.0', release: '8.3', repoid: 'bounded' } })))
+        releases.push(() => controller.close())
       },
     })))
     const clients = Array.from({ length: 32 }, () => new ProxmoxClient(credentials, request, 8_000, allowedCidrs))
