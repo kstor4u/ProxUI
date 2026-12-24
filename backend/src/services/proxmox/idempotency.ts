@@ -23,6 +23,7 @@ export interface ProxmoxMutationReceipt {
     evidenceDigest: string
     note: string | null
     reviewedAt: string
+    reviewedBy: string
   } | null
 }
 
@@ -90,6 +91,7 @@ function toReceipt(record: {
     evidenceDigest?: string | null
     note?: string | null
     reviewedAt?: Date | string | null
+    reviewedBy?: { toString(): string } | string | null
   } | null
 }): ProxmoxMutationReceipt {
   const reconciliation = record.reconciliation
@@ -108,6 +110,7 @@ function toReceipt(record: {
           reviewedAt: reconciliation.reviewedAt instanceof Date
             ? reconciliation.reviewedAt.toISOString()
             : String(reconciliation.reviewedAt ?? ''),
+          reviewedBy: String(reconciliation.reviewedBy ?? ''),
         }
       : null,
   }
@@ -278,7 +281,7 @@ export async function recordProxmoxMutationReconciliation(
   } catch {
     throw new ProxmoxIdempotencyError('Preuve de réconciliation invalide.', 400)
   }
-  if (evidenceUrl.protocol !== 'https:' || input.evidenceRef.length > 512 ||
+  if (evidenceUrl.protocol !== 'https:' || evidenceUrl.username || evidenceUrl.password || evidenceUrl.search || evidenceUrl.hash || input.evidenceRef.length > 512 ||
       !/^[0-9a-f]{64}$/.test(input.evidenceDigest) ||
       (input.note !== undefined && (typeof input.note !== 'string' || input.note.length > 1000))) {
     throw new ProxmoxIdempotencyError('Preuve de réconciliation invalide.', 400)
