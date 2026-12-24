@@ -337,7 +337,7 @@ export function buildApplicationDeploymentPreview(input: ApplicationDeploymentPr
       'This preview reserves no guest ID, CPU, memory, storage, bridge, VLAN or host port; every observation can change before approval.',
       'The preview checks raw observed capacity only; no external resource quota or tenant quota is enforced.',
       'DNS declarations are preview-only: no authoritative zone, record propagation or target resolution is checked.',
-      'TLS evidence is a point-in-time read-only handshake; it does not provision certificates or guarantee that the endpoint remains unchanged before any future apply.',
+      'TLS evidence is a point-in-time read-only handshake against one deterministic public IP per hostname; multi-address endpoints may differ and must be rechecked before any future apply.',
       'Persistent data volumes may outlive the guest and must not be deleted as an implicit rollback side effect.',
       'Catalog metadata, signatures, dependency versions, backup evidence and inventory snapshots must remain trusted and fresh until approval.',
     ],
