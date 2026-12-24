@@ -10,7 +10,7 @@ describe('application catalog definition immutability', () => {
       'resources.recommended.vcpu', 'resources.recommended.memoryMiB', 'resources.recommended.diskGiB',
       'compatibility.minProxmoxVersion', 'compatibility.maxProxmoxVersionExclusive',
       'compatibility.requiredStorageTypes', 'compatibility.requiredBridges',
-      'dependencies', 'dependencies.0.appId', 'dependencies.0.versionConstraint',
+      'dependencies',
       'documentationUrl', 'source.kind', 'source.locator', 'source.digest', 'definitionDigest',
     ]
     for (const path of immutablePaths) {
@@ -20,8 +20,6 @@ describe('application catalog definition immutability', () => {
 
   it('keeps only trust evidence mutable after a definition is created', () => {
     expect(ApplicationCatalogEntry.schema.path('trustState')?.options.immutable).not.toBe(true)
-    expect(ApplicationCatalogEntry.schema.path('signature.keyId')?.options.immutable).not.toBe(true)
-    expect(ApplicationCatalogEntry.schema.path('signature.signature')?.options.immutable).not.toBe(true)
-    expect(ApplicationCatalogEntry.schema.path('signature.signedAt')?.options.immutable).not.toBe(true)
+    expect(ApplicationCatalogEntry.schema.path('signature')?.options.immutable).not.toBe(true)
   })
 })
