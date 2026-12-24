@@ -83,7 +83,7 @@ describe('declarative application template DSL', () => {
 
   it('rejects duplicate port names and guest port mappings', () => {
     const duplicateName = input()
-    duplicateName.ports.push({ name: 'web', protocol: 'udp', guestPort: 9000 })
+    duplicateName.ports.push({ name: 'web', protocol: 'udp', guestPort: 9000, hostPort: 18002 })
     expect(applicationDeploymentTemplateInputSchema.safeParse(duplicateName).success).toBe(false)
 
     const duplicateGuestPort = input()
