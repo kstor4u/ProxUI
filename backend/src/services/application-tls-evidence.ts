@@ -110,7 +110,8 @@ function classifyTlsError(error: unknown): TlsEvidenceRecord['reason'] {
   if (code === 'CERT_INVALID' || code.startsWith('ERR_TLS_CERT_') || code.includes('CERT') || code === 'UNABLE_TO_VERIFY_LEAF_SIGNATURE') {
     return 'certificate-invalid'
   }
-  if (code === 'ERR_SSL_VERSION_OR_CIPHER_MISMATCH' || code === 'ERR_SSL_UNSUPPORTED_PROTOCOL') return 'protocol-too-old'
+  if (code === 'ERR_SSL_VERSION_OR_CIPHER_MISMATCH' || code === 'ERR_SSL_UNSUPPORTED_PROTOCOL'
+    || code === 'ERR_SSL_TLSV1_ALERT_PROTOCOL_VERSION' || code === 'ERR_SSL_NO_SHARED_CIPHER') return 'protocol-too-old'
   return 'connection-unavailable'
 }
 
@@ -155,7 +156,7 @@ export async function collectApplicationTlsEvidence(
     }
     let addresses: Array<{ address: string; family: number }>
     try {
-      addresses = (await lookup(requirement.hostname)).slice(0, 16)
+      addresses = await lookup(requirement.hostname)
     } catch {
       return { ...base, state: 'unknown', address: null, protocol: null, validTo: null, fingerprint256: null, reason: 'no-address' }
     }
