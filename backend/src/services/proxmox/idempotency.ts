@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { ProxmoxMutation } from '../../models/ProxmoxMutation.js'
+import { recordCriticalAuditEvent } from '../audit/record.js'
 
 export type ProxmoxMutationState = 'reserved' | 'dispatching' | 'succeeded' | 'rejected' | 'unknown'
 
@@ -203,7 +204,7 @@ export async function rejectProxmoxMutation(
   operationId: string,
   result: { responseStatus: number; errorCode: string },
 ): Promise<void> {
-  if (!Number.isInteger(result.responseStatus) || result.responseStatus < 400 || result.responseStatus > 499 ||
+  if (!Number.isInteger(result.responseStatus) || result.responseStatus < 400 || result.responseStatus > 599 ||
       !/^[a-z0-9_.-]{1,80}$/i.test(result.errorCode)) {
     throw new ProxmoxIdempotencyError('Reçu de rejet définitif invalide.', 400)
   }
@@ -235,6 +236,29 @@ export async function executeProxmoxMutation<T extends { responseStatus: number;
 ): Promise<ProxmoxMutationExecution<T>> {
   const reservation = await reserveProxmoxMutation(scope, rawKey, request)
   if (reservation.kind !== 'dispatch') return reservation
+
+  try {
+    await recordCriticalAuditEvent({
+      actorId: scope.ownerId,
+      action: 'proxmox.mutation.intent',
+      targetType: 'guest',
+      targetId: String(scope.target.guestId),
+      targetLabel: scope.target.node + '/' + scope.target.guestType + '/' + scope.target.guestId,
+      details: {
+        operationId: reservation.receipt.operationId,
+        operation: scope.operation,
+        route: scope.route,
+        stage: 'dispatch_intent',
+      },
+    })
+  } catch {
+    // No upstream request has been sent yet: persist a terminal local rejection.
+    await rejectProxmoxMutation(reservation.receipt.operationId, {
+      responseStatus: 503,
+      errorCode: 'audit_persistence_failed',
+    })
+    throw new ProxmoxIdempotencyError('La trace de sécurité n’a pas pu être enregistrée ; aucune mutation n’a été envoyée.', 503)
+  }
 
   try {
     const result = await dispatch()
