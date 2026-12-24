@@ -8,6 +8,8 @@ import { fileURLToPath } from 'node:url'
 import mongoose from 'mongoose'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { ProxmoxMutation } from '../../models/ProxmoxMutation.js'
+import { User } from '../../models/User.js'
+import { AuditLog } from '../../models/AuditLog.js'
 import {
   completeProxmoxMutation,
   reserveProxmoxMutation,
@@ -31,16 +33,21 @@ mongoDescribe('Proxmox mutation ledger against a MongoDB replica set', () => {
     if (!mongoUri) throw new Error('MONGODB_TEST_URI is required for this suite')
     await mongoose.connect(mongoUri, { serverSelectionTimeoutMS: 10_000 })
     await ProxmoxMutation.createIndexes()
+    await User.updateOne({ _id: scope.ownerId }, { $setOnInsert: { email: 'mutation-audit-test@example.invalid', passwordHash: 'test-only-hash', role: 'admin', deletionPendingAt: null } }, { upsert: true })
     await ProxmoxMutation.deleteMany({})
+    await AuditLog.deleteMany({ actorId: scope.ownerId })
   }, 30_000)
 
   beforeEach(async () => {
     await ProxmoxMutation.deleteMany({})
+    await AuditLog.deleteMany({ actorId: scope.ownerId })
   })
 
   afterAll(async () => {
     if (mongoose.connection.readyState === 1) {
       await ProxmoxMutation.deleteMany({})
+      await AuditLog.deleteMany({ actorId: scope.ownerId })
+      await User.deleteOne({ _id: scope.ownerId })
       await mongoose.disconnect()
     }
   })
