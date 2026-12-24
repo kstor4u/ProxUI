@@ -75,7 +75,7 @@ function probeTls(input: { address: string; hostname: string; minimumVersion: 'T
       servername: input.hostname,
       minVersion: input.minimumVersion,
       rejectUnauthorized: true,
-      timeout: 3_000,
+      timeout: 2_000,
     })
     let settled = false
     const finish = (error?: Error, value?: { protocol: string; validTo: string; fingerprint256: string; authorized: boolean }) => {
@@ -144,8 +144,8 @@ export async function collectApplicationTlsEvidence(
     }
   })
   const probe = options.probe ?? probeTls
-  const concurrency = options.concurrency ?? 2
-  if (!Number.isSafeInteger(concurrency) || concurrency < 1 || concurrency > 2) throw new Error('Invalid TLS evidence concurrency')
+  const concurrency = options.concurrency ?? 4
+  if (!Number.isSafeInteger(concurrency) || concurrency < 1 || concurrency > 4) throw new Error('Invalid TLS evidence concurrency')
 
   const collectOne = async (requirement: TlsEvidenceRequirement): Promise<TlsEvidenceRecord> => {
     const observedAt = now.toISOString()
