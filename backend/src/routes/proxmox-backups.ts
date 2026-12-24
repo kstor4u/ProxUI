@@ -13,10 +13,12 @@ import { decryptSecret } from '../services/security/crypto.js'
 import { ProxmoxApiError, ProxmoxClient, type ProxmoxGuestType } from '../services/proxmox/client.js'
 import { isProxmoxOverload, proxmoxRouteErrorStatus } from '../services/proxmox/http-error.js'
 import { recordAuditEvent } from '../services/audit/record.js'
+import { requireProxmoxMutationGate } from '../services/proxmox/mutation-gate.js'
 import { executeProxmoxMutation } from '../services/proxmox/idempotency.js'
 
 export const proxmoxBackupsRouter = Router()
 proxmoxBackupsRouter.use(requireAuth)
+proxmoxBackupsRouter.use('/servers/:id/guests', requireProxmoxMutationGate)
 
 const guestTypeSchema = z.enum(['qemu', 'lxc'])
 const storageSchema = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/)

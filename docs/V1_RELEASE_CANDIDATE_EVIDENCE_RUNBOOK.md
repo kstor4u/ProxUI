@@ -104,6 +104,8 @@ Use a disposable Proxmox cluster and the exact candidate commit. Follow `docs/PR
 - [ ] Verify owner/server isolation for receipt lookup, no raw key or secret in MongoDB/API/logs, and account deletion removes the owner's receipts.
 - [ ] Verify receipts have no TTL and remain until owner deletion; confirm owner deletion purges them.
 - [ ] Restore a database snapshot older than the latest mutation; verify all mutation routes remain disabled until ledger continuity is proven or every ambiguous operation is reconciled.
+- [ ] Before restore, set `PROXMOX_MUTATIONS_DISABLED=true` in `backend/.env` and recreate the backend container with `docker compose -f deployment/docker-compose.yml up -d --force-recreate backend`; verify guest mutation routes return HTTP 423 while read-only GET routes remain available.
+- [ ] Keep the lock enabled through receipt/task reconciliation. Only set `PROXMOX_MUTATIONS_DISABLED=false` and recreate the backend container after the operator signs off on ledger continuity.
 - [ ] Independently review all mutation entry points and the MongoDB replica-set concurrency/crash test evidence.
 
 Evidence: exact request/response traces with credentials redacted, Proxmox task inventory before/after, MongoDB ledger records, replica-set test logs, crash-injection matrix, and reviewer sign-off.
