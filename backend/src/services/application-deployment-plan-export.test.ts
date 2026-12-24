@@ -27,6 +27,7 @@ const plan = () => ({
     checks: [{ code: 'cpu', state: 'passed' as const, summary: 'CPU available' }],
     blockers: [], unknowns: [], readyForReview: true,
     dependencyOrder: ['postgresql@16.2.0', 'paperless@2.14.7'],
+    dependencyGraph: { nodes: ['postgresql@16.2.0', 'paperless@2.14.7'], edges: [{ from: 'paperless@2.14.7', to: 'postgresql@16.2.0' }], truncated: false },
     effects: ['Create one guest'], risks: ['Capacity can change'], rollback: ['No change applied'],
     executionAvailable: false as const,
   },
@@ -42,6 +43,7 @@ describe('deployment plan exports', () => {
     expect(result.integrationEvidenceDigest).toBe('2'.repeat(64))
     expect(result.integrationEvidence.dns).toBeNull()
     expect(result.integrationEvidence.tls.state).toBe('passed')
+    expect(result.dependencyGraph.edges).toEqual([{ from: 'paperless@2.14.7', to: 'postgresql@16.2.0' }])
     expect(result).not.toHaveProperty('ownerId')
     expect(result).not.toHaveProperty('freshness')
   })
@@ -52,6 +54,8 @@ describe('deployment plan exports', () => {
     expect(result).toContain('## Checks')
     expect(result).toContain('Resource profile: recommended')
     expect(result).toContain('Allocated resources: 2 vCPU, 1024 MiB RAM, 16 GiB disk')
+    expect(result).toContain('## Dependency graph')
+    expect(result).toContain('paperless@2.14.7 → postgresql@16.2.0')
     expect(result).toContain('## Integration evidence')
     expect(result).toContain('TLS: passed')
     expect(result).toContain('This is a review artifact only')
