@@ -130,6 +130,21 @@ describe('application deployment preview', () => {
     expect(result.executionAvailable).toBe(false)
   })
 
+  it('accepts DNS requirements only when digest-bound authoritative evidence passes', () => {
+    const value = input()
+    value.template.spec.integrations = { dns: [{ hostname: 'paperless.example.com', recordType: 'A', target: '192.0.2.10' }], tls: [] }
+    value.dnsEvidence = { state: 'passed', digest: 'f'.repeat(64), observedAt: '2026-12-22T12:00:00.000Z' }
+    const passed = buildApplicationDeploymentPreview(value)
+    expect(passed.checks.find((check) => check.code === 'dns-evidence')?.state).toBe('passed')
+    expect(passed.unknowns).not.toContain('dns-evidence')
+    expect(passed.integrationEvidenceDigest).toMatch(/^[a-f0-9]{64}$/)
+
+    value.dnsEvidence = { state: 'blocked', digest: 'e'.repeat(64), observedAt: '2026-12-22T12:00:00.000Z' }
+    const blocked = buildApplicationDeploymentPreview(value)
+    expect(blocked.blockers).toContain('dns-evidence')
+    expect(blocked.planDigest).not.toBe(passed.planDigest)
+  })
+
   it('does not mark declared DNS or TLS integrations ready without collected evidence', () => {
     const value = input()
     value.template.spec.integrations = {
