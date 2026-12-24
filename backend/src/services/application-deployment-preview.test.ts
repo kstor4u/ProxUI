@@ -163,6 +163,15 @@ describe('application deployment preview', () => {
     expect(custom.planDigest).not.toBe(recommended.planDigest)
   })
 
+  it('checks storage capacity against the selected disk allocation', () => {
+    const value = input()
+    value.resourceProfile = 'recommended'
+    value.inventory.storageClasses = [{ id: 'ssd', availableGiB: 90 }]
+    const result = buildApplicationDeploymentPreview(value)
+    expect(result.blockers).toContain('storage')
+    expect(result.checks.find((check) => check.code === 'storage')?.state).toBe('blocked')
+  })
+
   it('checks selected resource capacity and rejects custom resources below declared minima', () => {
     const value = input()
     value.resourceProfile = 'recommended'
