@@ -66,9 +66,13 @@ describe('Proxmox target validation', () => {
     expect(() => validateProxmoxBaseUrl('https://' + address + ':8006', ['0.0.0.0/0'])).toThrow()
   })
   it('rejects a response that advertises a body above the configured limit', async () => {
-    const request = vi.fn<typeof fetch>().mockResolvedValue(new Response('{}', {
-      headers: { 'content-length': String(8 * 1024 * 1024 + 1) },
-    }))
+    const oversizedResponse = {
+      ok: true,
+      status: 200,
+      headers: new Headers({ 'content-length': String(8 * 1024 * 1024 + 1) }),
+      body: new ReadableStream<Uint8Array>({ start(controller) { controller.close() } }),
+    } as Response
+    const request = vi.fn<typeof fetch>().mockResolvedValue(oversizedResponse)
     const client = new ProxmoxClient(credentials, request, 8_000, allowedCidrs)
     await expect(client.getVersion()).rejects.toMatchObject({
       message: 'Réponse Proxmox trop volumineuse.',
