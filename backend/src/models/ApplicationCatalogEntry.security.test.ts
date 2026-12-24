@@ -6,8 +6,7 @@ describe('application catalog definition immutability', () => {
     const immutablePaths = [
       'schemaVersion', 'appId', 'version', 'displayName', 'publisher', 'license',
       'categories', 'architectures', 'guestTypes',
-      'resources.minimum.vcpu', 'resources.minimum.memoryMiB', 'resources.minimum.diskGiB',
-      'resources.recommended.vcpu', 'resources.recommended.memoryMiB', 'resources.recommended.diskGiB',
+      'resources.minimum', 'resources.recommended',
       'compatibility.minProxmoxVersion', 'compatibility.maxProxmoxVersionExclusive',
       'compatibility.requiredStorageTypes', 'compatibility.requiredBridges',
       'dependencies',
