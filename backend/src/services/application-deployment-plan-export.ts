@@ -110,6 +110,7 @@ export function renderApplicationDeploymentPlanExport(input: unknown, format: Ap
     blockers: plan.preview.blockers,
     unknowns: plan.preview.unknowns,
     dependencyOrder: plan.preview.dependencyOrder,
+    dependencyGraph: plan.preview.dependencyGraph,
     effects: plan.preview.effects,
     risks: plan.preview.risks,
     rollback: plan.preview.rollback,
