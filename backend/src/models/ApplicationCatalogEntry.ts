@@ -17,7 +17,7 @@ const applicationCatalogEntrySchema = new mongoose.Schema({
   createdBy: { type: mongoose.Schema.Types.ObjectId, required: true, immutable: true },
   schemaVersion: { type: Number, required: true, enum: [1], immutable: true },
   appId: { type: String, required: true, maxlength: 96, match: /^[a-z0-9][a-z0-9.-]{0,95}$/, immutable: true },
-  version: { type: String, required: true, maxlength: 128, match: /^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$/, immutable: true },
+  version: { type: String, required: true, maxlength: 128, match: /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/, immutable: true },
   displayName: { type: String, required: true, minlength: 1, maxlength: 120 },
   publisher: { type: String, required: true, minlength: 1, maxlength: 120 },
   license: { type: String, required: true, minlength: 1, maxlength: 64 },
@@ -36,7 +36,7 @@ const applicationCatalogEntrySchema = new mongoose.Schema({
   },
   dependencies: [{
     appId: { type: String, required: true, maxlength: 96, match: /^[a-z0-9][a-z0-9.-]{0,95}$/ },
-    versionConstraint: { type: String, required: true, maxlength: 128, match: /^(?:\\*|(?:\\^|~|>=|<=|>|<)?(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*))$/ },
+    versionConstraint: { type: String, required: true, maxlength: 128, match: /^(?:\*|(?:\^|~|>=|<=|>|<)?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*))$/ },
   }],
   documentationUrl: { type: String, required: true, maxlength: 2048 },
   source: {
