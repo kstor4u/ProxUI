@@ -4,6 +4,7 @@ vi.mock('../../models/ProxmoxMutation.js', () => ({
   ProxmoxMutation: {
     updateOne: vi.fn(),
     findOne: vi.fn(),
+    find: vi.fn(),
     findOneAndUpdate: vi.fn(),
   },
 }))
@@ -364,8 +365,6 @@ describe('Proxmox unknown receipt queue', () => {
   it('lists only owner/server-scoped unknown receipts with a bounded limit', async () => {
     const unknown = record({ state: 'unknown', errorCode: 'upstream_outcome_unknown' })
     const pending = query([unknown])
-    vi.mocked(ProxmoxMutation.findOne as never)
-    vi.mocked(ProxmoxMutation.findOneAndUpdate)
     vi.mocked(ProxmoxMutation.find as never).mockReturnValue(pending as never)
 
     await expect(listUnknownProxmoxMutationReceipts(scope.ownerId, scope.serverId, 500))
