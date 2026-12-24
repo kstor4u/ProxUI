@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { lookup as dnsLookup } from 'node:dns/promises'
+import { Resolver } from 'node:dns/promises'
 import { BlockList, isIP } from 'node:net'
 import { connect as tlsConnect } from 'node:tls'
 
@@ -126,7 +126,23 @@ export async function collectApplicationTlsEvidence(
 ): Promise<TlsEvidence> {
   const now = options.now ?? new Date()
   if (!Number.isFinite(now.getTime()) || requirements.length > 32) throw new Error('Invalid TLS evidence request')
-  const lookup = options.lookup ?? (async (hostname) => dnsLookup(hostname, { all: true, verbatim: true }))
+  const lookup = options.lookup ?? (async (hostname) => {
+    const resolver = new Resolver({ timeout: 1_500, tries: 1 })
+    try {
+      const [v4, v6] = await Promise.allSettled([resolver.resolve4(hostname), resolver.resolve6(hostname)])
+      const addresses = [
+        ...(v4.status === 'fulfilled' ? v4.value.map((address) => ({ address, family: 4 })) : []),
+        ...(v6.status === 'fulfilled' ? v6.value.map((address) => ({ address, family: 6 })) : []),
+      ]
+      if (addresses.length) return addresses
+      const errors = [v4, v6].filter((item): item is PromiseRejectedResult => item.status === 'rejected')
+      const definitive = errors.length === 2 && errors.every((item) => ['ENODATA', 'ENOTFOUND', 'ENONAME'].includes((item.reason as NodeJS.ErrnoException)?.code ?? ''))
+      if (definitive) return []
+      throw errors[0]?.reason ?? new Error('DNS lookup unavailable')
+    } finally {
+      resolver.cancel()
+    }
+  })
   const probe = options.probe ?? probeTls
   const concurrency = options.concurrency ?? 2
   if (!Number.isSafeInteger(concurrency) || concurrency < 1 || concurrency > 2) throw new Error('Invalid TLS evidence concurrency')
@@ -145,6 +161,9 @@ export async function collectApplicationTlsEvidence(
     }
     if (!addresses.length) {
       return { ...base, state: 'blocked', address: null, protocol: null, validTo: null, fingerprint256: null, reason: 'no-address' }
+    }
+    if (addresses.length > 16) {
+      return { ...base, state: 'blocked', address: null, protocol: null, validTo: null, fingerprint256: null, reason: 'address-limit-exceeded' }
     }
     // Reject mixed public/private answers rather than choosing a public answer from an unsafe set.
     if (addresses.some((item) => !isPublicTlsAddress(item.address))) {
@@ -182,6 +201,8 @@ export async function collectApplicationTlsEvidence(
   const state = records.some((record) => record.state === 'blocked') ? 'blocked'
     : records.some((record) => record.state === 'unknown') ? 'unknown' : 'passed'
   const observedAt = now.toISOString()
-  const digest = createHash('sha256').update(JSON.stringify({ state, records }), 'utf8').digest('hex')
+  // Recheck timestamps are audit metadata; the certificate and negotiated protocol define evidence identity.
+  const digestRecords = records.map(({ observedAt: _observedAt, ...record }) => record)
+  const digest = createHash('sha256').update(JSON.stringify({ state, records: digestRecords }), 'utf8').digest('hex')
   return { state, observedAt, digest, records }
 }
