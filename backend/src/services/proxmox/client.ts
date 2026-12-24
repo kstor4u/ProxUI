@@ -136,8 +136,44 @@ async function readBoundedProxmoxJson<T>(response: Response): Promise<T> {
 const proxmoxRequestSemaphore = new BoundedRequestSemaphore(32, 128)
 
 async function boundedProxmoxRequest(request: FetchLike, input: RequestInfo | URL, init: RequestInit, timeoutMs: number): Promise<Response> {
-  // Start the network deadline only after a queue slot is acquired.
-  return proxmoxRequestSemaphore.run(() => request(input, { ...init, signal: AbortSignal.timeout(timeoutMs) }))
+  // Keep the slot and deadline alive until the response body has been consumed or cancelled.
+  const release = await proxmoxRequestSemaphore['acquireForRequest']()
+  let released = false
+  const releaseOnce = () => {
+    if (released) return
+    released = true
+    release()
+  }
+  try {
+    const response = await request(input, { ...init, signal: AbortSignal.timeout(timeoutMs) })
+    if (!response.body || !response.ok) {
+      await response.body?.cancel().catch(() => undefined)
+      releaseOnce()
+      return new Response(null, { status: response.status, statusText: response.statusText, headers: response.headers })
+    }
+    const reader = response.body.getReader()
+    const body = new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        try {
+          const part = await reader.read()
+          if (part.done) {
+            controller.close()
+            releaseOnce()
+          } else controller.enqueue(part.value)
+        } catch (error) {
+          releaseOnce()
+          controller.error(error)
+        }
+      },
+      async cancel(reason) {
+        try { await reader.cancel(reason) } finally { releaseOnce() }
+      },
+    })
+    return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers })
+  } catch (error) {
+    releaseOnce()
+    throw error
+  }
 }
 
 export class ProxmoxClient {
