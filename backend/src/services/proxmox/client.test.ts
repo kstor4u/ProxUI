@@ -487,4 +487,27 @@ describe('ProxmoxClient', () => {
     }
   })
 
+  it('holds process-wide concurrency slots until successful response bodies are consumed', async () => {
+    const releases: Array<() => void> = []
+    const request = vi.fn<typeof fetch>().mockImplementation(async () => new Response(new ReadableStream<Uint8Array>({
+      start(controller) {
+        releases.push(() => {
+          controller.enqueue(new TextEncoder().encode(JSON.stringify({ data: { version: '8.3.0', release: '8.3', repoid: 'bounded' } })))
+          controller.close()
+        })
+      },
+    })))
+    const clients = Array.from({ length: 32 }, () => new ProxmoxClient(credentials, request, 8_000, allowedCidrs))
+    const pending = clients.map((client) => client.getVersion())
+    try {
+      while (request.mock.calls.length < 32 || releases.length < 32) await new Promise((resolve) => setTimeout(resolve, 0))
+      const overflowClient = new ProxmoxClient(credentials, vi.fn<typeof fetch>(), 8_000, allowedCidrs)
+      await expect(overflowClient.getVersion()).rejects.toMatchObject({ status: 503 })
+      expect(request).toHaveBeenCalledTimes(32)
+    } finally {
+      for (const release of releases) release()
+    }
+    await expect(Promise.all(pending)).resolves.toHaveLength(32)
+  })
+
 })
