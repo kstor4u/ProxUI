@@ -59,11 +59,16 @@ function record(overrides: Record<string, unknown> = {}) {
 }
 
 describe('Proxmox mutation idempotency primitives', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(recordCriticalAuditEvent).mockResolvedValue(undefined)
+  })
 
   it('persists a critical audit intent before any upstream dispatch', async () => {
     const created = record()
-    vi.mocked(ProxmoxMutation.updateOne).mockResolvedValue({ upsertedCount: 1 } as never)
+    vi.mocked(ProxmoxMutation.updateOne)
+      .mockResolvedValueOnce({ upsertedCount: 1 } as never)
+      .mockResolvedValueOnce({ modifiedCount: 1 } as never)
     vi.mocked(ProxmoxMutation.findOne).mockReturnValue(query(created) as never)
     vi.mocked(ProxmoxMutation.findOneAndUpdate).mockReturnValue(query({ ...created, state: 'dispatching' }) as never)
     const order: string[] = []
