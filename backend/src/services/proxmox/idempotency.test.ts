@@ -4,6 +4,7 @@ vi.mock('../../models/ProxmoxMutation.js', () => ({
   ProxmoxMutation: {
     updateOne: vi.fn(),
     findOne: vi.fn(),
+    find: vi.fn(),
     findOneAndUpdate: vi.fn(),
   },
 }))
@@ -14,6 +15,8 @@ import {
   executeProxmoxMutation,
   getProxmoxMutationReceipt,
   reserveProxmoxMutation,
+  recordProxmoxMutationReconciliation,
+  listUnknownProxmoxMutationReceipts,
   validateIdempotencyKey,
 } from './idempotency.js'
 
@@ -29,9 +32,13 @@ const key = 'x'.repeat(32)
 function query<T>(value: T) {
   const result = {
     select: vi.fn(),
+    sort: vi.fn(),
+    limit: vi.fn(),
     lean: vi.fn().mockResolvedValue(value),
   }
   result.select.mockReturnValue(result)
+  result.sort.mockReturnValue(result)
+  result.limit.mockReturnValue(result)
   return result
 }
 
@@ -283,5 +290,92 @@ describe('Proxmox mutation idempotency primitives', () => {
 
     await expect(reserveProxmoxMutation(scope, key, { action: 'start' }))
       .resolves.toMatchObject({ kind: 'in_progress', receipt: { state: 'dispatching' } })
+  })
+})
+
+
+describe('Proxmox mutation receipt reconciliation', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('records one admin evidence decision without changing unknown dispatch state', async () => {
+    const reconciled = record({
+      state: 'unknown',
+      reconciliation: {
+        effectState: 'verified_complete',
+        evidenceRef: 'https://evidence.example/review/123',
+        evidenceDigest: 'a'.repeat(64),
+        note: 'UPID retrouvé dans les tâches Proxmox',
+        reviewedBy: scope.ownerId,
+        reviewedAt: new Date('2026-12-24T00:00:00.000Z'),
+      },
+    })
+    vi.mocked(ProxmoxMutation.findOneAndUpdate).mockReturnValue(query(reconciled) as never)
+
+    const result = await recordProxmoxMutationReconciliation(
+      scope.ownerId, scope.serverId, reconciled.operationId, scope.ownerId,
+      {
+        effectState: 'verified_complete',
+        evidenceRef: 'https://evidence.example/review/123',
+        evidenceDigest: 'a'.repeat(64),
+        note: 'UPID retrouvé dans les tâches Proxmox',
+      },
+    )
+
+    expect(result).toMatchObject({
+      state: 'unknown',
+      reconciliation: { effectState: 'verified_complete', evidenceDigest: 'a'.repeat(64), reviewedBy: scope.ownerId },
+    })
+    expect(ProxmoxMutation.findOneAndUpdate).toHaveBeenCalledWith(
+      { ownerId: scope.ownerId, serverId: scope.serverId, operationId: reconciled.operationId, state: 'unknown', 'reconciliation.effectState': null },
+      { $set: { reconciliation: expect.objectContaining({ effectState: 'verified_complete', reviewedBy: scope.ownerId }) } },
+      { new: true },
+    )
+  })
+
+  it('rejects non-HTTPS evidence and malformed digests before persistence', async () => {
+    await expect(recordProxmoxMutationReconciliation(scope.ownerId, scope.serverId, 'op', scope.ownerId, {
+      effectState: 'verified_no_effect', evidenceRef: 'http://evidence.example/1', evidenceDigest: 'a'.repeat(64),
+    })).rejects.toThrow()
+    await expect(recordProxmoxMutationReconciliation(scope.ownerId, scope.serverId, 'op', scope.ownerId, {
+      effectState: 'verified_no_effect', evidenceRef: 'https://evidence.example/1', evidenceDigest: 'bad',
+    })).rejects.toThrow()
+    await expect(recordProxmoxMutationReconciliation(scope.ownerId, scope.serverId, 'op', scope.ownerId, {
+      effectState: 'verified_no_effect', evidenceRef: 'https://user:secret@evidence.example/1', evidenceDigest: 'a'.repeat(64),
+    })).rejects.toThrow()
+    await expect(recordProxmoxMutationReconciliation(scope.ownerId, scope.serverId, 'op', scope.ownerId, {
+      effectState: 'verified_no_effect', evidenceRef: 'https://evidence.example/1?token=secret', evidenceDigest: 'a'.repeat(64),
+    })).rejects.toThrow()
+    expect(ProxmoxMutation.findOneAndUpdate).not.toHaveBeenCalled()
+  })
+
+  it('uses compare-and-set so an existing reconciliation cannot be overwritten', async () => {
+    vi.mocked(ProxmoxMutation.findOneAndUpdate).mockReturnValue(query(null) as never)
+    vi.mocked(ProxmoxMutation.findOne).mockReturnValue(query(record({ state: 'unknown' })) as never)
+
+    await expect(recordProxmoxMutationReconciliation(scope.ownerId, scope.serverId, 'op', scope.ownerId, {
+      effectState: 'verified_no_effect', evidenceRef: 'https://evidence.example/1', evidenceDigest: 'b'.repeat(64),
+    })).rejects.toMatchObject({ status: 409 })
+    expect(ProxmoxMutation.findOneAndUpdate).toHaveBeenCalledOnce()
+  })
+})
+
+
+describe('Proxmox unknown receipt queue', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('lists only owner/server-scoped unknown receipts with a bounded limit', async () => {
+    const unknown = record({ state: 'unknown', errorCode: 'upstream_outcome_unknown' })
+    const pending = query([unknown])
+    vi.mocked(ProxmoxMutation.find).mockReturnValue(pending as never)
+
+    await expect(listUnknownProxmoxMutationReceipts(scope.ownerId, scope.serverId, 500))
+      .resolves.toMatchObject([{ operationId: unknown.operationId, state: 'unknown' }])
+    expect(ProxmoxMutation.find).toHaveBeenCalledWith({
+      ownerId: scope.ownerId,
+      serverId: scope.serverId,
+      state: 'unknown',
+    })
+    expect(pending.sort).toHaveBeenCalledWith({ dispatchStartedAt: -1 })
+    expect(pending.limit).toHaveBeenCalledWith(100)
   })
 })

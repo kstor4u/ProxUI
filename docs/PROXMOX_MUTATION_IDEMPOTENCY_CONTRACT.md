@@ -79,8 +79,17 @@ The Proxmox guest lifecycle, config, disk resize, network, VM/LXC create, snapsh
 
 This is not yet a release-complete guarantee. Unit fault-injection tests now cover failed reservation/CAS writes, ambiguous upstream outcomes, success-receipt persistence failures and failure to persist the unknown state. A CI integration suite exercises concurrent reservations against a real single-member MongoDB replica set (24 identical requests, one dispatch winner). A separate Node worker also exits abruptly after the durable `dispatching` CAS; a new process observes `in_progress` and cannot redispatch. An additional replica-set integration test runs a worker through an actual HTTP transport to a controlled upstream fixture, waits until the fixture has accepted the request, then kills the worker before a response; a duplicate reservation remains `in_progress` and the fixture observes exactly one request. Remaining gates are multi-node/failover behavior where required by the production topology, process termination during actual transport/after Proxmox acceptance, an explicit receipt reconciliation workflow, database-restore continuity enforcement and independent review of all mutation entry points. Automatic retry and replay of the upstream mutation remain disabled; a duplicate key returns the stored receipt or an in-progress/unknown state only.
 
+## Operator receipt reconciliation
+
+An administrator can list owner/server-scoped `unknown` receipts (bounded to 100 per request) and attach a one-time reconciliation record to an individual receipt using the owner-scoped reconciliation endpoint. A dedicated versioned startup migration creates the unresolved-receipt lookup index. The record requires an HTTPS evidence reference and a SHA-256 digest of the evidence, optionally with a bounded note. The update is compare-and-set: only an unresolved `unknown` receipt without an existing decision can be annotated, and a second decision is rejected.
+
+The reconciliation record captures the effect assessment (`verified_complete` or `verified_no_effect`), evidence reference/digest, reviewer identity and timestamp. It is included in the owner-scoped receipt response and an audit event records the operation ID, assessment and digest. Evidence content is not copied into MongoDB or audit logs.
+
+**This workflow records evidence; it does not change the mutation state, release any lock, or authorize a retry or redispatch.** Even a `verified_no_effect` assessment requires a separately designed and reviewed operator recovery process. Ambiguous or conflicting evidence remains unresolved.
+
 ## Current safety behavior
 
 The Proxmox client deliberately performs one network attempt per call. Regression tests cover the supported mutation methods and assert that an upstream HTTP 503 produces one request only. The no-retry rule by itself is not an end-to-end idempotency guarantee; the durable receipt layer is partially integrated and still awaits crash, restore and independent-review evidence.
 
 Do not enable automatic retry, a second upstream dispatch, or background resubmission until durable reservation, receipt persistence, replica-set concurrency, real crash-boundary tests and reconciliation are complete and independently reviewed. Receipt-only duplicate handling must remain in place.
+

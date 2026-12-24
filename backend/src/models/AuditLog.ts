@@ -9,6 +9,7 @@ export type AuditAction =
   | 'proxmox.server.create'
   | 'proxmox.server.delete'
   | 'proxmox.server.test'
+  | 'proxmox.mutation.reconcile'
   | 'proxmox.guest.start'
   | 'proxmox.guest.shutdown'
   | 'proxmox.guest.reboot'
@@ -71,7 +72,7 @@ const auditLogSchema = new mongoose.Schema<AuditLogRecord>({
     enum: [
       'auth.login', 'auth.logout',
       'user.create', 'user.role.update', 'user.delete',
-      'proxmox.server.create', 'proxmox.server.delete', 'proxmox.server.test',
+      'proxmox.server.create', 'proxmox.server.delete', 'proxmox.server.test', 'proxmox.mutation.reconcile',
       'proxmox.guest.start', 'proxmox.guest.shutdown', 'proxmox.guest.reboot',
       'proxmox.snapshot.create', 'proxmox.snapshot.delete', 'proxmox.snapshot.rollback',
       'proxmox.backup.create', 'proxmox.backup.restore', 'proxmox.guest.create', 'proxmox.guest.config.update',

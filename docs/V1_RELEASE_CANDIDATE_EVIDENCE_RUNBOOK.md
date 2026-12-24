@@ -102,6 +102,8 @@ Use a disposable Proxmox cluster and the exact candidate commit. Follow `docs/PR
 - [ ] Simulate database unavailability and unique-index races; prove no mutation is sent without a durable reservation and no duplicate dispatch wins a race.
 - [ ] Verify transport timeout and upstream 5xx become `unknown`, with stable operation ID, and remain blocked pending reconciliation.
 - [ ] Verify owner/server isolation for receipt lookup, no raw key or secret in MongoDB/API/logs, and account deletion removes the owner's receipts.
+- [ ] Verify the admin-only unknown-receipt queue is owner/server-scoped, bounded to 100 records, and returns no-store responses.
+- [ ] Attach one HTTPS evidence reference and SHA-256 digest to an unknown receipt; verify reviewer/time are recorded, a second decision is rejected, and the receipt remains `unknown` with no redispatch permission.
 - [ ] Verify receipts have no TTL and remain until owner deletion; confirm owner deletion purges them.
 - [ ] Restore a database snapshot older than the latest mutation; verify all mutation routes remain disabled until ledger continuity is proven or every ambiguous operation is reconciled.
 - [ ] Before restore, set `PROXMOX_MUTATIONS_DISABLED=true` in `backend/.env` and recreate the backend container with `docker compose -f deployment/docker-compose.yml up -d --force-recreate backend`; verify guest mutation routes return HTTP 423 while read-only GET routes remain available.

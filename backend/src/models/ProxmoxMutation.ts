@@ -19,12 +19,21 @@ const proxmoxMutationSchema = new mongoose.Schema({
   responseStatus: { type: Number, min: 100, max: 599, default: null },
   taskId: { type: String, maxlength: 255, default: null },
   errorCode: { type: String, maxlength: 80, default: null },
+  reconciliation: {
+    effectState: { type: String, enum: ['verified_complete', 'verified_no_effect'], default: null },
+    evidenceRef: { type: String, maxlength: 512, default: null },
+    evidenceDigest: { type: String, match: /^[a-f0-9]{64}$/, default: null },
+    note: { type: String, maxlength: 1000, default: null },
+    reviewedBy: { type: mongoose.Schema.Types.ObjectId, default: null },
+    reviewedAt: { type: Date, default: null },
+  },
 }, { timestamps: true, versionKey: false, strict: 'throw' })
 
 proxmoxMutationSchema.index(
   { ownerId: 1, serverId: 1, route: 1, keyHash: 1 },
   { unique: true, name: 'uniq_proxmox_mutation_scope_key' },
 )
+proxmoxMutationSchema.index({ ownerId: 1, serverId: 1, state: 1, dispatchStartedAt: -1 }, { name: 'proxmox_mutations_owner_server_state' })
 proxmoxMutationSchema.index({ ownerId: 1, createdAt: -1 }, { name: 'proxmox_mutations_owner_created' })
 
 export type ProxmoxMutationDocument = InferSchemaType<typeof proxmoxMutationSchema>

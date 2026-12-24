@@ -50,6 +50,14 @@ const migrations: Migration[] = [
       await ProxmoxMutation.createIndexes()
     },
   },
+  {
+    id: '2026-12-24-002-proxmox-mutation-reconciliation-index',
+    checksum: createHash('sha256').update('proxui:migration:2026-12-24-002-proxmox-mutation-reconciliation-index:v1').digest('hex'),
+    description: 'Create the owner/server/state lookup index for unresolved Proxmox mutation receipts.',
+    async up() {
+      await ProxmoxMutation.createIndexes()
+    },
+  },
 ]
 
 function isDuplicateKeyError(error: unknown): boolean {

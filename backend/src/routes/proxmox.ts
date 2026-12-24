@@ -14,7 +14,7 @@ import { ProxmoxTargetError, validateProxmoxBaseUrl } from '../services/proxmox/
 import { recordAuditEvent } from '../services/audit/record.js'
 import { requireProxmoxMutationGate } from '../services/proxmox/mutation-gate.js'
 import { collectNodeOverview, mapWithConcurrency, summarizeOverviewServer } from '../services/proxmox/overview.js'
-import { executeProxmoxMutation, getProxmoxMutationReceipt } from '../services/proxmox/idempotency.js'
+import { executeProxmoxMutation, getProxmoxMutationReceipt, ProxmoxIdempotencyError, recordProxmoxMutationReconciliation, listUnknownProxmoxMutationReceipts, type ProxmoxMutationReceipt } from '../services/proxmox/idempotency.js'
 import type { AuditAction } from '../models/AuditLog.js'
 
 
@@ -323,6 +323,15 @@ proxmoxRouter.post('/servers/:id/guests/:node/:type/:vmid/actions', requireAdmin
 }))
 
 
+proxmoxRouter.get('/servers/:id/mutations', requireAdmin, asyncHandler(async (req, res) => {
+  if (!isValidObjectId(req.params.id)) { res.status(400).json({ error: 'Identifiant serveur invalide.' }); return }
+  const limit = z.coerce.number().int().min(1).max(100).safeParse(req.query.limit ?? 50)
+  if (!limit.success) { res.status(400).json({ error: 'Limite de reçus invalide.' }); return }
+  const receipts = await listUnknownProxmoxMutationReceipts(String(req.session.userId), req.params.id, limit.data)
+  res.setHeader('Cache-Control', 'no-store')
+  res.json({ receipts })
+}))
+
 proxmoxRouter.get('/servers/:id/mutations/:operationId', asyncHandler(async (req, res) => {
   if (!isValidObjectId(req.params.id)) { res.status(400).json({ error: 'Identifiant serveur invalide.' }); return }
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(req.params.operationId)) {
@@ -332,6 +341,47 @@ proxmoxRouter.get('/servers/:id/mutations/:operationId', asyncHandler(async (req
   if (!receipt) { res.status(404).json({ error: 'Reçu de mutation introuvable.' }); return }
   res.setHeader('Cache-Control', 'no-store')
   res.json({ receipt })
+}))
+
+const mutationReconciliationSchema = z.object({
+  effectState: z.enum(['verified_complete', 'verified_no_effect']),
+  evidenceRef: z.string().url().max(512),
+  evidenceDigest: z.string().regex(/^[a-f0-9]{64}$/),
+  note: z.string().max(1000).optional(),
+}).strict()
+
+proxmoxRouter.post('/servers/:id/mutations/:operationId/reconciliation', requireAdmin, asyncHandler(async (req, res) => {
+  if (!isValidObjectId(req.params.id)) { res.status(400).json({ error: 'Identifiant serveur invalide.' }); return }
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(req.params.operationId)) {
+    res.status(400).json({ error: 'Identifiant d’opération invalide.' }); return
+  }
+  const parsed = mutationReconciliationSchema.safeParse(req.body)
+  if (!parsed.success) { res.status(400).json({ error: 'Preuve de réconciliation invalide.' }); return }
+  let receipt: ProxmoxMutationReceipt | null
+  try {
+    receipt = await recordProxmoxMutationReconciliation(
+      String(req.session.userId),
+      req.params.id,
+      req.params.operationId,
+      String(req.session.userId),
+      parsed.data,
+    )
+  } catch (error) {
+    if (error instanceof ProxmoxIdempotencyError) {
+      res.status(error.status).json({ error: error.message })
+      return
+    }
+    throw error
+  }
+  if (!receipt) { res.status(404).json({ error: 'Reçu de mutation introuvable.' }); return }
+  await recordAuditEvent(req, {
+    action: 'proxmox.mutation.reconcile',
+    targetType: 'guest',
+    targetId: req.params.operationId,
+    details: { serverId: req.params.id, effectState: parsed.data.effectState, evidenceDigest: parsed.data.evidenceDigest },
+  })
+  res.setHeader('Cache-Control', 'no-store')
+  res.status(201).json({ receipt, mutationDispatchAllowed: false })
 }))
 
 proxmoxRouter.get('/servers/:id/tasks', asyncHandler(async (req, res) => {
