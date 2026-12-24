@@ -42,6 +42,10 @@ jobs:
               github.rest.issues.listForRepo({ owner, repo, state: 'all', per_page: 100 })
             ]);
             const tracking = allIssues.data.find(x => x.title === trackingTitle && !x.pull_request);
+            if (issue3.data.user?.login !== owner) {
+              core.warning('Issue #3 is not authored by the repository owner; AI analysis skipped.');
+              return;
+            }
             // Public repository: only pull requests written by the owner or collaborators,
             // from branches of this repository, may reach the model. Anything else is
             // attacker-controlled text that could steer the Codex task it produces.
@@ -115,7 +119,7 @@ jobs:
                   'Do not claim to have run tests; rely only on supplied CI facts.',
                   'Return ONLY valid JSON with exactly two string properties: report and codex_task.',
                   'report is a concise French technical status, risks and recommendation.',
-                  'codex_task is either empty, or one precise safe French task for @codex.',
+                  'codex_task is either empty, or one precise safe French task proposal for human review; never dispatch it to an agent.',
                   'If CI is running, human input is needed, or no safe task exists, codex_task must be empty.',
                   'The host-network diagnostics stage is read-only. Propose only architecture, documentation, read-only discovery and simulated tests until disposable-VM validation is recorded.',
                   'Never authorize merges, direct pushes to main, bypassing CI or real network changes.'
@@ -155,15 +159,14 @@ jobs:
                 (ci ? '[Dernier CI](https://github.com/' + owner + '/' + repo + '/actions/runs/' + ci.id + ')' : 'Aucun run CI trouvé.')
             });
             if (result.codex_task.trim()) {
-              const target = trustedPulls.find(p => p.number === 2);
-              const targetNumber = target ? target.number : 3;
+              const proposal = result.codex_task.trim().replace(/@codex/gi, 'Codex');
               await github.rest.issues.createComment({
-                owner, repo, issue_number: targetNumber,
-                body: '@codex\n\nInstruction du pilote technique ProxUI :\n\n' +
-                  result.codex_task.trim() +
-                  '\n\nGarde-fous : branche dédiée et PR vers main ; aucun merge ; aucun push direct sur main ; CI obligatoire ; aucune opération réelle sur le réseau ou l’hôte.'
+                owner, repo, issue_number: issueNumber,
+                body: '## Proposition de tâche — validation humaine requise\n\n' +
+                  proposal +
+                  '\n\nCette proposition n’est pas envoyée à un agent et ne déclenche aucune action. Un mainteneur doit la relire et la valider explicitement.'
               });
-              core.info('One task dispatched to Codex on #' + targetNumber + '.');
+              core.info('Task proposal recorded for human review; no autonomous dispatch.');
             } else {
-              core.info('No autonomous Codex task recommended for this state.');
+              core.info('No task proposal recommended for this state.');
             }
