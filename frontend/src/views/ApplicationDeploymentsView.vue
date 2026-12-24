@@ -343,7 +343,7 @@ onMounted(async () => { await Promise.all([load(), loadOptions()]) })
         <p v-if="selected.approvedAt" class="muted">{{ t('Approuvé le') }} {{ new Date(selected.approvedAt).toLocaleString() }} · {{ t('Empreinte approuvée') }} {{ selected.approvedDigest }}</p>
         <p v-if="selected.revokedAt" class="muted">{{ t('Approbation révoquée le') }} {{ new Date(selected.revokedAt).toLocaleString() }} · {{ t('Empreinte révoquée') }} {{ selected.revokedDigest }}</p>
         <p class="muted">{{ t('Empreinte du plan') }}: {{ selected.planDigest }}</p>
-        <p>{{ t('Profil de ressources') }}: <strong>{{ selected.preview.desired.resourceProfile }}</strong> · {{ selected.preview.desired.allocatedResources.vcpu }} vCPU · {{ selected.preview.desired.allocatedResources.memoryMiB }} MiB · {{ selected.preview.desired.allocatedResources.diskGiB }} GiB</p>
+        <p>{{ t('Profil de ressources') }}: <strong>{{ selected.preview.desired.resourceProfile ?? 'minimal' }}</strong> · {{ selected.preview.desired.allocatedResources?.vcpu ?? selected.preview.desired.resources.minimum.vcpu }} vCPU · {{ selected.preview.desired.allocatedResources?.memoryMiB ?? selected.preview.desired.resources.minimum.memoryMiB }} MiB · {{ selected.preview.desired.allocatedResources?.diskGiB ?? selected.preview.desired.resources.minimum.diskGiB }} GiB</p>
         <section v-if="auth.user?.role === 'admin' && selected.status === 'preview' && selected.preview.readyForReview" class="approval-panel">
           <h3>{{ t('Approbation administrateur') }}</h3>
           <p class="muted">{{ t('ProxUI recalcule les preuves depuis Proxmox avant d’enregistrer l’approbation. Cette étape ne lance aucune installation.') }}</p>
