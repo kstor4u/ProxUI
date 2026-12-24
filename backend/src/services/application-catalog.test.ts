@@ -16,7 +16,7 @@ const input = () => ({
     recommended: { vcpu: 4, memoryMiB: 4096, diskGiB: 80 },
   },
   compatibility: { minProxmoxVersion: '8.2.0', maxProxmoxVersionExclusive: '9.0.0', requiredStorageTypes: ['zfspool'], requiredBridges: ['vmbr0'] },
-  dependencies: [{ appId: 'postgresql', versionConstraint: '^16.0' }],
+  dependencies: [{ appId: 'postgresql', versionConstraint: '^16.0.0' }],
   documentationUrl: 'https://docs.paperless-ngx.com/',
   source: { kind: 'github-release', locator: 'paperless-ngx/paperless-ngx', digest: 'a'.repeat(64) },
 })
