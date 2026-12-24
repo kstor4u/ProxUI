@@ -62,6 +62,11 @@ describe('Proxmox mutation safety gate', () => {
     }
   })
 
+  it('ships with the mutation lock enabled in the backend environment template', () => {
+    const example = readFileSync(new URL('../../../.env.example', import.meta.url), 'utf8')
+    expect(example).toMatch(/^PROXMOX_MUTATIONS_DISABLED=true$/m)
+  })
+
   it('requires an explicit false operator override to enable production mutations', () => {
     vi.stubEnv('NODE_ENV', 'production')
     vi.stubEnv('PROXMOX_MUTATIONS_DISABLED', 'false')
