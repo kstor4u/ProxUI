@@ -25,8 +25,8 @@ const applicationCatalogEntrySchema = new mongoose.Schema({
   architectures: { type: [{ type: String, enum: ['amd64', 'arm64'] }], immutable: true },
   guestTypes: { type: [{ type: String, enum: ['qemu', 'lxc'] }], immutable: true },
   resources: {
-    minimum: { type: resourceProfileSchema, required: true },
-    recommended: { type: resourceProfileSchema, required: true },
+    minimum: { type: resourceProfileSchema, required: true, immutable: true },
+    recommended: { type: resourceProfileSchema, required: true, immutable: true },
   },
   compatibility: {
     minProxmoxVersion: { type: String, maxlength: 32, immutable: true, match: /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/ },
@@ -35,7 +35,7 @@ const applicationCatalogEntrySchema = new mongoose.Schema({
     requiredBridges: { type: [{ type: String, maxlength: 64 }], immutable: true },
   },
   dependencies: { type: [{
-    appId: { type: String, required: true, maxlength: 96, match: /^[a-z0-9][a-z0-9.-]{0,95}$/ },
+    appId: { type: String, required: true, maxlength: 96, match: /^[a-z0-9][a-z0-9.-]{0,95}$/, immutable: true },
     versionConstraint: { type: String, required: true, maxlength: 128, immutable: true, match: /^(?:\*|(?:\^|~|>=|<=|>|<)?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*))$/ },
   }], immutable: true },
   documentationUrl: { type: String, required: true, maxlength: 2048, immutable: true },
