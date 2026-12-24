@@ -1,11 +1,11 @@
 import { generateKeyPairSync, sign } from 'node:crypto'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { find, countDocuments, create, findOne, findOneAndUpdate } = vi.hoisted(() => ({
-  find: vi.fn(), countDocuments: vi.fn(), create: vi.fn(), findOne: vi.fn(), findOneAndUpdate: vi.fn(),
+const { find, countDocuments, distinct, create, findOne, findOneAndUpdate } = vi.hoisted(() => ({
+  find: vi.fn(), countDocuments: vi.fn(), distinct: vi.fn(), create: vi.fn(), findOne: vi.fn(), findOneAndUpdate: vi.fn(),
 }))
 vi.mock('../models/ApplicationCatalogEntry.js', () => ({
-  ApplicationCatalogEntry: { find, countDocuments, create, findOne, findOneAndUpdate },
+  ApplicationCatalogEntry: { find, countDocuments, distinct, create, findOne, findOneAndUpdate },
 }))
 
 import { createApplicationCatalogEntry, listApplicationCatalogEntries, verifyAndStoreApplicationCatalogSignature } from './application-catalog-repository.js'
@@ -45,14 +45,16 @@ describe('application catalog repository', () => {
     const rows = [{ appId: 'paperless-ngx' }]
     find.mockReturnValue(query(rows))
     countDocuments.mockResolvedValue(1)
+    distinct.mockResolvedValue(['media', 'documents', 'media'])
     await expect(listApplicationCatalogEntries(ownerId, { q: 'paper', category: 'documents', trustState: 'unverified', limit: 20, offset: 0 }))
-      .resolves.toMatchObject({ entries: rows, total: 1 })
+      .resolves.toMatchObject({ entries: rows, total: 1, categories: ['documents', 'media'] })
     const filter = find.mock.calls[0][0]
     expect(filter.ownerId).toBe(ownerId)
     expect(filter.categories).toBe('documents')
     expect(filter.trustState).toBe('unverified')
     expect(filter.$or).toHaveLength(3)
     expect(countDocuments).toHaveBeenCalledWith(filter)
+    expect(distinct).toHaveBeenCalledWith('categories', { ownerId })
   })
 
   it('creates only unverified, non-executable entries with creator provenance', async () => {
