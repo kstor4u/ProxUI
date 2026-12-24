@@ -46,6 +46,21 @@ The signed request and receipt contracts are validation primitives only. HIS rem
 
 No signed envelope can dispatch a remote mutation in V0.9. Any future mutating adapter requires a separate protocol version, disposable preproduction, independent security review, tested revocation/rotation and an explicit human GO.
 
+## Key rotation, revocation and emergency stop
+
+Key rotation is deliberately fail-closed and does not allow overlapping active identities for one adapter instance:
+
+1. Generate a new Ed25519 key pair outside ProxUI; keep the private key offline or in the adapter's protected key store.
+2. Register the new public key as `pending`, bound to the same owner, instance and exact target. Verify its SHA-256 fingerprint out of band.
+3. Submit a signed disposable-preproduction attestation for the new fingerprint and obtain explicit administrator approval.
+4. Revoke the currently active fingerprint using the exact `REVOKE <fingerprint>` confirmation. The unique active-key index prevents two active keys for one instance.
+5. Activate the new pending key using the exact `ACTIVATE <fingerprint>` confirmation. If activation fails, the adapter remains untrusted; do not weaken the unique index or silently fall back.
+6. Verify a fresh signed plan request against the new key and confirm the old key is rejected.
+
+There is an intentional trust gap between revoking the old key and activating the new one. To roll back a failed rotation, enroll the previous public key again as a new pending record, repeat the disposable-preproduction attestation and approve it explicitly; a revoked record is never reactivated.
+
+Emergency stop uses the exact `STOP <instanceId>` confirmation and revokes every pending and active key for that instance. Then stop/disable the agent service and remove its firewall allowance. The preproduction runbook documents the host-side rollback steps.
+
 ## Persistent anti-replay storage
 
 Owner-scoped MongoDB records persist request IDs/nonces and signed receipt IDs. Unique indexes enforce atomic one-time consumption; request nonces expire at the signed request expiry, while receipt evidence is retained for 180 days. The stored receipt includes its exact target, request ID, nonce, plan digest, effect state, postconditions and signature digest. Persistence errors fail closed. These helpers are not wired to a dispatch route, and their outputs do not trigger reconciliation or mutation.
