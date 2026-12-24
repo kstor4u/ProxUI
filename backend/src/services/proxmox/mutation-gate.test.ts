@@ -51,7 +51,27 @@ describe('Proxmox mutation safety gate', () => {
     }
   })
 
-  it('preserves existing mutation behavior when the deployment lock is unset', () => {
+  it('fails closed in production when the mutation lock is missing or malformed', () => {
+    vi.stubEnv('NODE_ENV', 'production')
+    for (const value of ['', 'yes', '0']) {
+      vi.stubEnv('PROXMOX_MUTATIONS_DISABLED', value)
+      const { response, next } = invoke('POST')
+      expect(response.status).toHaveBeenCalledWith(423)
+      expect(response.json).toHaveBeenCalledWith(expect.objectContaining({ code: 'proxmox_mutations_disabled' }))
+      expect(next).not.toHaveBeenCalled()
+    }
+  })
+
+  it('requires an explicit false operator override to enable production mutations', () => {
+    vi.stubEnv('NODE_ENV', 'production')
+    vi.stubEnv('PROXMOX_MUTATIONS_DISABLED', 'false')
+    const { response, next } = invoke('POST')
+    expect(response.status).not.toHaveBeenCalled()
+    expect(next).toHaveBeenCalledOnce()
+  })
+
+  it('preserves development/test mutation behavior when the deployment lock is unset', () => {
+    vi.stubEnv('NODE_ENV', 'test')
     vi.stubEnv('PROXMOX_MUTATIONS_DISABLED', '')
     const { response, next } = invoke('POST')
     expect(response.status).not.toHaveBeenCalled()
