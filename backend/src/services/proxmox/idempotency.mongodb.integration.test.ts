@@ -1,3 +1,5 @@
+import { execFileSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 import mongoose from 'mongoose'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { ProxmoxMutation } from '../../models/ProxmoxMutation.js'
@@ -58,6 +60,23 @@ mongoDescribe('Proxmox mutation ledger against a MongoDB replica set', () => {
     await expect(reserveProxmoxMutation(scope, key, { action: 'start' }))
       .resolves.toMatchObject({ kind: 'replay', receipt: { state: 'succeeded', responseStatus: 202 } })
     expect(await ProxmoxMutation.countDocuments({ ownerId: scope.ownerId, serverId: scope.serverId })).toBe(1)
+  }, 30_000)
+
+
+  it('does not redispatch a dispatching mutation after the worker process exits', async () => {
+    const workerPath = fileURLToPath(new URL('../../../scripts/proxmox-idempotency-crash-worker.mjs', import.meta.url))
+    execFileSync(process.execPath, [workerPath], {
+      env: { ...process.env, MONGODB_TEST_URI: mongoUri },
+      timeout: 20_000,
+      stdio: 'pipe',
+    })
+
+    await expect(reserveProxmoxMutation(scope, 'process-crash-before-receipt-0001', { action: 'start' }))
+      .resolves.toMatchObject({ kind: 'in_progress', receipt: { state: 'dispatching' } })
+    expect(await ProxmoxMutation.countDocuments({
+      ownerId: scope.ownerId,
+      serverId: scope.serverId,
+    })).toBe(1)
   }, 30_000)
 
   it('isolates identical keys by owner and server and conflicts on changed payloads', async () => {
