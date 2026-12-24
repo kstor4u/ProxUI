@@ -88,7 +88,7 @@ For every supported Proxmox VE build in the release matrix:
 - [ ] Verify API token permissions match the documented least-privilege role.
 - [ ] Record Proxmox VE build, OpenSSL/runtime versions, certificate fingerprints and sanitized handshake traces.
 
-Do not disable certificate verification or add broad CIDR ranges to make a failed test pass.
+Before the matrix, run the read-only chain/IP-SAN probe from the disposable preproduction network using the same CA bundle intended for ProxUI:\n\n```bash\nbash scripts/check-proxmox-tls-preprod.sh <NODE_IPV4> <TRUSTED_CA_FILE> 8006\n```\n\nThe probe requires an IPv4 literal, verifies the certificate chain against the supplied CA and enforces the exact IP SAN. It has a 15-second timeout and fails closed. It does not replace the full negative-certificate matrix or a test through the exact ProxUI API client.\n\nDo not disable certificate verification or add broad CIDR ranges to make a failed test pass.
 
 ## 7. Proxmox mutation idempotency
 
