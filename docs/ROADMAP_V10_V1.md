@@ -42,7 +42,7 @@ This document defines the remaining integration and release work after the V0.9 
 - [x] Verify HIS mTLS client identity binding, URI SAN validation and hot certificate revocation through protocol tests.
 - [x] Add fail-closed authentication regression tests proving that database lookup failures are forwarded to error handling and never grant user or administrator access.
 - [ ] Validate Proxmox TLS certificate-chain and IP-SAN behavior against the exact release configuration during disposable preproduction certification.
-- [ ] Verify there is no remote shell, arbitrary command, arbitrary path or unbounded URL execution surface.
+- [ ] Verify there is no remote shell, arbitrary command, arbitrary path or unbounded URL execution surface. CI now runs an AST regression guard over every runtime Python module under `installer/agent/` (including the HTTP server and manifest verifier), rejecting dynamic `eval`/`exec`, shell helpers and `shell=True`; this static guard is evidence, not a substitute for independent security review of all execution and path boundaries.
 - [ ] Keep remote mutating execution disabled until disposable preproduction, independent review and explicit human GO are recorded.
 
 ### Reliability and operations
