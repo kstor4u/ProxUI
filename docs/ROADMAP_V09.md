@@ -62,6 +62,8 @@ Faire passer ProxUI du pilotage d'infrastructure et de la préparation des opér
 ## V0.9-D — Adaptateurs d'installation bornés
 
 - [ ] D1 — Définir des capacités d'adaptateur déclaratives et versionnées : prepare, inspect, apply, verify, rollback.
+
+  **Contrat non mutateur intégré :** les manifests HIS `status-only` et `plan-only` sont stricts, versionnés et liés à une cible exacte. `prepare` est défini comme préflight en lecture seule et `verify` comme inspection de postconditions sans réparation. `apply` et `rollback` restent rejetés par le schéma ; `executionAvailable` reste toujours `false`. Le vocabulaire et les gardes de sûreté sont prêts, mais le protocole mutateur séparé et ses gates ne sont pas implémentés.
 - [ ] D2 — Construire un adaptateur HIS status/plan-only et comparer son catalogue local au catalogue ProxUI.
 - [ ] D3 — Définir un protocole d'agent signé, cible-lié, à allowlist de capacités et sans shell distant.
 - [ ] D4 — Exiger idempotence, reçu signé, postconditions, limites de temps/volume, reprise explicite et anti-rejeu.
