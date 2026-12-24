@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+vi.mock('../audit/record.js', () => ({ recordCriticalAuditEvent: vi.fn() }))
+
 vi.mock('../../models/ProxmoxMutation.js', () => ({
   ProxmoxMutation: {
     updateOne: vi.fn(),
@@ -10,6 +12,7 @@ vi.mock('../../models/ProxmoxMutation.js', () => ({
 }))
 
 import { ProxmoxMutation } from '../../models/ProxmoxMutation.js'
+import { recordCriticalAuditEvent } from '../audit/record.js'
 import {
   digestProxmoxMutation,
   executeProxmoxMutation,
@@ -56,7 +59,49 @@ function record(overrides: Record<string, unknown> = {}) {
 }
 
 describe('Proxmox mutation idempotency primitives', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(recordCriticalAuditEvent).mockResolvedValue(undefined)
+  })
+
+  it('persists a critical audit intent before any upstream dispatch', async () => {
+    const created = record()
+    vi.mocked(ProxmoxMutation.updateOne)
+      .mockResolvedValueOnce({ upsertedCount: 1 } as never)
+      .mockResolvedValueOnce({ modifiedCount: 1 } as never)
+    vi.mocked(ProxmoxMutation.findOne).mockReturnValue(query(created) as never)
+    vi.mocked(ProxmoxMutation.findOneAndUpdate).mockReturnValue(query({ ...created, state: 'dispatching' }) as never)
+    const order: string[] = []
+    vi.mocked(recordCriticalAuditEvent).mockImplementation(async () => { order.push('audit') })
+    await executeProxmoxMutation(scope, key, { action: 'start' }, async () => {
+      order.push('dispatch')
+      return { responseStatus: 202, taskId: 'UPID:pve-1:abc' }
+    })
+    expect(order).toEqual(['audit', 'dispatch'])
+    expect(recordCriticalAuditEvent).toHaveBeenCalledWith(expect.objectContaining({
+      action: 'proxmox.mutation.intent',
+      targetType: 'guest',
+      details: expect.objectContaining({ stage: 'dispatch_intent', operationId: created.operationId }),
+    }))
+  })
+
+  it('fails closed without dispatch when critical audit persistence fails', async () => {
+    const created = record()
+    vi.mocked(ProxmoxMutation.updateOne)
+      .mockResolvedValueOnce({ upsertedCount: 1 } as never)
+      .mockResolvedValueOnce({ modifiedCount: 1 } as never)
+    vi.mocked(ProxmoxMutation.findOne).mockReturnValue(query(created) as never)
+    vi.mocked(ProxmoxMutation.findOneAndUpdate).mockReturnValue(query({ ...created, state: 'dispatching' }) as never)
+    vi.mocked(recordCriticalAuditEvent).mockRejectedValue(new Error('database unavailable'))
+    const dispatch = vi.fn(async () => ({ responseStatus: 202, taskId: 'UPID:pve-1:abc' }))
+    await expect(executeProxmoxMutation(scope, key, { action: 'start' }, dispatch))
+      .rejects.toMatchObject({ status: 503 })
+    expect(dispatch).not.toHaveBeenCalled()
+    expect(ProxmoxMutation.updateOne).toHaveBeenLastCalledWith(
+      { operationId: created.operationId, state: 'dispatching' },
+      expect.objectContaining({ $set: expect.objectContaining({ state: 'rejected', responseStatus: 503, errorCode: 'audit_persistence_failed' }) }),
+    )
+  })
 
   it('accepts only visible ASCII keys between 16 and 128 characters', () => {
     expect(validateIdempotencyKey(key)).toBe(key)
