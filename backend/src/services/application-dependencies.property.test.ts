@@ -113,6 +113,29 @@ describe('application dependency resolver generated invariants', () => {
     }
   })
 
+  it('fails closed for 64 generated incompatible shared-version graphs', () => {
+    for (let seed = 1; seed <= 64; seed += 1) {
+      const rootId = `version-root-${seed}`
+      const leftId = `version-left-${seed}`
+      const rightId = `version-right-${seed}`
+      const sharedId = `version-shared-${seed}`
+      const catalog: ApplicationDependencyNode[] = [
+        { appId: rootId, version: '1.0.0', dependencies: [
+          { appId: leftId, versionConstraint: '*' },
+          { appId: rightId, versionConstraint: '*' },
+        ] },
+        { appId: leftId, version: '1.0.0', dependencies: [{ appId: sharedId, versionConstraint: '^1.0.0' }] },
+        { appId: rightId, version: '1.0.0', dependencies: [{ appId: sharedId, versionConstraint: '^2.0.0' }] },
+        { appId: sharedId, version: '1.4.0', dependencies: [] },
+        { appId: sharedId, version: '2.1.0', dependencies: [] },
+      ]
+      const result = resolveApplicationDependencies({ catalog, root: { appId: rootId, version: '1.0.0' } })
+      expect(result.status, `version conflict seed ${seed}`).toBe('version_conflict')
+      expect(result.order).toEqual([])
+      expect(result.selected).toEqual({})
+    }
+  })
+
   it('fails closed for 128 generated missing-dependency references', () => {
     for (let seed = 1; seed <= 128; seed += 1) {
       const root: ApplicationDependencyNode = {
