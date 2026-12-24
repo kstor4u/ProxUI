@@ -22,6 +22,7 @@ const stored = () => ({
   status: 'preview', planDigest: digest,
   preview: {
     template: { templateId: 'paperless-default', version: '2.14.7' },
+    desired: { resourceProfile: 'minimal', allocatedResources: { vcpu: 2, memoryMiB: 2048, diskGiB: 80 } },
     target: { serverId: '507f1f77bcf86cd799439014', node: 'pve-1', guestId: 204 },
   },
 })
