@@ -115,6 +115,28 @@ describe('application dependency resolver', () => {
     })).toMatchObject({ status: 'unsupported', order: [], selected: {} })
   })
 
+  it('reuses an already-resolved shared node even when a later path reaches the depth limit', () => {
+    const deep: ApplicationDependencyNode[] = [
+      { appId: 'root', version: '1.0.0', dependencies: [
+        { appId: 'a-shallow', versionConstraint: '*' },
+        { appId: 'z-deep', versionConstraint: '*' },
+      ] },
+      { appId: 'a-shallow', version: '1.0.0', dependencies: [{ appId: 'shared', versionConstraint: '*' }] },
+      { appId: 'shared', version: '1.0.0', dependencies: [] },
+      { appId: 'z-deep', version: '1.0.0', dependencies: [{ appId: 'deep-000', versionConstraint: '*' }] },
+    ]
+    for (let index = 0; index < 98; index += 1) {
+      deep.push({
+        appId: 'deep-' + String(index).padStart(3, '0'),
+        version: '1.0.0',
+        dependencies: [{ appId: index === 97 ? 'shared' : 'deep-' + String(index + 1).padStart(3, '0'), versionConstraint: '*' }],
+      })
+    }
+    const result = resolveApplicationDependencies({ catalog: deep, root: { appId: 'root', version: '1.0.0' } })
+    expect(result.status).toBe('resolved')
+    expect(result.order.filter((item) => item === 'shared@1.0.0')).toHaveLength(1)
+  })
+
   it('produces an identical dependency resolution for every catalog permutation', () => {
     const entries = catalog()
     const permutations = (items: ApplicationDependencyNode[]): ApplicationDependencyNode[][] => {
