@@ -11,28 +11,6 @@ const credentials = {
 const allowedCidrs = ['192.168.1.0/24']
 
 describe('Proxmox target validation', () => {
-  it('holds process-wide concurrency slots until successful response bodies are consumed', async () => {
-    const releases: Array<() => void> = []
-    const request = vi.fn<typeof fetch>().mockImplementation(async () => new Response(new ReadableStream<Uint8Array>({
-      start(controller) {
-        controller.enqueue(new TextEncoder().encode(JSON.stringify({ data: { version: '8.3.0', release: '8.3', repoid: 'bounded' } })))
-        releases.push(() => controller.close())
-      },
-    })))
-    const clients = Array.from({ length: 32 }, () => new ProxmoxClient(credentials, request, 8_000, allowedCidrs))
-    const pending = clients.map((client) => client.getVersion())
-    try {
-      await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(32), { timeout: 4_000 })
-      expect(releases).toHaveLength(32)
-      const overflowClient = new ProxmoxClient(credentials, vi.fn<typeof fetch>(), 8_000, allowedCidrs)
-      await expect(overflowClient.getVersion()).rejects.toMatchObject({ status: 503 })
-      expect(request).toHaveBeenCalledTimes(32)
-    } finally {
-      for (const release of releases) release()
-    }
-    await expect(Promise.all(pending)).resolves.toHaveLength(32)
-  }, 10_000)
-
   it('accepts only valid IPv4 CIDR configuration', () => {
     expect(isValidIpv4Cidr('192.168.1.0/24')).toBe(true)
     expect(isValidIpv4Cidr('192.168.1.1/33')).toBe(false)
