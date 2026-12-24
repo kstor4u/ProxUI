@@ -12,15 +12,15 @@ const applicationSecretSchema = new mongoose.Schema({
   timestamps: true,
   versionKey: false,
   toJSON: { transform: (_document, value) => {
-    delete value.ciphertext
-    delete value.iv
-    delete value.authTag
+    Reflect.deleteProperty(value, 'ciphertext')
+    Reflect.deleteProperty(value, 'iv')
+    Reflect.deleteProperty(value, 'authTag')
     return value
   } },
   toObject: { transform: (_document, value) => {
-    delete value.ciphertext
-    delete value.iv
-    delete value.authTag
+    Reflect.deleteProperty(value, 'ciphertext')
+    Reflect.deleteProperty(value, 'iv')
+    Reflect.deleteProperty(value, 'authTag')
     return value
   } },
 })
