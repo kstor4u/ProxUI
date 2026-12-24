@@ -50,7 +50,7 @@ describe('versioned database migrations', () => {
     expect(createA).toHaveBeenCalledOnce()
     expect(createB).toHaveBeenCalledOnce()
     expect(collection.insertOne).toHaveBeenCalledTimes(3)
-    expect(ProxmoxMutation.createIndexes).toHaveBeenCalledOnce()
+    expect(ProxmoxMutation.createIndexes).toHaveBeenCalledTimes(2)
   })
 
 
@@ -61,7 +61,7 @@ describe('versioned database migrations', () => {
 
     await runDatabaseMigrations({ database: database as never, models: [] })
 
-    expect(createIndexes).toHaveBeenCalledOnce()
+    expect(createIndexes).toHaveBeenCalledTimes(2)
     expect([...records.values()].map(record => record.id)).toContain('2026-12-24-001-proxmox-mutation-ledger-indexes')
     expect([...records.values()].map(record => record.id)).toContain('2026-12-24-002-proxmox-mutation-reconciliation-index')
   })
