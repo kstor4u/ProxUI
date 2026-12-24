@@ -100,13 +100,13 @@ export function resolveApplicationDependencies(input: {
       issue = { appId: entry.appId, dependency: [...visiting, entry.appId].join(' -> ') }
       return false
     }
+    const key = entry.appId + '@' + entry.version
+    if (visited.has(key)) return true
     if (visiting.length >= MAX_DEPENDENCY_DEPTH) {
       status = 'unsupported'
       issue = { appId: entry.appId, dependency: 'maximum dependency depth exceeded' }
       return false
     }
-    const key = entry.appId + '@' + entry.version
-    if (visited.has(key)) return true
     selected.set(entry.appId, entry.version)
     visiting.push(entry.appId)
     for (const dependency of [...entry.dependencies].sort((a, b) => String(a?.appId).localeCompare(String(b?.appId)))) {
