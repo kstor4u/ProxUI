@@ -243,8 +243,8 @@ export function buildApplicationDeploymentPreview(input: ApplicationDeploymentPr
     code: 'dns-evidence',
     state: dnsEvidenceState,
     summary: dnsRequirements.length === 0 ? 'No DNS integration evidence is required.'
-      : dnsEvidenceState === 'passed' ? 'All declared DNS records match the authoritative read-only DNS answers.'
-        : dnsEvidenceState === 'blocked' ? 'One or more declared DNS records do not match authoritative DNS answers.'
+      : dnsEvidenceState === 'passed' ? 'All declared DNS records match the configured recursive DNS resolver answers.'
+        : dnsEvidenceState === 'blocked' ? 'One or more declared DNS records do not match configured recursive DNS resolver answers.'
           : 'DNS requirements are declared but authoritative read-only evidence is unavailable.',
   })
   const tlsRequirements = spec.integrations?.tls ?? []
@@ -336,7 +336,7 @@ export function buildApplicationDeploymentPreview(input: ApplicationDeploymentPr
     risks: [
       'This preview reserves no guest ID, CPU, memory, storage, bridge, VLAN or host port; every observation can change before approval.',
       'The preview checks raw observed capacity only; no external resource quota or tenant quota is enforced.',
-      'DNS declarations are preview-only: no authoritative zone, record propagation or target resolution is checked.',
+      'DNS evidence is a point-in-time recursive-resolver lookup; authoritative zone ownership, propagation completeness and TTL expiry are not guaranteed.',
       'TLS evidence is a point-in-time read-only handshake against one deterministic public IP per hostname; multi-address endpoints may differ and must be rechecked before any future apply.',
       'Persistent data volumes may outlive the guest and must not be deleted as an implicit rollback side effect.',
       'Catalog metadata, signatures, dependency versions, backup evidence and inventory snapshots must remain trusted and fresh until approval.',
