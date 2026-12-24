@@ -84,6 +84,14 @@ describe('application TLS evidence SSRF boundary', () => {
     expect(first.digest).toBe(second.digest)
   })
 
+  it('blocks expired certificates even when the probe reports an authorized chain', async () => {
+    const expired = await collectApplicationTlsEvidence([{ hostname: 'service.example.com' }], {
+      now, lookup: async () => [{ address: '1.1.1.1', family: 4 }],
+      probe: async () => ({ ...validCertificate, validTo: 'Dec 24 11:59:59 2026 GMT' }),
+    })
+    expect(expired.records[0]).toMatchObject({ state: 'blocked', reason: 'certificate-invalid' })
+  })
+
   it('keeps network errors unknown and enforces the request/concurrency bounds', async () => {
     const unavailable = await collectApplicationTlsEvidence([{ hostname: 'service.example.com' }], {
       now, lookup: async () => [{ address: '1.1.1.1', family: 4 }],
