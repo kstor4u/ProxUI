@@ -73,6 +73,10 @@ class BoundedRequestSemaphore {
     return new Promise((resolve) => this.queue.push(resolve))
   }
 
+  async acquireForRequest(): Promise<() => void> {
+    return this.acquire()
+  }
+
   async run<T>(operation: () => Promise<T>): Promise<T> {
     const release = await this.acquire()
     try {
@@ -137,7 +141,7 @@ const proxmoxRequestSemaphore = new BoundedRequestSemaphore(32, 128)
 
 async function boundedProxmoxRequest(request: FetchLike, input: RequestInfo | URL, init: RequestInit, timeoutMs: number): Promise<Response> {
   // Keep the slot and deadline alive until the response body has been consumed or cancelled.
-  const release = await proxmoxRequestSemaphore['acquireForRequest']()
+  const release = await proxmoxRequestSemaphore.acquireForRequest()
   let released = false
   const releaseOnce = () => {
     if (released) return
