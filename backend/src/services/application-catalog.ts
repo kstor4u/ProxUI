@@ -28,7 +28,7 @@ export const applicationCatalogEntryInputSchema = z.object({
   }).strict().default({ requiredStorageTypes: [], requiredBridges: [] }),
   dependencies: z.array(z.object({
     appId: identifier,
-    versionConstraint: z.string().min(1).max(128).regex(/^[0-9A-Za-z.*^~<>=| -]+$/),
+    versionConstraint,
   }).strict()).max(50),
   documentationUrl: z.string().url().max(2048).refine((value) => {
     try {
