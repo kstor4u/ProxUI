@@ -161,8 +161,13 @@ Le rapport ci-dessus décrit l'état exact du commit audité `807db6194db27cffbb
 
 - Limitation de taille des réponses Proxmox et maintien du slot de concurrence pendant la lecture du body : **corrigé et fusionné** dans la [PR #338](https://github.com/kstor4u/ProxUI/pull/338) après validation de tous les jobs CI, y compris le smoke test Compose.
 - Propagation des erreurs locales de surcharge `503` dans la collecte de télémétrie optionnelle : **corrigé et fusionné** dans la [PR #339](https://github.com/kstor4u/ProxUI/pull/339).
+- Contrat semver du catalogue et immutabilité des champs couverts par la signature : **corrigé et fusionné** dans la [PR #341](https://github.com/kstor4u/ProxUI/pull/341).
+- Facettes de catégories owner-scoped indépendantes de la pagination : **corrigé et fusionné** dans la [PR #342](https://github.com/kstor4u/ProxUI/pull/342).
+- Détection des ports hôte dupliqués dans une prévisualisation : **corrigé et fusionné** dans la [PR #344](https://github.com/kstor4u/ProxUI/pull/344).
+- Limites explicites sur les catalogues et graphes de dépendances pour prévenir les entrées excessives ou trop profondes : **corrigé et fusionné** dans la [PR #345](https://github.com/kstor4u/ProxUI/pull/345).
+- Validation renforcée des paramètres entiers et des ports déclarés : en cours de validation CI dans la [PR #346](https://github.com/kstor4u/ProxUI/pull/346).
 - La CI inclut désormais un job de build/test de `host-agent`.
 - `.gitignore` couvre `__pycache__/` et `*.py[cod]`. Cela empêche les nouveaux artefacts non suivis, mais ne prouve pas à lui seul que tous les anciens artefacts éventuellement déjà suivis ont été retirés.
 - La recommandation de migration PrimeVue doit être réévaluée séparément sur les dépendances actuellement verrouillées.
 
-**Conclusion de suivi :** les constats de sécurité prioritaires 1 à 3 et 6, ainsi que le contrôle d'audit préalable aux mutations Proxmox, sont corrigés dans le code examiné. Le point 5 est maintenant durci : les workflows vérifient les auteurs de leurs issues de suivi et le pilote IA ne dispatch aucune tâche automatiquement. Les changements #338 (bail de concurrence conservé jusqu'à la consommation/annulation du body Proxmox), #339 (propagation des surcharges 503 depuis la télémétrie optionnelle) et #340 (contrôle de l'auteur des issues de suivi) sont désormais fusionnés dans `main`.
+**Conclusion de suivi :** les constats de sécurité prioritaires 1 à 3 et 6, ainsi que le contrôle d'audit préalable aux mutations Proxmox, sont corrigés dans le code examiné. Le point 5 est maintenant durci : les workflows vérifient les auteurs de leurs issues de suivi et le pilote IA ne dispatch aucune tâche automatiquement. Les changements #338, #339, #340, #341, #342, #344 et #345 sont désormais fusionnés dans `main`. La PR #346 complète les validations du DSL de déploiement et reste soumise à la CI.
