@@ -30,7 +30,7 @@ const loading = ref(false)
 const detailLoading = ref(false)
 const error = ref('')
 const creating = ref(false)
-type TemplateOption = { templateId: string; appId: string; appVersion: string; trustState: string; spec: { parameters: Array<{ key: string; type: 'string' | 'integer' | 'boolean' | 'secret'; required: boolean; description: string; defaultValue?: string | number | boolean; minLength?: number; maxLength?: number; minimum?: number; maximum?: number; allowedValues?: Array<string | number | boolean> }> } }
+type TemplateOption = { templateId: string; appId: string; appVersion: string; trustState: string; spec: { resources: { minimum: { vcpu: number; memoryMiB: number; diskGiB: number }; recommended: { vcpu: number; memoryMiB: number; diskGiB: number } }; parameters: Array<{ key: string; type: 'string' | 'integer' | 'boolean' | 'secret'; required: boolean; description: string; defaultValue?: string | number | boolean; minLength?: number; maxLength?: number; minimum?: number; maximum?: number; allowedValues?: Array<string | number | boolean> }> } }
 const templates = ref<TemplateOption[]>([])
 const selectedTemplate = computed(() => templates.value.find((item) => item.templateId + '@' + item.appVersion === templateSelection.value))
 const parameterValues = ref<Record<string, string | number | boolean>>({})
@@ -46,6 +46,8 @@ const serverId = ref('')
 const nodeName = ref('')
 const nodeOptions = ref<string[]>([])
 const guestId = ref(100)
+const resourceProfile = ref<'minimal' | 'recommended' | 'custom'>('minimal')
+const customResources = ref({ vcpu: 2, memoryMiB: 2048, diskGiB: 20 })
 const batchGuestIds = ref('')
 const batchStopOnError = ref(true)
 const batchResults = ref<ApplicationDeploymentBatchPreviewResult[]>([])
@@ -84,6 +86,8 @@ function resetParameterValues() {
     else values[definition.key] = ''
   }
   parameterValues.value = values
+  const resources = selectedTemplate.value?.spec.resources
+  if (resources) customResources.value = { ...resources.recommended }
 }
 
 function collectParameters() {
@@ -155,7 +159,8 @@ async function createPreview() {
         throw new Error('batch-targets')
       }
       const result = await createApplicationDeploymentPreviewBatch({
-        templateId, appVersion, serverId: serverId.value, targets, parameters, stopOnError: batchStopOnError.value,
+        templateId, appVersion, serverId: serverId.value, targets, parameters, resourceProfile: resourceProfile.value,
+        ...(resourceProfile.value === 'custom' ? { customResources: { ...customResources.value } } : {}), stopOnError: batchStopOnError.value,
       })
       batchResults.value = result.results
       await load()
@@ -166,6 +171,8 @@ async function createPreview() {
       batchResults.value = []
       const result = await createApplicationDeploymentPreview({
         templateId, appVersion, serverId: serverId.value, node: nodeName.value.trim(), guestId: guestId.value, parameters,
+        resourceProfile: resourceProfile.value,
+        ...(resourceProfile.value === 'custom' ? { customResources: { ...customResources.value } } : {}),
       })
       await load()
       await openPlan(result.plan)
@@ -253,6 +260,20 @@ onMounted(async () => { await Promise.all([load(), loadOptions()]) })
         <label>{{ t('Serveur Proxmox') }}<select v-model="serverId" required><option v-for="server in servers" :key="server.id" :value="server.id">{{ server.name }}</option></select></label>
         <label>{{ t('Nœud Proxmox') }}<select v-model="nodeName" required><option v-for="node in nodeOptions" :key="node" :value="node">{{ node }}</option></select></label>
         <label>{{ t('ID VM/CT cible') }}<input v-model.number="guestId" type="number" min="100" max="999999999" step="1" :required="!batchGuestIds.trim()" :disabled="Boolean(batchGuestIds.trim())" /></label>
+        <label>{{ t('Profil de ressources') }}<select v-model="resourceProfile">
+          <option value="minimal">{{ t('Minimal') }}</option>
+          <option value="recommended">{{ t('Recommandé') }}</option>
+          <option value="custom">{{ t('Personnalisé') }}</option>
+        </select></label>
+        <div v-if="selectedTemplate" class="resource-profile-summary">
+          <small>{{ t('Minimum déclaré') }}: {{ selectedTemplate.spec.resources.minimum.vcpu }} vCPU · {{ selectedTemplate.spec.resources.minimum.memoryMiB }} MiB · {{ selectedTemplate.spec.resources.minimum.diskGiB }} GiB</small>
+          <small>{{ t('Recommandé') }}: {{ selectedTemplate.spec.resources.recommended.vcpu }} vCPU · {{ selectedTemplate.spec.resources.recommended.memoryMiB }} MiB · {{ selectedTemplate.spec.resources.recommended.diskGiB }} GiB</small>
+        </div>
+        <div v-if="resourceProfile === 'custom'" class="resource-custom-fields">
+          <label>{{ t('vCPU') }}<input v-model.number="customResources.vcpu" type="number" min="1" max="256" step="1" required /></label>
+          <label>{{ t('Mémoire (MiB)') }}<input v-model.number="customResources.memoryMiB" type="number" min="128" max="1048576" step="1" required /></label>
+          <label>{{ t('Disque (GiB)') }}<input v-model.number="customResources.diskGiB" type="number" min="1" max="1048576" step="1" required /></label>
+        </div>
         <label class="batch-targets">{{ t('Cibles VM/CT (optionnel, 10 maximum; ID ou nœud:ID)') }}<input v-model="batchGuestIds" type="text" maxlength="120" placeholder="204, pve2:205, pve3:206" autocomplete="off" /></label>
         <label class="batch-stop"><input v-model="batchStopOnError" type="checkbox" /> {{ t('Arrêter le lot au premier échec (les cibles déjà lancées terminent)') }}</label>
         <div v-if="selectedTemplate?.spec.parameters.length" class="parameter-fields">
@@ -311,6 +332,7 @@ onMounted(async () => { await Promise.all([load(), loadOptions()]) })
         <p v-if="selected.approvedAt" class="muted">{{ t('Approuvé le') }} {{ new Date(selected.approvedAt).toLocaleString() }} · {{ t('Empreinte approuvée') }} {{ selected.approvedDigest }}</p>
         <p v-if="selected.revokedAt" class="muted">{{ t('Approbation révoquée le') }} {{ new Date(selected.revokedAt).toLocaleString() }} · {{ t('Empreinte révoquée') }} {{ selected.revokedDigest }}</p>
         <p class="muted">{{ t('Empreinte du plan') }}: {{ selected.planDigest }}</p>
+        <p>{{ t('Profil de ressources') }}: <strong>{{ selected.preview.desired.resourceProfile }}</strong> · {{ selected.preview.desired.allocatedResources.vcpu }} vCPU · {{ selected.preview.desired.allocatedResources.memoryMiB }} MiB · {{ selected.preview.desired.allocatedResources.diskGiB }} GiB</p>
         <section v-if="auth.user?.role === 'admin' && selected.status === 'preview' && selected.preview.readyForReview" class="approval-panel">
           <h3>{{ t('Approbation administrateur') }}</h3>
           <p class="muted">{{ t('ProxUI recalcule les preuves depuis Proxmox avant d’enregistrer l’approbation. Cette étape ne lance aucune installation.') }}</p>
