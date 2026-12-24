@@ -10,6 +10,7 @@ import { ProxmoxApiError, ProxmoxClient } from './proxmox/client.js'
 import { mapWithConcurrency } from './proxmox/overview.js'
 import { buildApplicationDeploymentPreview } from './application-deployment-preview.js'
 import { collectApplicationDnsEvidence } from './application-dns-evidence.js'
+import { collectApplicationTlsEvidence } from './application-tls-evidence.js'
 import { persistApplicationDeploymentPreview } from './application-deployment-plans.js'
 import { buildHisBackupSnapshotDigest } from './his/backup-verification.js'
 import { validateApplicationTemplateParameters, type ApplicationTemplateSpec } from './application-template.js'
@@ -265,6 +266,10 @@ export async function createLiveApplicationDeploymentPreview(input: {
     const dnsEvidence = trustState === 'trusted' && dnsRequirements.length > 0
       ? await collectApplicationDnsEvidence(dnsRequirements, { now: input.now })
       : undefined
+    const tlsRequirements = (template.spec as ApplicationTemplateSpec).integrations?.tls ?? []
+    const tlsEvidence = trustState === 'trusted' && tlsRequirements.length > 0
+      ? await collectApplicationTlsEvidence(tlsRequirements, { now: input.now })
+      : undefined
 
     const backupPolicyEvaluation = await evaluateLiveBackupPolicy({
       client,
@@ -323,6 +328,7 @@ export async function createLiveApplicationDeploymentPreview(input: {
       backupPolicyDigest: backupPolicyEvaluation.digest,
       parameterDigest,
       dnsEvidence,
+      tlsEvidence,
       now: input.now,
     })
 
