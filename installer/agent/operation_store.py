@@ -220,6 +220,12 @@ class OperationStore:
         expiry_epoch = int(expiry.timestamp())
         with closing(self._connect()) as connection:
             connection.execute("BEGIN IMMEDIATE")
+            # Expired work that never started must stop consuming queue capacity.
+            # Ambiguous operations stay durable for reconciliation and are not deleted.
+            connection.execute(
+                "UPDATE lifecycle_operations SET status='expired', updated_at=? WHERE expires_at<=? AND status IN ('accepted','queued')",
+                (now_text, int(now.timestamp())),
+            )
             connection.execute(
                 "DELETE FROM lifecycle_operations WHERE expires_at < ? AND status IN ('succeeded','failed','cancelled','preflight_passed','expired')",
                 (int(now.timestamp()),),
@@ -241,7 +247,7 @@ class OperationStore:
                 connection.execute("ROLLBACK")
                 raise OperationStoreError("manifest_nonce_reused")
             active = connection.execute(
-                "SELECT COUNT(*) FROM lifecycle_operations WHERE status NOT IN ('succeeded','failed','cancelled','preflight_passed','expired')"
+                "SELECT COUNT(*) FROM lifecycle_operations WHERE status IN ('accepted','queued','running','cancel_requested') AND expires_at>?", (int(now.timestamp()),)
             ).fetchone()[0]
             if active >= MAX_ACTIVE_OPERATIONS:
                 connection.execute("ROLLBACK")
