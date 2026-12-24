@@ -29,8 +29,8 @@ function proxmoxMutationErrorStatus(error: unknown): number {
 }
 
 export const proxmoxRouter = Router()
-proxmoxRouter.use('/servers/:id/guests', requireProxmoxMutationGate)
 proxmoxRouter.use(requireAuth)
+proxmoxRouter.use('/servers/:id/guests', requireProxmoxMutationGate)
 
 const credentialsSchema = z.object({
   baseUrl: z.string().url().max(512),
