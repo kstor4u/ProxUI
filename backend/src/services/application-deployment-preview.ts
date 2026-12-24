@@ -128,7 +128,7 @@ export function buildApplicationDeploymentPreview(input: ApplicationDeploymentPr
       : inventory.availableVcpu >= allocation.vcpu ? 'passed' : 'blocked',
     summary: inventory.availableVcpu === undefined ? 'Available CPU capacity is unknown.'
       : inventory.availableVcpu >= allocation.vcpu ? 'Available CPU capacity satisfies the selected profile.'
-        : 'Available CPU capacity is below the minimum requirement.',
+        : 'Available CPU capacity is below the selected profile allocation.',
   })
   checks.push({
     code: 'memory',
@@ -136,7 +136,7 @@ export function buildApplicationDeploymentPreview(input: ApplicationDeploymentPr
       : inventory.availableMemoryMiB >= allocation.memoryMiB ? 'passed' : 'blocked',
     summary: inventory.availableMemoryMiB === undefined ? 'Available memory capacity is unknown.'
       : inventory.availableMemoryMiB >= allocation.memoryMiB ? 'Available memory satisfies the selected profile.'
-        : 'Available memory is below the minimum requirement.',
+        : 'Available memory is below the selected profile allocation.',
   })
 
   const requiredStorage = new Map<string, number>([[spec.disk.storageClass, allocation.diskGiB]])
