@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import type { NextFunction, Request, Response } from 'express'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { requireProxmoxMutationGate } from './mutation-gate.js'
+import { isProxmoxMutationLocked, requireProxmoxMutationGate } from './mutation-gate.js'
 
 function invoke(method: string) {
   const response = {
@@ -37,6 +37,16 @@ describe('Proxmox mutation safety gate', () => {
     }
   })
 
+
+  it('fails closed in production unless mutations are explicitly enabled', () => {
+    vi.stubEnv('NODE_ENV', 'production')
+    for (const value of ['', 'true', '1', 'invalid']) {
+      vi.stubEnv('PROXMOX_MUTATIONS_DISABLED', value)
+      expect(isProxmoxMutationLocked()).toBe(true)
+    }
+    vi.stubEnv('PROXMOX_MUTATIONS_DISABLED', 'false')
+    expect(isProxmoxMutationLocked()).toBe(false)
+  })
 
   it('is mounted on every guest route family that can mutate Proxmox', () => {
     const routeFiles = [
