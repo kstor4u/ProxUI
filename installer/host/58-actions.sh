@@ -377,9 +377,9 @@ telegram_totp_show() {
     install -d -m 700 "$delivery_dir"
     delivery_tmp="$(mktemp "${delivery_file}.XXXXXX")"
     {
-        printf 'Secret: %s\\n' "$(cat /etc/homelab/totp.secret)"
-        printf 'URI: %s\\n' "$uri"
-        printf 'Algorithm: SHA1\\nDigits: 6\\nPeriod: 30 seconds\\n'
+        printf 'Secret: %s\n' "$(cat /etc/homelab/totp.secret)"
+        printf 'URI: %s\n' "$uri"
+        printf 'Algorithm: SHA1\nDigits: 6\nPeriod: 30 seconds\n'
     } > "$delivery_tmp"
     chmod 600 "$delivery_tmp"
     mv -f "$delivery_tmp" "$delivery_file"
