@@ -81,6 +81,25 @@ describe('declarative application template DSL', () => {
   })
 
 
+  it('rejects unsafe integer parameter bounds and defaults', () => {
+    for (const patch of [
+      { minimum: Number.MAX_SAFE_INTEGER + 1 },
+      { maximum: Number.MAX_SAFE_INTEGER + 1 },
+      { defaultValue: Number.MAX_SAFE_INTEGER + 1 },
+      { allowedValues: [Number.MAX_SAFE_INTEGER + 1] },
+    ]) {
+      const value = input()
+      value.parameters[2] = {
+        key: 'PORT',
+        type: 'integer',
+        required: false,
+        description: 'Bounded port',
+        ...patch,
+      } as typeof value.parameters[number]
+      expect(applicationDeploymentTemplateInputSchema.safeParse(value).success).toBe(false)
+    }
+  })
+
   it('validates typed values and keeps secret material outside the template payload', () => {
     const spec = applicationDeploymentTemplateInputSchema.parse(input())
     const values = validateApplicationTemplateParameters(spec, {
