@@ -53,6 +53,7 @@ const deploymentPreviewSchema = z.object({
   catalogDigest: z.string().regex(digestPattern),
   policyDigest: z.string().regex(digestPattern),
   parameterDigest: z.string().regex(digestPattern),
+  integrationEvidenceDigest: z.string().regex(digestPattern),
   planDigest: z.string().regex(digestPattern),
   generatedAt: z.string().datetime(),
   expiresAt: z.string().datetime(),
