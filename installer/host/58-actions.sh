@@ -276,7 +276,7 @@ if (( rc != 0 )); then
     (( first == 0 )) && first=$now
     fails=$(( fails + 1 ))
     if (( fails >= 3 )); then until=$(( now + 1800 )); fails=0; first=0; fi
-    lock_tmp="${LOCK}.tmp.$"
+    lock_tmp="$(mktemp "${LOCK}.tmp.XXXXXX")"
     printf '%s|%s|%s\n' "$fails" "$first" "$until" > "$lock_tmp"
     chmod 600 "$lock_tmp"
     mv -f "$lock_tmp" "$LOCK"
