@@ -41,11 +41,10 @@ jobs:
               github.rest.actions.listWorkflowRunsForRepo({ owner, repo, branch: 'main', per_page: 20 }),
               github.rest.issues.listForRepo({ owner, repo, state: 'all', per_page: 100 })
             ]);
-            const tracking = allIssues.data.find(x => x.title === trackingTitle && !x.pull_request);
-            if (issue3.data.user?.login !== owner) {
-              core.warning('Issue #3 is not authored by the repository owner; AI analysis skipped.');
-              return;
-            }
+            // Never update or comment on an issue merely because it reuses our title.
+            // Only a repository-owner-authored tracking issue is trusted as our state record.
+            const tracking = allIssues.data.find(x =>
+              x.title === trackingTitle && !x.pull_request && x.user?.login === owner);
             if (issue3.data.user?.login !== owner) {
               core.warning('Issue #3 is not authored by the repository owner; AI analysis skipped.');
               return;
