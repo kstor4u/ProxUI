@@ -1,3 +1,7 @@
+import { vi } from 'vitest'
+
+vi.mock('../audit/record.js', () => ({ recordCriticalAuditEvent: vi.fn().mockResolvedValue(undefined) }))
+
 import { execFileSync, spawn } from 'node:child_process'
 import { createServer } from 'node:http'
 import { fileURLToPath } from 'node:url'
