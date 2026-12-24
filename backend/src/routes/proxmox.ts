@@ -9,6 +9,7 @@ import { ServerConnection } from '../models/ServerConnection.js'
 import { ProxmoxTask } from '../models/ProxmoxTask.js'
 import { decryptSecret, encryptSecret } from '../services/security/crypto.js'
 import { ProxmoxApiError, ProxmoxClient, type ProxmoxRrdTimeframe, type ProxmoxGuestType } from '../services/proxmox/client.js'
+import { collectOptionalProxmoxData } from '../services/proxmox/http-error.js'
 import { toPublicServerConnection } from '../services/proxmox/public-connection.js'
 import { ProxmoxTargetError, validateProxmoxBaseUrl } from '../services/proxmox/target.js'
 import { recordAuditEvent } from '../services/audit/record.js'
@@ -185,7 +186,7 @@ proxmoxRouter.get('/servers/:id/resources', asyncHandler(async (req, res) => {
     const nodes = await client.getNodes()
     const resources = await Promise.all(nodes.map(async (node) => {
       if (!/^[A-Za-z0-9._-]{1,64}$/.test(node.node)) throw new ProxmoxApiError('Proxmox a renvoyé un nom de nœud invalide.')
-      const [details, qemu, lxc, storage, rrdResult] = await Promise.all([client.getNodeStatus(node.node), client.getNodeQemu(node.node), client.getNodeLxc(node.node), client.getNodeStorage(node.node), client.getNodeRrdData(node.node, timeframe).then((data) => ({ data, error: undefined as string | undefined })).catch((error) => ({ data: [], error: error instanceof ProxmoxApiError ? error.message : 'Historique temporairement indisponible.' }))])
+      const [details, qemu, lxc, storage, rrdResult] = await Promise.all([client.getNodeStatus(node.node), client.getNodeQemu(node.node), client.getNodeLxc(node.node), client.getNodeStorage(node.node), collectOptionalProxmoxData(client.getNodeRrdData(node.node, timeframe), [], 'Historique temporairement indisponible.')])
       return { ...node, details, qemu, lxc, storage, rrd: rrdResult.data, rrdError: rrdResult.error }
     }))
     connection.lastCheckedAt = new Date(); connection.lastStatus = 'online'; await connection.save()
