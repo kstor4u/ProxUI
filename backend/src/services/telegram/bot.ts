@@ -16,6 +16,8 @@ import { ProxmoxApiError, ProxmoxClient, type ProxmoxGuestType } from '../proxmo
 import { DEFAULT_STORAGE_ALERT_THRESHOLDS, parseStorageAlertThresholds, storageAlertSeverity } from './alerts.js'
 import { nodeStateTransition, isTaskCompletion } from './events.js'
 import { canRetryNotification, isNotificationRateLimited } from './delivery-policy.js'
+import { executeProxmoxMutation } from '../proxmox/idempotency.js'
+import { isProxmoxMutationLocked } from '../proxmox/mutation-gate.js'
 
 interface TelegramUpdate {
   update_id: number
@@ -41,6 +43,7 @@ interface PendingAction {
   vmid: number
   action: 'start' | 'shutdown' | 'reboot'
   expiresAt: number
+  idempotencyKey: string
 }
 
 const pendingActions = new Map<string, PendingAction>()
@@ -73,7 +76,7 @@ async function sendMessage(chatId: number, text: string): Promise<void> {
 async function resolveUser(telegramUserId: number): Promise<TelegramUser | null> {
   const email = env.TELEGRAM_USER_MAP[String(telegramUserId)]
   if (!email) return null
-  return User.findOne({ email: email.toLowerCase() }).select('email role').lean().exec() as Promise<TelegramUser | null>
+  return User.findOne({ email: email.toLowerCase(), deletionPendingAt: null }).select('email role').lean().exec() as Promise<TelegramUser | null>
 }
 
 async function loadClient(serverId: string, userId: string) {
@@ -279,6 +282,7 @@ async function requestGuestAction(
     guestType: type,
     vmid,
     action,
+    idempotencyKey: randomBytes(32).toString('hex'),
     expiresAt: Date.now() + 60_000,
   })
   await sendMessage(chatId,
@@ -301,9 +305,30 @@ async function confirmGuestAction(chatId: number, telegramUserId: number, user: 
   }
   if (user.role !== 'admin') { pendingActions.delete(code.toUpperCase()); await sendMessage(chatId, 'Rôle administrateur requis.'); return }
   pendingActions.delete(code.toUpperCase())
+  if (isProxmoxMutationLocked()) {
+    await sendMessage(chatId, 'Actions Proxmox verrouillées par la configuration de sécurité. La confirmation a été annulée.')
+    return
+  }
   const { connection, client } = await loadClient(pending.serverId, String(user._id))
-  const taskId = await client.runGuestAction(pending.node, pending.guestType, pending.vmid, pending.action)
-  if (!/^UPID:[A-Za-z0-9._:@-]{1,240}$/.test(taskId)) throw new ProxmoxApiError('Proxmox a renvoyé un identifiant de tâche invalide.')
+  const execution = await executeProxmoxMutation({
+    ownerId: String(user._id), serverId: String(connection._id), route: 'TELEGRAM /confirm',
+    operation: 'guest.action.' + pending.action,
+    target: { node: pending.node, guestType: pending.guestType, guestId: pending.vmid },
+  }, pending.idempotencyKey, { action: pending.action }, async () => {
+    const taskId = await client.runGuestAction(pending.node, pending.guestType, pending.vmid, pending.action)
+    if (!/^UPID:[A-Za-z0-9._:@-]{1,240}$/.test(taskId)) throw new ProxmoxApiError('Proxmox a renvoyé un identifiant de tâche invalide.')
+    return { responseStatus: 202, taskId }
+  })
+  if (execution.kind !== 'completed') {
+    const message = execution.kind === 'conflict' ? 'Clé de mutation en conflit.'
+      : execution.kind === 'unknown' ? 'Résultat distant indéterminé : réconciliation requise. Aucune nouvelle action ne sera envoyée.'
+      : execution.kind === 'in_progress' ? 'Action déjà en cours. Aucune nouvelle action ne sera envoyée.'
+      : 'Action déjà traitée. Reçu : ' + execution.receipt.operationId
+    await sendMessage(chatId, message)
+    return
+  }
+  const taskId = execution.receipt.taskId
+  if (!taskId) throw new ProxmoxApiError('Reçu Proxmox sans identifiant de tâche.')
   let trackingWarning = false
   try {
     await ProxmoxTask.create({
