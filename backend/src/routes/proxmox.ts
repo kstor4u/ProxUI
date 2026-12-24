@@ -14,7 +14,7 @@ import { ProxmoxTargetError, validateProxmoxBaseUrl } from '../services/proxmox/
 import { recordAuditEvent } from '../services/audit/record.js'
 import { requireProxmoxMutationGate } from '../services/proxmox/mutation-gate.js'
 import { collectNodeOverview, mapWithConcurrency, summarizeOverviewServer } from '../services/proxmox/overview.js'
-import { executeProxmoxMutation, getProxmoxMutationReceipt, recordProxmoxMutationReconciliation } from '../services/proxmox/idempotency.js'
+import { executeProxmoxMutation, getProxmoxMutationReceipt, ProxmoxIdempotencyError, recordProxmoxMutationReconciliation } from '../services/proxmox/idempotency.js'
 import type { AuditAction } from '../models/AuditLog.js'
 
 
@@ -348,13 +348,22 @@ proxmoxRouter.post('/servers/:id/mutations/:operationId/reconciliation', require
   }
   const parsed = mutationReconciliationSchema.safeParse(req.body)
   if (!parsed.success) { res.status(400).json({ error: 'Preuve de réconciliation invalide.' }); return }
-  const receipt = await recordProxmoxMutationReconciliation(
-    String(req.session.userId),
-    req.params.id,
-    req.params.operationId,
-    String(req.session.userId),
-    parsed.data,
-  )
+  let receipt
+  try {
+    receipt = await recordProxmoxMutationReconciliation(
+      String(req.session.userId),
+      req.params.id,
+      req.params.operationId,
+      String(req.session.userId),
+      parsed.data,
+    )
+  } catch (error) {
+    if (error instanceof ProxmoxIdempotencyError) {
+      res.status(error.status).json({ error: error.message })
+      return
+    }
+    throw error
+  }
   if (!receipt) { res.status(404).json({ error: 'Reçu de mutation introuvable.' }); return }
   await recordAuditEvent(req, {
     action: 'proxmox.mutation.reconcile',
