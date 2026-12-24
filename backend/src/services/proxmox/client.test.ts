@@ -65,6 +65,36 @@ describe('Proxmox target validation', () => {
   ])('rejects reserved or non-routable Proxmox IPv4 address %s even with a broad allowlist', (address) => {
     expect(() => validateProxmoxBaseUrl('https://' + address + ':8006', ['0.0.0.0/0'])).toThrow()
   })
+  it('rejects a response that advertises a body above the configured limit', async () => {
+    const oversizedResponse = {
+      ok: true,
+      status: 200,
+      headers: new Headers({ 'content-length': String(8 * 1024 * 1024 + 1) }),
+      body: new ReadableStream<Uint8Array>({ start(controller) { controller.close() } }),
+    } as Response
+    const request = vi.fn<typeof fetch>().mockResolvedValue(oversizedResponse)
+    const client = new ProxmoxClient(credentials, request, 8_000, allowedCidrs)
+    await expect(client.getVersion()).rejects.toMatchObject({
+      message: 'Réponse Proxmox trop volumineuse.',
+    })
+  })
+
+  it('rejects a streamed response that exceeds the limit without relying on Content-Length', async () => {
+    const oversized = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('{"data":"'))
+        controller.enqueue(new Uint8Array(8 * 1024 * 1024))
+        controller.enqueue(new TextEncoder().encode('"}'))
+        controller.close()
+      },
+    })
+    const request = vi.fn<typeof fetch>().mockResolvedValue(new Response(oversized))
+    const client = new ProxmoxClient(credentials, request, 8_000, allowedCidrs)
+    await expect(client.getVersion()).rejects.toMatchObject({
+      message: 'Réponse Proxmox trop volumineuse.',
+    })
+  })
+
   it('caps process-wide Proxmox request concurrency across clients', async () => {
     let active = 0
     let peak = 0
