@@ -378,6 +378,16 @@ onMounted(async () => { await Promise.all([load(), loadOptions()]) })
           <div v-if="selected.preview.desired.ports.length" class="desired-list"><strong>{{ t("Ports déclarés") }}</strong><span v-for="port in selected.preview.desired.ports" :key="port.name">{{ port.name }} · {{ port.protocol }} {{ port.guestPort }}<span v-if="port.hostPort"> → {{ port.hostPort }}</span></span></div>
           <div v-if="selected.preview.desired.volumes.length" class="desired-list"><strong>{{ t("Volumes déclarés") }}</strong><span v-for="volume in selected.preview.desired.volumes" :key="volume.name">{{ volume.name }} · {{ volume.storageClass }} · {{ volume.sizeGiB }} GiB · {{ volume.mountPath }}</span></div>
         </section>
+        <section v-if="selected.preview.dependencyGraph?.nodes.length" class="dependency-graph">
+          <h3>{{ t('Graphe des dépendances') }}</h3>
+          <ul>
+            <li v-for="node in selected.preview.dependencyGraph.nodes" :key="node">
+              <strong>{{ node }}</strong>
+              <span v-if="selected.preview.dependencyGraph.edges.some(edge => edge.from === node)"> → {{ selected.preview.dependencyGraph.edges.filter(edge => edge.from === node).map(edge => edge.to).join(', ') }}</span>
+            </li>
+          </ul>
+          <p v-if="selected.preview.dependencyGraph.truncated" class="muted">{{ t('Graphe tronqué à la limite d’affichage ; l’ordre complet reste conservé.') }}</p>
+        </section>
         <section v-if="selected.preview.integrationEvidence" class="integration-evidence">
           <h3>{{ t('Preuves d’intégration DNS / TLS') }}</h3>
           <div class="state-grid">
