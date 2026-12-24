@@ -151,6 +151,8 @@ export async function createApplicationDeploymentPreviewBatch(input: {
   serverId: string
   targets: Array<{ node: string; guestId: number }>
   parameters?: Record<string, unknown>
+  resourceProfile?: 'minimal' | 'recommended' | 'custom'
+  customResources?: { vcpu: number; memoryMiB: number; diskGiB: number }
   stopOnError?: boolean
 }) {
   const response = await api.post<{ results: ApplicationDeploymentBatchPreviewResult[]; total: number; created: number; reused: number; failed: number; skipped: number }>(
@@ -164,6 +166,8 @@ export async function createApplicationDeploymentPreviewBatch(input: {
         node: target.node,
         guestId: target.guestId,
         parameters: input.parameters ?? {},
+        resourceProfile: input.resourceProfile ?? 'minimal',
+        ...(input.customResources ? { customResources: input.customResources } : {}),
         idempotencyKey: crypto.randomUUID(),
       })),
     },
