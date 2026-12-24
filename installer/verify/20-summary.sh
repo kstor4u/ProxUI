@@ -53,7 +53,7 @@ show_summary() {
             echo "    Local     : http://${DOCKER_IP%%/*}:${NEXTCLOUD_HTTP_PORT}"
             echo "    LAN       : http://${LAN_IP}:${NEXTCLOUD_HTTP_PORT}"
             echo "    Via SWAG  : $(sd_fqdns NEXTCLOUD_SUBDOMAIN | sed 's#\([^ ]*\)#https://\1#g')"
-            echo "    Admin     : ${NEXTCLOUD_ADMIN_USER} / ${NEXTCLOUD_ADMIN_PASSWORD}"
+            echo "    Admin     : ${NEXTCLOUD_ADMIN_USER} (mot de passe dans ${SECRETS_FILE}, fichier protégé)"
             echo "    À faire   : configurer External Storage (app 'files_external') - commandes occ documentées dans create_docker_cloud_init()"
             [[ "${NEXTCLOUD_PHOTOS:-false}" == "true" ]] && echo "    Photos    : https://${NEXTCLOUD_SUBDOMAIN%% *}.${DOMAIN}/apps/memories/ (état : ./install.sh --run nextcloud_photos_status)"
             echo "    PHP       : contrôle PHP2Shell : ./install.sh --run php_cve_check"
@@ -73,7 +73,7 @@ show_summary() {
             echo "  OnlyOffice Document Server (édition de documents dans Nextcloud):"
             echo "    Via SWAG  : https://${ONLYOFFICE_SUBDOMAIN}.${DOMAIN}  (enregistrement DNS A requis)"
             echo "    Local     : http://${DOCKER_IP%%/*}:${ONLYOFFICE_HTTP_PORT}"
-            echo "    JWT       : ${ONLYOFFICE_JWT_SECRET}"
+            echo "    JWT       : secret conservé dans ${SECRETS_FILE} (fichier protégé)"
             echo
         fi
 
@@ -89,7 +89,7 @@ show_summary() {
             echo "    Local     : http://${DOCKER_IP%%/*}:${SYNCIN_HTTP_PORT}"
             echo "    LAN       : http://${LAN_IP}:${SYNCIN_HTTP_PORT}"
             echo "    Via SWAG  : $(sd_fqdns SYNCIN_SUBDOMAIN | sed 's#\([^ ]*\)#https://\1#g')"
-            echo "    Admin     : ${SYNCIN_ADMIN_LOGIN} / ${SYNCIN_ADMIN_PASSWORD}"
+            echo "    Admin     : ${SYNCIN_ADMIN_LOGIN} (mot de passe dans ${SECRETS_FILE}, fichier protégé)"
             echo "    SHARED    : Admin > Spaces > ajouter une racine externe ${DOCKER_SHARED_MOUNT}/Users (idem Photo, Movies, Music)"
             echo
         fi
@@ -199,7 +199,7 @@ show_summary() {
         echo "  IP        : ${DNS_IP}"
         echo "  Serveur DNS à donner aux appareils / à la box (DHCP) : ${LAN_IP}   (port 53 de l'hôte -> CT)"
         echo "  Interface : $([[ -n "$DNS_UI_PORT" ]] && echo "http://${LAN_IP}:${DNS_UI_PORT} (LAN), ")http://${DNS_IP%%/*} (réseau privé / VPN)"
-        echo "  Compte    : ${DNS_ADMIN_USER} / $(dns_admin_password)"
+        echo "  Compte    : ${DNS_ADMIN_USER} (mot de passe stocké dans le CT, fichier /root/adguard-admin.pass)"
         echo "  Amont     : ${DNS_UPSTREAMS}"
         echo "  Interne   : $([[ "$DNS_LOCAL_REWRITE" == "true" ]] && echo "noms du homelab -> ${LAN_IP} pour les clients LAN/VPN" || echo "désactivé")"
         echo "  ATTENTION : ne redirige JAMAIS le port 53 de la box vers ${LAN_IP} (résolveur ouvert)."
@@ -214,7 +214,7 @@ show_summary() {
         [[ "$MONITOR_KUMA" == "true" ]]     && echo "  Uptime Kuma: http://${LAN_IP}:${KUMA_PORT}  (crée le compte à la 1re visite ; moniteurs : ./install.sh --run monitor_list)"
         [[ "$MONITOR_HOMEPAGE" == "true" ]] && echo "  Homepage   : http://${LAN_IP}:${HOMEPAGE_PORT}  (LAN uniquement, sans authentification)"
         if [[ "$MONITOR_NTFY" == "true" ]]; then
-            echo "  ntfy       : $(monitor_ntfy_public_url)  sujet ${NOTIFY_NTFY_TOPIC}  compte ${NTFY_ADMIN_USER} / ${NTFY_ADMIN_PASSWORD}"
+            echo "  ntfy       : $(monitor_ntfy_public_url)  sujet ${NOTIFY_NTFY_TOPIC}  compte ${NTFY_ADMIN_USER} (mot de passe dans ${SECRETS_FILE})"
             echo "               (application ntfy sur le téléphone : serveur ci-dessus, même compte)"
         fi
         echo "  Outils     : ./install.sh --run monitor_list | monitor_homepage_regen | monitor_logs | monitor_restart"
@@ -233,7 +233,7 @@ show_summary() {
 
         echo "Sonarr / Radarr / Prowlarr / qBittorrent (VM DOCKER) :"
         echo "  Sonarr    : http://${LAN_IP}:${SONARR_PORT}   Radarr : http://${LAN_IP}:${RADARR_PORT}   Prowlarr : http://${LAN_IP}:${PROWLARR_PORT}"
-        echo "  qBittorrent: http://${LAN_IP}:${QBIT_PORT}   utilisateur ${ARR_QBIT_USER} / ${ARR_QBIT_PASSWORD}"
+        echo "  qBittorrent: http://${LAN_IP}:${QBIT_PORT}   utilisateur ${ARR_QBIT_USER} (mot de passe conservé dans la VM)"
         echo "  VPN       : $([[ "$ARR_VPN" == "true" ]] && echo "qBittorrent passe uniquement par gluetun (fichier ${ARR_VPN_WG_CONF:-NON FOURNI : qBittorrent non démarré})" || echo "AUCUN (ton IP réelle est visible)")"
         echo "  Étapes    : Sonarr/Radarr/Prowlarr demandent un compte à la 1re visite ; ajoute tes indexeurs dans Prowlarr."
         echo "  Outils    : ./install.sh --run arr_status | arr_vpn_check | arr_logs | arr_credentials"
@@ -251,7 +251,7 @@ show_summary() {
         echo "Authelia (connexion unique):"
         echo "  CTID      : ${AUTH_ID}  (${AUTH_IP})"
         echo "  Portail   : $(auth_portal_url)"
-        echo "  Compte    : $(auth_user_name) / ${AUTH_PASSWORD}   (politique ${AUTH_POLICY})"
+        echo "  Compte    : $(auth_user_name) (mot de passe dans ${SECRETS_FILE})   (politique ${AUTH_POLICY})"
         echo "  Codes     : ./install.sh --run auth_notifications  (inscription TOTP, mot de passe oublié)"
         echo
     fi
@@ -268,7 +268,7 @@ show_summary() {
         echo "Cartes (Headway, OpenStreetMap):"
         echo "  VMID      : ${MAPS_ID}  (${MAPS_IP}), zone ${MAPS_AREA}"
         echo "  Adresse   : $(maps_public_url)   (protection : $(maps_auth_mode), ${MAPS_RATE} req/s par IP)"
-        [[ "$(maps_auth_mode)" == "basic" ]] && echo "  Compte    : $(maps_basic_user) / ${MAPS_BASIC_PASSWORD}"
+        [[ "$(maps_auth_mode)" == "basic" ]] && echo "  Compte    : $(maps_basic_user) (mot de passe dans ${SECRETS_FILE})"
         echo "  Construction : plusieurs heures au premier démarrage ; ./install.sh --run maps_status"
         echo
     fi
@@ -283,7 +283,7 @@ show_summary() {
             echo "  Via SWAG  : https://${NODE_SUBDOMAIN}.${DOMAIN}  (enregistrement DNS A requis)"
         fi
         echo "  Code      : /opt/node/app dans le CT (pct enter ${NODE_ID}), puis ./install.sh --run node_restart"
-        echo "  MongoDB   : ${MONGO_ADMIN_USER} / ${MONGO_ADMIN_PASSWORD}  (base ${MONGO_DB}, authSource=admin)"
+        echo "  MongoDB   : ${MONGO_ADMIN_USER} (mot de passe dans ${SECRETS_FILE})  (base ${MONGO_DB}, authSource=admin)"
         if [[ "$NODE_MONGO_EXPOSE" == "true" ]]; then
             echo "  Connexion : mongodb://${MONGO_ADMIN_USER}:<mot de passe>@${NODE_IP%%/*}:27017/?authSource=admin"
         else
