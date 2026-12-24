@@ -36,7 +36,7 @@ const applicationCatalogEntrySchema = new mongoose.Schema({
   },
   dependencies: [{
     appId: { type: String, required: true, maxlength: 96, match: /^[a-z0-9][a-z0-9.-]{0,95}$/ },
-    versionConstraint: { type: String, required: true, maxlength: 128 },
+    versionConstraint: { type: String, required: true, maxlength: 128, match: /^(?:\\*|(?:\\^|~|>=|<=|>|<)?(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*))$/ },
   }],
   documentationUrl: { type: String, required: true, maxlength: 2048 },
   source: {
