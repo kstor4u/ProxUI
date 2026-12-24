@@ -21,6 +21,8 @@ const planExportSchema = z.object({
     }).strict(),
     desired: z.object({
       guestType: z.enum(['qemu', 'lxc']), architecture: z.string().min(1).max(32),
+      resourceProfile: z.enum(['minimal', 'recommended', 'custom']),
+      allocatedResources: z.object({ vcpu: z.number().int().min(1).max(256), memoryMiB: z.number().int().min(128).max(1048576), diskGiB: z.number().int().min(1).max(1048576) }).strict(),
       resources: z.object({
         minimum: z.object({ vcpu: z.number().int().positive(), memoryMiB: z.number().int().positive(), diskGiB: z.number().int().positive() }).strict(),
         recommended: z.object({ vcpu: z.number().int().positive(), memoryMiB: z.number().int().positive(), diskGiB: z.number().int().positive() }).strict(),
@@ -124,6 +126,8 @@ export function renderApplicationDeploymentPlanExport(input: unknown, format: Ap
     '## Desired state',
     '',
     `- Guest: ${document.desired.guestType.toUpperCase()} · ${escapeMarkdown(document.desired.architecture)}`,
+    `- Resource profile: ${document.desired.resourceProfile}`,
+    `- Allocated resources: ${document.desired.allocatedResources.vcpu} vCPU, ${document.desired.allocatedResources.memoryMiB} MiB RAM, ${document.desired.allocatedResources.diskGiB} GiB disk`,
     `- Resources (minimum): ${document.desired.resources.minimum.vcpu} vCPU, ${document.desired.resources.minimum.memoryMiB} MiB RAM, ${document.desired.resources.minimum.diskGiB} GiB disk`,
     `- Resources (recommended): ${document.desired.resources.recommended.vcpu} vCPU, ${document.desired.resources.recommended.memoryMiB} MiB RAM, ${document.desired.resources.recommended.diskGiB} GiB disk`,
     `- Disk: ${escapeMarkdown(document.desired.disk.storageClass)} · ${document.desired.disk.sizeGiB} GiB`,
