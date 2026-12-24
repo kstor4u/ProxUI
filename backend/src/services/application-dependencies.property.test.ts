@@ -1,0 +1,95 @@
+import { describe, expect, it } from 'vitest'
+import { resolveApplicationDependencies, type ApplicationDependencyNode } from './application-dependencies.js'
+
+// Small deterministic generator: keeps failures reproducible without adding a runtime dependency.
+function random(seed: number) {
+  let state = seed >>> 0
+  return () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0
+    return state / 0x1_0000_0000
+  }
+}
+
+function generatedCatalog(seed: number): ApplicationDependencyNode[] {
+  const next = random(seed)
+  const count = 1 + Math.floor(next() * 24)
+  const leaves: ApplicationDependencyNode[] = Array.from({ length: count }, (_, index) => {
+    const major = 1 + Math.floor(next() * 8)
+    const minor = Math.floor(next() * 20)
+    const patch = Math.floor(next() * 50)
+    return {
+      appId: `dependency-${String(index).padStart(2, '0')}`,
+      version: `${major}.${minor}.${patch}`,
+      dependencies: [],
+    }
+  })
+  const root: ApplicationDependencyNode = {
+    appId: 'generated-root',
+    version: '1.0.0',
+    dependencies: leaves.map((entry) => ({
+      appId: entry.appId,
+      versionConstraint: entry.version,
+    })),
+  }
+  return [root, ...leaves]
+}
+
+function shuffled<T>(values: T[], seed: number): T[] {
+  const next = random(seed)
+  const result = [...values]
+  for (let index = result.length - 1; index > 0; index -= 1) {
+    const target = Math.floor(next() * (index + 1))
+    ;[result[index], result[target]] = [result[target]!, result[index]!]
+  }
+  return result
+}
+
+describe('application dependency resolver generated invariants', () => {
+  it('resolves generated DAGs deterministically regardless of catalog order', () => {
+    for (let seed = 1; seed <= 160; seed += 1) {
+      const value = generatedCatalog(seed)
+      const root = { appId: 'generated-root', version: '1.0.0' }
+      const first = resolveApplicationDependencies({ catalog: value, root })
+      const reordered = resolveApplicationDependencies({ catalog: shuffled(value, seed * 17), root })
+
+      expect(first.status, `seed ${seed}`).toBe('resolved')
+      expect(reordered).toEqual(first)
+      expect(first.order).toHaveLength(value.length)
+
+      const positions = new Map(first.order.map((key, index) => [key, index]))
+      for (const entry of value) {
+        const parentPosition = positions.get(`${entry.appId}@${entry.version}`)
+        expect(parentPosition, `missing node at seed ${seed}`).toBeDefined()
+        for (const dependency of entry.dependencies) {
+          const selectedVersion = first.selected[dependency.appId]
+          expect(selectedVersion, `missing selection at seed ${seed}`).toBeDefined()
+          expect(positions.get(`${dependency.appId}@${selectedVersion}`))
+            .toBeLessThan(parentPosition!)
+        }
+      }
+      expect(first.order.at(-1)).toBe('generated-root@1.0.0')
+    }
+  })
+
+  it('fails closed for generated malformed catalog entries without partial selections', () => {
+    const malformedEntries: unknown[] = [
+      null,
+      false,
+      {},
+      { appId: 'bad id', version: '1.0.0', dependencies: [] },
+      { appId: 'valid', version: '1.0', dependencies: [] },
+      { appId: 'valid', version: '1.0.0', dependencies: null },
+      { appId: 'valid', version: '1.0.0', dependencies: Array.from({ length: 51 }, () => ({ appId: 'dep', versionConstraint: '*' })) },
+    ]
+
+    for (const [index, entry] of malformedEntries.entries()) {
+      const result = resolveApplicationDependencies({
+        catalog: [entry] as ApplicationDependencyNode[],
+        root: { appId: 'valid', version: '1.0.0' },
+      })
+      expect(result.status, `malformed case ${index}`).toBe('unsupported')
+      expect(result.order).toEqual([])
+      expect(result.selected).toEqual({})
+    }
+  })
+})
