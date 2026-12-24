@@ -16,7 +16,7 @@ export type TlsEvidenceRecord = {
   protocol: string | null
   validTo: string | null
   fingerprint256: string | null
-  reason: 'verified' | 'invalid-hostname' | 'no-address' | 'non-public-address' | 'certificate-invalid' | 'protocol-too-old' | 'connection-unavailable'
+  reason: 'verified' | 'invalid-hostname' | 'no-address' | 'non-public-address' | 'certificate-invalid' | 'protocol-too-old' | 'connection-unavailable' | 'address-limit-exceeded'
 }
 
 export type TlsEvidence = {
