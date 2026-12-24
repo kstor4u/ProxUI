@@ -23,7 +23,7 @@ export async function listApplicationCatalogEntries(ownerId: string, filters: Ap
       { publisher: { $regex: escaped, $options: 'i' } },
     ]
   }
-  const [entries, total] = await Promise.all([
+  const [entries, total, categoryValues] = await Promise.all([
     ApplicationCatalogEntry.find(query)
       .select('-ownerId -createdBy -signature.signature')
       .sort({ appId: 1, version: -1 })
@@ -31,8 +31,10 @@ export async function listApplicationCatalogEntries(ownerId: string, filters: Ap
       .limit(filters.limit)
       .lean(),
     ApplicationCatalogEntry.countDocuments(query),
+    ApplicationCatalogEntry.distinct('categories', { ownerId }),
   ])
-  return { entries, total, limit: filters.limit, offset: filters.offset }
+  const categories = [...new Set(categoryValues.filter((value): value is string => typeof value === 'string'))].sort()
+  return { entries, total, categories, limit: filters.limit, offset: filters.offset }
 }
 
 export async function createApplicationCatalogEntry(ownerId: string, actorId: string, input: unknown) {
