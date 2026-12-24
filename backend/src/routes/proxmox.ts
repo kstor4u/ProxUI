@@ -14,7 +14,7 @@ import { ProxmoxTargetError, validateProxmoxBaseUrl } from '../services/proxmox/
 import { recordAuditEvent } from '../services/audit/record.js'
 import { requireProxmoxMutationGate } from '../services/proxmox/mutation-gate.js'
 import { collectNodeOverview, mapWithConcurrency, summarizeOverviewServer } from '../services/proxmox/overview.js'
-import { executeProxmoxMutation, getProxmoxMutationReceipt, ProxmoxIdempotencyError, recordProxmoxMutationReconciliation } from '../services/proxmox/idempotency.js'
+import { executeProxmoxMutation, getProxmoxMutationReceipt, ProxmoxIdempotencyError, recordProxmoxMutationReconciliation, type ProxmoxMutationReceipt } from '../services/proxmox/idempotency.js'
 import type { AuditAction } from '../models/AuditLog.js'
 
 
@@ -348,7 +348,7 @@ proxmoxRouter.post('/servers/:id/mutations/:operationId/reconciliation', require
   }
   const parsed = mutationReconciliationSchema.safeParse(req.body)
   if (!parsed.success) { res.status(400).json({ error: 'Preuve de réconciliation invalide.' }); return }
-  let receipt
+  let receipt: ProxmoxMutationReceipt | null
   try {
     receipt = await recordProxmoxMutationReconciliation(
       String(req.session.userId),
