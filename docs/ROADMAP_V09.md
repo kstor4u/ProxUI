@@ -82,7 +82,7 @@ Faire passer ProxUI du pilotage d'infrastructure et de la préparation des opér
   **Protocole V2 documenté et testé :** enveloppes Ed25519, identité/version d'adaptateur, cible exacte, digest de plan, nonce, expiration et reçu signé. Les manifests refusent toute capacité mutatrice ; aucun dispatch distant n'est branché.
 - [ ] D4 — Exiger idempotence, reçu signé, postconditions, limites de temps/volume, reprise explicite et anti-rejeu.
 
-  **Socle intégré, tranche d'exécution restante :** anti-rejeu MongoDB atomique des requestId/nonces et receiptId, reçus signés, postconditions bornées (32), enveloppes limitées à 16 KiB, fenêtres de validité et réconciliation humaine. L'idempotence d'un dispatch distant et une reprise contrôlée restent non activées.
+  **Socle intégré, tranche d'exécution restante :** anti-rejeu MongoDB atomique des requestId/nonces et receiptId, reçus signés, postconditions uniques et bornées (32), règle `verified_complete` exigeant au moins une postcondition réussie sans échec/inconnu, enveloppes limitées à 16 KiB, fenêtres de validité et réconciliation humaine. L'idempotence d'un dispatch distant et une reprise contrôlée restent non activées.
 - [x] D5 — Conserver un mode simulation et une préproduction jetable ; aucun adaptateur mutateur activé par défaut.
 
   **Gates intégrés :** simulation HIS locale, attestations de préproduction signées par runner de confiance, liste de contrôles obligatoire, approbation administrateur et service agent désactivé par défaut.
