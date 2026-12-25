@@ -6,6 +6,7 @@ import { asyncHandler } from '../middleware/async-handler.js'
 import { recordAuditEvent } from '../services/audit/record.js'
 import { env } from '../config/env.js'
 import { ApplicationCatalogSignatureError, createApplicationCatalogEntry, listApplicationCatalogEntries, verifyAndStoreApplicationCatalogSignature } from '../services/application-catalog-repository.js'
+import { addApplicationCatalogFavorite, listApplicationCatalogFavorites, removeApplicationCatalogFavorite } from '../services/application-catalog-favorites.js'
 
 export const applicationCatalogRouter = Router()
 applicationCatalogRouter.use(requireAuth)
@@ -24,6 +25,55 @@ const signatureSchema = z.object({
   signature: z.string().regex(/^[A-Za-z0-9+/]{86}==$/),
   signedAt: z.string().datetime({ offset: true }),
 }).strict()
+
+
+applicationCatalogRouter.get('/favorites', asyncHandler(async (req, res) => {
+  if (!req.session.userId) { res.status(401).json({ error: 'Authentification requise.' }); return }
+  const favorites = await listApplicationCatalogFavorites(req.session.userId)
+  res.setHeader('Cache-Control', 'no-store')
+  res.json({ favorites })
+}))
+
+applicationCatalogRouter.put('/:appId/:version/favorite', asyncHandler(async (req, res) => {
+  if (!req.session.userId) { res.status(401).json({ error: 'Authentification requise.' }); return }
+  try {
+    const favorite = await addApplicationCatalogFavorite(req.session.userId, req.params.appId, req.params.version)
+    await recordAuditEvent(req, {
+      action: 'catalog.application.favorite.add', targetType: 'service',
+      targetId: favorite.appId + '@' + favorite.version, targetLabel: 'Favori catalogue ajouté',
+      details: { appId: favorite.appId, version: favorite.version },
+    })
+    res.setHeader('Cache-Control', 'no-store')
+    res.json({ favorite })
+  } catch (error) {
+    if (error instanceof Error && (error.message.includes('Invalid') || error.message.includes('not found'))) {
+      res.status(error.message.includes('not found') ? 404 : 400).json({ error: 'Application favorite is invalid or unavailable.' })
+      return
+    }
+    throw error
+  }
+}))
+
+applicationCatalogRouter.delete('/:appId/:version/favorite', asyncHandler(async (req, res) => {
+  if (!req.session.userId) { res.status(401).json({ error: 'Authentification requise.' }); return }
+  try {
+    const removed = await removeApplicationCatalogFavorite(req.session.userId, req.params.appId, req.params.version)
+    if (!removed) { res.status(404).json({ error: 'Favorite not found.' }); return }
+    await recordAuditEvent(req, {
+      action: 'catalog.application.favorite.remove', targetType: 'service',
+      targetId: req.params.appId + '@' + req.params.version, targetLabel: 'Favori catalogue retiré',
+      details: { appId: req.params.appId, version: req.params.version },
+    })
+    res.setHeader('Cache-Control', 'no-store')
+    res.json({ removed: true })
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('Invalid')) {
+      res.status(400).json({ error: 'Application favorite is invalid.' })
+      return
+    }
+    throw error
+  }
+}))
 
 applicationCatalogRouter.get('/', asyncHandler(async (req, res) => {
   if (!req.session.userId) { res.status(401).json({ error: 'Authentification requise.' }); return }
