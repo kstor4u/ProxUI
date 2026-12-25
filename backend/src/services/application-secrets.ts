@@ -61,6 +61,23 @@ export async function resolveApplicationSecret(ownerId: string, secretRef: strin
   })
 }
 
+/** Validate references for a plan without decrypting or returning secret material. */
+export async function assertApplicationSecretReferencesActive(ownerId: string, secretRefs: string[]) {
+  assertOwner(ownerId)
+  if (!Array.isArray(secretRefs) || secretRefs.length > 100
+    || secretRefs.some((secretRef) => typeof secretRef !== 'string' || !secretRefPattern.test(secretRef))) {
+    throw new Error('Invalid secret reference list')
+  }
+  const uniqueRefs = [...new Set(secretRefs)]
+  if (uniqueRefs.length === 0) return
+  const active = await ApplicationSecret.find({
+    ownerId, secretRef: { $in: uniqueRefs }, revokedAt: null,
+  }).select('secretRef').lean()
+  if (new Set(active.map((secret: { secretRef: string }) => secret.secretRef)).size !== uniqueRefs.length) {
+    throw new Error('Secret reference not found')
+  }
+}
+
 export async function revokeApplicationSecret(ownerId: string, secretRef: string) {
   assertOwner(ownerId)
   if (!secretRefPattern.test(secretRef)) throw new Error('Invalid secret reference')
