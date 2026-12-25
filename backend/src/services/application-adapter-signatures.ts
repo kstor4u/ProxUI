@@ -43,7 +43,16 @@ const signedReceiptBodySchema = z.object({
     status: z.enum(['passed', 'failed', 'unknown']),
     evidenceDigest: digest.optional(),
   }).strict()).max(32),
-}).strict()
+}).strict().superRefine((receipt, ctx) => {
+  const ids = receipt.postconditions.map((condition) => condition.id)
+  if (new Set(ids).size !== ids.length) {
+    ctx.addIssue({ code: 'custom', path: ['postconditions'], message: 'Receipt postcondition IDs must be unique.' })
+  }
+  if (receipt.effectState === 'verified_complete'
+    && (receipt.postconditions.length === 0 || receipt.postconditions.some((condition) => condition.status !== 'passed'))) {
+    ctx.addIssue({ code: 'custom', path: ['postconditions'], message: 'Verified-complete receipts require at least one passing postcondition and no failed or unknown checks.' })
+  }
+})
 
 const signatureSchema = z.string().regex(/^[A-Za-z0-9_-]{80,100}$/)
 
