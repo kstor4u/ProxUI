@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { requireAdmin } from '../middleware/require-admin.js'
-import { hostNetworkRouter } from './host-network.js'
+import { hostNetworkRouter, hostNetworkStatusLimiter } from './host-network.js'
 
 vi.mock('../config/env.js', () => ({ env: { HOST_NETWORK_SOCKET_PATH: '' } }))
 
