@@ -1,6 +1,6 @@
 # Host network management: proposal
 
-**Status:** architecture and phased plan for issue #3. The first read-only diagnostics stage is implemented as an optional agent and Compose overlay; it is not enabled by default and has not been validated on a real host. No Wi-Fi, VPN, route or other network-changing operation is implemented.
+**Status:** architecture and phased plan for issue #3. The first read-only diagnostics stage is implemented as an optional agent and Compose overlay; it is not enabled by default and has not been validated on a real host. No Wi-Fi, VPN, route or other network-changing operation is implemented. The administrator status endpoint is limited to 30 requests per minute per client to bound D-Bus work.
 
 ## Scope and current deployment
 
