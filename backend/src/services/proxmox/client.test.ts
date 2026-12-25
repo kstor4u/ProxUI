@@ -285,6 +285,13 @@ describe('ProxmoxClient', () => {
     ])
   })
 
+  it('rejects unsupported guest types before building a historical metrics API path', () => {
+    const request = vi.fn<typeof fetch>()
+    const client = new ProxmoxClient(credentials, request, 8_000, allowedCidrs)
+    expect(() => client.getGuestRrdData('pve-1', '../version' as 'qemu', 100, 'hour')).toThrow('Identifiant de machine')
+    expect(request).not.toHaveBeenCalled()
+  })
+
   it.each([99, -1, 1.5, Number.MAX_SAFE_INTEGER + 1])('rejects invalid guest VMID %s', (vmid) => {
     const client = new ProxmoxClient(credentials, fetch, 8_000, allowedCidrs)
     expect(() => client.getGuestRrdData('pve-1', 'qemu', vmid, 'hour')).toThrow('Identifiant de machine')
