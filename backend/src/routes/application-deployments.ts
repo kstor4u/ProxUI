@@ -9,7 +9,7 @@ import { createLiveApplicationDeploymentPreview, LiveDeploymentPreviewError } fr
 import { approveApplicationDeploymentPlan, revokeApplicationDeploymentPlanApproval, ApplicationDeploymentApprovalError } from '../services/application-deployment-approvals.js'
 import { listApplicationDeploymentPlanEvents } from '../services/application-deployment-plan-events.js'
 import { recordAuditEvent } from '../services/audit/record.js'
-import { mapWithConcurrency } from '../services/proxmox/overview.js'
+import { runApplicationDeploymentBatch } from '../services/application-deployment-batch-runner.js'
 import { findApplicationDeploymentBatchConflicts } from '../services/application-deployment-batch.js'
 import {
   getApplicationDeploymentPlan,
@@ -86,28 +86,35 @@ applicationDeploymentsRouter.post('/batch-preview', asyncHandler(async (req, res
     res.status(409).json({ error: 'Le lot contient des cibles ou clés d’idempotence en double.', conflicts })
     return
   }
-  let stopScheduling = false
-  const results = await mapWithConcurrency(parsed.data.items, 2, async (item, index) => {
-    if (stopScheduling) return { index, guestId: item.guestId, node: item.node, status: 'skipped' as const, error: 'Non lancé après un échec précédent.' }
-    try {
-      const result = await createLiveApplicationDeploymentPreview({
-        ...item, ownerId: req.session.userId!, actorId: req.session.userId!,
-        allowedCidrs: env.PROXMOX_ALLOWED_CIDRS,
-      })
-      return {
-        index, guestId: item.guestId, node: item.node,
-        status: result.reused ? 'reused' as const : 'created' as const, planId: String(result.plan?._id),
-        planStatus: result.plan?.status, planDigest: result.plan?.planDigest,
-        reused: result.reused, blockers: result.preview.blockers, unknowns: result.preview.unknowns,
+  const results = await runApplicationDeploymentBatch(
+    parsed.data.items,
+    2,
+    parsed.data.stopOnError,
+    async (item, index) => {
+      try {
+        const result = await createLiveApplicationDeploymentPreview({
+          ...item, ownerId: req.session.userId!, actorId: req.session.userId!,
+          allowedCidrs: env.PROXMOX_ALLOWED_CIDRS,
+        })
+        return {
+          index, guestId: item.guestId, node: item.node,
+          status: result.reused ? 'reused' as const : 'created' as const, planId: String(result.plan?._id),
+          planStatus: result.plan?.status, planDigest: result.plan?.planDigest,
+          reused: result.reused, blockers: result.preview.blockers, unknowns: result.preview.unknowns,
+        }
+      } catch (error) {
+        return {
+          index, status: 'failed' as const,
+          error: error instanceof LiveDeploymentPreviewError ? error.message : 'Prévisualisation indisponible.',
+        }
       }
-    } catch (error) {
-      if (parsed.data.stopOnError) stopScheduling = true
-      return {
-        index, status: 'failed' as const,
-        error: error instanceof LiveDeploymentPreviewError ? error.message : 'Prévisualisation indisponible.',
-      }
-    }
-  })
+    },
+    (result) => result.status === 'failed',
+    (item, index) => ({
+      index, guestId: item.guestId, node: item.node,
+      status: 'skipped' as const, error: 'Non lancé après un échec précédent.',
+    }),
+  )
   const created = results.filter((item) => item.status === 'created').length
   const reused = results.filter((item) => item.status === 'reused').length
   const failed = results.filter((item) => item.status === 'failed').length
