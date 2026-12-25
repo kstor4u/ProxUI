@@ -77,7 +77,7 @@ Read `docs/SECURITY.md`, `docs/ARCHITECTURE.md`, `docs/CONFIGURATION_REFERENCE_V
 
 ## Development
 
-Requirements: Node.js 20+, npm 10+, Python 3 and Docker with the Compose plugin.
+Requirements: Node.js 22.12+, npm 10+, Python 3 and Docker with the Compose plugin. CI and container images use Node.js 22; the optional host agent requires Node.js 22.12 or newer.
 
 Install dependencies in each application:
 
@@ -106,7 +106,7 @@ GitHub Actions validates workflow definitions, frontend, backend, host-agent and
 
 The Compose setup is a hardened single-host baseline, not a production certification or high-availability platform. Before production use, complete the independent security review and disposable install/upgrade/restore drills, configure TLS termination and restricted network access, and follow the V1 production runbook. MongoDB currently runs as a standalone instance; do not assume multi-document transaction support.
 
-CI success does not replace security review, real Proxmox integration tests or end-to-end testing on a disposable pre-production host.
+A green CI run does not replace the independent security review, disposable Proxmox certification, off-host restore drill or end-to-end validation required by the V1.0 release gates.
 
 See `deployment/README.md`, `docs/ROADMAP.md`, `docs/ROADMAP_V10_V1.md` and the V1.0 release documents linked above.
 
