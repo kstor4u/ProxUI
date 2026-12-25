@@ -57,3 +57,21 @@ export async function listApplicationCatalogEntries(filters: ApplicationCatalogF
   const response = await api.get<ApplicationCatalogResponse>('/catalog/applications?' + query)
   return response.data
 }
+
+export type ApplicationCatalogFavorite = { appId: string; version: string; createdAt?: string }
+
+export async function listApplicationCatalogFavorites() {
+  const response = await api.get<{ favorites: ApplicationCatalogFavorite[] }>('/catalog/applications/favorites')
+  return response.data.favorites
+}
+
+export async function addApplicationCatalogFavorite(appId: string, version: string) {
+  const response = await api.put<{ favorite: ApplicationCatalogFavorite }>(
+    '/catalog/applications/' + encodeURIComponent(appId) + '/' + encodeURIComponent(version) + '/favorite',
+  )
+  return response.data.favorite
+}
+
+export async function removeApplicationCatalogFavorite(appId: string, version: string) {
+  await api.delete('/catalog/applications/' + encodeURIComponent(appId) + '/' + encodeURIComponent(version) + '/favorite')
+}
