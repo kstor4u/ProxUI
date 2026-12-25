@@ -31,8 +31,8 @@ Faire passer ProxUI du pilotage d'infrastructure et de la préparation des opér
 
 ## V0.9-B — Modèles déclaratifs
 
-- [ ] B1 — Définir un DSL déclaratif limité : ressources VM/CT, disques, interfaces, bridges, VLAN, ports et volumes.
-- [ ] B2 — Valider les paramètres avec JSON Schema/Zod, limites strictes, valeurs par défaut explicites et masquage des secrets.
+- [x] B1 — Définir un DSL déclaratif limité : ressources VM/CT, disques, interfaces, bridges, VLAN, ports et volumes.
+- [x] B2 — Valider les paramètres avec JSON Schema/Zod, limites strictes, valeurs par défaut explicites et masquage des secrets.
 - [x] B3 — Résoudre les dépendances en graphe acyclique, détecter cycles, dépendances manquantes et conflits de versions.
 
   **Implémentation intégrée :** résolution semver déterministe, ordre topologique et échec fermé sur cycles, dépendances absentes, conflits de versions et catalogues hors limites.
@@ -42,6 +42,8 @@ Faire passer ProxUI du pilotage d'infrastructure et de la préparation des opér
 
   **Implémentation intégrée :** la prévisualisation, le digest du plan, le contrôle de capacité, le stockage requis et la revalidation CAS à l'approbation utilisent la même allocation effective. Le profil personnalisé est borné et ne peut pas réduire les minima du template. La sélection est disponible dans l'assistant, y compris les lots.
 - [ ] B5 — Gérer les secrets via références chiffrées et injection à l'exécution seulement ; jamais dans les plans, logs ou exports.
+
+  **Partiel :** coffre AES-256-GCM owner-scoped, références opaques, révocation, accès ciphertext non sélectionné par défaut et expurgation des exports sont en place. L'injection runtime reste volontairement inactive tant que l'exécution des adaptateurs est fermée.
 - [x] B6 — Ajouter des tests générés de validation des paramètres, du graphe et des limites de ressources.
 
   **Couverture terminée :** 160 catalogues DAG reproductibles testent l'ordre topologique et l'indépendance à l'ordre d'entrée ; 96 cycles, 64 conflits de versions partagées et 128 dépendances absentes sont générés avec vérification fail-closed sans résultat partiel ; 400 jeux de paramètres testent les bornes, la normalisation et les références de secrets malformées. Une campagne de fuzzing à mutations continues reste une amélioration complémentaire.
