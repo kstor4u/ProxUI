@@ -92,6 +92,23 @@ describe('signed HIS adapter contracts', () => {
     await expect(verifyAdapterReceipt(receipt, { ...options, expectedAdapterId: adapterId, expectedAdapterVersion: '2.0.0' })).rejects.toThrow()
   })
 
+  it('requires unique, passing postconditions for verified-complete receipts', () => {
+    const base = {
+      protocolVersion: 2, kind: 'plan-receipt', receiptId: randomUUID(), requestId: randomUUID(), nonce,
+      observedAt: now.toISOString(), adapterId, adapterVersion, target, planDigest, effectState: 'verified_complete',
+    }
+    expect(() => signAdapterReceipt({ ...base, postconditions: [] }, privateKey)).toThrow()
+    expect(() => signAdapterReceipt({ ...base, postconditions: [{ id: 'service-ready', status: 'failed' }] }, privateKey)).toThrow()
+    expect(() => signAdapterReceipt({ ...base, postconditions: [
+      { id: 'service-ready', status: 'passed', evidenceDigest: 'a'.repeat(64) },
+      { id: 'service-ready', status: 'passed', evidenceDigest: 'b'.repeat(64) },
+    ] }, privateKey)).toThrow()
+    expect(() => signAdapterReceipt({ ...base, postconditions: [
+      { id: 'service-ready', status: 'passed', evidenceDigest: 'a'.repeat(64) },
+      { id: 'network-ready', status: 'unknown' },
+    ] }, privateKey)).toThrow()
+  })
+
   it('bounds receipt postconditions before signing', () => {
     expect(() => signAdapterReceipt({
       protocolVersion: 2, kind: 'plan-receipt', receiptId: randomUUID(), requestId: randomUUID(), nonce,
