@@ -22,7 +22,9 @@ Faire passer ProxUI du pilotage d'infrastructure et de la préparation des opér
 - [x] A2 — Ajouter un stockage du catalogue avec provenance, signature/digest, statut de confiance et historique de versions.
 
   **Intégrité de définition :** les champs couverts par `definitionDigest` (identité, métadonnées, compatibilité, dépendances, documentation et provenance) sont immuables au niveau du modèle ; seuls l'enveloppe de signature et l'état de confiance peuvent évoluer après création.
-- [ ] A3 — Construire recherche, filtres, fiches et favoris sans exposer de secrets ni de paramètres d'exécution.
+- [x] A3 — Construire recherche, filtres, fiches et favoris sans exposer de secrets ni de paramètres d'exécution.
+
+  **Implémenté :** recherche par identifiant/nom/éditeur, filtres catégorie/confiance, pagination, fiches descriptives et favoris persistants owner-scoped. Les mutations de favoris sont auditées ; aucune donnée de paramètre ou de secret n'est incluse.
 
   **Partiel :** recherche par identifiant/nom/éditeur, filtres catégorie/confiance, pagination et fiches descriptives sont intégrés. Les favoris et leur persistance owner-scoped restent à ajouter.
 - [x] A4 — Ajouter des règles de compatibilité explicites pour versions Proxmox, types de guests, architecture, stockage et réseau.
