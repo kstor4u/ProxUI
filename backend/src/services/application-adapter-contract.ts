@@ -9,8 +9,8 @@ export const applicationAdapterManifestSchema = z.object({
   adapterId: identifier,
   version: semver,
   provider: z.literal('his'),
-  mode: z.enum(['status-only', 'plan-only']),
-  capabilities: z.array(z.enum(['status', 'inspect', 'plan', 'prepare', 'verify'])).min(1).max(5),
+  mode: z.enum(['status-only', 'plan-only', 'declarative']),
+  capabilities: z.array(z.enum(['status', 'inspect', 'plan', 'prepare', 'apply', 'verify', 'rollback'])).min(1).max(7),
   target: z.object({
     serverId: z.string().min(1).max(128),
     guestType: z.enum(['qemu', 'lxc']),
@@ -26,7 +26,7 @@ export const applicationAdapterManifestSchema = z.object({
   if (manifest.mode === 'status-only' && manifest.capabilities.some((capability) => capability !== 'status')) {
     ctx.addIssue({ code: 'custom', path: ['capabilities'], message: 'Status-only adapters may expose only status' })
   }
-  if (manifest.mode === 'plan-only' && !manifest.capabilities.includes('plan')) {
+  if (manifest.mode === 'plan-only' && (!manifest.capabilities.includes('plan') || manifest.capabilities.some((capability) => capability === 'apply' || capability === 'rollback'))) {
     ctx.addIssue({ code: 'custom', path: ['capabilities'], message: 'Plan-only adapters must expose plan' })
   }
 })
@@ -34,11 +34,43 @@ export const applicationAdapterManifestSchema = z.object({
 export type ApplicationAdapterManifest = z.infer<typeof applicationAdapterManifestSchema>
 
 /**
+ * Build a versioned declaration for future adapter work. Mutating capabilities
+ * are recorded for review only; they are never exposed as available operations.
+ */
+export function buildApplicationAdapterDeclaration(input: unknown) {
+  const manifest = applicationAdapterManifestSchema.parse(input)
+  const normalized = { ...manifest, capabilities: [...manifest.capabilities].sort() }
+  const declaredMutations = normalized.capabilities.filter((capability) => capability === 'apply' || capability === 'rollback')
+  const availableCapabilities = normalized.capabilities.filter((capability) =>
+    capability === 'status' || capability === 'inspect' || capability === 'plan' || capability === 'prepare' || capability === 'verify')
+  const manifestDigest = createHash('sha256').update(JSON.stringify(normalized), 'utf8').digest('hex')
+  return {
+    ...normalized,
+    manifestDigest,
+    declaredCapabilities: normalized.capabilities,
+    availableCapabilities,
+    deferredCapabilities: declaredMutations,
+    executionAvailable: false as const,
+    mutatingCapabilities: [] as const,
+    safety: {
+      shellAccess: false as const,
+      remoteCommandExecution: false as const,
+      secretMaterialAccess: false as const,
+      mutationDispatchAvailable: false as const,
+      requiresHumanApprovalForFutureMutation: true as const,
+    },
+  }
+}
+
+/**
  * Validate and normalize a non-mutating HIS adapter declaration.
  * The returned descriptor intentionally cannot advertise apply or rollback.
  */
 export function buildHisPlanOnlyAdapterDescriptor(input: unknown) {
   const manifest = applicationAdapterManifestSchema.parse(input)
+  if (manifest.mode === 'declarative' || manifest.capabilities.some((capability) => capability === 'apply' || capability === 'rollback')) {
+    throw new Error('Mutating declarations are not valid for the HIS plan-only adapter')
+  }
   const normalized = { ...manifest, capabilities: [...manifest.capabilities].sort() }
   const manifestDigest = createHash('sha256').update(JSON.stringify(normalized), 'utf8').digest('hex')
   return {
