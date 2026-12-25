@@ -20,7 +20,7 @@ describe('application deployment batch scheduler', () => {
 
     const pending = runApplicationDeploymentBatch(
       items, 2, false,
-      async (item, index) => {
+      async (item, index): Promise<Result> => {
         active += 1
         peak = Math.max(peak, active)
         startedCount += 1
@@ -49,7 +49,7 @@ describe('application deployment batch scheduler', () => {
 
     const pending = runApplicationDeploymentBatch(
       items, 2, true,
-      async (_item, index) => {
+      async (_item, index): Promise<Result> => {
         if (index === 0) return { index, status: 'failed' as const }
         if (index === 1) {
           secondStarted.resolve()
@@ -77,7 +77,7 @@ describe('application deployment batch scheduler', () => {
   it('continues scheduling when stop-on-failure is disabled', async () => {
     const results = await runApplicationDeploymentBatch(
       [0, 1, 2], 2, false,
-      async (_item, index) => ({ index, status: index === 1 ? 'failed' as const : 'created' as const }),
+      async (_item, index): Promise<Result> => ({ index, status: index === 1 ? 'failed' : 'created' }),
       (result) => result.status === 'failed',
       (_item, index) => ({ index, status: 'skipped' as const }),
     )
