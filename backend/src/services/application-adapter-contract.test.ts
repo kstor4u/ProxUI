@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildHisPlanOnlyAdapterDescriptor } from './application-adapter-contract.js'
+import { buildApplicationAdapterDeclaration, buildHisPlanOnlyAdapterDescriptor } from './application-adapter-contract.js'
 
 const manifest = () => ({
   schemaVersion: 1,
@@ -9,6 +9,32 @@ const manifest = () => ({
   mode: 'plan-only',
   capabilities: ['plan', 'status', 'inspect', 'prepare', 'verify'],
   target: { serverId: 'server-1', guestType: 'lxc', guestId: 114 },
+})
+
+describe('versioned application adapter capability declaration', () => {
+  it('records apply and rollback as deferred declarations, never available actions', () => {
+    const declaration = buildApplicationAdapterDeclaration({
+      ...manifest(), mode: 'declarative', capabilities: ['rollback', 'status', 'apply', 'inspect', 'plan', 'verify'],
+    })
+    expect(declaration.declaredCapabilities).toEqual(['apply', 'inspect', 'plan', 'rollback', 'status', 'verify'])
+    expect(declaration.availableCapabilities).toEqual(['inspect', 'plan', 'status', 'verify'])
+    expect(declaration.deferredCapabilities).toEqual(['apply', 'rollback'])
+    expect(declaration.executionAvailable).toBe(false)
+    expect(declaration.mutatingCapabilities).toEqual([])
+    expect(declaration.safety).toEqual({
+      shellAccess: false, remoteCommandExecution: false, secretMaterialAccess: false,
+      mutationDispatchAvailable: false, requiresHumanApprovalForFutureMutation: true,
+    })
+  })
+
+  it('rejects mutating declarations from the HIS plan-only descriptor', () => {
+    expect(() => buildHisPlanOnlyAdapterDescriptor({
+      ...manifest(), mode: 'declarative', capabilities: ['status', 'apply'],
+    })).toThrow()
+    expect(() => buildHisPlanOnlyAdapterDescriptor({
+      ...manifest(), mode: 'plan-only', capabilities: ['status', 'plan', 'rollback'],
+    })).toThrow()
+  })
 })
 
 describe('HIS plan-only adapter contract', () => {
