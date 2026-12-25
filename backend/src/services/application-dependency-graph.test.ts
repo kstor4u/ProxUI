@@ -16,6 +16,7 @@ describe('application dependency graph', () => {
       status: 'resolved' as const,
       order: ['postgresql@16.2.0', 'redis@7.2.0', 'paperless@2.0.0'],
       selected: { paperless: '2.0.0', postgresql: '16.2.0', redis: '7.2.0' },
+      issue: undefined,
     }
     const graph = buildApplicationDependencyGraph(resolution, catalog)
     expect(graph).toEqual({
@@ -52,7 +53,7 @@ describe('application dependency graph', () => {
       selected[appId] = '1.0.0'
       order.push(`${appId}@1.0.0`)
     }
-    const graph = buildApplicationDependencyGraph({ status: 'resolved', order, selected }, catalog)
+    const graph = buildApplicationDependencyGraph({ status: 'resolved', order, selected, issue: undefined }, catalog)
     expect(graph.edges).toHaveLength(5_000)
     expect(graph.truncated).toBe(true)
   })
