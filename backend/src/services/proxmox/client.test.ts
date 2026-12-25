@@ -252,6 +252,18 @@ describe('ProxmoxClient', () => {
     )
   })
 
+  it('rejects dot-segment node names before constructing Proxmox API paths', () => {
+    const request = vi.fn<typeof fetch>()
+    const client = new ProxmoxClient(credentials, request, 8_000, allowedCidrs)
+    expect(() => client.getNodeStatus('..')).toThrow('Identifiant de nœud')
+    expect(() => client.getNodeQemu('.')).toThrow('Identifiant de nœud')
+    expect(() => client.getNodeLxc('..')).toThrow('Identifiant de nœud')
+    expect(() => client.getNodeStorage('..')).toThrow('Identifiant de nœud')
+    expect(() => client.getNodeRrdData('..', 'hour')).toThrow('Identifiant de nœud')
+    expect(() => client.getGuestRrdData('..', 'qemu', 100, 'hour')).toThrow('Identifiant de machine')
+    expect(request).not.toHaveBeenCalled()
+  })
+
   it('rejects invalid node names before reading network configuration', () => {
     const request = vi.fn<typeof fetch>()
     const client = new ProxmoxClient(credentials, request, 8_000, allowedCidrs)

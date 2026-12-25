@@ -89,6 +89,10 @@ class BoundedRequestSemaphore {
 
 const MAX_PROXMOX_RESPONSE_BYTES = 8 * 1024 * 1024
 
+function isValidProxmoxNodeName(value: unknown): value is string {
+  return typeof value === 'string' && /^[A-Za-z0-9._-]{1,64}$/.test(value) && value !== '.' && value !== '..'
+}
+
 const proxmoxResponseLeases = new WeakMap<Response, () => void>()
 
 function releaseProxmoxResponseLease(response: Response): void {
@@ -371,14 +375,14 @@ export class ProxmoxClient {
   }
 
   runGuestAction(node: string, guestType: ProxmoxGuestType, vmid: number, action: 'start' | 'shutdown' | 'reboot'): Promise<string> {
-    if (!/^[A-Za-z0-9._-]{1,64}$/.test(node) || !Number.isSafeInteger(vmid) || vmid < 100 || !['qemu', 'lxc'].includes(guestType) || !['start', 'shutdown', 'reboot'].includes(action)) {
+    if (!isValidProxmoxNodeName(node) || !Number.isSafeInteger(vmid) || vmid < 100 || !['qemu', 'lxc'].includes(guestType) || !['start', 'shutdown', 'reboot'].includes(action)) {
       throw new ProxmoxApiError('Identifiant ou action de machine Proxmox invalide.')
     }
     return this.post<string>('/nodes/' + encodeURIComponent(node) + '/' + guestType + '/' + vmid + '/status/' + action)
   }
 
   private validateGuestTarget(node: string, guestType: ProxmoxGuestType, vmid: number): void {
-    if (!/^[A-Za-z0-9._-]{1,64}$/.test(node) || !Number.isSafeInteger(vmid) || vmid < 100 || !['qemu', 'lxc'].includes(guestType)) {
+    if (!isValidProxmoxNodeName(node) || !Number.isSafeInteger(vmid) || vmid < 100 || !['qemu', 'lxc'].includes(guestType)) {
       throw new ProxmoxApiError('Identifiant de machine Proxmox invalide.')
     }
   }
@@ -462,7 +466,7 @@ export class ProxmoxClient {
   }
 
   restoreGuestBackup(node: string, guestType: ProxmoxGuestType, archive: string, targetVmid: number): Promise<string> {
-    if (!/^[A-Za-z0-9._-]{1,64}$/.test(node) || !['qemu', 'lxc'].includes(guestType) || !Number.isSafeInteger(targetVmid) || targetVmid < 100) {
+    if (!isValidProxmoxNodeName(node) || !['qemu', 'lxc'].includes(guestType) || !Number.isSafeInteger(targetVmid) || targetVmid < 100) {
       throw new ProxmoxApiError('Paramètres de restauration Proxmox invalides.')
     }
     const match = /^([A-Za-z0-9][A-Za-z0-9._-]{0,63}):backup\/vzdump-(qemu|lxc)-([0-9]{1,10})-[0-9_:-]{8,32}\.(?:vma|tar)(?:\.(?:zst|gz|lzo))?$/.exec(archive)
@@ -474,14 +478,14 @@ export class ProxmoxClient {
   }
 
   getTaskStatus(node: string, upid: string): Promise<ProxmoxTaskStatus> {
-    if (!/^[A-Za-z0-9._-]{1,64}$/.test(node) || !/^UPID:[A-Za-z0-9._:@-]{1,240}$/.test(upid)) {
+    if (!isValidProxmoxNodeName(node) || !/^UPID:[A-Za-z0-9._:@-]{1,240}$/.test(upid)) {
       throw new ProxmoxApiError('Identifiant de tâche Proxmox invalide.')
     }
     return this.get<ProxmoxTaskStatus>('/nodes/' + encodeURIComponent(node) + '/tasks/' + encodeURIComponent(upid) + '/status')
   }
 
   getTaskLog(node: string, upid: string, start = 0, limit = 200): Promise<ProxmoxTaskLogEntry[]> {
-    if (!/^[A-Za-z0-9._-]{1,64}$/.test(node) || !/^UPID:[A-Za-z0-9._:@-]{1,240}$/.test(upid) || !Number.isSafeInteger(start) || start < 0 || !Number.isSafeInteger(limit) || limit < 1 || limit > 500) {
+    if (!isValidProxmoxNodeName(node) || !/^UPID:[A-Za-z0-9._:@-]{1,240}$/.test(upid) || !Number.isSafeInteger(start) || start < 0 || !Number.isSafeInteger(limit) || limit < 1 || limit > 500) {
       throw new ProxmoxApiError('Paramètres de journal de tâche invalides.')
     }
     const query = new URLSearchParams({ start: String(start), limit: String(limit) })
@@ -497,40 +501,45 @@ export class ProxmoxClient {
   }
 
   getNodeStatus(node: string): Promise<ProxmoxNodeStatus> {
+    if (!isValidProxmoxNodeName(node)) throw new ProxmoxApiError('Identifiant de nœud Proxmox invalide.')
     return this.get<ProxmoxNodeStatus>('/nodes/' + encodeURIComponent(node) + '/status')
   }
 
   getNodeQemu(node: string): Promise<ProxmoxGuest[]> {
+    if (!isValidProxmoxNodeName(node)) throw new ProxmoxApiError('Identifiant de nœud Proxmox invalide.')
     return this.get<ProxmoxGuest[]>('/nodes/' + encodeURIComponent(node) + '/qemu')
   }
 
   getNodeLxc(node: string): Promise<ProxmoxGuest[]> {
+    if (!isValidProxmoxNodeName(node)) throw new ProxmoxApiError('Identifiant de nœud Proxmox invalide.')
     return this.get<ProxmoxGuest[]>('/nodes/' + encodeURIComponent(node) + '/lxc')
   }
 
   getNodeStorage(node: string): Promise<ProxmoxStorage[]> {
+    if (!isValidProxmoxNodeName(node)) throw new ProxmoxApiError('Identifiant de nœud Proxmox invalide.')
     return this.get<ProxmoxStorage[]>('/nodes/' + encodeURIComponent(node) + '/storage')
   }
 
   getNodeNetwork(node: string): Promise<ProxmoxNetworkInterface[]> {
-    if (!/^[A-Za-z0-9._-]{1,64}$/.test(node)) throw new ProxmoxApiError('Identifiant de nœud Proxmox invalide.')
+    if (!isValidProxmoxNodeName(node)) throw new ProxmoxApiError('Identifiant de nœud Proxmox invalide.')
     return this.get<ProxmoxNetworkInterface[]>('/nodes/' + encodeURIComponent(node) + '/network')
   }
 
   getNodeRrdData(node: string, timeframe: ProxmoxRrdTimeframe): Promise<ProxmoxRrdSample[]> {
+    if (!isValidProxmoxNodeName(node)) throw new ProxmoxApiError('Identifiant de nœud Proxmox invalide.')
     if (!['hour', 'day', 'week', 'month', 'year'].includes(timeframe)) throw new ProxmoxApiError('Période de métriques Proxmox invalide.')
     const query = new URLSearchParams({ timeframe, cf: 'AVERAGE' })
     return this.get<ProxmoxRrdSample[]>('/nodes/' + encodeURIComponent(node) + '/rrddata?' + query.toString())
   }
   getGuestConfig(node: string, guestType: ProxmoxGuestType, vmid: number): Promise<Record<string, unknown>> {
-    if (!/^[A-Za-z0-9._-]{1,64}$/.test(node) || !Number.isSafeInteger(vmid) || vmid < 100 || !['qemu', 'lxc'].includes(guestType)) {
+    if (!isValidProxmoxNodeName(node) || !Number.isSafeInteger(vmid) || vmid < 100 || !['qemu', 'lxc'].includes(guestType)) {
       throw new ProxmoxApiError('Identifiant de machine Proxmox invalide.')
     }
     return this.get<Record<string, unknown>>('/nodes/' + encodeURIComponent(node) + '/' + guestType + '/' + vmid + '/config')
   }
 
   getGuestRrdData(node: string, guestType: ProxmoxGuestType, vmid: number, timeframe: ProxmoxRrdTimeframe): Promise<ProxmoxRrdSample[]> {
-    if (!/^[A-Za-z0-9._-]{1,64}$/.test(node) || !['qemu', 'lxc'].includes(guestType) || !Number.isSafeInteger(vmid) || vmid < 100) {
+    if (!isValidProxmoxNodeName(node) || !['qemu', 'lxc'].includes(guestType) || !Number.isSafeInteger(vmid) || vmid < 100) {
       throw new ProxmoxApiError('Identifiant de machine Proxmox invalide.')
     }
     if (!['hour', 'day', 'week', 'month', 'year'].includes(timeframe)) throw new ProxmoxApiError('Période de métriques Proxmox invalide.')
@@ -540,7 +549,7 @@ export class ProxmoxClient {
 
 
   getStorageContent(node: string, storage: string, content: 'iso' | 'vztmpl'): Promise<Array<{ volid: string; format?: string; size?: number }>> {
-    if (!/^[A-Za-z0-9._-]{1,64}$/.test(node) || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(storage) || !['iso', 'vztmpl'].includes(content)) {
+    if (!isValidProxmoxNodeName(node) || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(storage) || !['iso', 'vztmpl'].includes(content)) {
       throw new ProxmoxApiError('Paramètres de stockage Proxmox invalides.')
     }
     const query = new URLSearchParams({ content })
@@ -548,7 +557,7 @@ export class ProxmoxClient {
   }
 
   createQemu(node: string, config: { vmid: number; name: string; cores: number; memory: number; diskStorage: string; diskSizeGb: number; bridge: string; iso?: string }): Promise<string> {
-    if (!/^[A-Za-z0-9._-]{1,64}$/.test(node) || !Number.isSafeInteger(config.vmid) || config.vmid < 100 ||
+    if (!isValidProxmoxNodeName(node) || !Number.isSafeInteger(config.vmid) || config.vmid < 100 ||
       !/^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$/.test(config.name) || !Number.isSafeInteger(config.cores) || config.cores < 1 || config.cores > 64 ||
       !Number.isSafeInteger(config.memory) || config.memory < 512 || config.memory > 1048576 ||
       !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(config.diskStorage) || !Number.isSafeInteger(config.diskSizeGb) || config.diskSizeGb < 8 || config.diskSizeGb > 4096 ||
@@ -567,7 +576,7 @@ export class ProxmoxClient {
 
   createLxc(node: string, config: { vmid: number; hostname: string; cores: number; memory: number; template: string; rootfsStorage: string; diskSizeGb: number; bridge: string }): Promise<string> {
     const templateMatch = /^([A-Za-z0-9][A-Za-z0-9._-]{0,63}):vztmpl\/[A-Za-z0-9._+/-]{1,220}\.tar\.(?:gz|zst|xz)$/.exec(config.template)
-    if (!/^[A-Za-z0-9._-]{1,64}$/.test(node) || !Number.isSafeInteger(config.vmid) || config.vmid < 100 ||
+    if (!isValidProxmoxNodeName(node) || !Number.isSafeInteger(config.vmid) || config.vmid < 100 ||
       !/^[A-Za-z0-9][A-Za-z0-9.-]{0,62}$/.test(config.hostname) || !Number.isSafeInteger(config.cores) || config.cores < 1 || config.cores > 64 ||
       !Number.isSafeInteger(config.memory) || config.memory < 256 || config.memory > 1048576 || !templateMatch || /(?:^|\/)\.{1,2}(?:\/|$)/.test(config.template) ||
       !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(config.rootfsStorage) || !Number.isSafeInteger(config.diskSizeGb) || config.diskSizeGb < 2 || config.diskSizeGb > 4096 ||
