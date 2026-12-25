@@ -55,7 +55,7 @@ describe('deployment plan exports', () => {
     expect(result).toContain('Resource profile: recommended')
     expect(result).toContain('Allocated resources: 2 vCPU, 1024 MiB RAM, 16 GiB disk')
     expect(result).toContain('## Dependency graph')
-    expect(result).toContain('paperless@2.14.7 → postgresql@16.2.0')
+    expect(result).toContain('paperless@2\\.14\\.7 → postgresql@16\\.2\\.0')
     expect(result).toContain('## Integration evidence')
     expect(result).toContain('TLS: passed')
     expect(result).toContain('This is a review artifact only')
