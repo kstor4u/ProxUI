@@ -19,13 +19,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Analyze changed project state with OpenAI
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           OPENAI_MODEL: ${{ vars.PROXOS_PILOT_MODEL }}
         with:
           script: |
-            const crypto = require('crypto');
+            const { createHash } = await import('node:crypto');
             const { owner, repo } = context.repo;
             const model = process.env.OPENAI_MODEL;
             if (!model) throw new Error('Set the repository variable PROXOS_PILOT_MODEL to an API model available to your project.');
@@ -78,7 +78,7 @@ jobs:
               issue3: issue3.data.updated_at,
               ci: ci ? [ci.id, ci.head_sha, ci.status, ci.conclusion] : null
             };
-            const state = crypto.createHash('sha256').update(JSON.stringify(stateData)).digest('hex');
+            const state = createHash('sha256').update(JSON.stringify(stateData)).digest('hex');
             const previous = tracking && (tracking.body || '').match(/<!-- proxos-ai-state:([a-f0-9]+) -->/);
             if (previous && previous[1] === state) {
               core.info('No project change since the last review; skipping the API call.');
