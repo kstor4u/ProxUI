@@ -43,6 +43,8 @@ Faire passer ProxUI du pilotage d'infrastructure et de la préparation des opér
   **Implémentation intégrée :** la prévisualisation, le digest du plan, le contrôle de capacité, le stockage requis et la revalidation CAS à l'approbation utilisent la même allocation effective. Le profil personnalisé est borné et ne peut pas réduire les minima du template. La sélection est disponible dans l'assistant, y compris les lots.
 - [ ] B5 — Gérer les secrets via références chiffrées et injection à l'exécution seulement ; jamais dans les plans, logs ou exports.
 
+  **État sécurisé actuel :** stockage AES-GCM owner-scoped, listes metadata-only, révocation, validation des références actives sans déchiffrement, empreinte du plan limitée aux références opaques, approbation qui revalide les références. Les plans et exports ne contiennent ni valeurs ni références de secret. L'injection reste volontairement indisponible tant qu'un adaptateur d'exécution borné n'est pas validé ; B5 ne sera complet qu'après cette frontière d'injection et ses tests de non-fuite.
+
   **Partiel :** coffre AES-256-GCM owner-scoped, références opaques, révocation, accès ciphertext non sélectionné par défaut et expurgation des exports sont en place. L'injection runtime reste volontairement inactive tant que l'exécution des adaptateurs est fermée.
 - [x] B6 — Ajouter des tests générés de validation des paramètres, du graphe et des limites de ressources.
 

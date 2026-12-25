@@ -10,6 +10,7 @@ vi.mock('../models/ApplicationSecret.js', () => ({
 vi.mock('./security/crypto.js', () => ({ encryptSecret, decryptSecret }))
 
 import {
+  assertApplicationSecretReferencesActive,
   createApplicationSecret,
   listApplicationSecretMetadata,
   resolveApplicationSecret,
@@ -60,6 +61,22 @@ describe('application secret references', () => {
   it('does not resolve a reference belonging to another owner', async () => {
     findOne.mockReturnValue(query(null))
     await expect(resolveApplicationSecret(otherOwnerId, secretRef)).rejects.toThrow('Secret reference not found')
+  })
+
+  it('validates active references for one owner without selecting or decrypting secret material', async () => {
+    find.mockReturnValue(query([{ secretRef }]))
+    await expect(assertApplicationSecretReferencesActive(ownerId, [secretRef, secretRef])).resolves.toBeUndefined()
+    expect(find).toHaveBeenCalledWith({ ownerId, secretRef: { $in: [secretRef] }, revokedAt: null })
+    expect(find.mock.results[0].value.select).toHaveBeenCalledWith('secretRef')
+    expect(decryptSecret).not.toHaveBeenCalled()
+  })
+
+  it('fails closed for missing, revoked, foreign-owner and malformed references', async () => {
+    find.mockReturnValue(query([]))
+    await expect(assertApplicationSecretReferencesActive(ownerId, [secretRef])).rejects.toThrow('Secret reference not found')
+    await expect(assertApplicationSecretReferencesActive(otherOwnerId, [secretRef])).rejects.toThrow('Secret reference not found')
+    await expect(assertApplicationSecretReferencesActive(ownerId, ['not-a-uuid'])).rejects.toThrow('Invalid secret reference list')
+    expect(decryptSecret).not.toHaveBeenCalled()
   })
 
   it('revokes an active owner-scoped reference without returning secret data', async () => {
