@@ -26,7 +26,6 @@ Faire passer ProxUI du pilotage d'infrastructure et de la préparation des opér
 
   **Implémenté :** recherche par identifiant/nom/éditeur, filtres catégorie/confiance, pagination, fiches descriptives et favoris persistants owner-scoped. Les mutations de favoris sont auditées ; aucune donnée de paramètre ou de secret n'est incluse.
 
-  **Partiel :** recherche par identifiant/nom/éditeur, filtres catégorie/confiance, pagination et fiches descriptives sont intégrés. Les favoris et leur persistance owner-scoped restent à ajouter.
 - [x] A4 — Ajouter des règles de compatibilité explicites pour versions Proxmox, types de guests, architecture, stockage et réseau.
 - [ ] A5 — Synchroniser les métadonnées depuis des sources allowlistées, avec cache, fraîcheur et validation stricte ; aucune URL utilisateur arbitraire.
 - [x] A6 — Gérer les extensions locales privées séparément du catalogue public et sans les promouvoir automatiquement comme fiables.
