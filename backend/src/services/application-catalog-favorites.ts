@@ -3,7 +3,7 @@ import { ApplicationCatalogEntry } from '../models/ApplicationCatalogEntry.js'
 import { ApplicationCatalogFavorite } from '../models/ApplicationCatalogFavorite.js'
 
 const appIdPattern = /^[a-z0-9][a-z0-9.-]{0,95}$/
-const versionPattern = /^(0|[1-9]\d*)\\.(0|[1-9]\d*)\\.(0|[1-9]\d*)$/
+const versionPattern = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/
 
 function assertFavoriteInput(ownerId: string, appId?: string, version?: string) {
   if (!Types.ObjectId.isValid(ownerId) || (appId !== undefined && !appIdPattern.test(appId))
