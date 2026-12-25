@@ -285,6 +285,20 @@ describe('ProxmoxClient', () => {
     ])
   })
 
+  it('rejects unsupported node RRD timeframes before making a request', () => {
+    const request = vi.fn<typeof fetch>()
+    const client = new ProxmoxClient(credentials, request, 8_000, allowedCidrs)
+    expect(() => client.getNodeRrdData('pve-1', 'invalid' as 'hour')).toThrow('Période de métriques')
+    expect(request).not.toHaveBeenCalled()
+  })
+
+  it('rejects unsupported guest RRD timeframes before making a request', () => {
+    const request = vi.fn<typeof fetch>()
+    const client = new ProxmoxClient(credentials, request, 8_000, allowedCidrs)
+    expect(() => client.getGuestRrdData('pve-1', 'qemu', 100, 'invalid' as 'hour')).toThrow('Période de métriques')
+    expect(request).not.toHaveBeenCalled()
+  })
+
   it('rejects unsupported guest types before building a historical metrics API path', () => {
     const request = vi.fn<typeof fetch>()
     const client = new ProxmoxClient(credentials, request, 8_000, allowedCidrs)
