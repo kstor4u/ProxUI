@@ -1,16 +1,16 @@
 /** Run a bounded batch while preserving input order and optionally stopping new work after a failure. */
-export async function runApplicationDeploymentBatch<T, R>(
+export async function runApplicationDeploymentBatch<T, R, S>(
   items: T[],
   concurrency: number,
   stopOnFailure: boolean,
   execute: (item: T, index: number) => Promise<R>,
   isFailure: (result: R) => boolean,
-  skipped: (item: T, index: number) => R,
-): Promise<R[]> {
+  skipped: (item: T, index: number) => S,
+): Promise<Array<R | S>> {
   if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 10) {
     throw new Error('Invalid batch concurrency')
   }
-  const results = new Array<R>(items.length)
+  const results = new Array<R | S>(items.length)
   let cursor = 0
   let stopScheduling = false
 
