@@ -50,14 +50,14 @@ Faire passer ProxUI du pilotage d'infrastructure et de la préparation des opér
 
 ## V0.9-C — Prévisualisation de déploiement
 
-- [ ] C1 — Produire un plan déterministe lié à un snapshot d'inventaire, au digest du catalogue et à la version du modèle.
-- [ ] C2 — Vérifier capacité, quotas, stockage, bridges/VLAN, conflits d'ID, ports, DNS/TLS et dépendances.
+- [x] C1 — Produire un plan déterministe lié à un snapshot d'inventaire, au digest du catalogue et à la version du modèle.
+- [x] C2 — Vérifier capacité, quotas, stockage, bridges/VLAN, conflits d'ID, ports, DNS/TLS et dépendances.
 
   **Preuves DNS/TLS :** les enregistrements DNS déclarés sont maintenant interrogés en lecture seule via le résolveur récursif configuré (A/AAAA/CNAME), avec concurrence maximale de 4, timeout DNS borné, résultats/TTL expurgés et digest lié au plan. Les divergences sont `blocked`, les erreurs transitoires `unknown`. Les requêtes DNS sont limitées aux noms du template de confiance et n'ouvrent aucune connexion vers les adresses résolues. Les preuves TLS sont maintenant collectées par handshake strictement borné sur le port 443 : les réponses DNS sont résolues puis épinglées à une IP publique littérale (une IP déterministe échantillonnée par hostname), les plages privées/réservées et réponses mixtes sont bloquées, SNI/hostname, chaîne système, expiration et version minimale sont vérifiés. Aucun HTTP, redirection, proxy ou port arbitraire n'est utilisé ; les endpoints multi-IP peuvent nécessiter une vérification complémentaire.
-- [ ] C3 — Afficher les effets exacts, les risques, les préconditions, les sauvegardes requises et les étapes de rollback.
-- [ ] C4 — Invalider le plan si inventaire, politique, modèle, paramètres ou catalogue changent.
-- [ ] C5 — Ajouter une approbation admin compare-and-set, avec confirmation explicite des effets et audit.
-- [ ] C6 — Exporter un dossier de plan JSON/Markdown expurgé et versionné.
+- [x] C3 — Afficher les effets exacts, les risques, les préconditions, les sauvegardes requises et les étapes de rollback.
+- [x] C4 — Invalider le plan si inventaire, politique, modèle, paramètres ou catalogue changent.
+- [x] C5 — Ajouter une approbation admin compare-and-set, avec confirmation explicite des effets et audit.
+- [x] C6 — Exporter un dossier de plan JSON/Markdown expurgé et versionné.
 
 **Sortie C :** un déploiement peut être compris, comparé, révisé et approuvé, mais n'est pas encore exécuté à distance.
 
@@ -96,6 +96,8 @@ Faire passer ProxUI du pilotage d'infrastructure et de la préparation des opér
 
   **Implémenté dans la PR #364 :** graphe d'adjacence borné à 1 000 nœuds et 5 000 arêtes, affichage dans le dossier opérateur et export JSON/Markdown ; l'ordre de résolution complet reste disponible si le graphe est tronqué.
 - [ ] E4 — Suivre les jobs et reçus avec timeline, événements d'attention et état final vérifié.
+
+  **Partiel :** timeline owner-scoped des previews, invalidations, expirations, approbations et révocations disponible. Le suivi de jobs et reçus d'exécution reste fermé tant que l'adaptateur distant n'est pas activé après les gates de préproduction.
 
   **Socle partiel :** timeline d'événements de plan et réconciliation humaine disponibles ; la timeline de jobs d'exécution et reçus post-déploiement attend le protocole mutateur, toujours désactivé.
 - [x] E5 — Ajouter une vue multi-cibles et une planification par lots, avec limites de concurrence et arrêt sur erreur.
