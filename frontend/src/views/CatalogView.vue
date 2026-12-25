@@ -3,7 +3,7 @@ import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { api, apiError } from '../services/api'
-import { listApplicationCatalogEntries, type ApplicationCatalogEntry, type ApplicationCatalogTrust } from '../services/applicationCatalog'
+import { addApplicationCatalogFavorite, listApplicationCatalogEntries, listApplicationCatalogFavorites, removeApplicationCatalogFavorite, type ApplicationCatalogEntry, type ApplicationCatalogTrust } from '../services/applicationCatalog'
 import { useI18n } from '../i18n'
 import LocaleSwitcher from '../components/LocaleSwitcher.vue'
 
@@ -22,15 +22,34 @@ const loading = ref(false)
 const error = ref('')
 const selected = ref<ApplicationCatalogEntry | null>(null)
 const categories = ref<string[]>([])
+const favorites = ref<Set<string>>(new Set())
+
+function favoriteKey(entry: { appId: string; version: string }) { return entry.appId + '@' + entry.version }
+function isFavorite(entry: { appId: string; version: string }) { return favorites.value.has(favoriteKey(entry)) }
+async function toggleFavorite(entry: ApplicationCatalogEntry) {
+  error.value = ''
+  try {
+    if (isFavorite(entry)) await removeApplicationCatalogFavorite(entry.appId, entry.version)
+    else await addApplicationCatalogFavorite(entry.appId, entry.version)
+    const next = new Set(favorites.value)
+    if (next.has(favoriteKey(entry))) next.delete(favoriteKey(entry))
+    else next.add(favoriteKey(entry))
+    favorites.value = next
+  } catch (cause) { error.value = apiError(cause, t('Impossible de modifier les favoris.')) }
+}
 
 async function load() {
   loading.value = true
   error.value = ''
   try {
-    const result = await listApplicationCatalogEntries({
-      q: search.value, category: category.value || undefined,
-      trustState: trustState.value || undefined, limit, offset: offset.value,
-    })
+    const [result, favoriteRows] = await Promise.all([
+      listApplicationCatalogEntries({
+        q: search.value, category: category.value || undefined,
+        trustState: trustState.value || undefined, limit, offset: offset.value,
+      }),
+      listApplicationCatalogFavorites(),
+    ])
+    favorites.value = new Set(favoriteRows.map(favoriteKey))
     entries.value = result.entries
     categories.value = result.categories
     const templateResult = await api.get<{ templates: typeof templates.value }>('/catalog/templates', { params: { limit: 100, offset: 0 } })
@@ -134,6 +153,7 @@ onMounted(load)
           <span class="catalog-tags"><span v-for="tag in entry.categories" :key="tag">{{ tag }}</span></span>
           <span class="catalog-card-bottom">
             <span>{{ entry.guestTypes.join(' / ').toUpperCase() }}</span>
+            <span v-if="isFavorite(entry)" class="favorite-indicator">★ {{ t('Favori') }}</span>
             <span class="trust-state" :class="'trust-' + entry.trustState">{{ t(entry.trustState) }}</span>
           </span>
         </button>
@@ -149,7 +169,10 @@ onMounted(load)
     <section v-if="selected" class="panel catalog-detail">
       <div class="section-heading">
         <div><p class="eyebrow">{{ t('FICHE APPLICATION') }}</p><h2>{{ selected.displayName }} <small>v{{ selected.version }}</small></h2></div>
-        <button class="text-button" type="button" @click="selected = null">{{ t('Fermer') }}</button>
+        <span class="template-trust-actions">
+          <button class="text-button" type="button" @click="toggleFavorite(selected)">{{ t(isFavorite(selected) ? 'Retirer des favoris' : 'Ajouter aux favoris') }}</button>
+          <button class="text-button" type="button" @click="selected = null">{{ t('Fermer') }}</button>
+        </span>
       </div>
       <div class="catalog-detail-grid">
         <div><strong>{{ t('Éditeur') }}</strong><p>{{ selected.publisher }}</p></div>
@@ -182,6 +205,7 @@ onMounted(load)
 .catalog-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:.8rem}
 .catalog-card{display:grid;gap:.65rem;text-align:left;padding:1rem;border:1px solid var(--surface-border);border-radius:12px;background:var(--surface-card);color:var(--text-color);cursor:pointer}
 .catalog-card:hover{border-color:var(--primary-color)}
+.favorite-indicator{color:var(--primary-color);font-size:.8rem;font-weight:600}
 .catalog-card-top,.catalog-card-bottom{display:flex;align-items:center;justify-content:space-between;gap:.6rem}
 .catalog-card-top strong{font-size:1.02rem}
 .catalog-card-top small,.muted{color:var(--text-color-secondary)}
