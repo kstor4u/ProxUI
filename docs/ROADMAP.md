@@ -203,3 +203,15 @@ Le plan détaillé et les critères de sortie sont décrits dans [`docs/ROADMAP_
 - [ ] **V0.8-C — Versions et maintenance :** collecter des versions disponibles depuis des sources explicitement autorisées, comparer avec les versions installées, exposer les écarts et préparer des plans d'update digestés sans exécution automatique.
 - [ ] **V0.8-D — Durcissement de l'agent et du cycle de vie :** compléter les gates de préproduction, la révocation, la concurrence et la réconciliation ; conserver l'exécution distante fermée tant que les validations ne sont pas signées.
 - [ ] **V0.8-E — Exploitabilité et reprise :** améliorer l'export des preuves, les diagnostics de dépendances, les contrôles de santé applicatifs et les procédures de reprise documentées.
+
+## V0.9 — Catalogue et déploiement déclaratif
+
+Le périmètre logiciel V0.9 est clôturé en mode plan-only : catalogue, modèles déclaratifs, compatibilité, prévisualisation, approbation et réconciliation humaine sont intégrés. Les favoris persistants owner-scoped et la validation stricte des postconditions des reçus signés sont inclus. Aucun dispatch distant mutateur n'est activé.
+
+La matrice de livraison détaillée est maintenue dans [docs/ROADMAP_V09_STATUS.md](ROADMAP_V09_STATUS.md), et les critères techniques dans [docs/ROADMAP_V09.md](ROADMAP_V09.md).
+
+## V1.0 — Préparation de la première version stable
+
+La V1.0 est en phase de fermeture des gates de sécurité, fiabilité, exploitation et release engineering. Les contrôles automatisés déjà intégrés ne remplacent pas les validations externes requises : revue de sécurité indépendante, préproduction Proxmox jetable, restauration depuis une sauvegarde off-host, installation/mise à niveau/rollback et approbation humaine.
+
+Le suivi exhaustif des gates est maintenu dans [docs/ROADMAP_V10_V1.md](ROADMAP_V10_V1.md), avec la [checklist de publication](RELEASE_CHECKLIST_V1.md) et le [dossier de preuves candidat](V1_RELEASE_CANDIDATE_EVIDENCE.md). Tant que les preuves obligatoires ne sont pas attachées au commit candidat exact, V1.0 ne doit pas être publiée comme prête pour la production. L'exécution distante mutatrice reste désactivée.
