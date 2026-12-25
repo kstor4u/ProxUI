@@ -17,7 +17,7 @@ jobs:
       run:
         working-directory: installer
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build
         shell: bash
         run: |
@@ -28,7 +28,7 @@ jobs:
           bash -n "$RUNNER_TEMP/out/proxmox-homelab-install-v${v}.sh"
           git ls-files . | zip -q "$RUNNER_TEMP/out/homelab-modulaire-v${v}.zip" -@
           echo "VERSION=$v" >> "$GITHUB_ENV"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: homelab-installer-${{ env.VERSION }}
           path: ${{ runner.temp }}/out/*
