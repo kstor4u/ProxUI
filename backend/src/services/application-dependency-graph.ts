@@ -10,6 +10,10 @@ export type ApplicationDependencyGraph = {
 const MAX_GRAPH_NODES = 1_000
 const MAX_GRAPH_EDGES = 5_000
 
+function compareText(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0
+}
+
 /** Build a bounded, deterministic adjacency graph from a successfully resolved catalog snapshot. */
 export function buildApplicationDependencyGraph(
   resolution: ApplicationDependencyResolution,
@@ -26,7 +30,7 @@ export function buildApplicationDependencyGraph(
   for (const node of nodes) {
     const definition = definitions.get(node)
     const dependencies = [...(definition?.dependencies ?? [])]
-      .sort((left, right) => left.appId.localeCompare(right.appId) || left.versionConstraint.localeCompare(right.versionConstraint))
+      .sort((left, right) => compareText(left.appId, right.appId) || compareText(left.versionConstraint, right.versionConstraint))
     for (const dependency of dependencies) {
       const version = resolution.selected[dependency.appId]
       if (!version) continue
