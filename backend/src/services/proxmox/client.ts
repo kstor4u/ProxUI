@@ -518,6 +518,7 @@ export class ProxmoxClient {
   }
 
   getNodeRrdData(node: string, timeframe: ProxmoxRrdTimeframe): Promise<ProxmoxRrdSample[]> {
+    if (!['hour', 'day', 'week', 'month', 'year'].includes(timeframe)) throw new ProxmoxApiError('Période de métriques Proxmox invalide.')
     const query = new URLSearchParams({ timeframe, cf: 'AVERAGE' })
     return this.get<ProxmoxRrdSample[]>('/nodes/' + encodeURIComponent(node) + '/rrddata?' + query.toString())
   }
@@ -529,9 +530,10 @@ export class ProxmoxClient {
   }
 
   getGuestRrdData(node: string, guestType: ProxmoxGuestType, vmid: number, timeframe: ProxmoxRrdTimeframe): Promise<ProxmoxRrdSample[]> {
-    if (!/^[A-Za-z0-9._-]{1,64}$/.test(node) || !Number.isSafeInteger(vmid) || vmid < 100) {
+    if (!/^[A-Za-z0-9._-]{1,64}$/.test(node) || !['qemu', 'lxc'].includes(guestType) || !Number.isSafeInteger(vmid) || vmid < 100) {
       throw new ProxmoxApiError('Identifiant de machine Proxmox invalide.')
     }
+    if (!['hour', 'day', 'week', 'month', 'year'].includes(timeframe)) throw new ProxmoxApiError('Période de métriques Proxmox invalide.')
     const query = new URLSearchParams({ timeframe, cf: 'AVERAGE' })
     return this.get<ProxmoxRrdSample[]>('/nodes/' + encodeURIComponent(node) + '/' + guestType + '/' + vmid + '/rrddata?' + query.toString())
   }
