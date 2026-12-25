@@ -3,7 +3,7 @@ import { Types } from 'mongoose'
 import { ServerConnection } from '../models/ServerConnection.js'
 import { ApplicationDeploymentTemplate } from '../models/ApplicationDeploymentTemplate.js'
 import { ApplicationCatalogEntry } from '../models/ApplicationCatalogEntry.js'
-import { ApplicationSecret } from '../models/ApplicationSecret.js'
+import { assertApplicationSecretReferencesActive } from './application-secrets.js'
 import { HisBackupVerification } from '../models/HisBackupVerification.js'
 import { decryptSecret } from './security/crypto.js'
 import { ProxmoxApiError, ProxmoxClient } from './proxmox/client.js'
@@ -162,13 +162,10 @@ export async function createLiveApplicationDeploymentPreview(input: {
     .map((key) => normalizedParameters.values[key])
     .filter((value): value is { secretRef: string } => typeof value === 'object' && value !== null && 'secretRef' in value)
     .map((value) => value.secretRef)
-  if (secretRefs.length) {
-    const activeSecrets = await ApplicationSecret.find({
-      ownerId: input.ownerId, secretRef: { $in: secretRefs }, revokedAt: null,
-    }).select('secretRef').lean()
-    if (new Set(activeSecrets.map((secret) => secret.secretRef)).size !== new Set(secretRefs).size) {
-      throw new LiveDeploymentPreviewError('invalid', 'One or more secret references are missing or revoked.')
-    }
+  try {
+    await assertApplicationSecretReferencesActive(input.ownerId, secretRefs)
+  } catch {
+    throw new LiveDeploymentPreviewError('invalid', 'One or more secret references are missing or revoked.')
   }
   const parameterDigest = createHash('sha256').update(JSON.stringify(normalizedParameters.values), 'utf8').digest('hex')
 
