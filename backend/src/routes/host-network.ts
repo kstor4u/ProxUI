@@ -7,7 +7,7 @@ import { getHostNetworkStatus } from '../services/host-network/status.js'
 
 export const hostNetworkRouter = Router()
 
-const hostNetworkStatusLimiter = rateLimit({
+export const hostNetworkStatusLimiter = rateLimit({
   windowMs: 60 * 1000,
   limit: 30,
   standardHeaders: 'draft-7',
