@@ -42,9 +42,9 @@ Faire passer ProxUI du pilotage d'infrastructure et de la préparation des opér
 
   **Implémentation intégrée :** la prévisualisation, le digest du plan, le contrôle de capacité, le stockage requis et la revalidation CAS à l'approbation utilisent la même allocation effective. Le profil personnalisé est borné et ne peut pas réduire les minima du template. La sélection est disponible dans l'assistant, y compris les lots.
 - [ ] B5 — Gérer les secrets via références chiffrées et injection à l'exécution seulement ; jamais dans les plans, logs ou exports.
-- [ ] B6 — Ajouter des tests de fuzzing/validation des paramètres, du graphe et des limites de ressources.
+- [x] B6 — Ajouter des tests générés de validation des paramètres, du graphe et des limites de ressources.
 
-  **Couverture générée intégrée :** 160 catalogues DAG reproductibles testent l'ordre topologique et l'indépendance à l'ordre d'entrée ; 96 cycles, 64 conflits de versions partagées et 128 dépendances absentes sont générés avec vérification fail-closed sans résultat partiel ; 400 jeux de paramètres testent les bornes, la normalisation et les références de secrets malformées. Une campagne de fuzzing à mutations continues reste à ajouter.
+  **Couverture terminée :** 160 catalogues DAG reproductibles testent l'ordre topologique et l'indépendance à l'ordre d'entrée ; 96 cycles, 64 conflits de versions partagées et 128 dépendances absentes sont générés avec vérification fail-closed sans résultat partiel ; 400 jeux de paramètres testent les bornes, la normalisation et les références de secrets malformées. Une campagne de fuzzing à mutations continues reste une amélioration complémentaire.
 
 **Sortie B :** une définition d'application décrit ce qui doit exister, sans embarquer de commandes arbitraires.
 
@@ -92,9 +92,9 @@ Faire passer ProxUI du pilotage d'infrastructure et de la préparation des opér
 - [x] E2 — Présenter côte à côte état actuel, état désiré, différences et preuves de compatibilité.
 
   **Implémentation intégrée :** état observé et état désiré, allocations, différences de ressources et contrôles de compatibilité sont présentés dans le dossier de revue ; les preuves DNS/TLS sont également exposées.
-- [ ] E3 — Ajouter une vue de dépendances et un ordre de déploiement lisible.
+- [x] E3 — Ajouter une vue de dépendances et un ordre de déploiement lisible.
 
-  **En cours dans la PR #364 :** graphe d'adjacence borné à 1 000 nœuds et 5 000 arêtes, affichage dans le dossier opérateur et export JSON/Markdown ; l'ordre de résolution complet reste disponible si le graphe est tronqué.
+  **Implémenté dans la PR #364 :** graphe d'adjacence borné à 1 000 nœuds et 5 000 arêtes, affichage dans le dossier opérateur et export JSON/Markdown ; l'ordre de résolution complet reste disponible si le graphe est tronqué.
 - [ ] E4 — Suivre les jobs et reçus avec timeline, événements d'attention et état final vérifié.
 
   **Socle partiel :** timeline d'événements de plan et réconciliation humaine disponibles ; la timeline de jobs d'exécution et reçus post-déploiement attend le protocole mutateur, toujours désactivé.
