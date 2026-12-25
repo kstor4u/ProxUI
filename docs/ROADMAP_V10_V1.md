@@ -24,7 +24,8 @@ This document defines the remaining integration and release work after the V0.9 
 ### Operator experience
 - [x] Complete the wizard: application/version, target, resource profile, network, storage, parameters, secret references and final review.
 - [x] Show current vs desired state, compatibility evidence, blockers, unknowns, effects and rollback plan.
-- [x] Add timeline events for preview, invalidation, review, approval and reconciliation.
+- [x] Add owner-scoped timeline events for preview creation/reuse, invalidation, expiry, approval and revocation.
+- [ ] Extend the deployment timeline with job/receipt reconciliation events when execution is enabled after the disposable preproduction and security gates.
 - [x] Add export links and immutable audit references to every plan.
 - [x] Add accessible empty/loading/error states and mobile layouts.
 

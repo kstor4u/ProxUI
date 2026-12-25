@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { evaluateApplicationCompatibility } from './application-compatibility.js'
 import { resolveApplicationDependencies, type ApplicationDependencyNode } from './application-dependencies.js'
+import { buildApplicationDependencyGraph } from './application-dependency-graph.js'
 import { resolveApplicationResourceProfile, type ApplicationResourceProfile, type ApplicationResourceAllocation } from './application-resource-profiles.js'
 
 type CheckState = 'passed' | 'blocked' | 'unknown'
@@ -211,6 +212,9 @@ export function buildApplicationDeploymentPreview(input: ApplicationDeploymentPr
   const dependencies = dependencyCatalog
     ? resolveApplicationDependencies({ catalog: dependencyCatalog, root: { appId: template.appId, version: template.appVersion } })
     : undefined
+  const dependencyGraph = dependencies?.status === 'resolved' && dependencyCatalog
+    ? buildApplicationDependencyGraph(dependencies, dependencyCatalog)
+    : { nodes: [], edges: [], truncated: false }
   checks.push({
     code: 'dependencies',
     state: !dependencies ? 'unknown' : dependencies.status === 'resolved' ? 'passed' : 'blocked',
@@ -274,6 +278,7 @@ export function buildApplicationDeploymentPreview(input: ApplicationDeploymentPr
     target: { serverId: inventory.serverId, node: inventory.node, guestId: target.guestId },
     backupPolicy,
     dependencyResolution: dependencies ?? null,
+    dependencyGraph,
   }
   const planDigest = createHash('sha256').update(JSON.stringify(digestInput), 'utf8').digest('hex')
   const now = input.now ?? new Date()
@@ -322,6 +327,7 @@ export function buildApplicationDeploymentPreview(input: ApplicationDeploymentPr
     unknowns,
     readyForReview: blockers.length === 0 && unknowns.length === 0,
     dependencyOrder: dependencies?.status === 'resolved' ? dependencies.order : [],
+    dependencyGraph,
     effects: [
       'Create exactly one ' + spec.guestType + ' guest with ID ' + target.guestId + ' on ' + inventory.serverId + '/' + inventory.node + '.',
       'Assign ' + allocation.vcpu + ' vCPU and ' + allocation.memoryMiB + ' MiB memory using the ' + selectedProfile.profile + ' resource profile.',

@@ -14,6 +14,10 @@ function parseVersion(value: string): [number, number, number] | null {
   return parts.every(Number.isSafeInteger) ? parts as [number, number, number] : null
 }
 
+function compareText(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0
+}
+
 function compareVersion(a: [number, number, number], b: [number, number, number]): number {
   for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i]! < b[i]! ? -1 : 1
   return 0
@@ -73,7 +77,7 @@ export function resolveApplicationDependencies(input: {
     versions.sort((a, b) => {
       const left = parseVersion(a.version)
       const right = parseVersion(b.version)
-      return left && right ? compareVersion(right, left) : b.version.localeCompare(a.version)
+      return left && right ? compareVersion(right, left) : compareText(b.version, a.version)
     })
   }
 
@@ -109,7 +113,7 @@ export function resolveApplicationDependencies(input: {
     }
     selected.set(entry.appId, entry.version)
     visiting.push(entry.appId)
-    for (const dependency of [...entry.dependencies].sort((a, b) => String(a?.appId).localeCompare(String(b?.appId)))) {
+    for (const dependency of [...entry.dependencies].sort((a, b) => compareText(String(a?.appId), String(b?.appId)))) {
       if (!dependency || !/^[a-z0-9][a-z0-9.-]{0,95}$/.test(dependency.appId)
         || typeof dependency.versionConstraint !== 'string'
         || (dependency.versionConstraint !== '*' && !parseVersion(dependency.versionConstraint.replace(/^(?:\^|~|>=|<=|>|<)/, '')))) {
@@ -148,7 +152,7 @@ export function resolveApplicationDependencies(input: {
   return {
     status,
     order: status === 'resolved' ? order : [],
-    selected: status === 'resolved' ? Object.fromEntries([...selected.entries()].sort(([a], [b]) => a.localeCompare(b))) : {},
+    selected: status === 'resolved' ? Object.fromEntries([...selected.entries()].sort(([a], [b]) => compareText(a, b))) : {},
     issue,
   }
 }

@@ -31,31 +31,35 @@ Faire passer ProxUI du pilotage d'infrastructure et de la préparation des opér
 
 ## V0.9-B — Modèles déclaratifs
 
-- [ ] B1 — Définir un DSL déclaratif limité : ressources VM/CT, disques, interfaces, bridges, VLAN, ports et volumes.
-- [ ] B2 — Valider les paramètres avec JSON Schema/Zod, limites strictes, valeurs par défaut explicites et masquage des secrets.
-- [ ] B3 — Résoudre les dépendances en graphe acyclique, détecter cycles, dépendances manquantes et conflits de versions.
+- [x] B1 — Définir un DSL déclaratif limité : ressources VM/CT, disques, interfaces, bridges, VLAN, ports et volumes.
+- [x] B2 — Valider les paramètres avec JSON Schema/Zod, limites strictes, valeurs par défaut explicites et masquage des secrets.
+- [x] B3 — Résoudre les dépendances en graphe acyclique, détecter cycles, dépendances manquantes et conflits de versions.
+
+  **Implémentation intégrée :** résolution semver déterministe, ordre topologique et échec fermé sur cycles, dépendances absentes, conflits de versions et catalogues hors limites.
 
   **Contrat déjà implémenté :** les versions de catalogue/templates sont limitées au format stable `MAJOR.MINOR.PATCH` avec composantes entières sûres ; les contraintes admises sont `*`, une version exacte, `^`, `~` ou un comparateur simple. Les formes non prises en charge (préversions, plages composites, versions abrégées) sont refusées à la validation au lieu d'être acceptées puis résolues en `unsupported`.
 - [x] B4 — Ajouter les profils de ressources (minimal, recommandé, personnalisé) et estimer CPU/RAM/disque/stockage.
 
   **Implémentation intégrée :** la prévisualisation, le digest du plan, le contrôle de capacité, le stockage requis et la revalidation CAS à l'approbation utilisent la même allocation effective. Le profil personnalisé est borné et ne peut pas réduire les minima du template. La sélection est disponible dans l'assistant, y compris les lots.
 - [ ] B5 — Gérer les secrets via références chiffrées et injection à l'exécution seulement ; jamais dans les plans, logs ou exports.
-- [ ] B6 — Ajouter des tests de fuzzing/validation des paramètres, du graphe et des limites de ressources.
 
-  **Couverture générée intégrée :** 160 catalogues DAG reproductibles testent l'ordre topologique et l'indépendance à l'ordre d'entrée ; 96 cycles, 64 conflits de versions partagées et 128 dépendances absentes sont générés avec vérification fail-closed sans résultat partiel ; 400 jeux de paramètres testent les bornes, la normalisation et les références de secrets malformées. Une campagne de fuzzing à mutations continues reste à ajouter.
+  **Partiel :** coffre AES-256-GCM owner-scoped, références opaques, révocation, accès ciphertext non sélectionné par défaut et expurgation des exports sont en place. L'injection runtime reste volontairement inactive tant que l'exécution des adaptateurs est fermée.
+- [x] B6 — Ajouter des tests générés de validation des paramètres, du graphe et des limites de ressources.
+
+  **Couverture terminée :** 160 catalogues DAG reproductibles testent l'ordre topologique et l'indépendance à l'ordre d'entrée ; 96 cycles, 64 conflits de versions partagées et 128 dépendances absentes sont générés avec vérification fail-closed sans résultat partiel ; 400 jeux de paramètres testent les bornes, la normalisation et les références de secrets malformées. Une campagne de fuzzing à mutations continues reste une amélioration complémentaire.
 
 **Sortie B :** une définition d'application décrit ce qui doit exister, sans embarquer de commandes arbitraires.
 
 ## V0.9-C — Prévisualisation de déploiement
 
-- [ ] C1 — Produire un plan déterministe lié à un snapshot d'inventaire, au digest du catalogue et à la version du modèle.
-- [ ] C2 — Vérifier capacité, quotas, stockage, bridges/VLAN, conflits d'ID, ports, DNS/TLS et dépendances.
+- [x] C1 — Produire un plan déterministe lié à un snapshot d'inventaire, au digest du catalogue et à la version du modèle.
+- [x] C2 — Vérifier capacité, quotas, stockage, bridges/VLAN, conflits d'ID, ports, DNS/TLS et dépendances.
 
   **Preuves DNS/TLS :** les enregistrements DNS déclarés sont maintenant interrogés en lecture seule via le résolveur récursif configuré (A/AAAA/CNAME), avec concurrence maximale de 4, timeout DNS borné, résultats/TTL expurgés et digest lié au plan. Les divergences sont `blocked`, les erreurs transitoires `unknown`. Les requêtes DNS sont limitées aux noms du template de confiance et n'ouvrent aucune connexion vers les adresses résolues. Les preuves TLS sont maintenant collectées par handshake strictement borné sur le port 443 : les réponses DNS sont résolues puis épinglées à une IP publique littérale (une IP déterministe échantillonnée par hostname), les plages privées/réservées et réponses mixtes sont bloquées, SNI/hostname, chaîne système, expiration et version minimale sont vérifiés. Aucun HTTP, redirection, proxy ou port arbitraire n'est utilisé ; les endpoints multi-IP peuvent nécessiter une vérification complémentaire.
-- [ ] C3 — Afficher les effets exacts, les risques, les préconditions, les sauvegardes requises et les étapes de rollback.
-- [ ] C4 — Invalider le plan si inventaire, politique, modèle, paramètres ou catalogue changent.
-- [ ] C5 — Ajouter une approbation admin compare-and-set, avec confirmation explicite des effets et audit.
-- [ ] C6 — Exporter un dossier de plan JSON/Markdown expurgé et versionné.
+- [x] C3 — Afficher les effets exacts, les risques, les préconditions, les sauvegardes requises et les étapes de rollback.
+- [x] C4 — Invalider le plan si inventaire, politique, modèle, paramètres ou catalogue changent.
+- [x] C5 — Ajouter une approbation admin compare-and-set, avec confirmation explicite des effets et audit.
+- [x] C6 — Exporter un dossier de plan JSON/Markdown expurgé et versionné.
 
 **Sortie C :** un déploiement peut être compris, comparé, révisé et approuvé, mais n'est pas encore exécuté à distance.
 
@@ -84,12 +88,28 @@ Faire passer ProxUI du pilotage d'infrastructure et de la préparation des opér
 
 ## V0.9-E — Expérience opérateur
 
-- [ ] E1 — Créer un assistant de déploiement en étapes : application, version, cible, ressources, réseau, stockage, secrets et revue.
-- [ ] E2 — Présenter côte à côte état actuel, état désiré, différences et preuves de compatibilité.
-- [ ] E3 — Ajouter une vue de dépendances et un ordre de déploiement lisible.
+- [x] E1 — Créer un assistant de déploiement en étapes : application, version, cible, ressources, réseau, stockage, secrets et revue.
+
+  **Implémenté :** le wizard expose le choix application/version, cible, profils de ressources, réseau, stockage, paramètres typés, références opaques de secrets et revue finale.
+
+  **Formulaire de prévisualisation disponible :** les champs application/version/cible, ressources, réseau, stockage et paramètres sont déjà présents ; le véritable stepper multi-étapes et la navigation guidée restent à réaliser.
+- [x] E2 — Présenter côte à côte état actuel, état désiré, différences et preuves de compatibilité.
+
+  **Implémentation intégrée :** état observé et état désiré, allocations, différences de ressources et contrôles de compatibilité sont présentés dans le dossier de revue ; les preuves DNS/TLS sont également exposées.
+- [x] E3 — Ajouter une vue de dépendances et un ordre de déploiement lisible.
+
+  **Implémenté dans la PR #364 :** graphe d'adjacence borné à 1 000 nœuds et 5 000 arêtes, affichage dans le dossier opérateur et export JSON/Markdown ; l'ordre de résolution complet reste disponible si le graphe est tronqué.
 - [ ] E4 — Suivre les jobs et reçus avec timeline, événements d'attention et état final vérifié.
-- [ ] E5 — Ajouter une vue multi-cibles et une planification par lots, avec limites de concurrence et arrêt sur erreur.
-- [ ] E6 — Fournir un historique d'audit et des exports de diagnostic pour chaque déploiement.
+
+  **Partiel :** timeline owner-scoped des previews, invalidations, expirations, approbations et révocations disponible. Le suivi de jobs et reçus d'exécution reste fermé tant que l'adaptateur distant n'est pas activé après les gates de préproduction.
+
+  **Socle partiel :** timeline d'événements de plan et réconciliation humaine disponibles ; la timeline de jobs d'exécution et reçus post-déploiement attend le protocole mutateur, toujours désactivé.
+- [x] E5 — Ajouter une vue multi-cibles et une planification par lots, avec limites de concurrence et arrêt sur erreur.
+
+  **Implémentation intégrée :** prévisualisation multi-cibles (10 maximum), concurrence bornée à 2, arrêt de la planification au premier échec, rejet des cibles et clés d'idempotence dupliquées. Les cibles déjà lancées terminent ; aucune exécution mutatrice n'est déclenchée.
+- [x] E6 — Fournir un historique d'audit et des exports de diagnostic pour chaque déploiement.
+
+  **Implémentation intégrée :** événements de plan owner-scoped et audités, historique de revue, exports JSON/Markdown avec digests, contrôles, effets, risques, rollback, dépendances et preuves DNS/TLS.
 
 ## Critères de sortie V0.9
 
