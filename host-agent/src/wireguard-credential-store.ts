@@ -44,13 +44,13 @@ async function assertNoSymlinkPathComponents(path: string): Promise<void> {
 }
 
 function assertDirectory(stat: Awaited<ReturnType<typeof lstat>>, uid: number, gid: number): void {
-  if (!stat.isDirectory() || stat.isSymbolicLink() || stat.uid !== uid || stat.gid !== gid || (stat.mode & 0o777) !== 0o700) {
+  if (!stat.isDirectory() || stat.isSymbolicLink() || stat.uid !== uid || stat.gid !== gid || (Number(stat.mode) & 0o777) !== 0o700) {
     throw new Error('unsafe-credential-directory')
   }
 }
 
 function assertCredentialFile(stat: Awaited<ReturnType<FileHandle['stat']>>, uid: number, gid: number): void {
-  if (!stat.isFile() || stat.isSymbolicLink() || stat.uid !== uid || stat.gid !== gid || (stat.mode & 0o777) !== 0o600) {
+  if (!stat.isFile() || stat.isSymbolicLink() || stat.uid !== uid || stat.gid !== gid || (Number(stat.mode) & 0o777) !== 0o600) {
     throw new Error('unsafe-credential-file')
   }
 }
