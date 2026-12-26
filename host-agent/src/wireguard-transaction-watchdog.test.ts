@@ -88,7 +88,7 @@ describe('WireGuard transaction watchdog', () => {
     watchdog.close()
   })
 
-  it('rejects arming unknown and terminal transactions', async () => {
+  it('recovers unknown transactions through the rollback adapter', async () => {
     const h = harness()
     h.transaction = transitionWireGuardTransaction(h.transaction!, 'unknown', 2_000)
     const watchdog = new WireGuardTransactionWatchdog(h.journal, { rollback: async () => true }, () => BOOT_ID, h.now)
