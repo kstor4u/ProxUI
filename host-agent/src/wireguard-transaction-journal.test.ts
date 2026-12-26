@@ -153,6 +153,7 @@ describe('WireGuardTransactionJournal', () => {
       await rm(join(stateDirectory, 'transactions'), { force: true })
       await mkdir(join(stateDirectory, 'transactions'), { mode: 0o700 })
       await chmod(join(stateDirectory, 'transactions'), 0o700)
+      await writeFile(join(outside, 'target'), 'outside-journal')
       await symlink(join(outside, 'target'), join(stateDirectory, 'transactions', `${TRANSACTION_ID}.json`))
       await expect(journal.load(TRANSACTION_ID)).rejects.toThrow('wireguard-transaction-journal-read-failed')
     } finally {
