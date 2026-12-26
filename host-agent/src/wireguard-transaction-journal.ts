@@ -5,7 +5,10 @@ import { join, parse, resolve, sep } from 'node:path'
 import {
   hasActiveWireGuardTransaction,
   parseWireGuardTransaction,
+  transitionWireGuardTransaction,
   type WireGuardTransaction,
+  type WireGuardTransactionState,
+  type WireGuardTransitionEvidence,
 } from './wireguard-transaction.js'
 
 const DEFAULT_STATE_DIRECTORY = '/var/lib/proxos-network-agent'
@@ -153,7 +156,24 @@ export class WireGuardTransactionJournal {
     }
   }
 
-  async update(transaction: WireGuardTransaction): Promise<void> {
+  async transition(
+    transactionId: string,
+    nextState: WireGuardTransactionState,
+    nowMonotonicMs: number,
+    evidence: WireGuardTransitionEvidence = {},
+  ): Promise<WireGuardTransaction> {
+    try {
+      const current = await this.load(transactionId)
+      if (!current) throw new Error('transaction-not-found')
+      const next = transitionWireGuardTransaction(current, nextState, nowMonotonicMs, evidence)
+      await this.writeUpdate(next)
+      return next
+    } catch {
+      throw new Error('wireguard-transaction-journal-transition-failed')
+    }
+  }
+
+  private async writeUpdate(transaction: WireGuardTransaction): Promise<void> {
     let directory: JournalDirectory | undefined
     let temporaryPath: string | undefined
     let fileHandle: FileHandle | undefined
