@@ -77,7 +77,7 @@ describe('host agent read-only protocol', () => {
     const scan = { apiVersion: 1 as const, interface: 'wlan0', observedAt: '2026-01-01T00:00:00.000Z', accessPoints: [] }
     const reader = { readStatus: vi.fn(), scanWifi: vi.fn(async () => scan) }
     const response = responseHarness()
-    handleAgentRequest({ method: 'GET', url: '/v1/wifi/scan?interface=wlan0' }, response, reader)
+    handleAgentRequest({ method: 'GET', url: '/v1/wifi/scan?interface=wlan0' }, response, reader, true)
     await vi.waitFor(() => expect(response.statusCode).toBe(200))
     expect(JSON.parse(response.body)).toEqual(scan)
     expect(reader.scanWifi).toHaveBeenCalledWith('wlan0')
@@ -90,15 +90,24 @@ describe('host agent read-only protocol', () => {
   ])('rejects malformed Wi-Fi scan requests: %s', (url) => {
     const reader = { readStatus: vi.fn(), scanWifi: vi.fn() }
     const response = responseHarness()
-    handleAgentRequest({ method: 'GET', url }, response, reader)
+    handleAgentRequest({ method: 'GET', url }, response, reader, true)
     expect(response.statusCode).toBe(url.includes('../../') ? 400 : 404)
+    expect(reader.scanWifi).not.toHaveBeenCalled()
+  })
+
+
+  it('keeps Wi-Fi scanning disabled unless explicitly enabled', () => {
+    const reader = { readStatus: vi.fn(), scanWifi: vi.fn() }
+    const response = responseHarness()
+    handleAgentRequest({ method: 'GET', url: '/v1/wifi/scan?interface=wlan0' }, response, reader)
+    expect(response.statusCode).toBe(404)
     expect(reader.scanWifi).not.toHaveBeenCalled()
   })
 
   it('maps agent scan cooldown to HTTP 429 without exposing provider details', async () => {
     const reader = { readStatus: vi.fn(), scanWifi: vi.fn(async () => { throw new Error('scan-rate-limited') }) }
     const response = responseHarness()
-    handleAgentRequest({ method: 'GET', url: '/v1/wifi/scan?interface=wlan0' }, response, reader)
+    handleAgentRequest({ method: 'GET', url: '/v1/wifi/scan?interface=wlan0' }, response, reader, true)
     await vi.waitFor(() => expect(response.statusCode).toBe(429))
     expect(response.body).not.toContain('scan-rate-limited')
   })
