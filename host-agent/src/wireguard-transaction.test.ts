@@ -90,6 +90,15 @@ describe('WireGuard transaction state machine', () => {
     expect(transitionWireGuardTransaction(transaction, 'rolling_back', 130_000).state).toBe('rolling_back')
   })
 
+
+  it('permits rollback after reboot resets the monotonic clock but never permits commit', () => {
+    const transaction = createTransaction()
+    expect(() => transitionWireGuardTransaction(transaction, 'activating', 500)).toThrow(
+      'invalid-wireguard-transaction-transition',
+    )
+    expect(transitionWireGuardTransaction(transaction, 'rolling_back', 500).state).toBe('rolling_back')
+  })
+
   it('requires recovery after a boot ID change and after an expired confirmation window', () => {
     const transaction = createTransaction()
     expect(getWireGuardRecoveryReason(transaction, BOOT_ID, 11_000)).toBe('pending-transaction')
