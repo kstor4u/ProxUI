@@ -21,6 +21,7 @@ interface JournalStoreOptions {
   stateDirectory?: string
 }
 
+// The host agent is a single systemd service process; serialize journal mutations across its instances.
 let journalMutationQueue: Promise<void> = Promise.resolve()
 
 async function withJournalMutation<T>(operation: () => Promise<T>): Promise<T> {
@@ -90,10 +91,22 @@ export class WireGuardTransactionJournal {
     assertDirectory(await lstat(this.stateDirectory), owner.uid, owner.gid)
 
     const directoryPath = join(this.stateDirectory, JOURNAL_DIRECTORY)
+    let created = false
     try {
       await mkdir(directoryPath, { mode: 0o700 })
+      created = true
     } catch (error) {
       if (errorCode(error) !== 'EEXIST') throw error
+    }
+
+    if (created) {
+      const parentHandle = await open(this.stateDirectory, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW)
+      try {
+        assertDirectory(await parentHandle.stat(), owner.uid, owner.gid)
+        await parentHandle.sync()
+      } finally {
+        await parentHandle.close()
+      }
     }
 
     await assertNoSymlinkPathComponents(directoryPath)
