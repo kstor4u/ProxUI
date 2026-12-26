@@ -114,6 +114,9 @@ export class WireGuardCredentialStore {
       )
       assertCredentialFile(await fileHandle.stat(), owner.uid, owner.gid)
       await fileHandle.writeFile(privateKey)
+      const writtenStat = await fileHandle.stat()
+      assertCredentialFile(writtenStat, owner.uid, owner.gid)
+      if (writtenStat.size !== PRIVATE_KEY_BYTES) throw new Error('invalid-credential-size')
       await fileHandle.sync()
       await fileHandle.close()
       fileHandle = undefined
