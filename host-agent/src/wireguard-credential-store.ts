@@ -88,9 +88,9 @@ export class WireGuardCredentialStore {
       assertDirectory(stateStat, owner.uid, owner.gid)
 
       const credentialDirectory = join(this.stateDirectory, CREDENTIAL_DIRECTORY)
-        try {
+      try {
         await mkdir(credentialDirectory, { mode: 0o700 })
-        } catch (error) {
+      } catch (error) {
         if (!error || typeof error !== 'object' || !('code' in error) || error.code !== 'EEXIST') throw error
       }
 
