@@ -32,6 +32,8 @@ describe('WireGuardCredentialStore', () => {
       expect(result).toEqual({ identityId: expect.any(String), publicKey: pair.publicKey.toString('base64') })
       expect(Object.keys(result).sort()).toEqual(['identityId', 'publicKey'])
       expect(stat.mode & 0o777).toBe(0o600)
+      expect(stat.uid).toBe(process.getuid())
+      expect(stat.gid).toBe(process.getgid())
       expect(await readFile(filePath)).toEqual(Buffer.alloc(32, 0x5a).map((value, index) => {
         if (index === 0) return value & 248
         if (index === 31) return (value & 127) | 64
@@ -51,6 +53,8 @@ describe('WireGuardCredentialStore', () => {
       await new WireGuardCredentialStore({ stateDirectory }).store(pair)
       const stat = await lstat(join(stateDirectory, 'credentials'))
       expect(stat.mode & 0o777).toBe(0o700)
+      expect(stat.uid).toBe(process.getuid())
+      expect(stat.gid).toBe(process.getgid())
     } finally {
       await rm(stateDirectory, { recursive: true, force: true })
     }
@@ -140,6 +144,28 @@ describe('WireGuardCredentialStore', () => {
       expect((await readdir(join(stateDirectory, 'credentials'))).filter(name => name.startsWith('.tmp-'))).toEqual([])
     } finally {
       await rm(stateDirectory, { recursive: true, force: true })
+    }
+  })
+
+  it('refuses to replace a symlink at the final credential name', async () => {
+    const stateDirectory = await createStateDirectory()
+    const outside = await mkdtemp(join(tmpdir(), 'proxui-wireguard-target-'))
+    const identityId = '123e4567-e89b-42d3-a456-426614174000'
+    const pair = keyPair(0x73)
+    try {
+      const credentialDirectory = join(stateDirectory, 'credentials')
+      await mkdir(credentialDirectory, { mode: 0o700 })
+      const target = join(outside, 'target')
+      await import('node:fs/promises').then(({ writeFile }) => writeFile(target, 'untouched'))
+      await symlink(target, join(credentialDirectory, `wg-${identityId}.key`))
+      const store = new WireGuardCredentialStore({ stateDirectory, identityId: () => identityId })
+      await expect(store.store(pair)).rejects.toThrow('wireguard-credential-store-failed')
+      expect(await readFile(target, 'utf8')).toBe('untouched')
+      expect(pair.privateKey).toEqual(Buffer.alloc(32))
+      expect((await readdir(credentialDirectory)).filter(name => name.startsWith('.tmp-'))).toEqual([])
+    } finally {
+      await rm(stateDirectory, { recursive: true, force: true })
+      await rm(outside, { recursive: true, force: true })
     }
   })
 
