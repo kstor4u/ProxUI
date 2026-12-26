@@ -91,6 +91,9 @@ function assertTransaction(transaction: WireGuardTransaction): void {
 }
 
 export function createWireGuardTransaction(input: CreateWireGuardTransactionInput): WireGuardTransaction {
+  if (!input || typeof input !== 'object' || !Array.isArray(input.devicePaths)) {
+    throw new Error('invalid-wireguard-transaction')
+  }
   const timeoutMs = input.timeoutMs ?? DEFAULT_TIMEOUT_MS
   if (!isSafeInteger(input.nowMonotonicMs) || !isSafeInteger(timeoutMs)
     || timeoutMs < MIN_TIMEOUT_MS || timeoutMs > MAX_TIMEOUT_MS) {
