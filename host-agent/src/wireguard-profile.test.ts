@@ -68,6 +68,14 @@ describe('host-agent WireGuard profile validation', () => {
     expect(JSON.stringify(result)).not.toContain('192.168.1')
   })
 
+  it('protects the resolved WireGuard endpoint route from being captured by AllowedIPs', () => {
+    const candidate = { ...validProfile, allowedIps: ['85.69.95.0/24'] }
+    expect(validateHostWireGuardProfileWithManagementRoutes(candidate, ['85.69.95.35/32'])).toEqual({
+      success: false,
+      errors: [{ field: 'allowedIps.0', code: 'management-route-overlap' }],
+    })
+  })
+
   it('accepts a profile when protected management routes are disjoint', () => {
     const result = validateHostWireGuardProfileWithManagementRoutes(
       validProfile,
