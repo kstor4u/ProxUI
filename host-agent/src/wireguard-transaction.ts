@@ -79,7 +79,7 @@ function assertTransaction(transaction: WireGuardTransaction): void {
     || transaction.devicePaths.length < 1
     || transaction.devicePaths.length > 16
     || new Set(transaction.devicePaths).size !== transaction.devicePaths.length
-    || transaction.devicePaths.some(path => typeof path !== 'string' || !DEVICE_PATH_PATTERN.test(path))
+    || [...transaction.devicePaths].some(path => typeof path !== 'string' || !DEVICE_PATH_PATTERN.test(path))
     || !isSafeInteger(transaction.createdAtMonotonicMs)
     || !isSafeInteger(transaction.deadlineMonotonicMs)
     || transaction.deadlineMonotonicMs <= transaction.createdAtMonotonicMs
@@ -187,7 +187,7 @@ export function getWireGuardRecoveryReason(
   nowMonotonicMs: number,
 ): WireGuardRecoveryReason | null {
   assertTransaction(transaction)
-  if (!BOOT_ID_PATTERN.test(currentBootId) || !isSafeInteger(nowMonotonicMs)) {
+  if (typeof currentBootId !== 'string' || !BOOT_ID_PATTERN.test(currentBootId) || !isSafeInteger(nowMonotonicMs)) {
     throw new Error('invalid-wireguard-recovery-context')
   }
   if (TERMINAL_STATES.has(transaction.state)) return null
