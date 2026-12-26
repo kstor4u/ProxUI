@@ -77,8 +77,8 @@ export function parseProtectedRouteProperties(
   else for (const entry of routeData) {
     const item = record(dbus.toPlain(entry))
     const cidr = item ? routeCidr(item.dest, item.prefix) : null
-    if (cidr) routes.add(cidr)
-    else partial = true
+    if (cidr && !cidr.endsWith('/0')) routes.add(cidr)
+    else if (!cidr) partial = true
     if (item?.['next-hop'] !== undefined && item['next-hop'] !== '') {
       const nextHop = hostRoute(item['next-hop'])
       if (nextHop) routes.add(nextHop)
