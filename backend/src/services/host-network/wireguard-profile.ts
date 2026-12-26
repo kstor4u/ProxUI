@@ -61,7 +61,8 @@ export const wireGuardProfileSchema = z.object({
   }).strict(),
   allowedIps: z.array(cidrSchema).min(1).max(MAX_ALLOWED_IPS)
     .refine((values) => new Set(values).size === values.length, { message: 'duplicate-allowed-ip' })
-    .refine((values) => values.every((value) => !isDefaultRoute(value)), { message: 'default-route-not-supported' }),
+    .refine((values) => values.every((value) => !isDefaultRoute(value)), { message: 'default-route-not-supported' })
+    .refine((values) => values.every((value) => !isRouteTooBroad(value)), { message: 'route-too-broad' }),
   persistentKeepaliveSeconds: z.number().int().min(0).max(120).optional(),
 }).strict()
 
