@@ -67,6 +67,14 @@ describe('host network application authorization integration', () => {
     expect(allowed.status).toBe(200)
     expect(await allowed.json()).toMatchObject({ available: false, reason: 'agent-unavailable' })
     expect(mockStatus).toHaveBeenCalledOnce()
+
+    for (let request = 1; request < 30; request += 1) {
+      const withinLimit = await fetch(`${baseUrl}/api/host-network/status`, { headers: { Cookie: adminCookie } })
+      expect(withinLimit.status).toBe(200)
+    }
+    const rateLimited = await fetch(`${baseUrl}/api/host-network/status`, { headers: { Cookie: adminCookie } })
+    expect(rateLimited.status).toBe(429)
+    expect(mockStatus).toHaveBeenCalledTimes(30)
   })
 
   it('applies the application CSRF middleware to unsafe methods before route dispatch', async () => {
