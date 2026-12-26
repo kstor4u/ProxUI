@@ -18,6 +18,10 @@ function isDefaultRoute(value: string): boolean {
   return value.endsWith('/0')
 }
 
+function isRouteTooBroad(value: string): boolean {
+  return Number(value.slice(value.lastIndexOf('/') + 1)) < 6
+}
+
 function isEndpointHost(value: string): boolean {
   if (value.length > 253 || value.length === 0 || value.includes('%')) return false
   if (isIP(value) !== 0) return true
@@ -48,7 +52,8 @@ export const wireGuardProfileSchema = z.object({
     .refine((value) => value !== '.' && value !== '..', { message: 'invalid-interface' }),
   addresses: z.array(cidrSchema).min(1).max(MAX_PROFILE_ADDRESSES)
     .refine((values) => new Set(values).size === values.length, { message: 'duplicate-interface-address' })
-    .refine((values) => values.every((value) => !isDefaultRoute(value)), { message: 'default-route-not-supported' }),
+    .refine((values) => values.every((value) => !isDefaultRoute(value)), { message: 'default-route-not-supported' })
+    .refine((values) => values.every((value) => !isRouteTooBroad(value)), { message: 'route-too-broad' }),
   peerPublicKey: z.string().length(44).refine(isWireGuardPublicKey, { message: 'invalid-public-key' }),
   endpoint: z.object({
     host: z.string().max(253).refine(isEndpointHost, { message: 'invalid-endpoint-host' }),
