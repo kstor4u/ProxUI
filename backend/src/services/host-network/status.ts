@@ -22,6 +22,20 @@ const statusSchema = z.object({
   }).strict()).max(128),
 }).strict()
 
+const wifiScanSchema = z.object({
+  apiVersion: z.literal(1),
+  interface: z.string().regex(/^[A-Za-z0-9_.:-]{1,15}$/),
+  observedAt: z.string().datetime(),
+  accessPoints: z.array(z.object({
+    ssid: z.string().min(1).max(32),
+    bssid: z.string().regex(/^([0-9A-F]{2}:){5}[0-9A-F]{2}$/),
+    strength: z.number().int().min(0).max(100),
+    frequency: z.number().int().min(2000).max(70000),
+    security: z.enum(['open', 'secured']),
+  }).strict()).max(64),
+}).strict()
+
+export type HostWifiScan = z.infer<typeof wifiScanSchema>
 export type HostNetworkStatus = z.infer<typeof statusSchema> & { reason?: string }
 export type HostNetworkStatusResult = HostNetworkStatus | {
   apiVersion: 1
@@ -80,6 +94,46 @@ export function getHostNetworkStatus(socketPath: string): Promise<HostNetworkSta
     })
     req.on('timeout', () => req.destroy(new Error('Host network agent timeout.')))
     req.on('error', () => finish(unavailable('agent-unavailable')))
+    req.end()
+  })
+}
+
+export function getHostWifiScan(socketPath: string, interfaceName: string): Promise<HostWifiScan> {
+  if (!socketPath) return Promise.reject(new Error('agent-not-configured'))
+  if (!/^[A-Za-z0-9_.:-]{1,15}$/.test(interfaceName)) return Promise.reject(new Error('invalid-interface'))
+  return new Promise((resolve, reject) => {
+    let settled = false
+    const finish = (error?: Error, value?: HostWifiScan) => {
+      if (settled) return
+      settled = true
+      if (error) reject(error)
+      else resolve(value as HostWifiScan)
+    }
+    const req = httpRequest({
+      socketPath, path: `/v1/wifi/scan?interface=${encodeURIComponent(interfaceName)}`,
+      method: 'GET', timeout: 14_000, headers: { Accept: 'application/json' },
+    }, (res) => {
+      const chunks: Buffer[] = []
+      let size = 0
+      res.on('data', (chunk: Buffer | string) => {
+        const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
+        size += buffer.length
+        if (size > 48 * 1024) { req.destroy(); finish(new Error('agent-response-invalid')); return }
+        chunks.push(buffer)
+      })
+      res.on('end', () => {
+        if (res.statusCode === 429) { finish(new Error('scan-rate-limited')); return }
+        if (res.statusCode !== 200) { finish(new Error('agent-unavailable')); return }
+        try {
+          const parsed = wifiScanSchema.safeParse(JSON.parse(Buffer.concat(chunks).toString('utf8')))
+          if (!parsed.success || parsed.data.interface !== interfaceName) finish(new Error('agent-response-invalid'))
+          else finish(undefined, parsed.data)
+        } catch { finish(new Error('agent-response-invalid')) }
+      })
+      res.on('error', () => finish(new Error('agent-unavailable')))
+    })
+    req.on('timeout', () => req.destroy(new Error('Host Wi-Fi scan timeout.')))
+    req.on('error', () => finish(new Error('agent-unavailable')))
     req.end()
   })
 }
