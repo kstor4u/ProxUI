@@ -52,7 +52,7 @@ describe('NetworkManager checkpoint rollback adapter', () => {
       getInterface: vi.fn(async () => ({ CheckpointRollback: async () => ({ [DEVICE]: 0 }) })),
       close: vi.fn(async () => undefined),
     }
-    const adapter = new NetworkManagerCheckpointRollbackAdapter(verify, () => bus)
+    const adapter = new NetworkManagerCheckpointRollbackAdapter(verify, () => bus as never)
     expect(await adapter.rollback(transaction())).toBe(false)
     expect(verify).toHaveBeenCalledOnce()
 
