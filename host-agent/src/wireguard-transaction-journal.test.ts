@@ -103,10 +103,6 @@ describe('WireGuardTransactionJournal', () => {
     const stateDirectory = await createStateDirectory()
     const journal = new WireGuardTransactionJournal({ stateDirectory })
     try {
-      await journal.create(transaction())
-      expect(await journal.list()).toHaveLength(1)
-      expect(await journal.findActive()).toEqual(transaction())
-
       const second = createWireGuardTransaction({
         transactionId: '123e4567-e89b-42d3-a456-426614174003',
         profileUuid: '123e4567-e89b-42d3-a456-426614174004',
@@ -116,8 +112,11 @@ describe('WireGuardTransactionJournal', () => {
         bootId: BOOT_ID,
         nowMonotonicMs: 20_000,
       })
-      await journal.create(second)
-      await expect(journal.findActive()).rejects.toThrow('multiple-active-wireguard-transactions')
+      const results = await Promise.allSettled([journal.create(transaction()), journal.create(second)])
+      expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(1)
+      expect(results.filter(result => result.status === 'rejected')).toHaveLength(1)
+      expect(await journal.list()).toHaveLength(1)
+      expect(await journal.findActive()).not.toBeNull()
     } finally {
       await rm(stateDirectory, { recursive: true, force: true })
     }
