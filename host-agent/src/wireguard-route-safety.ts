@@ -54,6 +54,7 @@ function parseIpv6(address: string): bigint | null {
 }
 
 function parseCidrRange(value: string): IpRange | null {
+  if (value.length > 64) return null
   const parts = value.split('/')
   if (parts.length !== 2) return null
   const address = parts[0]!
@@ -87,18 +88,18 @@ export function findWireGuardManagementRouteConflicts(
   allowedIps: readonly string[],
   protectedRoutes: readonly string[],
 ): WireGuardRouteConflict[] {
-  if (!Array.isArray(allowedIps) || allowedIps.length < 1
-    || !Array.isArray(protectedRoutes) || protectedRoutes.length < 1) {
+  if (!Array.isArray(allowedIps) || allowedIps.length < 1 || allowedIps.length > 32
+    || !Array.isArray(protectedRoutes) || protectedRoutes.length < 1 || protectedRoutes.length > 128) {
     throw new Error('management-route-context-required')
   }
 
-  const allowedRanges = allowedIps.map(value => {
+  const allowedRanges = [...allowedIps].map(value => {
     if (typeof value !== 'string') throw new Error('invalid-allowed-route')
     const range = parseCidrRange(value)
     if (!range) throw new Error('invalid-allowed-route')
     return range
   })
-  const protectedRanges = protectedRoutes.map(value => {
+  const protectedRanges = [...protectedRoutes].map(value => {
     if (typeof value !== 'string') throw new Error('invalid-protected-management-route')
     const range = parseCidrRange(value)
     if (!range) throw new Error('invalid-protected-management-route')
