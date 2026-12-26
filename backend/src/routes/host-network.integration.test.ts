@@ -6,7 +6,11 @@ import { csrfProtection } from '../middleware/csrf.js'
 import { hostNetworkRouter } from './host-network.js'
 
 const mockAccess = vi.hoisted(() => ({ role: 'admin', sessionVersion: 1 }))
-const mockRoutes = vi.hoisted(() => vi.fn(async () => ({\n  apiVersion: 1 as const, available: true as const, partial: false as const,\n  observedAt: '2026-01-01T00:00:00.000Z', protectedRoutes: ['10.10.10.0/24'],\n})))\nconst mockStatus = vi.hoisted(() => vi.fn(async () => ({
+const mockRoutes = vi.hoisted(() => vi.fn(async () => ({
+  apiVersion: 1 as const, available: true as const, partial: false as const,
+  observedAt: '2026-01-01T00:00:00.000Z', protectedRoutes: ['10.10.10.0/24'],
+})))
+const mockStatus = vi.hoisted(() => vi.fn(async () => ({
   apiVersion: 1 as const, available: false, partial: false, reason: 'agent-unavailable' as const,
   observedAt: '2026-01-01T00:00:00.000Z', interfaces: [] as never[],
 })))
@@ -16,7 +20,8 @@ vi.mock('../models/User.js', () => ({
     findById: () => ({ select: () => ({ exec: async () => mockAccess }) }),
   },
 }))
-vi.mock('../services/host-network/status.js', () => ({ getHostNetworkStatus: mockStatus }))\nvi.mock('../services/host-network/routes.js', () => ({ getHostProtectedRoutes: mockRoutes }))
+vi.mock('../services/host-network/status.js', () => ({ getHostNetworkStatus: mockStatus }))
+vi.mock('../services/host-network/routes.js', () => ({ getHostProtectedRoutes: mockRoutes }))
 vi.mock('../config/env.js', () => ({ env: { HOST_NETWORK_SOCKET_PATH: '' } }))
 
 const origin = 'https://proxos.example'
@@ -42,7 +47,8 @@ async function startTestApp(): Promise<string> {
 
 afterEach(async () => {
   mockAccess.role = 'admin'
-  mockStatus.mockClear()\n  mockRoutes.mockClear()
+  mockStatus.mockClear()
+  mockRoutes.mockClear()
   if (server) await new Promise<void>((resolve) => server!.close(() => resolve()))
   server = undefined
 })
