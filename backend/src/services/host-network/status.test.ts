@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { getHostNetworkStatus, getHostWifiScan, parseHostNetworkStatus, parseHostWifiScan } from './status.js'
+import { getHostNetworkStatus, getHostVpnStatus, getHostWifiScan, parseHostNetworkStatus, parseHostVpnStatus, parseHostWifiScan } from './status.js'
 
 const validStatus = {
   apiVersion: 1,
@@ -25,6 +25,20 @@ describe('host network status boundary', () => {
     expect(parseHostNetworkStatus(value)).toBeNull()
   })
 
+
+
+  it('accepts only a bounded VPN status summary', () => {
+    const status = { apiVersion: 1, observedAt: '2026-01-01T00:00:00.000Z', state: 'connected' as const, activeTunnels: 1 }
+    expect(parseHostVpnStatus(status)).toEqual(status)
+    expect(parseHostVpnStatus({ ...status, state: 'connected', activeTunnels: 0 })).toBeNull()
+    expect(parseHostVpnStatus({ ...status, state: 'disconnected', activeTunnels: 1 })).toBeNull()
+    expect(parseHostVpnStatus({ ...status, privateKey: 'must-not-pass' })).toBeNull()
+    expect(parseHostVpnStatus({ ...status, activeTunnels: 129 })).toBeNull()
+  })
+
+  it('rejects VPN status requests when the agent socket is not configured', async () => {
+    await expect(getHostVpnStatus('')).rejects.toThrow('agent-not-configured')
+  })
 
   it('accepts only bounded Wi-Fi scan fields for the requested interface', () => {
     const scan = {

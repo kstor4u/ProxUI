@@ -25,6 +25,106 @@ function fakeBus(options: { manager?: Record<string, unknown>; paths?: string[];
 }
 
 describe('NetworkManagerReader', () => {
+
+  it('reports only an aggregate VPN tunnel state and never reads profile secrets', async () => {
+    const activePath = '/org/freedesktop/NetworkManager/ActiveConnection/1'
+    const reads: string[] = []
+    const bus = {
+      connection: { on: vi.fn() },
+      getInterface: vi.fn(async (_service: string, objectPath: string, iface: string) => {
+        if (objectPath === '/org/freedesktop/NetworkManager' && iface === 'org.freedesktop.NetworkManager') {
+          return { $readProp: async (name: string) => { reads.push(name); return name === 'ActiveConnections' ? [activePath] : undefined } }
+        }
+        if (objectPath === activePath && iface === 'org.freedesktop.NetworkManager.Connection.Active') {
+          return { $readProp: async (name: string) => { reads.push(name); return name === 'Vpn' ? true : name === 'State' ? 2 : undefined } }
+        }
+        throw new Error('unexpected D-Bus object')
+      }),
+      close: vi.fn(async () => undefined),
+    }
+    const result = await new NetworkManagerReader(() => bus as unknown as ReadOnlyBus, 'linux', () => new Date('2026-01-01T00:00:00Z')).readVpnStatus()
+    expect(result).toEqual({ apiVersion: 1, observedAt: '2026-01-01T00:00:00.000Z', state: 'connected', activeTunnels: 1 })
+    expect(reads).toEqual(['ActiveConnections', 'Vpn', 'State'])
+    expect(reads).not.toContain('Connection')
+    expect(JSON.stringify(result)).not.toMatch(/secret|private|profile|credential/i)
+    expect(bus.close).toHaveBeenCalledOnce()
+  })
+
+
+
+
+  it('rejects VPN status on unsupported platforms without opening D-Bus', async () => {
+    const busFactory = vi.fn(() => fakeBus().bus)
+    await expect(new NetworkManagerReader(busFactory, 'win32').readVpnStatus()).rejects.toThrow('unsupported-platform')
+    expect(busFactory).not.toHaveBeenCalled()
+  })
+
+  it('rejects an oversized active-connection list and closes D-Bus', async () => {
+    const bus = {
+      connection: { on: vi.fn() },
+      getInterface: vi.fn(async () => ({ $readProp: async () => new Array(129).fill('/org/freedesktop/NetworkManager/ActiveConnection/1') })),
+      close: vi.fn(async () => undefined),
+    }
+    await expect(new NetworkManagerReader(() => bus as unknown as ReadOnlyBus, 'linux').readVpnStatus()).rejects.toThrow('invalid-active-connection-list')
+    expect(bus.close).toHaveBeenCalledOnce()
+  })
+
+  it('closes a stalled D-Bus connection when VPN status exceeds its deadline', async () => {
+    const bus = {
+      connection: { on: vi.fn() },
+      getInterface: vi.fn(() => new Promise(() => undefined)),
+      close: vi.fn(async () => undefined),
+    }
+    await expect(new NetworkManagerReader(() => bus as unknown as ReadOnlyBus, 'linux', () => new Date(), 10).readVpnStatus()).rejects.toThrow('vpn-status-timeout')
+    expect(bus.close).toHaveBeenCalledOnce()
+  })
+
+  it('does not report VPN disconnected when an active connection cannot be inspected', async () => {
+    const bus = {
+      connection: { on: vi.fn() },
+      getInterface: vi.fn(async (_service: string, objectPath: string) => {
+        if (objectPath === '/org/freedesktop/NetworkManager') {
+          return { $readProp: async () => ['/org/freedesktop/NetworkManager/ActiveConnection/1'] }
+        }
+        throw new Error('stale active connection')
+      }),
+      close: vi.fn(async () => undefined),
+    }
+    const result = await new NetworkManagerReader(() => bus as unknown as ReadOnlyBus, 'linux').readVpnStatus()
+    expect(result).toMatchObject({ state: 'unknown', activeTunnels: 0 })
+  })
+
+
+  it.each([
+    [1, 'connecting', 1],
+    [3, 'disconnecting', 0],
+  ] as const)('maps NetworkManager VPN state %i to %s', async (connectionState, expectedState, expectedCount) => {
+    const activePath = '/org/freedesktop/NetworkManager/ActiveConnection/2'
+    const bus = {
+      connection: { on: vi.fn() },
+      getInterface: vi.fn(async (_service: string, objectPath: string) => {
+        if (objectPath === '/org/freedesktop/NetworkManager') {
+          return { $readProp: async () => [activePath] }
+        }
+        return { $readProp: async (name: string) => name === 'Vpn' ? true : connectionState }
+      }),
+      close: vi.fn(async () => undefined),
+    }
+    const result = await new NetworkManagerReader(() => bus as unknown as ReadOnlyBus, 'linux').readVpnStatus()
+    expect(result).toMatchObject({ state: expectedState, activeTunnels: expectedCount })
+  })
+
+  it('reports disconnected when NetworkManager has no active VPN tunnel', async () => {
+    const bus = {
+      connection: { on: vi.fn() },
+      getInterface: vi.fn(async () => ({ $readProp: async () => [] })),
+      close: vi.fn(async () => undefined),
+    }
+    const result = await new NetworkManagerReader(() => bus as unknown as ReadOnlyBus, 'linux').readVpnStatus()
+    expect(result).toMatchObject({ state: 'disconnected', activeTunnels: 0 })
+    expect(bus.close).toHaveBeenCalledOnce()
+  })
+
   it('reports a sanitized read-only snapshot and valid IP addresses', async () => {
     const { bus, propertyReads, methods } = fakeBus({
       paths: ['/org/freedesktop/NetworkManager/Devices/1'],

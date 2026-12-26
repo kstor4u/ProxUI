@@ -14,7 +14,7 @@ interface AgentResponse {
 export function handleAgentRequest(
   request: AgentRequest,
   response: AgentResponse,
-  reader: Pick<NetworkManagerReader, 'readStatus'> & Partial<Pick<NetworkManagerReader, 'scanWifi'>>,
+  reader: Pick<NetworkManagerReader, 'readStatus'> & Partial<Pick<NetworkManagerReader, 'scanWifi' | 'readVpnStatus'>>,
   wifiScanEnabled = false,
 ): void {
   response.setHeader('Cache-Control', 'no-store')
@@ -28,6 +28,16 @@ export function handleAgentRequest(
   if (request.method !== 'GET') {
     response.statusCode = 405
     response.end(JSON.stringify({ error: 'Endpoint indisponible.' }))
+    return
+  }
+  if (request.url === '/v1/vpn/status' && reader.readVpnStatus) {
+    void reader.readVpnStatus().then((result) => {
+      response.statusCode = 200
+      response.end(JSON.stringify(result))
+    }).catch(() => {
+      response.statusCode = 503
+      response.end(JSON.stringify({ error: 'État VPN hôte indisponible.' }))
+    })
     return
   }
   if (request.url === '/v1/status') {
