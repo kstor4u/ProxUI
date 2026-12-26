@@ -1,11 +1,11 @@
 # WireGuard WG-2 — implementation plan
 
-**Status:** preparation only; no key-generation or credential-write capability is enabled.  
+**Status:** WG-2 provider and credential-store primitives are implemented and merged, but are not wired into a runtime workflow or exposed through an API. Backup policy and independent review remain enablement gates.  
 **Parent decision:** [WIREGUARD_MANAGEMENT_DESIGN.md](WIREGUARD_MANAGEMENT_DESIGN.md)
 
 ## Scope of this tranche
 
-WG-2 may add a host-local identity-preparation capability, but it must remain unreachable from the HTTP API until its cryptographic provider, storage adapter, service permissions, backup exclusions, and tests have been reviewed together. WG-1 profile validation remains independent.
+WG-2 adds host-local identity-preparation primitives only. They remain unreachable from the HTTP API and are not invoked by a runtime workflow until the cryptographic provider, storage adapter, service permissions, backup exclusions, and tests have been reviewed together. WG-1 profile validation remains independent.
 
 This tranche selects Node's built-in `node:crypto` backed by OpenSSL X25519. It deliberately avoids a third-party curve dependency and does not use Node's generic `generateKeyPair` API. Raw 32-byte private scalars are imported through a fixed PKCS#8 X25519 DER prefix; public keys are extracted from a validated SPKI export. The implementation is covered by the RFC 7748 Alice known-answer vector and applies the same private-scalar clamping rules as `wireguard-tools`.
 
