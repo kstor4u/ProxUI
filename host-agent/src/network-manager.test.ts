@@ -52,6 +52,23 @@ describe('NetworkManagerReader', () => {
 
 
 
+
+  it('rejects VPN status on unsupported platforms without opening D-Bus', async () => {
+    const busFactory = vi.fn(() => fakeBus().bus)
+    await expect(new NetworkManagerReader(busFactory, 'win32').readVpnStatus()).rejects.toThrow('unsupported-platform')
+    expect(busFactory).not.toHaveBeenCalled()
+  })
+
+  it('rejects an oversized active-connection list and closes D-Bus', async () => {
+    const bus = {
+      connection: { on: vi.fn() },
+      getInterface: vi.fn(async () => ({ $readProp: async () => new Array(129).fill('/org/freedesktop/NetworkManager/ActiveConnection/1') })),
+      close: vi.fn(async () => undefined),
+    }
+    await expect(new NetworkManagerReader(() => bus as unknown as ReadOnlyBus, 'linux').readVpnStatus()).rejects.toThrow('invalid-active-connection-list')
+    expect(bus.close).toHaveBeenCalledOnce()
+  })
+
   it('closes a stalled D-Bus connection when VPN status exceeds its deadline', async () => {
     const bus = {
       connection: { on: vi.fn() },
