@@ -3,7 +3,6 @@ import { z } from 'zod'
 
 const MAX_PROFILE_ADDRESSES = 8
 const MAX_ALLOWED_IPS = 32
-const DEFAULT_ROUTES = new Set(['0.0.0.0/0', '::/0'])
 
 function isCidr(value: string): boolean {
   const parts = value.split('/')
@@ -13,6 +12,10 @@ function isCidr(value: string): boolean {
   if (version === 0 || !/^(0|[1-9][0-9]{0,2})$/.test(prefixText)) return false
   const prefix = Number(prefixText)
   return prefix <= (version === 4 ? 32 : 128)
+}
+
+function isDefaultRoute(value: string): boolean {
+  return value.endsWith('/0')
 }
 
 function isEndpointHost(value: string): boolean {
@@ -44,7 +47,8 @@ export const wireGuardProfileSchema = z.object({
   interfaceName: z.string().min(1).max(15).regex(/^[A-Za-z0-9][A-Za-z0-9_.-]*$/)
     .refine((value) => value !== '.' && value !== '..', { message: 'invalid-interface' }),
   addresses: z.array(cidrSchema).min(1).max(MAX_PROFILE_ADDRESSES)
-    .refine((values) => new Set(values).size === values.length, { message: 'duplicate-interface-address' }),
+    .refine((values) => new Set(values).size === values.length, { message: 'duplicate-interface-address' })
+    .refine((values) => values.every((value) => !isDefaultRoute(value)), { message: 'default-route-not-supported' }),
   peerPublicKey: z.string().length(44).refine(isWireGuardPublicKey, { message: 'invalid-public-key' }),
   endpoint: z.object({
     host: z.string().max(253).refine(isEndpointHost, { message: 'invalid-endpoint-host' }),
@@ -52,7 +56,7 @@ export const wireGuardProfileSchema = z.object({
   }).strict(),
   allowedIps: z.array(cidrSchema).min(1).max(MAX_ALLOWED_IPS)
     .refine((values) => new Set(values).size === values.length, { message: 'duplicate-allowed-ip' })
-    .refine((values) => values.every((value) => !DEFAULT_ROUTES.has(value)), { message: 'default-route-not-supported' }),
+    .refine((values) => values.every((value) => !isDefaultRoute(value)), { message: 'default-route-not-supported' }),
   persistentKeepaliveSeconds: z.number().int().min(0).max(120).optional(),
 }).strict()
 
