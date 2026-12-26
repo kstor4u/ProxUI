@@ -12,7 +12,7 @@ The first implementation tranche is deliberately limited to profile validation a
 
 ## Non-negotiable security properties
 
-1. **Private keys never leave the host.** Generate keys on the host. A private key may be held briefly in process memory during generation/import and then written only to a root-owned, mode-0600 credential file or a NetworkManager secret store whose access controls have been verified. Never return private keys to the API or browser.
+1. **Private keys never leave the host.** Generate keys on the host. A private key may be held briefly in process memory during generation/import and then written only to a mode-0600 credential file owned by the dedicated unprivileged `proxos-net-agent` service identity, or a NetworkManager secret store whose access controls have been verified. Never return private keys to the API or browser.
 2. **No secret persistence in application storage.** Do not store private keys, preshared keys, full WireGuard configs, QR payloads, or credentials in MongoDB, audit logs, task history, telemetry, exception messages, or API responses. No secret-bearing request body may be logged.
 3. **No shell execution.** Use a maintained D-Bus client and fixed NetworkManager interfaces. Never interpolate user input into a command, executable, path, D-Bus method, or arbitrary configuration file.
 4. **Typed allowlists.** Accept only explicit fields: interface identifier, tunnel address/prefix, peer public key, endpoint host/port, allowed IP prefixes, and optional keepalive within documented bounds. Reject unknown keys and duplicate/conflicting values.
@@ -33,7 +33,7 @@ The first implementation tranche is deliberately limited to profile validation a
 
 ### WG-2 — host-side key generation and protected storage
 
-- Generate keys using a vetted WireGuard implementation available on the supported host; do not implement cryptography.
+- Generate keys using Node's CSPRNG and native OpenSSL X25519 through `node:crypto`; apply WireGuard scalar clamping and verify RFC 7748 known-answer vectors. Do not implement curve arithmetic.
 - Write credentials atomically beneath `/var/lib/proxos-network-agent/credentials`, owned by the dedicated unprivileged `proxos-net-agent` service identity, with directory mode 0700 and file mode 0600; reject symlinks and unexpected ownership/modes. Provision the parent with systemd `StateDirectory=proxos-network-agent` and `StateDirectoryMode=0700`; keep `ProtectSystem=strict` and do not run the whole agent as root.
 - Never accept a caller-selected path. Never overwrite an existing identity without a separate explicit rotation workflow.
 - Ensure temporary buffers and files are cleaned up on all error paths; document the limits of zeroization in a garbage-collected runtime.
@@ -41,12 +41,13 @@ The first implementation tranche is deliberately limited to profile validation a
 
 ### WG-3 — candidate profile and rollback transaction
 
-- Snapshot the minimal prior connection state and create a non-default candidate profile.
-- Persist only non-secret transaction metadata and the rollback deadline using restrictive permissions.
-- Start a watchdog before applying the candidate. It must survive agent restart and host reboot.
+- Snapshot the management path and create a NetworkManager checkpoint with a bounded automatic rollback timeout before staging a new profile.
+- Stage the candidate profile in memory only, with autoconnect blocked; never write the private key to a NetworkManager keyfile.
+- Persist only non-secret transaction metadata, checkpoint path and monotonic deadline using restrictive permissions.
+- The NetworkManager checkpoint must roll back if the agent exits while NetworkManager remains running. On reboot, the in-memory candidate disappears; boot-time journal reconciliation must detect the changed boot ID and verify the management path before accepting new work.
 - Keep the existing management path active. Do not change default routes.
 - Require confirmation from a newly authenticated UI session over the candidate path before commit.
-- On timeout, cancellation, agent restart, or failed connectivity check, restore the previous profile and remove the candidate.
+- On timeout, cancellation, agent restart, or failed connectivity check, invoke checkpoint rollback, verify the management path, and remove the candidate profile.
 - If rollback fails, report a persistent actionable local-recovery state; never report success.
 
 ### WG-4 — explicit activation controls
@@ -66,4 +67,4 @@ The first implementation tranche is deliberately limited to profile validation a
 
 ## Current implementation boundary
 
-The shipped VPN endpoint reports only aggregate state and active tunnel count. It does not expose profiles, peer information, credentials, or write operations. This ADR does not change that boundary and does not claim that WireGuard management is implemented.
+The shipped VPN endpoint reports only aggregate state and active tunnel count. WG-1 validation, WG-2 key-generation/storage primitives and the WG-3 transaction design are present, but no runtime workflow invokes them. The endpoint does not expose profiles, peer information, credentials, or write operations. This ADR does not change that boundary and does not claim that WireGuard management is enabled.
