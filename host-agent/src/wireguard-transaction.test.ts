@@ -76,7 +76,7 @@ describe('WireGuard transaction state machine', () => {
 
   it('requires recovery after a boot ID change and after an expired confirmation window', () => {
     const transaction = createTransaction()
-    expect(getWireGuardRecoveryReason(transaction, BOOT_ID, 11_000)).toBeNull()
+    expect(getWireGuardRecoveryReason(transaction, BOOT_ID, 11_000)).toBe('pending-transaction')
     expect(getWireGuardRecoveryReason(transaction, '123e4567-e89b-42d3-a456-426614174099', 11_000)).toBe('boot-changed')
     const awaiting = transitionWireGuardTransaction(
       transitionWireGuardTransaction(transaction, 'activating', 11_000),
@@ -85,6 +85,11 @@ describe('WireGuard transaction state machine', () => {
     )
     expect(getWireGuardRecoveryReason(awaiting, BOOT_ID, 130_000)).toBe('deadline-expired')
     expect(getWireGuardRecoveryReason(awaiting, BOOT_ID, 12_500)).toBe('pending-confirmation')
+    const activating = transitionWireGuardTransaction(transaction, 'activating', 11_000)
+    expect(getWireGuardRecoveryReason(activating, BOOT_ID, 11_500)).toBe('pending-transaction')
+    expect(() => transitionWireGuardTransaction(transaction, 'activating', 9_999)).toThrow(
+      'invalid-wireguard-transaction-transition',
+    )
   })
 
   it('rejects an empty device list, duplicate devices, bad D-Bus paths and unbounded timeouts', () => {
@@ -111,6 +116,12 @@ describe('WireGuard transaction state machine', () => {
       devicePaths: ['/org/freedesktop/NetworkManager/Devices/2'],
       bootId: BOOT_ID, nowMonotonicMs: 1_000, timeoutMs: 10_000,
     })).toThrow('invalid-wireguard-transaction-timeout')
+    expect(() => createWireGuardTransaction({
+      transactionId: TRANSACTION_ID, profileUuid: PROFILE_UUID, interfaceName: '..',
+      checkpointPath: '/org/freedesktop/NetworkManager/Checkpoint/1',
+      devicePaths: ['/org/freedesktop/NetworkManager/Devices/2'],
+      bootId: BOOT_ID, nowMonotonicMs: 1_000,
+    })).toThrow('invalid-wireguard-transaction')
   })
 
   it('rejects journal objects with unknown or secret-bearing fields', () => {
