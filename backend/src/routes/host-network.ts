@@ -3,7 +3,7 @@ import { rateLimit } from 'express-rate-limit'
 import { env } from '../config/env.js'
 import { requireAdmin } from '../middleware/require-admin.js'
 import { asyncHandler } from '../middleware/async-handler.js'
-import { getHostNetworkStatus } from '../services/host-network/status.js'
+import { getHostNetworkStatus, getHostWifiScan } from '../services/host-network/status.js'
 
 export const hostNetworkRouter = Router()
 
@@ -17,4 +17,29 @@ export const hostNetworkStatusLimiter = rateLimit({
 
 hostNetworkRouter.get('/status', requireAdmin, hostNetworkStatusLimiter, asyncHandler(async (_req, res) => {
   res.json(await getHostNetworkStatus(env.HOST_NETWORK_SOCKET_PATH))
+}))
+
+export const hostWifiScanLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 5,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: 'Trop de scans Wi-Fi. Réessaie dans une minute.' },
+})
+
+hostNetworkRouter.get('/wifi/scan', requireAdmin, hostWifiScanLimiter, asyncHandler(async (req, res) => {
+  const interfaceName = req.query.interface
+  if (typeof interfaceName !== 'string' || !/^[A-Za-z0-9_.:-]{1,15}$/.test(interfaceName)) {
+    res.status(400).json({ error: 'Interface Wi-Fi invalide.' })
+    return
+  }
+  try {
+    res.json(await getHostWifiScan(env.HOST_NETWORK_SOCKET_PATH, interfaceName))
+  } catch (error) {
+    if (error instanceof Error && error.message === 'scan-rate-limited') {
+      res.status(429).json({ error: 'Un scan récent est déjà disponible. Réessaie dans 30 secondes.' })
+      return
+    }
+    res.status(503).json({ error: 'Scan Wi-Fi indisponible.' })
+  }
 }))
