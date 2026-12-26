@@ -299,8 +299,8 @@ V^avance^NODE_HOSTNAME^str^0^^node^CT NODE : nom d'hôte. Défaut : node.
 V^avance^NODE_IP^str^0^^10.10.10.107/24^CT NODE : adresse IPv4 en CIDR. Défaut : 10.10.10.107/24.
 V^avance^NODE_GATEWAY^str^0^^10.10.10.1^CT NODE : passerelle (l'hôte sur le réseau privé). Défaut : 10.10.10.1.
 V^avance^NODE_CORES^int^0^^2^CT NODE : cœurs. Défaut : 2.
-V^avance^NODE_MEMORY^int^0^^2048^CT NODE : mémoire en Mo. Défaut : 2048.
-V^avance^NODE_DISK^str^0^^16G^CT NODE : taille du disque. Défaut : 16G.
+V^avance^NODE_MEMORY^int^0^^4096^CT NODE : mémoire en Mo. Défaut : 4096.
+V^avance^NODE_DISK^str^0^^32G^CT NODE : taille du disque. Défaut : 32G.
 V^avance^WEBAPP_ID_BASE^int^0^^120^APPLIS WEB : premier identifiant de CT essayé (IP = réseau privé + identifiant, ≤ 254). Défaut : 120.
 V^avance^AUTH_ID^int^0^^112^CT AUTH : identifiant Proxmox. Défaut : 112.
 V^avance^AUTH_HOSTNAME^str^0^^auth^CT AUTH : nom d'hôte. Défaut : auth.
