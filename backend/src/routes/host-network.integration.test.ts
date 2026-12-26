@@ -6,7 +6,7 @@ import { csrfProtection } from '../middleware/csrf.js'
 import { hostNetworkRouter } from './host-network.js'
 
 const mockAccess = vi.hoisted(() => ({ role: 'admin', sessionVersion: 1 }))
-const mockStatus = vi.hoisted(() => vi.fn(async () => ({
+const mockRoutes = vi.hoisted(() => vi.fn(async () => ({\n  apiVersion: 1 as const, available: true as const, partial: false as const,\n  observedAt: '2026-01-01T00:00:00.000Z', protectedRoutes: ['10.10.10.0/24'],\n})))\nconst mockStatus = vi.hoisted(() => vi.fn(async () => ({
   apiVersion: 1 as const, available: false, partial: false, reason: 'agent-unavailable' as const,
   observedAt: '2026-01-01T00:00:00.000Z', interfaces: [] as never[],
 })))
@@ -16,7 +16,7 @@ vi.mock('../models/User.js', () => ({
     findById: () => ({ select: () => ({ exec: async () => mockAccess }) }),
   },
 }))
-vi.mock('../services/host-network/status.js', () => ({ getHostNetworkStatus: mockStatus }))
+vi.mock('../services/host-network/status.js', () => ({ getHostNetworkStatus: mockStatus }))\nvi.mock('../services/host-network/routes.js', () => ({ getHostProtectedRoutes: mockRoutes }))
 vi.mock('../config/env.js', () => ({ env: { HOST_NETWORK_SOCKET_PATH: '' } }))
 
 const origin = 'https://proxos.example'
@@ -42,7 +42,7 @@ async function startTestApp(): Promise<string> {
 
 afterEach(async () => {
   mockAccess.role = 'admin'
-  mockStatus.mockClear()
+  mockStatus.mockClear()\n  mockRoutes.mockClear()
   if (server) await new Promise<void>((resolve) => server!.close(() => resolve()))
   server = undefined
 })
@@ -75,6 +75,27 @@ describe('host network application authorization integration', () => {
     const rateLimited = await fetch(`${baseUrl}/api/host-network/status`, { headers: { Cookie: adminCookie } })
     expect(rateLimited.status).toBe(429)
     expect(mockStatus).toHaveBeenCalledTimes(30)
+  })
+
+
+  it('requires an authenticated administrator before reading protected host routes', async () => {
+    const baseUrl = await startTestApp()
+    const anonymous = await fetch(`${baseUrl}/api/host-network/routes`)
+    expect(anonymous.status).toBe(401)
+    expect(mockRoutes).not.toHaveBeenCalled()
+
+    const login = await fetch(`${baseUrl}/test-session?role=user`)
+    const userCookie = login.headers.get('set-cookie')!.split(';')[0]!
+    const forbidden = await fetch(`${baseUrl}/api/host-network/routes`, { headers: { Cookie: userCookie } })
+    expect(forbidden.status).toBe(403)
+    expect(mockRoutes).not.toHaveBeenCalled()
+
+    const adminLogin = await fetch(`${baseUrl}/test-session?role=admin`)
+    const adminCookie = adminLogin.headers.get('set-cookie')!.split(';')[0]!
+    const allowed = await fetch(`${baseUrl}/api/host-network/routes`, { headers: { Cookie: adminCookie } })
+    expect(allowed.status).toBe(200)
+    expect(await allowed.json()).toMatchObject({ protectedRoutes: ['10.10.10.0/24'], partial: false })
+    expect(mockRoutes).toHaveBeenCalledOnce()
   })
 
   it('applies the application CSRF middleware to unsafe methods before route dispatch', async () => {
