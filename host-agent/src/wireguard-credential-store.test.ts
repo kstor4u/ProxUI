@@ -73,6 +73,25 @@ describe('WireGuardCredentialStore', () => {
     }
   })
 
+  it('rejects a symlinked parent component in the credential path', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'proxui-wireguard-parent-'))
+    const target = join(root, 'target')
+    const alias = join(root, 'alias')
+    const stateDirectory = join(target, 'state')
+    const pair = keyPair(0x43)
+    try {
+      await mkdir(stateDirectory, { mode: 0o700 })
+      await chmod(stateDirectory, 0o700)
+      await symlink(target, alias)
+      await expect(new WireGuardCredentialStore({ stateDirectory: join(alias, 'state') }).store(pair)).rejects.toThrow(
+        'wireguard-credential-store-failed',
+      )
+      expect(pair.privateKey).toEqual(Buffer.alloc(32))
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
   it('rejects a state directory with permissive permissions', async () => {
     const stateDirectory = await createStateDirectory()
     const pair = keyPair(0x45)
