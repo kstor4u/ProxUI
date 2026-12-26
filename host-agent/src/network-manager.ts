@@ -175,10 +175,11 @@ export class NetworkManagerReader {
       const paths = dbus.toPlain<unknown>(activeValue)
       if (!Array.isArray(paths) || paths.length > 128) throw new Error('invalid-active-connection-list')
       let activeTunnels = 0
+      let partial = false
       let connecting = false
       let disconnecting = false
       for (const path of paths) {
-        if (typeof path !== 'string' || !objectPath(path) || path === '/') continue
+        if (typeof path !== 'string' || !objectPath(path) || path === '/') { partial = true; continue }
         try {
           const connection = await bus.getInterface<ActiveConnection>(SERVICE, path, 'org.freedesktop.NetworkManager.Connection.Active')
           const [vpnValue, stateValue] = await Promise.all([connection.$readProp('Vpn'), connection.$readProp('State')])
@@ -187,10 +188,10 @@ export class NetworkManagerReader {
           if (state === 1 || state === 2) activeTunnels += 1
           if (state === 1) connecting = true
           if (state === 3) disconnecting = true
-        } catch { /* Ignore stale active-connection objects. */ }
+        } catch { partial = true /* Ignore stale objects but do not claim a complete disconnected state. */ }
       }
-      const state = activeTunnels > 0 ? (connecting ? 'connecting' : 'connected')
-        : disconnecting ? 'disconnecting' : 'disconnected'
+      const state = activeTunnels > 0 ? (connecting ? 'connecting' : partial ? 'unknown' : 'connected')
+        : disconnecting ? 'disconnecting' : partial ? 'unknown' : 'disconnected'
       return { apiVersion: 1, observedAt: this.now().toISOString(), state, activeTunnels }
     } finally {
       try { await bus.close() } catch { /* D-Bus teardown is best effort. */ }
