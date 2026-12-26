@@ -27,7 +27,7 @@ Use only the documented NetworkManager D-Bus API, after checking the runtime ver
 - Use only explicit interface addresses and peer settings. Do not accept arbitrary NetworkManager setting names or D-Bus method names from the caller.
 - The initial profile must not autoconnect. Activation is an explicit, separately authorized operation.
 
-NetworkManager documents `wireguard.private-key` as a base64 256-bit key, and exposes `private-key-flags`. The chosen profile is in-memory only, so the system-managed secret must remain in NetworkManager memory and must never be saved to disk. This assumption must be proven with a disposable-host test that inspects the on-disk connection directories before and after staging, activation, rollback and NetworkManager restart.
+NetworkManager documents `wireguard.private-key` as a base64 256-bit key, and exposes `private-key-flags`. Candidate setting: use the system-managed/default secret flag only while the profile is explicitly in-memory; do not use `agent-owned` or `not-saved` without a separately designed secret-agent protocol. The profile must never be saved to disk. This assumption must be proven with a disposable-host test that inspects the on-disk connection directories before and after staging, activation, rollback and NetworkManager restart.
 
 ## Timed rollback checkpoint
 
