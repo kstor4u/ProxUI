@@ -45,6 +45,9 @@ describe('host-agent WireGuard profile validation', () => {
     const result = validateHostWireGuardProfile({ ...validProfile, PrivateKey: secret })
     expect(result.success).toBe(false)
     expect(JSON.stringify(result)).not.toContain(secret)
+    const secretFieldName = 'never-echo-this-as-a-field-name'
+    const fieldNameResult = validateHostWireGuardProfile({ ...validProfile, [secretFieldName]: 'value' })
+    expect(JSON.stringify(fieldNameResult)).not.toContain(secretFieldName)
   })
 
   it('rejects malformed inputs and hostile getters without throwing', () => {
