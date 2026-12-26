@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, readFile, writeFile, readdir, lstat, chmod, symlink, rm } from 'node:fs/promises'
+import { mkdtemp, mkdir, readFile, writeFile, readdir, lstat, chmod, symlink, rm, unlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
@@ -163,6 +163,81 @@ describe('WireGuardCredentialStore', () => {
       expect(await readFile(target, 'utf8')).toBe('untouched')
       expect(pair.privateKey).toEqual(Buffer.alloc(32))
       expect((await readdir(credentialDirectory)).filter(name => name.startsWith('.tmp-'))).toEqual([])
+    } finally {
+      await rm(stateDirectory, { recursive: true, force: true })
+      await rm(outside, { recursive: true, force: true })
+    }
+  })
+
+
+  it('lends private bytes only inside a callback and clears them before resolving', async () => {
+    const stateDirectory = await createStateDirectory()
+    const identityId = '123e4567-e89b-42d3-a456-426614174000'
+    const store = new WireGuardCredentialStore({ stateDirectory, identityId: () => identityId })
+    const pair = keyPair(0x35)
+    let lentBuffer: Buffer | undefined
+    let observed: Buffer | undefined
+    try {
+      await store.store(pair)
+      const result = await store.withPrivateKey(identityId, (privateKey) => {
+        lentBuffer = privateKey
+        observed = Buffer.from(privateKey)
+      })
+      expect(result).toBeUndefined()
+      expect(observed).toHaveLength(32)
+      expect(lentBuffer).toEqual(Buffer.alloc(32))
+    } finally {
+      await rm(stateDirectory, { recursive: true, force: true })
+    }
+  })
+
+  it('clears private bytes when the consuming callback fails and sanitizes its error', async () => {
+    const stateDirectory = await createStateDirectory()
+    const identityId = '123e4567-e89b-42d3-a456-426614174001'
+    const store = new WireGuardCredentialStore({ stateDirectory, identityId: () => identityId })
+    const pair = keyPair(0x36)
+    let lentBuffer: Buffer | undefined
+    try {
+      await store.store(pair)
+      await expect(store.withPrivateKey(identityId, (privateKey) => {
+        lentBuffer = privateKey
+        throw new Error('private key operation detail')
+      })).rejects.toThrow('wireguard-credential-read-failed')
+      expect(lentBuffer).toEqual(Buffer.alloc(32))
+    } finally {
+      await rm(stateDirectory, { recursive: true, force: true })
+    }
+  })
+
+  it('rejects invalid identity identifiers before resolving a credential path', async () => {
+    const stateDirectory = await createStateDirectory()
+    const store = new WireGuardCredentialStore({ stateDirectory })
+    try {
+      await expect(store.withPrivateKey('../outside', () => undefined)).rejects.toThrow(
+        'wireguard-credential-read-failed',
+      )
+    } finally {
+      await rm(stateDirectory, { recursive: true, force: true })
+    }
+  })
+
+  it('rejects a symlinked credential file when reading private bytes', async () => {
+    const stateDirectory = await createStateDirectory()
+    const outside = await mkdtemp(join(tmpdir(), 'proxui-wireguard-read-target-'))
+    const identityId = '123e4567-e89b-42d3-a456-426614174002'
+    const store = new WireGuardCredentialStore({ stateDirectory, identityId: () => identityId })
+    const pair = keyPair(0x37)
+    try {
+      await store.store(pair)
+      const credentialPath = join(stateDirectory, 'credentials', `wg-${identityId}.key`)
+      await unlink(credentialPath)
+      const target = join(outside, 'target')
+      await writeFile(target, Buffer.alloc(32, 0x37))
+      await symlink(target, credentialPath)
+      await expect(store.withPrivateKey(identityId, () => undefined)).rejects.toThrow(
+        'wireguard-credential-read-failed',
+      )
+      expect(await readFile(target)).toEqual(Buffer.alloc(32, 0x37))
     } finally {
       await rm(stateDirectory, { recursive: true, force: true })
       await rm(outside, { recursive: true, force: true })
