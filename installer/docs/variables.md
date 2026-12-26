@@ -388,8 +388,8 @@ Dans le CT : `/opt/webapp/app` (`server.js` + `package.json`, écoute sur `PORT`
 - **NODE_IP** (texte) : CT NODE : adresse IPv4 en CIDR. Défaut : 10.10.10.107/24.
 - **NODE_GATEWAY** (texte) : CT NODE : passerelle (l'hôte sur le réseau privé). Défaut : 10.10.10.1.
 - **NODE_CORES** (nombre) : CT NODE : cœurs. Défaut : 2.
-- **NODE_MEMORY** (nombre) : CT NODE : mémoire en Mo. Défaut : 2048.
-- **NODE_DISK** (texte) : CT NODE : taille du disque. Défaut : 16G.
+- **NODE_MEMORY** (nombre) : CT NODE : mémoire en Mo. Défaut : 4096.
+- **NODE_DISK** (texte) : CT NODE : taille du disque. Défaut : 32G.
 - **WEBAPP_ID_BASE** (nombre) : APPLIS WEB : premier identifiant de CT essayé (IP = réseau privé + identifiant, ≤ 254). Défaut : 120.
 - **AUTH_ID** (nombre) : CT AUTH : identifiant Proxmox. Défaut : 112.
 - **AUTH_HOSTNAME** (texte) : CT AUTH : nom d'hôte. Défaut : auth.
