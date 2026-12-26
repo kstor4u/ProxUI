@@ -151,11 +151,7 @@ describe('host agent read-only protocol', () => {
         const socket = netConnect(socketPath)
         let response = ''
         socket.setTimeout(2_000, () => reject(new Error('Malformed request test timed out.')))
-        socket.on('connect', () => socket.write('GET /v1/status HTTP/1.1\r
-Host: local\r
-Content-Length: nope\r
-\r
-'))
+        socket.on('connect', () => socket.write('GET /v1/status HTTP/1.1\r\nHost: local\r\nContent-Length: nope\r\n\r\n'))
         socket.on('data', (chunk) => { response += chunk.toString('utf8') })
         socket.on('end', () => resolve(response))
         socket.on('error', reject)
