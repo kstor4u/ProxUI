@@ -18,14 +18,9 @@ Identify the Wi-Fi scan permission exposed by that installed NetworkManager vers
 The agent deliberately defaults to disabled. After the permission review above, enable the explicit flag in a systemd drop-in:
 
 ```sh
-sudo systemctl edit proxos-host-agent.service
-```
-
-Add:
-
-```ini
-[Service]
-Environment=HOST_AGENT_WIFI_SCAN_ENABLED=true
+sudo install -d -m 0755 /etc/systemd/system/proxos-host-agent.service.d
+printf '%s\\n' '[Service]' 'Environment=HOST_AGENT_WIFI_SCAN_ENABLED=true' \\
+  | sudo tee /etc/systemd/system/proxos-host-agent.service.d/20-wifi-scan-validation.conf >/dev/null
 ```
 
 Then restart and verify the effective setting:
@@ -75,7 +70,7 @@ Any unexpected state change, secret exposure, permission expansion, unbounded re
 Remove the drop-in override (or set the flag to false), then reload and restart:
 
 ```sh
-sudo systemctl revert proxos-host-agent.service
+sudo rm /etc/systemd/system/proxos-host-agent.service.d/20-wifi-scan-validation.conf
 sudo systemctl daemon-reload
 sudo systemctl restart proxos-host-agent.service
 sudo systemctl show proxos-host-agent.service -p Environment
