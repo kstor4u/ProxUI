@@ -33,6 +33,7 @@ describe('NetworkManager protected route discovery', () => {
     expect(parsed.routes).toEqual(['198.51.100.0/24'])
     expect(parsed.partial).toBe(true)
     expect(parseProtectedRouteProperties(new Array(33).fill({ address: '192.0.2.1', prefix: 24 }), [], null).partial).toBe(true)
+    expect(parseProtectedRouteProperties([], [], null).partial).toBe(true)
   })
 
   it('collects only active devices and closes the D-Bus connection', async () => {
