@@ -169,7 +169,14 @@ export class NetworkManagerReader {
     if (this.platform !== 'linux') throw new Error('unsupported-platform')
     const bus = this.busFactory()
     bus.connection.on('error', () => undefined)
-    try {
+    let timer: NodeJS.Timeout | undefined
+    let closed = false
+    const close = async () => {
+      if (closed) return
+      closed = true
+      try { await bus.close() } catch { /* D-Bus teardown is best effort. */ }
+    }
+    const read = async (): Promise<HostVpnStatus> => {
       const manager = await bus.getInterface<ReadableProperties>(SERVICE, ROOT_PATH, SERVICE)
       const activeValue = await manager.$readProp('ActiveConnections')
       const paths = dbus.toPlain<unknown>(activeValue)
@@ -188,13 +195,25 @@ export class NetworkManagerReader {
           if (state === 1 || state === 2) activeTunnels += 1
           if (state === 1) connecting = true
           if (state === 3) disconnecting = true
-        } catch { partial = true /* Ignore stale objects but do not claim a complete disconnected state. */ }
+        } catch { partial = true /* Do not claim a complete disconnected state when an object is unreadable. */ }
       }
       const state = activeTunnels > 0 ? (connecting ? 'connecting' : partial ? 'unknown' : 'connected')
         : disconnecting ? 'disconnecting' : partial ? 'unknown' : 'disconnected'
       return { apiVersion: 1, observedAt: this.now().toISOString(), state, activeTunnels }
+    }
+    try {
+      return await Promise.race([
+        read(),
+        new Promise<never>((_resolve, reject) => {
+          timer = setTimeout(() => {
+            void close()
+            reject(new Error('vpn-status-timeout'))
+          }, this.readTimeoutMs)
+        }),
+      ])
     } finally {
-      try { await bus.close() } catch { /* D-Bus teardown is best effort. */ }
+      if (timer) clearTimeout(timer)
+      await close()
     }
   }
 
