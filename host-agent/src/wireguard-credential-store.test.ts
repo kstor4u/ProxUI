@@ -184,7 +184,10 @@ describe('WireGuardCredentialStore', () => {
         observed = Buffer.from(privateKey)
       })
       expect(result).toBeUndefined()
-      expect(observed).toHaveLength(32)
+      const expected = Buffer.alloc(32, 0x35)
+      expected[0] = expected[0]! & 248
+      expected[31] = (expected[31]! & 127) | 64
+      expect(observed).toEqual(expected)
       expect(lentBuffer).toEqual(Buffer.alloc(32))
     } finally {
       await rm(stateDirectory, { recursive: true, force: true })
