@@ -7,11 +7,11 @@
 
 WG-2 may add a host-local identity-preparation capability, but it must remain unreachable from the HTTP API until its cryptographic provider, storage adapter, service permissions, backup exclusions, and tests have been reviewed together. WG-1 profile validation remains independent.
 
-This plan deliberately does not choose a cryptographic implementation by assumption. The current host agent has a D-Bus client but no WireGuard key-generation dependency. Node's generic key-pair API is not accepted as a drop-in WireGuard provider without proving the exact X25519 raw-key encoding, clamping, canonical base64 representation, and compatibility against independent WireGuard test vectors.
+This tranche selects Node's built-in `node:crypto` backed by OpenSSL X25519. It deliberately avoids a third-party curve dependency and does not use Node's generic `generateKeyPair` API. Raw 32-byte private scalars are imported through a fixed PKCS#8 X25519 DER prefix; public keys are extracted from a validated SPKI export. The implementation is covered by the RFC 7748 Alice known-answer vector and applies the same private-scalar clamping rules as `wireguard-tools`.
 
 ## Provider selection gate
 
-Before implementation, evaluate a maintained implementation that explicitly supports WireGuard-compatible Curve25519 private/public key derivation.
+Provider decision: Node's maintained OpenSSL X25519 implementation, accessed through `createPrivateKey` / `createPublicKey` and fixed DER prefixes. No additional npm dependency is required.
 
 The provider must:
 - generate cryptographically secure 32-byte private keys using the operating system CSPRNG;
@@ -21,7 +21,7 @@ The provider must:
 - have a maintained release, acceptable license, and no known unpatched critical/high vulnerability at the selected version;
 - document whether secret buffers can be cleared and what copies the runtime may retain.
 
-Do not use a shell command, spawn/exec, a user-supplied executable, an arbitrary D-Bus method, or an unreviewed cryptographic implementation. If no provider satisfies these requirements, WG-2 remains blocked rather than silently falling back.
+Do not use a shell command, spawn/exec, a user-supplied executable, an arbitrary D-Bus method, Node's generic `generateKeyPair`, or hand-written curve arithmetic. If the required OpenSSL X25519 provider is unavailable, WG-2 fails closed.
 
 ## Credential-store contract
 
