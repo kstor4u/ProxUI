@@ -50,6 +50,22 @@ describe('NetworkManagerReader', () => {
     expect(bus.close).toHaveBeenCalledOnce()
   })
 
+
+  it('does not report VPN disconnected when an active connection cannot be inspected', async () => {
+    const bus = {
+      connection: { on: vi.fn() },
+      getInterface: vi.fn(async (_service: string, objectPath: string) => {
+        if (objectPath === '/org/freedesktop/NetworkManager') {
+          return { $readProp: async () => ['/org/freedesktop/NetworkManager/ActiveConnection/1'] }
+        }
+        throw new Error('stale active connection')
+      }),
+      close: vi.fn(async () => undefined),
+    }
+    const result = await new NetworkManagerReader(() => bus as unknown as ReadOnlyBus, 'linux').readVpnStatus()
+    expect(result).toMatchObject({ state: 'unknown', activeTunnels: 0 })
+  })
+
   it('reports disconnected when NetworkManager has no active VPN tunnel', async () => {
     const bus = {
       connection: { on: vi.fn() },
