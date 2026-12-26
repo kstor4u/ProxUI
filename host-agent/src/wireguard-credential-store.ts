@@ -94,6 +94,16 @@ export class WireGuardCredentialStore {
         if (!error || typeof error !== 'object' || !('code' in error) || error.code !== 'EEXIST') throw error
       }
 
+      {
+        const parentHandle = await open(this.stateDirectory, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW)
+        try {
+          assertDirectory(await parentHandle.stat(), owner.uid, owner.gid)
+          await parentHandle.sync()
+        } finally {
+          await parentHandle.close()
+        }
+      }
+
       await assertNoSymlinkPathComponents(credentialDirectory)
       const directoryStat = await lstat(credentialDirectory)
       assertDirectory(directoryStat, owner.uid, owner.gid)
