@@ -43,7 +43,8 @@ const cidrSchema = z.string().max(64).refine(isCidr, { message: 'invalid-cidr' }
 export const wireGuardProfileSchema = z.object({
   interfaceName: z.string().min(1).max(15).regex(/^[A-Za-z0-9][A-Za-z0-9_.-]*$/)
     .refine((value) => value !== '.' && value !== '..', { message: 'invalid-interface' }),
-  addresses: z.array(cidrSchema).min(1).max(MAX_PROFILE_ADDRESSES),
+  addresses: z.array(cidrSchema).min(1).max(MAX_PROFILE_ADDRESSES)
+    .refine((values) => new Set(values).size === values.length, { message: 'duplicate-interface-address' }),
   peerPublicKey: z.string().length(44).refine(isWireGuardPublicKey, { message: 'invalid-public-key' }),
   endpoint: z.object({
     host: z.string().max(253).refine(isEndpointHost, { message: 'invalid-endpoint-host' }),
