@@ -31,6 +31,12 @@ export interface HostWifiAccessPoint {
   frequency: number
   security: 'open' | 'secured'
 }
+export interface HostVpnStatus {
+  apiVersion: 1
+  observedAt: string
+  state: 'connected' | 'connecting' | 'disconnecting' | 'disconnected' | 'unknown'
+  activeTunnels: number
+}
 export interface HostWifiScan {
   apiVersion: 1
   interface: string
@@ -50,6 +56,7 @@ export interface HostNetworkStatus {
 interface NetworkManagerRoot extends DBusInterface {
   GetDevices(): Promise<string[]>
 }
+interface ActiveConnection extends ReadableProperties {}
 interface WirelessDevice extends DBusInterface {
   RequestScan(options: Record<string, unknown>): Promise<void>
   GetAllAccessPoints(): Promise<string[]>
@@ -157,6 +164,38 @@ export class NetworkManagerReader {
     private readonly now: () => Date = () => new Date(),
     private readonly readTimeoutMs = MAX_READ_DURATION_MS,
   ) {}
+
+  async readVpnStatus(): Promise<HostVpnStatus> {
+    if (this.platform !== 'linux') throw new Error('unsupported-platform')
+    const bus = this.busFactory()
+    bus.connection.on('error', () => undefined)
+    try {
+      const manager = await bus.getInterface<ReadableProperties>(SERVICE, ROOT_PATH, SERVICE)
+      const activeValue = await manager.$readProp('ActiveConnections')
+      const paths = dbus.toPlain<unknown>(activeValue)
+      if (!Array.isArray(paths) || paths.length > 128) throw new Error('invalid-active-connection-list')
+      let activeTunnels = 0
+      let connecting = false
+      let disconnecting = false
+      for (const path of paths) {
+        if (typeof path !== 'string' || !objectPath(path) || path === '/') continue
+        try {
+          const connection = await bus.getInterface<ActiveConnection>(SERVICE, path, 'org.freedesktop.NetworkManager.Connection.Active')
+          const [vpnValue, stateValue] = await Promise.all([connection.$readProp('Vpn'), connection.$readProp('State')])
+          if (dbus.toPlain(vpnValue) !== true) continue
+          const state = Number(dbus.toPlain(stateValue))
+          if (state === 1 || state === 2) activeTunnels += 1
+          if (state === 1) connecting = true
+          if (state === 3) disconnecting = true
+        } catch { /* Ignore stale active-connection objects. */ }
+      }
+      const state = activeTunnels > 0 ? (connecting ? 'connecting' : 'connected')
+        : disconnecting ? 'disconnecting' : paths.length === 0 ? 'disconnected' : 'unknown'
+      return { apiVersion: 1, observedAt: this.now().toISOString(), state, activeTunnels }
+    } finally {
+      try { await bus.close() } catch { /* D-Bus teardown is best effort. */ }
+    }
+  }
 
   async scanWifi(interfaceName: string): Promise<HostWifiScan> {
     if (this.platform !== 'linux') throw new Error('unsupported-platform')
