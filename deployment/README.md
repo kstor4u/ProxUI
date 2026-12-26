@@ -55,7 +55,7 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now proxos-host-agent.service
 ```
 
-systemd creates `/run/proxos-network-agent` as `proxos-net-agent:proxos-net-agent` mode `0750`. The service's `UMask=0007` and explicit socket `chmod(0660)` make the socket owned by `proxos-net-agent:proxos-net-agent`; its group write permission allows Unix-socket connections. Keep this group dedicated to the ProxOS backend. The overlay mounts only this directory read-only and adds its numeric GID to the backend container. This prevents filesystem writes through the mount; it does not prevent connecting to the socket. Docker rootless mode or user-namespace remapping may change effective UID/GID access, so verify these permissions on a disposable Linux VM before enabling the overlay.
+systemd creates `/run/proxos-network-agent` as `proxos-net-agent:proxos-net-agent` mode `0750` and `/var/lib/proxos-network-agent` as the private persistent state directory with mode `0700`. The state directory is reserved for host-agent credentials and is not mounted into Docker or exported through the ProxUI API. The service's `UMask=0007` and explicit socket `chmod(0660)` make the socket owned by `proxos-net-agent:proxos-net-agent`; its group write permission allows Unix-socket connections. Keep this group dedicated to the ProxOS backend. The overlay mounts only this directory read-only and adds its numeric GID to the backend container. This prevents filesystem writes through the mount; it does not prevent connecting to the socket. Docker rootless mode or user-namespace remapping may change effective UID/GID access, so verify these permissions on a disposable Linux VM before enabling the overlay.
 
 Then obtain the numeric group ID and start Compose with the optional overlay:
 
