@@ -98,6 +98,12 @@ export function getHostNetworkStatus(socketPath: string): Promise<HostNetworkSta
   })
 }
 
+export function parseHostWifiScan(value: unknown, expectedInterface: string): HostWifiScan | null {
+  const parsed = wifiScanSchema.safeParse(value)
+  if (!parsed.success || parsed.data.interface !== expectedInterface) return null
+  return parsed.data
+}
+
 export function getHostWifiScan(socketPath: string, interfaceName: string): Promise<HostWifiScan> {
   if (!socketPath) return Promise.reject(new Error('agent-not-configured'))
   if (!/^[A-Za-z0-9_.:-]{1,15}$/.test(interfaceName)) return Promise.reject(new Error('invalid-interface'))
@@ -125,9 +131,9 @@ export function getHostWifiScan(socketPath: string, interfaceName: string): Prom
         if (res.statusCode === 429) { finish(new Error('scan-rate-limited')); return }
         if (res.statusCode !== 200) { finish(new Error('agent-unavailable')); return }
         try {
-          const parsed = wifiScanSchema.safeParse(JSON.parse(Buffer.concat(chunks).toString('utf8')))
-          if (!parsed.success || parsed.data.interface !== interfaceName) finish(new Error('agent-response-invalid'))
-          else finish(undefined, parsed.data)
+          const parsed = parseHostWifiScan(JSON.parse(Buffer.concat(chunks).toString('utf8')), interfaceName)
+          if (!parsed) finish(new Error('agent-response-invalid'))
+          else finish(undefined, parsed)
         } catch { finish(new Error('agent-response-invalid')) }
       })
       res.on('error', () => finish(new Error('agent-unavailable')))
