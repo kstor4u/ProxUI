@@ -69,12 +69,12 @@ function isSafeInteger(value: unknown): value is number {
 
 function assertTransaction(transaction: WireGuardTransaction): void {
   if (transaction.schemaVersion !== 1
-    || !UUID_PATTERN.test(transaction.transactionId)
-    || !UUID_PATTERN.test(transaction.profileUuid)
-    || !INTERFACE_PATTERN.test(transaction.interfaceName)
+    || typeof transaction.transactionId !== 'string' || !UUID_PATTERN.test(transaction.transactionId)
+    || typeof transaction.profileUuid !== 'string' || !UUID_PATTERN.test(transaction.profileUuid)
+    || typeof transaction.interfaceName !== 'string' || !INTERFACE_PATTERN.test(transaction.interfaceName)
     || transaction.interfaceName === '.' || transaction.interfaceName === '..'
-    || !CHECKPOINT_PATH_PATTERN.test(transaction.checkpointPath)
-    || !BOOT_ID_PATTERN.test(transaction.bootId)
+    || typeof transaction.checkpointPath !== 'string' || !CHECKPOINT_PATH_PATTERN.test(transaction.checkpointPath)
+    || typeof transaction.bootId !== 'string' || !BOOT_ID_PATTERN.test(transaction.bootId)
     || !Array.isArray(transaction.devicePaths)
     || transaction.devicePaths.length < 1
     || transaction.devicePaths.length > 16
