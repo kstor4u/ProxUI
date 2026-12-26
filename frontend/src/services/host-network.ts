@@ -33,7 +33,7 @@ export function hostNetworkAvailabilityMessage(reason?: string, locale: 'fr' | '
 export function hostNetworkLabel(value: string, locale: 'fr' | 'en' = 'fr'): string {
   if (locale === 'en') {
     const labels: Record<string, string> = {
-      wifi: 'Wi-Fi', ethernet: 'Ethernet', other: 'Other', unknown: 'Unknown',
+      wifi: 'Wi-Fi', ethernet: 'Ethernet', other: 'Other', unknown: 'Unknown', connected: 'VPN connected', disconnecting: 'VPN disconnecting',
       activated: 'Connected', unavailable: 'Unavailable', disconnected: 'Disconnected',
       unmanaged: 'Unmanaged', prepare: 'Preparing', config: 'Configuring',
       'ip-config': 'IP configuration', 'ip-check': 'IP check', secondaries: 'Finalizing',
@@ -45,7 +45,7 @@ export function hostNetworkLabel(value: string, locale: 'fr' | 'en' = 'fr'): str
     return labels[value] ?? value
   }
   const labels: Record<string, string> = {
-    wifi: 'Wi-Fi', ethernet: 'Ethernet', other: 'Autre', unknown: 'Inconnu',
+    wifi: 'Wi-Fi', ethernet: 'Ethernet', other: 'Autre', unknown: 'Inconnu', connected: 'VPN connecté', disconnecting: 'Déconnexion VPN',
     activated: 'Connectée', unavailable: 'Indisponible', disconnected: 'Déconnectée',
     unmanaged: 'Non gérée', prepare: 'Préparation', config: 'Configuration',
     'ip-config': 'Configuration IP', 'ip-check': 'Vérification IP', secondaries: 'Finalisation',
