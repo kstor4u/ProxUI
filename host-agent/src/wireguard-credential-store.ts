@@ -151,6 +151,55 @@ export class WireGuardCredentialStore {
     }
   }
 
+
+  /**
+   * Temporarily lends private bytes to an internal host-agent operation.
+   * The callback must not retain the buffer; it is cleared before this method resolves.
+   * No value is returned from the callback, preventing accidental secret return paths.
+   */
+  async withPrivateKey(identityId: string, operation: (privateKey: Buffer) => void | Promise<void>): Promise<void> {
+    let directoryHandle: FileHandle | undefined
+    let fileHandle: FileHandle | undefined
+    let privateKey: Buffer | undefined
+
+    try {
+      if (!UUID_PATTERN.test(identityId)) throw new Error('invalid-identity-id')
+      const owner = currentOwner()
+      await assertNoSymlinkPathComponents(this.stateDirectory)
+      assertDirectory(await lstat(this.stateDirectory), owner.uid, owner.gid)
+
+      const credentialDirectory = join(this.stateDirectory, CREDENTIAL_DIRECTORY)
+      await assertNoSymlinkPathComponents(credentialDirectory)
+      assertDirectory(await lstat(credentialDirectory), owner.uid, owner.gid)
+      directoryHandle = await open(credentialDirectory, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW)
+      assertDirectory(await directoryHandle.stat(), owner.uid, owner.gid)
+
+      const credentialPath = join(credentialDirectory, `wg-${identityId}.key`)
+      fileHandle = await open(credentialPath, constants.O_RDONLY | constants.O_NOFOLLOW)
+      const fileStat = await fileHandle.stat()
+      assertCredentialFile(fileStat, owner.uid, owner.gid)
+      if (fileStat.size !== PRIVATE_KEY_BYTES) throw new Error('invalid-credential-size')
+
+      privateKey = await fileHandle.readFile()
+      if (privateKey.length !== PRIVATE_KEY_BYTES
+        || (privateKey[0]! & 7) !== 0 || (privateKey[31]! & 128) !== 0 || (privateKey[31]! & 64) !== 64) {
+        throw new Error('invalid-wireguard-credential')
+      }
+
+      await operation(privateKey)
+    } catch {
+      throw new Error('wireguard-credential-read-failed')
+    } finally {
+      privateKey?.fill(0)
+      if (fileHandle) {
+        try { await fileHandle.close() } catch { /* Best-effort descriptor cleanup. */ }
+      }
+      if (directoryHandle) {
+        try { await directoryHandle.close() } catch { /* Best-effort descriptor cleanup. */ }
+      }
+    }
+  }
+
   /** Test-only inspection helper is intentionally not exposed; callers receive no file paths. */
   static readonly defaultStateDirectory = DEFAULT_STATE_DIRECTORY
 }
