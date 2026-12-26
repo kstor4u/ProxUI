@@ -28,8 +28,8 @@ Do not use a shell command, spawn/exec, a user-supplied executable, an arbitrary
 The store is a host-agent internal module, not an API or backend service.
 
 - Fixed directory: `/var/lib/proxos-network-agent/credentials`; callers cannot select a path or filename.
-- Directory must be a real directory, owned by root, mode `0700`; reject symlinks, unexpected owner, group/world permissions, and non-directory path components.
-- Credential files contain only the canonical 32-byte private key representation required by the selected provider; mode `0600`, root-owned.
+- Directory must be a real directory, owned by the dedicated `proxos-net-agent:proxos-net-agent` service identity, mode `0700`; reject symlinks, unexpected owner, group/world permissions, and non-directory path components. The current agent is intentionally unprivileged, so do not claim root ownership or run the entire agent as root merely to satisfy the storage contract.
+- Credential files contain only the raw 32-byte private key; owner `proxos-net-agent:proxos-net-agent`, mode `0600`.
 - Identity names are generated internally from a cryptographically random identifier and validated against a narrow fixed format.
 - Creation is atomic and no-clobber: create a unique temporary file in the verified directory, write all bytes, fsync the file, atomically publish without replacing an existing identity, fsync the directory, then remove temporary artifacts.
 - Never follow symlinks. Never overwrite an existing identity. Rotation and deletion are separate future operations.
@@ -39,8 +39,8 @@ The store is a host-agent internal module, not an API or backend service.
 
 ## Service and backup boundary
 
-- The systemd unit must create or validate the fixed state directory with restrictive ownership and permissions before the agent can use it.
-- The agent must not gain broad filesystem access. Grant write access only to the credential directory and only if the service's current user model requires it.
+- The systemd unit must declare `StateDirectory=proxos-network-agent` and `StateDirectoryMode=0700`, allowing systemd to create `/var/lib/proxos-network-agent` for the unprivileged service identity. The credential subdirectory is created and checked with mode `0700`; no broader writable path is granted.
+- The agent must not gain broad filesystem access. `ProtectSystem=strict` remains enabled; writable state is limited to `/var/lib/proxos-network-agent` through systemd's `StateDirectory` exception.
 - Credential files must be excluded from application exports, support bundles, diagnostics, logs, telemetry, MongoDB, task history, audit records, and installer output.
 - Backup policy must be explicit: either encrypted host-level backup with separately controlled recovery keys, or documented exclusion and regeneration. Never silently include plaintext credentials in ordinary ProxUI backups.
 - No secret-bearing input is accepted by the backend, browser, or agent HTTP socket.
