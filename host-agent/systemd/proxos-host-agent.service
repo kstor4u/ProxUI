@@ -5,6 +5,8 @@ Wants=NetworkManager.service
 
 [Service]
 Type=simple
+StateDirectory=proxos-network-agent
+StateDirectoryMode=0700
 User=proxos-net-agent
 Group=proxos-net-agent
 RuntimeDirectory=proxos-network-agent
