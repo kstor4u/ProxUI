@@ -147,6 +147,9 @@ describe('WireGuard transaction state machine', () => {
     expect(() => parseWireGuardTransaction({ ...transaction, privateKey: 'secret' })).toThrow(
       'invalid-wireguard-transaction',
     )
+    expect(() => parseWireGuardTransaction({ ...transaction, devicePaths: new Array(1) })).toThrow(
+      'invalid-wireguard-transaction',
+    )
     expect(() => parseWireGuardTransaction({ ...transaction, interfaceName: 123 })).toThrow(
       'invalid-wireguard-transaction',
     )
