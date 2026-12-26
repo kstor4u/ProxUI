@@ -61,7 +61,7 @@ function validateStringArray(
   min: number,
   max: number,
   errors: Array<{ field: string; code: string }>,
-  options: { cidr?: boolean; rejectDefaultRoutes?: boolean; duplicateCode: string },
+  options: { cidr?: boolean; rejectDefaultRoutes?: boolean; minimumPrefix?: number; duplicateCode: string },
 ): string[] | null {
   if (!Array.isArray(value) || value.length < min || value.length > max) {
     addError(errors, field)
@@ -77,6 +77,9 @@ function validateStringArray(
       valid = false
     } else if (options.rejectDefaultRoutes && item.endsWith('/0')) {
       addError(errors, `${field}.${index}`, 'default-route-not-supported')
+      valid = false
+    } else if (options.minimumPrefix !== undefined && Number(item.slice(item.lastIndexOf('/') + 1)) < options.minimumPrefix) {
+      addError(errors, `${field}.${index}`, 'route-too-broad')
       valid = false
     }
   }
@@ -138,6 +141,7 @@ export function validateHostWireGuardProfile(value: unknown): HostWireGuardProfi
     const addresses = validateStringArray(value.addresses, 'addresses', 1, MAX_PROFILE_ADDRESSES, errors, {
       cidr: true,
       rejectDefaultRoutes: true,
+      minimumPrefix: 6,
       duplicateCode: 'duplicate-interface-address',
     })
 
@@ -150,6 +154,7 @@ export function validateHostWireGuardProfile(value: unknown): HostWireGuardProfi
     const allowedIps = validateStringArray(value.allowedIps, 'allowedIps', 1, MAX_ALLOWED_IPS, errors, {
       cidr: true,
       rejectDefaultRoutes: true,
+      minimumPrefix: 6,
       duplicateCode: 'duplicate-allowed-ip',
     })
 
