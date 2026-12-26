@@ -25,6 +25,42 @@ function fakeBus(options: { manager?: Record<string, unknown>; paths?: string[];
 }
 
 describe('NetworkManagerReader', () => {
+
+  it('reports only an aggregate VPN tunnel state and never reads profile secrets', async () => {
+    const activePath = '/org/freedesktop/NetworkManager/ActiveConnection/1'
+    const reads: string[] = []
+    const bus = {
+      connection: { on: vi.fn() },
+      getInterface: vi.fn(async (_service: string, objectPath: string, iface: string) => {
+        if (objectPath === '/org/freedesktop/NetworkManager' && iface === 'org.freedesktop.NetworkManager') {
+          return { $readProp: async (name: string) => { reads.push(name); return name === 'ActiveConnections' ? [activePath] : undefined } }
+        }
+        if (objectPath === activePath && iface === 'org.freedesktop.NetworkManager.Connection.Active') {
+          return { $readProp: async (name: string) => { reads.push(name); return name === 'Vpn' ? true : name === 'State' ? 2 : undefined } }
+        }
+        throw new Error('unexpected D-Bus object')
+      }),
+      close: vi.fn(async () => undefined),
+    }
+    const result = await new NetworkManagerReader(() => bus as unknown as ReadOnlyBus, 'linux', () => new Date('2026-01-01T00:00:00Z')).readVpnStatus()
+    expect(result).toEqual({ apiVersion: 1, observedAt: '2026-01-01T00:00:00.000Z', state: 'connected', activeTunnels: 1 })
+    expect(reads).toEqual(['ActiveConnections', 'Vpn', 'State'])
+    expect(reads).not.toContain('Connection')
+    expect(JSON.stringify(result)).not.toMatch(/secret|private|profile|credential/i)
+    expect(bus.close).toHaveBeenCalledOnce()
+  })
+
+  it('reports disconnected when NetworkManager has no active VPN tunnel', async () => {
+    const bus = {
+      connection: { on: vi.fn() },
+      getInterface: vi.fn(async () => ({ $readProp: async () => [] })),
+      close: vi.fn(async () => undefined),
+    }
+    const result = await new NetworkManagerReader(() => bus as unknown as ReadOnlyBus, 'linux').readVpnStatus()
+    expect(result).toMatchObject({ state: 'disconnected', activeTunnels: 0 })
+    expect(bus.close).toHaveBeenCalledOnce()
+  })
+
   it('reports a sanitized read-only snapshot and valid IP addresses', async () => {
     const { bus, propertyReads, methods } = fakeBus({
       paths: ['/org/freedesktop/NetworkManager/Devices/1'],
