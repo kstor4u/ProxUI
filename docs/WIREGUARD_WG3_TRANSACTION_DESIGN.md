@@ -72,7 +72,7 @@ Failure transitions:
 1. D-Bus adapter uses a fixed allowlist of interfaces, methods, property names and setting keys; no shell, subprocess or arbitrary method dispatch.
 2. The private key exists only in the credential store, a short-lived mutable buffer, the D-Bus call payload and NetworkManager memory. Redaction tests cover every error/log/audit path.
 3. AddConnection2 is always called with exactly in-memory + block-autoconnect flags; tests reject to-disk and unknown flags.
-4. No default route, DNS takeover, route overlap with the management path, or automatic activation is possible.
+4. Preflight rejects default/overbroad routes and AllowedIPs overlaps with the supplied management-path and endpoint routes. Live route collection must be completed before mutation is enabled; DNS takeover and automatic activation remain disabled.
 5. Checkpoint timeout is non-zero and bounded; empty device list and DESTROY_ALL are rejected.
 6. Simulate process crash, NetworkManager restart, host reboot, lost D-Bus connection, timeout, rollback failure, duplicate confirmation and concurrent transactions.
 7. Verify on supported NetworkManager versions that the private key never appears in `/etc/NetworkManager/system-connections`, `/run/NetworkManager`, logs, support bundles or application backups.
@@ -88,4 +88,4 @@ Failure transitions:
 
 ## Current boundary
 
-The pure transaction state machine and secret-free durable journal are implemented. The NetworkManager D-Bus adapter and mutation workflow are still not enabled: no WireGuard profile is created, no NetworkManager write method is called, no route or DNS setting is changed, and no tunnel is activated.
+The pure transaction state machine, secret-free durable journal, and route-overlap preflight helper are implemented. The management-path preflight helper `validateHostWireGuardProfileWithManagementRoutes` requires a non-empty, valid protected-route context before accepting a candidate for use; the base WG-1 syntax validator remains separate. Live NetworkManager route collection and the D-Bus mutation adapter are still not enabled: no WireGuard profile is created, no NetworkManager write method is called, no route or DNS setting is changed, and no tunnel is activated.

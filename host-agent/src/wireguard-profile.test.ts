@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { validateHostWireGuardProfile } from './wireguard-profile.js'
+import { validateHostWireGuardProfile, validateHostWireGuardProfileWithManagementRoutes } from './wireguard-profile.js'
 
 const publicKey = Buffer.alloc(32, 7).toString('base64')
 const validProfile = {
@@ -56,6 +56,43 @@ describe('host-agent WireGuard profile validation', () => {
     const secretFieldName = 'never-echo-this-as-a-field-name'
     const fieldNameResult = validateHostWireGuardProfile({ ...validProfile, [secretFieldName]: 'value' })
     expect(JSON.stringify(fieldNameResult)).not.toContain(secretFieldName)
+  })
+
+  it('rejects AllowedIPs that overlap a protected management or endpoint route', () => {
+    const candidate = { ...validProfile, allowedIps: ['192.168.1.0/24'] }
+    const result = validateHostWireGuardProfileWithManagementRoutes(candidate, ['192.168.1.4/32'])
+    expect(result).toEqual({
+      success: false,
+      errors: [{ field: 'allowedIps.0', code: 'management-route-overlap' }],
+    })
+    expect(JSON.stringify(result)).not.toContain('192.168.1')
+  })
+
+  it('protects the resolved WireGuard endpoint route from being captured by AllowedIPs', () => {
+    const candidate = { ...validProfile, allowedIps: ['85.69.95.0/24'] }
+    expect(validateHostWireGuardProfileWithManagementRoutes(candidate, ['85.69.95.35/32'])).toEqual({
+      success: false,
+      errors: [{ field: 'allowedIps.0', code: 'management-route-overlap' }],
+    })
+  })
+
+  it('accepts a profile when protected management routes are disjoint', () => {
+    const result = validateHostWireGuardProfileWithManagementRoutes(
+      validProfile,
+      ['192.168.1.0/24', '85.69.95.35/32', 'fd00:99::/48'],
+    )
+    expect(result).toEqual({ success: true, data: validProfile })
+  })
+
+  it('fails closed when the management-route context is missing or malformed', () => {
+    expect(validateHostWireGuardProfileWithManagementRoutes(validProfile, [])).toEqual({
+      success: false,
+      errors: [{ field: 'managementPath', code: 'management-route-unavailable' }],
+    })
+    expect(validateHostWireGuardProfileWithManagementRoutes(validProfile, ['invalid/24'])).toEqual({
+      success: false,
+      errors: [{ field: 'managementPath', code: 'management-route-unavailable' }],
+    })
   })
 
   it('rejects malformed inputs and hostile getters without throwing', () => {
