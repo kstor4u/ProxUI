@@ -38,8 +38,8 @@ describe('WireGuard transaction state machine', () => {
   it('allows the valid activation, confirmation and commit sequence', () => {
     const checkpointed = createTransaction()
     const activating = transitionWireGuardTransaction(checkpointed, 'activating', 11_000)
-    const awaiting = transitionWireGuardTransaction(activating, 'awaiting_confirmation', 12_000)
-    const committed = transitionWireGuardTransaction(awaiting, 'committed', 13_000)
+    const awaiting = transitionWireGuardTransaction(activating, 'awaiting_confirmation', 12_000, { postconditionsVerified: true })
+    const committed = transitionWireGuardTransaction(awaiting, 'committed', 13_000, { confirmationReceived: true, postconditionsVerified: true })
 
     expect(committed.state).toBe('committed')
     expect(hasActiveWireGuardTransaction(committed)).toBe(false)
@@ -48,18 +48,18 @@ describe('WireGuard transaction state machine', () => {
   it('allows rollback from every non-terminal pre-commit state', () => {
     const checkpointed = createTransaction()
     const rollingBack = transitionWireGuardTransaction(checkpointed, 'rolling_back', 11_000)
-    const rolledBack = transitionWireGuardTransaction(rollingBack, 'rolled_back', 12_000)
+    const rolledBack = transitionWireGuardTransaction(rollingBack, 'rolled_back', 12_000, { rollbackVerified: true })
     expect(rolledBack.state).toBe('rolled_back')
     expect(hasActiveWireGuardTransaction(rolledBack)).toBe(false)
   })
 
   it('rejects invalid transitions and never permits committing an unknown transaction', () => {
     const transaction = createTransaction()
-    expect(() => transitionWireGuardTransaction(transaction, 'committed', 11_000)).toThrow(
+    expect(() => transitionWireGuardTransaction(transaction, 'committed', 11_000, { confirmationReceived: true, postconditionsVerified: true })).toThrow(
       'invalid-wireguard-transaction-transition',
     )
     const unknown = transitionWireGuardTransaction(transaction, 'unknown', 11_000)
-    expect(() => transitionWireGuardTransaction(unknown, 'committed', 12_000)).toThrow(
+    expect(() => transitionWireGuardTransaction(unknown, 'committed', 12_000, { confirmationReceived: true, postconditionsVerified: true })).toThrow(
       'invalid-wireguard-transaction-transition',
     )
   })
