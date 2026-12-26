@@ -175,7 +175,7 @@ export class WireGuardCredentialStore {
       assertDirectory(await directoryHandle.stat(), owner.uid, owner.gid)
 
       const credentialPath = join(credentialDirectory, `wg-${identityId}.key`)
-      fileHandle = await open(credentialPath, constants.O_RDONLY | constants.O_NOFOLLOW)
+      fileHandle = await open(credentialPath, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
       const fileStat = await fileHandle.stat()
       assertCredentialFile(fileStat, owner.uid, owner.gid)
       if (fileStat.size !== PRIVATE_KEY_BYTES) throw new Error('invalid-credential-size')
