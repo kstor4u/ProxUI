@@ -8,6 +8,10 @@ const IP4_IFACE = 'org.freedesktop.NetworkManager.IP4Config'
 const IP6_IFACE = 'org.freedesktop.NetworkManager.IP6Config'
 const MAX_SNAPSHOT_BYTES = 48 * 1024
 const MAX_READ_DURATION_MS = 5_000
+const WIFI_SCAN_COOLDOWN_MS = 30_000
+const WIFI_SCAN_TIMEOUT_MS = 12_000
+const WIFI_ACCESS_POINT_IFACE = 'org.freedesktop.NetworkManager.AccessPoint'
+const WIFI_DEVICE_IFACE = 'org.freedesktop.NetworkManager.Device.Wireless'
 
 export type HostNetworkState = 'unknown' | 'asleep' | 'disconnected' | 'connecting' | 'connected-local' | 'connected-site' | 'connected-global'
 export type HostConnectivity = 'unknown' | 'none' | 'portal' | 'limited' | 'full'
@@ -20,6 +24,19 @@ export interface HostNetworkInterface {
   addresses: string[]
 }
 
+export interface HostWifiAccessPoint {
+  ssid: string
+  bssid: string
+  strength: number
+  frequency: number
+  security: 'open' | 'secured'
+}
+export interface HostWifiScan {
+  apiVersion: 1
+  interface: string
+  observedAt: string
+  accessPoints: HostWifiAccessPoint[]
+}
 export interface HostNetworkStatus {
   apiVersion: 1
   available: boolean
@@ -32,6 +49,10 @@ export interface HostNetworkStatus {
 
 interface NetworkManagerRoot extends DBusInterface {
   GetDevices(): Promise<string[]>
+}
+interface WirelessDevice extends DBusInterface {
+  RequestScan(options: Record<string, unknown>): Promise<void>
+  GetAllAccessPoints(): Promise<string[]>
 }
 
 interface ReadableProperties {
@@ -127,12 +148,103 @@ async function readAddresses(bus: ReadOnlyBus, ipv4Path: unknown, ipv6Path: unkn
 }
 
 export class NetworkManagerReader {
+  private readonly wifiScanStartedAt = new Map<string, number>()
+  private readonly wifiScansInFlight = new Map<string, Promise<HostWifiScan>>()
+
   constructor(
     private readonly busFactory: BusFactory = createSystemBus,
     private readonly platform: NodeJS.Platform = process.platform,
     private readonly now: () => Date = () => new Date(),
     private readonly readTimeoutMs = MAX_READ_DURATION_MS,
   ) {}
+
+  async scanWifi(interfaceName: string): Promise<HostWifiScan> {
+    if (this.platform !== 'linux') throw new Error('unsupported-platform')
+    if (!interfaceNamePattern.test(interfaceName) || interfaceName.length > 15) throw new Error('invalid-interface')
+    const existing = this.wifiScansInFlight.get(interfaceName)
+    if (existing) return existing
+    const now = this.now().getTime()
+    const previous = this.wifiScanStartedAt.get(interfaceName)
+    if (previous !== undefined && now - previous < WIFI_SCAN_COOLDOWN_MS) throw new Error('scan-rate-limited')
+    for (const [name, startedAt] of this.wifiScanStartedAt) {
+      if (now - startedAt >= WIFI_SCAN_COOLDOWN_MS) this.wifiScanStartedAt.delete(name)
+    }
+    if (this.wifiScanStartedAt.size >= 128) throw new Error('scan-capacity-reached')
+    this.wifiScanStartedAt.set(interfaceName, now)
+    const scan = this.performWifiScan(interfaceName)
+    this.wifiScansInFlight.set(interfaceName, scan)
+    try { return await scan } finally { this.wifiScansInFlight.delete(interfaceName) }
+  }
+
+  private async performWifiScan(interfaceName: string): Promise<HostWifiScan> {
+    const bus = this.busFactory()
+    bus.connection.on('error', () => undefined)
+    let timer: NodeJS.Timeout | undefined
+    let closed = false
+    const close = async () => {
+      if (closed) return
+      closed = true
+      try { await bus.close() } catch { /* D-Bus teardown is best effort. */ }
+    }
+    try {
+      const manager = await bus.getInterface<NetworkManagerRoot & ReadableProperties>(SERVICE, ROOT_PATH, SERVICE)
+      const paths = await manager.GetDevices()
+      if (!Array.isArray(paths) || paths.length > 128) throw new Error('invalid-device-list')
+      let wirelessPath: string | null = null
+      for (const path of paths) {
+        if (!objectPath(path) || path === '/') continue
+        const device = await bus.getInterface<ReadableProperties>(SERVICE, path, DEVICE_IFACE)
+        const [name, type] = await Promise.all([device.$readProp('Interface'), device.$readProp('DeviceType')])
+        if (name === interfaceName && type === 2) { wirelessPath = path; break }
+      }
+      if (!wirelessPath) throw new Error('wifi-interface-not-found')
+      const wireless = await bus.getInterface<WirelessDevice & ReadableProperties>(SERVICE, wirelessPath, WIFI_DEVICE_IFACE)
+      const before = Number(dbus.toPlain(await wireless.$readProp('LastScan')))
+      await wireless.RequestScan({})
+      const deadline = Date.now() + WIFI_SCAN_TIMEOUT_MS
+      let completed = false
+      while (Date.now() < deadline) {
+        await new Promise<void>((resolve) => { timer = setTimeout(resolve, 250) })
+        const lastScan = Number(dbus.toPlain(await wireless.$readProp('LastScan')))
+        if (Number.isFinite(lastScan) && lastScan > before) { completed = true; break }
+      }
+      if (!completed) throw new Error('wifi-scan-timeout')
+      const apPaths = await wireless.GetAllAccessPoints()
+      if (!Array.isArray(apPaths) || apPaths.length > 256) throw new Error('invalid-access-point-list')
+      const accessPoints: HostWifiAccessPoint[] = []
+      for (const path of apPaths) {
+        if (!objectPath(path) || path === '/') continue
+        try {
+          const point = await bus.getInterface<ReadableProperties>(SERVICE, path, WIFI_ACCESS_POINT_IFACE)
+          const [ssidValue, bssidValue, strengthValue, frequencyValue, flagsValue, wpaValue, rsnValue] = await Promise.all([
+            point.$readProp('Ssid'), point.$readProp('HwAddress'), point.$readProp('Strength'),
+            point.$readProp('Frequency'), point.$readProp('Flags'), point.$readProp('WpaFlags'), point.$readProp('RsnFlags'),
+          ])
+          const ssidBytes = dbus.toPlain<unknown>(ssidValue)
+          const ssid = Buffer.isBuffer(ssidBytes) || ssidBytes instanceof Uint8Array
+            ? Buffer.from(ssidBytes).toString('utf8').replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 32)
+            : ''
+          const bssid = safeText(bssidValue, 17)
+          const strength = Number(dbus.toPlain(strengthValue))
+          const frequency = Number(dbus.toPlain(frequencyValue))
+          const flags = [flagsValue, wpaValue, rsnValue].map((value) => Number(dbus.toPlain(value)))
+          if (!bssid || !/^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$/.test(bssid)
+            || !Number.isInteger(strength) || strength < 0 || strength > 100
+            || !Number.isInteger(frequency) || frequency < 2_000 || frequency > 70_000
+            || flags.some((value) => !Number.isSafeInteger(value) || value < 0)) continue
+          accessPoints.push({
+            ssid: ssid || '(réseau masqué)', bssid: bssid.toUpperCase(), strength, frequency,
+            security: flags.some((value) => value !== 0) ? 'secured' : 'open',
+          })
+        } catch { /* Ignore malformed or stale access points; never expose raw D-Bus properties. */ }
+      }
+      accessPoints.sort((a, b) => b.strength - a.strength || a.ssid.localeCompare(b.ssid))
+      return { apiVersion: 1, interface: interfaceName, observedAt: this.now().toISOString(), accessPoints: accessPoints.slice(0, 64) }
+    } finally {
+      if (timer) clearTimeout(timer)
+      await close()
+    }
+  }
 
   async readStatus(): Promise<HostNetworkStatus> {
     const observedAt = this.now().toISOString()

@@ -11,7 +11,7 @@ La conception détaillée et ses contraintes d'architecture sont maintenues dans
 | Domaine | V0.5 | Non livré / gate |
 | --- | --- | --- |
 | État réseau hôte | Lecture NetworkManager, interfaces, adresses et connectivité | Aucun changement de profil, d'adresse ou de route |
-| Wi-Fi | Détection du type d'interface et état réseau | Scan, ajout de profil, connexion/déconnexion et stockage de secrets non implémentés |
+| Wi-Fi | Détection des interfaces ; code de scan ponctuel en lecture seule (SSID, BSSID, puissance, fréquence, sécurité), protégé par cooldown et désactivé par défaut | Activation du scan après validation VM et autorisation explicite ; ajout de profil, connexion/déconnexion et stockage de secrets non implémentés |
 | Portail captif | Détection de l'état portail/captive portal lorsque NetworkManager le signale | Aucun contournement, aucune acceptation automatique ; navigateur isolé non implémenté |
 | WireGuard | Architecture décrite, clés privées conservées côté hôte | Création de tunnel, activation, routage et kill switch non implémentés |
 | OpenVPN | Option documentée pour une étude ultérieure | Pas un prérequis V0.5, aucun moteur ni import de profil |
@@ -30,4 +30,4 @@ La conception détaillée et ses contraintes d'architecture sont maintenues dans
 
 ## État
 
-La V0.5 ne prétend pas livrer la gestion Wi-Fi/VPN/portail captif en écriture. Elle livre un état sûr et observable, le périmètre de conception et les gates d'implémentation. Le runbook de validation VM reste à exécuter par un opérateur ayant accès à un environnement jetable.
+La V0.5 livre le diagnostic réseau en lecture seule et le code du scan Wi-Fi ponctuel, mais le scan reste désactivé par défaut dans l'agent systemd. Son activation attend la validation sur VM jetable et une autorisation explicite de l'opérateur. Lorsqu'il est activé, il est limité côté agent à un appel par interface toutes les 30 secondes et côté API à cinq appels par minute et par client. Aucun profil, secret, connexion, route ou configuration VPN n'est modifié ou renvoyé. Le runbook de validation VM reste à exécuter par un opérateur ayant accès à un environnement jetable.

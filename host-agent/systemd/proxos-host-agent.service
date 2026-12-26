@@ -12,6 +12,7 @@ RuntimeDirectoryMode=0750
 UMask=0007
 WorkingDirectory=/opt/proxos/host-agent
 Environment=HOST_AGENT_SOCKET_PATH=/run/proxos-network-agent/agent.sock
+Environment=HOST_AGENT_WIFI_SCAN_ENABLED=false
 ExecStart=/usr/bin/node /opt/proxos/host-agent/dist/index.js
 Restart=on-failure
 RestartSec=3
