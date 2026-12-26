@@ -94,6 +94,26 @@ describe('NetworkManagerReader', () => {
     expect(result).toMatchObject({ state: 'unknown', activeTunnels: 0 })
   })
 
+
+  it.each([
+    [1, 'connecting', 1],
+    [3, 'disconnecting', 0],
+  ] as const)('maps NetworkManager VPN state %i to %s', async (connectionState, expectedState, expectedCount) => {
+    const activePath = '/org/freedesktop/NetworkManager/ActiveConnection/2'
+    const bus = {
+      connection: { on: vi.fn() },
+      getInterface: vi.fn(async (_service: string, objectPath: string) => {
+        if (objectPath === '/org/freedesktop/NetworkManager') {
+          return { $readProp: async () => [activePath] }
+        }
+        return { $readProp: async (name: string) => name === 'Vpn' ? true : connectionState }
+      }),
+      close: vi.fn(async () => undefined),
+    }
+    const result = await new NetworkManagerReader(() => bus as unknown as ReadOnlyBus, 'linux').readVpnStatus()
+    expect(result).toMatchObject({ state: expectedState, activeTunnels: expectedCount })
+  })
+
   it('reports disconnected when NetworkManager has no active VPN tunnel', async () => {
     const bus = {
       connection: { on: vi.fn() },
