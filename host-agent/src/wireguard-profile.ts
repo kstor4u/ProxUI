@@ -1,4 +1,6 @@
 import { isIP } from 'node:net'
+import { lookup as dnsLookup } from 'node:dns/promises'
+import type { ProtectedRouteSnapshot } from './network-manager-routes.js'
 import { findWireGuardManagementRouteConflicts } from './wireguard-route-safety.js'
 
 const MAX_PROFILE_ADDRESSES = 8
@@ -207,5 +209,58 @@ export function validateHostWireGuardProfile(value: unknown): HostWireGuardProfi
   } catch {
     // Malformed objects and hostile getters must never escape or echo supplied values.
     return { success: false, errors: [{ field: 'profile', code: 'invalid-value' }] }
+  }
+}
+
+
+export interface ProtectedRouteReader {
+  readProtectedRoutes(): Promise<ProtectedRouteSnapshot>
+}
+
+export type WireGuardEndpointLookup = (hostname: string) => Promise<Array<{ address: string; family: number }>>
+
+/**
+ * Live preflight: obtain a complete NetworkManager snapshot, resolve every
+ * endpoint address and protect each endpoint host route before checking peer
+ * AllowedIPs. The DNS result is intentionally not cached; activation must
+ * repeat this check immediately before staging.
+ */
+export async function validateHostWireGuardProfileWithLiveManagementRoutes(
+  value: unknown,
+  routeReader: ProtectedRouteReader,
+  resolveEndpoint: WireGuardEndpointLookup = async hostname => dnsLookup(hostname, { all: true, verbatim: true }),
+): Promise<HostWireGuardProfileValidation> {
+  const validation = validateHostWireGuardProfile(value)
+  if (!validation.success) return validation
+
+  try {
+    const snapshot = await routeReader.readProtectedRoutes()
+    if (!snapshot.available || snapshot.partial || snapshot.protectedRoutes.length < 1
+      || snapshot.protectedRoutes.length > 512) {
+      throw new Error('management-route-unavailable')
+    }
+
+    const endpointHost = validation.data.endpoint.host
+    const resolved = isIP(endpointHost)
+      ? [{ address: endpointHost, family: isIP(endpointHost) }]
+      : await resolveEndpoint(endpointHost)
+    if (!Array.isArray(resolved) || resolved.length < 1 || resolved.length > 16) {
+      throw new Error('endpoint-resolution-unavailable')
+    }
+
+    const endpointRoutes = new Set<string>()
+    for (const entry of resolved) {
+      if (!entry || typeof entry.address !== 'string') throw new Error('invalid-endpoint-resolution')
+      const family = isIP(entry.address)
+      if (family === 4) endpointRoutes.add(`${entry.address}/32`)
+      else if (family === 6) endpointRoutes.add(`${entry.address}/128`)
+      else throw new Error('invalid-endpoint-resolution')
+    }
+    return validateHostWireGuardProfileWithManagementRoutes(
+      value,
+      [...snapshot.protectedRoutes, ...endpointRoutes],
+    )
+  } catch {
+    return { success: false, errors: [{ field: 'managementPath', code: 'management-route-unavailable' }] }
   }
 }
