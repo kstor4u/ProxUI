@@ -62,6 +62,7 @@ describe('WireGuard transaction watchdog', () => {
   it('recovers a transaction created under a different boot ID', async () => {
     const h = harness()
     const rollback = vi.fn(async () => true)
+    h.setNow(500) // CLOCK_MONOTONIC restarts from a lower value after reboot.
     const watchdog = new WireGuardTransactionWatchdog(h.journal, { rollback }, () => '123e4567-e89b-42d3-a456-426614174099', h.now)
     expect((await watchdog.recoverPending()).outcome).toBe('rolled-back')
     expect(rollback).toHaveBeenCalledOnce()
