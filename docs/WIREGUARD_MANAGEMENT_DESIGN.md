@@ -34,7 +34,7 @@ The first implementation tranche is deliberately limited to profile validation a
 ### WG-2 — host-side key generation and protected storage
 
 - Generate keys using a vetted WireGuard implementation available on the supported host; do not implement cryptography.
-- Write credentials atomically beneath a fixed agent-owned directory, with directory mode 0700 and file mode 0600; reject symlinks and unexpected ownership/modes.
+- Write credentials atomically beneath `/var/lib/proxos-network-agent/credentials`, owned by the dedicated unprivileged `proxos-net-agent` service identity, with directory mode 0700 and file mode 0600; reject symlinks and unexpected ownership/modes. Provision the parent with systemd `StateDirectory=proxos-network-agent` and `StateDirectoryMode=0700`; keep `ProtectSystem=strict` and do not run the whole agent as root.
 - Never accept a caller-selected path. Never overwrite an existing identity without a separate explicit rotation workflow.
 - Ensure temporary buffers and files are cleaned up on all error paths; document the limits of zeroization in a garbage-collected runtime.
 - Verify that backups and diagnostics exclude credential contents.
@@ -60,7 +60,7 @@ The first implementation tranche is deliberately limited to profile validation a
 
 - Unit tests use fake D-Bus and filesystem adapters; tests assert no shell process is spawned and no secret appears in logs, errors, receipts, or responses.
 - Integration tests use a disposable Linux VM with a snapshot and console access. Verify apply, confirm, cancel, timeout, service restart, reboot recovery and rollback failure.
-- Verify ownership, modes, symlink rejection, atomic writes, cleanup, and backup exclusion for credential storage.
+- Verify service-account ownership, modes, symlink rejection, atomic writes, cleanup, and backup exclusion for credential storage.
 - Review exact NetworkManager/Polkit permissions for each supported distribution and version.
 - Require an independent security review and explicit operator approval before enabling any write capability by default.
 
