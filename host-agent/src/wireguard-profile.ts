@@ -2,7 +2,6 @@ import { isIP } from 'node:net'
 
 const MAX_PROFILE_ADDRESSES = 8
 const MAX_ALLOWED_IPS = 32
-const DEFAULT_ROUTES = new Set(['0.0.0.0/0', '::/0'])
 const CIDR_PREFIX_PATTERN = /^(0|[1-9][0-9]{0,2})$/
 const INTERFACE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/
 const PUBLIC_KEY_PATTERN = /^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$/
@@ -76,7 +75,7 @@ function validateStringArray(
     if (typeof item !== 'string' || (options.cidr && (item.length > 64 || !isCidr(item)))) {
       addError(errors, `${field}.${index}`)
       valid = false
-    } else if (options.rejectDefaultRoutes && DEFAULT_ROUTES.has(item)) {
+    } else if (options.rejectDefaultRoutes && item.endsWith('/0')) {
       addError(errors, `${field}.${index}`, 'default-route-not-supported')
       valid = false
     }
@@ -138,6 +137,7 @@ export function validateHostWireGuardProfile(value: unknown): HostWireGuardProfi
 
     const addresses = validateStringArray(value.addresses, 'addresses', 1, MAX_PROFILE_ADDRESSES, errors, {
       cidr: true,
+      rejectDefaultRoutes: true,
       duplicateCode: 'duplicate-interface-address',
     })
 
