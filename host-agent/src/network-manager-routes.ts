@@ -65,7 +65,7 @@ export function parseProtectedRouteProperties(
 ): { routes: string[]; partial: boolean } {
   const routes = new Set<string>()
   let partial = false
-  if (!Array.isArray(addressData) || addressData.length > 32) partial = true
+  if (!Array.isArray(addressData) || addressData.length < 1 || addressData.length > 32) partial = true
   else for (const entry of addressData) {
     const item = record(dbus.toPlain(entry))
     const cidr = item ? routeCidr(item.address, item.prefix) : null
