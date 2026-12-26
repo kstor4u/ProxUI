@@ -84,6 +84,7 @@ describe('WireGuardCredentialStore', () => {
     const stateDirectory = join(target, 'state')
     const pair = keyPair(0x43)
     try {
+      await mkdir(target, { mode: 0o700 })
       await mkdir(stateDirectory, { mode: 0o700 })
       await chmod(stateDirectory, 0o700)
       await symlink(target, alias)
