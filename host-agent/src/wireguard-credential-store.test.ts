@@ -1,0 +1,141 @@
+import { mkdtemp, mkdir, readFile, readdir, lstat, chmod, symlink, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { describe, expect, it, vi } from 'vitest'
+import { WireGuardCredentialStore } from './wireguard-credential-store.js'
+
+async function createStateDirectory(): Promise<string> {
+  const path = await mkdtemp(join(tmpdir(), 'proxui-wireguard-store-'))
+  await chmod(path, 0o700)
+  return path
+}
+
+function keyPair(fill: number) {
+  const privateKey = Buffer.alloc(32, fill)
+  privateKey[0] = privateKey[0]! & 248
+  privateKey[31] = (privateKey[31]! & 127) | 64
+  return { privateKey, publicKey: Buffer.alloc(32, fill ^ 0xff) }
+}
+
+describe('WireGuardCredentialStore', () => {
+  it('stores raw private bytes with restrictive ownership and returns only an opaque ID and public key', async () => {
+    const stateDirectory = await createStateDirectory()
+    const pair = keyPair(0x5a)
+    try {
+      const result = await new WireGuardCredentialStore({ stateDirectory }).store(pair)
+      const credentialDirectory = join(stateDirectory, 'credentials')
+      const filename = `wg-${result.identityId}.key`
+      const filePath = join(credentialDirectory, filename)
+      const stat = await lstat(filePath)
+      const files = await readdir(credentialDirectory)
+
+      expect(result).toEqual({ identityId: expect.any(String), publicKey: pair.publicKey.toString('base64') })
+      expect(Object.keys(result).sort()).toEqual(['identityId', 'publicKey'])
+      expect(stat.mode & 0o777).toBe(0o600)
+      expect(await readFile(filePath)).toEqual(Buffer.alloc(32, 0x5a).map((value, index) => {
+        if (index === 0) return value & 248
+        if (index === 31) return (value & 127) | 64
+        return value
+      }))
+      expect(files).toEqual([filename])
+      expect(pair.privateKey).toEqual(Buffer.alloc(32))
+    } finally {
+      await rm(stateDirectory, { recursive: true, force: true })
+    }
+  })
+
+  it('creates the credentials directory with mode 0700', async () => {
+    const stateDirectory = await createStateDirectory()
+    const pair = keyPair(0x33)
+    try {
+      await new WireGuardCredentialStore({ stateDirectory }).store(pair)
+      const stat = await lstat(join(stateDirectory, 'credentials'))
+      expect(stat.mode & 0o777).toBe(0o700)
+    } finally {
+      await rm(stateDirectory, { recursive: true, force: true })
+    }
+  })
+
+  it('rejects a symlinked credentials directory without writing outside the state directory', async () => {
+    const stateDirectory = await createStateDirectory()
+    const outside = await mkdtemp(join(tmpdir(), 'proxui-wireguard-outside-'))
+    const pair = keyPair(0x44)
+    try {
+      await symlink(outside, join(stateDirectory, 'credentials'))
+      await expect(new WireGuardCredentialStore({ stateDirectory }).store(pair)).rejects.toThrow(
+        'wireguard-credential-store-failed',
+      )
+      expect(await readdir(outside)).toEqual([])
+      expect(pair.privateKey).toEqual(Buffer.alloc(32))
+    } finally {
+      await rm(stateDirectory, { recursive: true, force: true })
+      await rm(outside, { recursive: true, force: true })
+    }
+  })
+
+  it('rejects a state directory with permissive permissions', async () => {
+    const stateDirectory = await createStateDirectory()
+    const pair = keyPair(0x45)
+    try {
+      await chmod(stateDirectory, 0o755)
+      await expect(new WireGuardCredentialStore({ stateDirectory }).store(pair)).rejects.toThrow(
+        'wireguard-credential-store-failed',
+      )
+      expect(pair.privateKey).toEqual(Buffer.alloc(32))
+    } finally {
+      await chmod(stateDirectory, 0o700)
+      await rm(stateDirectory, { recursive: true, force: true })
+    }
+  })
+
+  it('rejects an unclamped private key and clears it', async () => {
+    const stateDirectory = await createStateDirectory()
+    const pair = keyPair(0x46)
+    pair.privateKey[0] = 0xff
+    try {
+      await expect(new WireGuardCredentialStore({ stateDirectory }).store(pair)).rejects.toThrow(
+        'wireguard-credential-store-failed',
+      )
+      expect(pair.privateKey).toEqual(Buffer.alloc(32))
+    } finally {
+      await rm(stateDirectory, { recursive: true, force: true })
+    }
+  })
+
+  it('never overwrites an existing identity when the generated ID collides', async () => {
+    const stateDirectory = await createStateDirectory()
+    const createIdentityId = vi.fn(() => '123e4567-e89b-42d3-a456-426614174000')
+    const store = new WireGuardCredentialStore({ stateDirectory, identityId: createIdentityId })
+    const first = keyPair(0x51)
+    const second = keyPair(0x62)
+    try {
+      const result = await store.store(first)
+      await expect(store.store(second)).rejects.toThrow('wireguard-credential-store-failed')
+      const saved = await readFile(join(stateDirectory, 'credentials', `wg-${result.identityId}.key`))
+      expect(saved).toEqual(Buffer.alloc(32, 0x51).map((value, index) => {
+        if (index === 0) return value & 248
+        if (index === 31) return (value & 127) | 64
+        return value
+      }))
+      expect(second.privateKey).toEqual(Buffer.alloc(32))
+      expect((await readdir(join(stateDirectory, 'credentials'))).filter(name => name.startsWith('.tmp-'))).toEqual([])
+    } finally {
+      await rm(stateDirectory, { recursive: true, force: true })
+    }
+  })
+
+  it('rejects a symlinked state directory', async () => {
+    const stateDirectory = await createStateDirectory()
+    const symlinkPath = join(stateDirectory, 'state-link')
+    const pair = keyPair(0x71)
+    try {
+      await symlink(stateDirectory, symlinkPath)
+      await expect(new WireGuardCredentialStore({ stateDirectory: symlinkPath }).store(pair)).rejects.toThrow(
+        'wireguard-credential-store-failed',
+      )
+      expect(pair.privateKey).toEqual(Buffer.alloc(32))
+    } finally {
+      await rm(stateDirectory, { recursive: true, force: true })
+    }
+  })
+})
