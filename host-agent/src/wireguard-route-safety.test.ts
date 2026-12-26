@@ -26,7 +26,7 @@ describe('WireGuard management route conflict guard', () => {
   it('detects IPv6 overlap including compressed and expanded forms', () => {
     expect(findWireGuardManagementRouteConflicts(
       ['fd00:8::/48'],
-      ['fd00:8:1::10/128'],
+      ['fd00:0008:0000:0001:0000:0000:0000:0010/128'],
     )).toEqual([{ allowedIpIndex: 0, protectedRouteIndex: 0 }])
   })
 
