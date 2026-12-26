@@ -31,7 +31,7 @@ export interface CreateWireGuardTransactionInput {
   timeoutMs?: number
 }
 
-export type WireGuardRecoveryReason = 'boot-changed' | 'deadline-expired' | 'pending-confirmation' | 'rollback-in-progress'
+export type WireGuardRecoveryReason = 'boot-changed' | 'deadline-expired' | 'pending-confirmation' | 'pending-transaction' | 'rollback-in-progress'
 
 const DEFAULT_TIMEOUT_MS = 120_000
 const MIN_TIMEOUT_MS = 30_000
@@ -66,6 +66,7 @@ function assertTransaction(transaction: WireGuardTransaction): void {
     || !UUID_PATTERN.test(transaction.transactionId)
     || !UUID_PATTERN.test(transaction.profileUuid)
     || !INTERFACE_PATTERN.test(transaction.interfaceName)
+    || transaction.interfaceName === '.' || transaction.interfaceName === '..'
     || !CHECKPOINT_PATH_PATTERN.test(transaction.checkpointPath)
     || !BOOT_ID_PATTERN.test(transaction.bootId)
     || !Array.isArray(transaction.devicePaths)
@@ -149,7 +150,7 @@ export function transitionWireGuardTransaction(
   nowMonotonicMs: number,
 ): WireGuardTransaction {
   assertTransaction(transaction)
-  if (!isSafeInteger(nowMonotonicMs)
+  if (!isSafeInteger(nowMonotonicMs) || nowMonotonicMs < transaction.createdAtMonotonicMs
     || !ALLOWED_TRANSITIONS[transaction.state].includes(nextState)
     || (nowMonotonicMs >= transaction.deadlineMonotonicMs
       && !['rolling_back', 'rolled_back', 'unknown'].includes(nextState))) {
@@ -181,7 +182,7 @@ export function getWireGuardRecoveryReason(
   if (isWireGuardTransactionExpired(transaction, nowMonotonicMs)) return 'deadline-expired'
   if (transaction.state === 'awaiting_confirmation') return 'pending-confirmation'
   if (transaction.state === 'rolling_back') return 'rollback-in-progress'
-  return null
+  return 'pending-transaction'
 }
 
 export function hasActiveWireGuardTransaction(transaction: WireGuardTransaction | null): boolean {
