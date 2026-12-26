@@ -17,6 +17,7 @@ export function handleAgentRequest(
   response: AgentResponse,
   reader: Pick<NetworkManagerReader, 'readStatus'> & Partial<Pick<NetworkManagerReader, 'scanWifi' | 'readVpnStatus'>>,
   wifiScanEnabled = false,
+  routeReader = new NetworkManagerRouteReader(),
 ): void {
   response.setHeader('Cache-Control', 'no-store')
   response.setHeader('Content-Type', 'application/json; charset=utf-8')
