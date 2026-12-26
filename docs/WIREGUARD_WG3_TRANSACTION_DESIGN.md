@@ -12,7 +12,7 @@ Use only the documented NetworkManager D-Bus API, after checking the runtime ver
 - Require NetworkManager >= 1.20 and verify the method signature at runtime.
 - Flags: `0x2 (in-memory)` plus `0x20 (block-autoconnect)`, combined as `0x22`.
 - Never set `0x1 (to-disk)`; the profile and private key must not be persisted by NetworkManager.
-- Stage the profile first, then activate it through the separate `ActivateConnection` method. Do not combine creation and activation in one call.
+- Do not stage the profile until the rollback checkpoint and durable transaction journal are in place. Then stage it with `AddConnection2` and activate it through the separate `ActivateConnection` method. Do not combine creation and activation in one call.
 - Set `connection.autoconnect=false`; the block-autoconnect flag is an additional guard.
 - Keep the private key in the dedicated host-agent credential store as the source of truth. The key may be supplied transiently to NetworkManager in a D-Bus message and held in NetworkManager memory while the profile is active. It must not be written to a keyfile, application database, log, receipt, task record, or telemetry.
 - The agent must rehydrate an in-memory profile from the protected credential store after a NetworkManager restart only after startup reconciliation confirms no pending rollback transaction.
@@ -37,11 +37,12 @@ Before any activation:
 2. Resolve the exact NetworkManager device object path(s) involved. Never pass an empty device list to `CheckpointCreate`; an empty list means all devices.
 3. Create a NetworkManager checkpoint with a non-zero rollback timeout (initial candidate: 120 seconds).
 4. Use only the narrow rollback flags `DELETE_NEW_CONNECTIONS (0x02)` and `DISCONNECT_NEW_DEVICES (0x04)` where supported. Do not use `DESTROY_ALL (0x01)`, which destroys existing checkpoints.
-5. Persist a transaction journal entry before activating the candidate. It contains only transaction ID, profile UUID, device object paths, checkpoint object path, creation time, deadline, and state. It contains no private key, PSK, endpoint credential or other secret.
-6. Activate the already-staged in-memory profile.
-7. Verify the expected tunnel state and management-path reachability through independent observations.
-8. Require a second, explicit confirmation from a recently authenticated administrator before the deadline. The confirmation must be bound to the transaction, account, session and CSRF protection.
-9. On confirmation, mark the transaction committed durably, then destroy the checkpoint. If confirmation is absent or any verification fails, invoke checkpoint rollback and verify that the management path is restored.
+5. Persist a transaction journal entry before staging or activating the candidate. It contains only transaction ID, profile UUID, device object paths, checkpoint object path, creation time, deadline, and state. It contains no private key, PSK, endpoint credential or other secret.
+6. Stage the new in-memory profile with `AddConnection2` flags `0x22` (in-memory + block-autoconnect), so rollback's `DELETE_NEW_CONNECTIONS` flag can remove it.
+7. Activate the staged profile with the separate `ActivateConnection` call.
+8. Verify the expected tunnel state and management-path reachability through independent observations.
+9. Require a second, explicit confirmation from a recently authenticated administrator before the deadline. The confirmation must be bound to the transaction, account, session and CSRF protection.
+10. On confirmation, mark the transaction committed durably, then destroy the checkpoint. If confirmation is absent or any verification fails, invoke checkpoint rollback and verify that the management path is restored.
 
 NetworkManager checkpoints provide an automatic rollback timeout and explicit rollback/destroy methods. They are the primary watchdog if the agent process exits while NetworkManager remains running. Checkpoints are NetworkManager runtime state, not the durable transaction journal; do not assume the checkpoint object survives a NetworkManager restart or reboot.
 
@@ -60,7 +61,7 @@ NetworkManager checkpoints provide an automatic rollback timeout and explicit ro
 
 Failure transitions:
 
-- Any error before activation: discard the staged in-memory profile and close the transaction.
+- Any error before activation: remove any staged in-memory profile, destroy the checkpoint only after verifying no network state changed, and close the transaction.
 - Activation failure or failed reachability probe: `rolling_back → rolled_back`.
 - Deadline reached without confirmation: automatic checkpoint rollback, then `rolled_back`.
 - Agent restart with pending journal: reconcile/rollback before accepting writes.
