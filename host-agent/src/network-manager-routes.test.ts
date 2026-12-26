@@ -99,7 +99,7 @@ describe('NetworkManager protected route discovery', () => {
     expect(stalledBus.close).toHaveBeenCalledOnce()
   })
 
-  it('does not open D-Bus on unsupported platforms', async () => {
+  it('returns an unavailable snapshot when the D-Bus client cannot be created', async () => {\n    const result = await new NetworkManagerRouteReader(() => { throw new Error('D-Bus unavailable') }).readProtectedRoutes()\n    expect(result).toMatchObject({ available: false, partial: false, protectedRoutes: [] })\n  })\n\n  it('does not open D-Bus on unsupported platforms', async () => {
     const factory = vi.fn()
     const result = await new NetworkManagerRouteReader(factory, 'win32').readProtectedRoutes()
     expect(result).toMatchObject({ available: false, protectedRoutes: [] })
