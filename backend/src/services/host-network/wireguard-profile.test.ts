@@ -24,6 +24,7 @@ describe('WireGuard profile validation (no side effects)', () => {
     { ...validProfile, interfaceName: '..' },
     { ...validProfile, addresses: ['10.8.0.2/33'] },
     { ...validProfile, addresses: ['not-an-address/24'] },
+    { ...validProfile, addresses: ['10.8.0.2/32', '10.8.0.2/32'] },
     { ...validProfile, peerPublicKey: 'not-a-key' },
     { ...validProfile, peerPublicKey: Buffer.alloc(32).toString('base64') },
     { ...validProfile, endpoint: { host: 'https://vpn.example.net/path', port: 51820 } },
