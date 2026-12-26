@@ -1,4 +1,5 @@
 import { isIP } from 'node:net'
+import { findWireGuardManagementRouteConflicts } from './wireguard-route-safety.js'
 
 const MAX_PROFILE_ADDRESSES = 8
 const MAX_ALLOWED_IPS = 32
@@ -114,6 +115,31 @@ function validateEndpoint(value: unknown, errors: Array<{ field: string; code: s
     valid = false
   }
   return valid ? { host: host as string, port: port as number } : null
+}
+
+/**
+ * Applies the WG-1 allowlist and then checks peer routes against the live
+ * management subnet, gateway/host routes and WireGuard endpoint routes.
+ * Missing or malformed protection context fails closed.
+ */
+export function validateHostWireGuardProfileWithManagementRoutes(
+  value: unknown,
+  protectedRoutes: readonly string[],
+): HostWireGuardProfileValidation {
+  const validation = validateHostWireGuardProfile(value)
+  if (!validation.success) return validation
+
+  try {
+    const conflicts = findWireGuardManagementRouteConflicts(validation.data.allowedIps, protectedRoutes)
+    const indexes = [...new Set(conflicts.map(conflict => conflict.allowedIpIndex))]
+    if (indexes.length === 0) return validation
+    return {
+      success: false,
+      errors: indexes.map(index => ({ field: `allowedIps.${index}`, code: 'management-route-overlap' })),
+    }
+  } catch {
+    return { success: false, errors: [{ field: 'managementPath', code: 'management-route-unavailable' }] }
+  }
 }
 
 /**
