@@ -64,6 +64,22 @@ describe('WireGuard transaction state machine', () => {
     )
   })
 
+  it('requires explicit evidence before confirmation, commit and rollback completion', () => {
+    const transaction = createTransaction()
+    const activating = transitionWireGuardTransaction(transaction, 'activating', 11_000)
+    expect(() => transitionWireGuardTransaction(activating, 'awaiting_confirmation', 12_000)).toThrow(
+      'invalid-wireguard-transaction-transition',
+    )
+    const awaiting = transitionWireGuardTransaction(activating, 'awaiting_confirmation', 12_000, { postconditionsVerified: true })
+    expect(() => transitionWireGuardTransaction(awaiting, 'committed', 13_000)).toThrow(
+      'invalid-wireguard-transaction-transition',
+    )
+    const rollingBack = transitionWireGuardTransaction(transaction, 'rolling_back', 11_000)
+    expect(() => transitionWireGuardTransaction(rollingBack, 'rolled_back', 12_000)).toThrow(
+      'invalid-wireguard-transaction-transition',
+    )
+  })
+
   it('does not allow a deadline to be extended and blocks commit at or after expiry', () => {
     const transaction = createTransaction()
     expect(isWireGuardTransactionExpired(transaction, 129_999)).toBe(false)
@@ -82,6 +98,7 @@ describe('WireGuard transaction state machine', () => {
       transitionWireGuardTransaction(transaction, 'activating', 11_000),
       'awaiting_confirmation',
       12_000,
+      { postconditionsVerified: true },
     )
     expect(getWireGuardRecoveryReason(awaiting, BOOT_ID, 130_000)).toBe('deadline-expired')
     expect(getWireGuardRecoveryReason(awaiting, BOOT_ID, 12_500)).toBe('pending-confirmation')
@@ -142,9 +159,11 @@ describe('WireGuard transaction state machine', () => {
         transitionWireGuardTransaction(transaction, 'activating', 11_000),
         'awaiting_confirmation',
         12_000,
+        { postconditionsVerified: true },
       ),
       'committed',
       13_000,
+      { confirmationReceived: true, postconditionsVerified: true },
     )
     expect(getWireGuardRecoveryReason(committed, '123e4567-e89b-42d3-a456-426614174099', 200_000)).toBeNull()
   })
