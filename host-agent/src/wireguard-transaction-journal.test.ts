@@ -2,7 +2,7 @@ import { chmod, lstat, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { createWireGuardTransaction, transitionWireGuardTransaction } from './wireguard-transaction.js'
+import { createWireGuardTransaction } from './wireguard-transaction.js'
 import { WireGuardTransactionJournal } from './wireguard-transaction-journal.js'
 
 const BOOT_ID = '123e4567-e89b-42d3-a456-426614174000'
@@ -85,16 +85,15 @@ describe('WireGuardTransactionJournal', () => {
     const entry = transaction()
     try {
       await journal.create(entry)
-      const activating = transitionWireGuardTransaction(entry, 'activating', 11_000)
-      await journal.update(activating)
-      expect(await journal.load(TRANSACTION_ID)).toEqual(activating)
-
-      const extended = { ...activating, deadlineMonotonicMs: activating.deadlineMonotonicMs + 30_000 }
-      await expect(journal.update(extended)).rejects.toThrow('wireguard-transaction-journal-update-failed')
-      expect(await journal.load(TRANSACTION_ID)).toEqual(activating)
-
-      const changedProfile = { ...activating, profileUuid: '123e4567-e89b-42d3-a456-426614174099' }
-      await expect(journal.update(changedProfile)).rejects.toThrow('wireguard-transaction-journal-update-failed')
+      const activating = await journal.transition(TRANSACTION_ID, 'activating', 11_000)
+      await expect(journal.transition(TRANSACTION_ID, 'committed', 12_000, { confirmationReceived: true, postconditionsVerified: true })).rejects.toThrow(
+        'wireguard-transaction-journal-transition-failed',
+      )
+      const awaiting = await journal.transition(TRANSACTION_ID, 'awaiting_confirmation', 12_000, { postconditionsVerified: true })
+      expect(await journal.load(TRANSACTION_ID)).toEqual(awaiting)
+      const committed = await journal.transition(TRANSACTION_ID, 'committed', 13_000, { confirmationReceived: true, postconditionsVerified: true })
+      expect(committed.deadlineMonotonicMs).toBe(entry.deadlineMonotonicMs)
+      expect(await journal.load(TRANSACTION_ID)).toEqual(committed)
     } finally {
       await rm(stateDirectory, { recursive: true, force: true })
     }
@@ -134,18 +133,9 @@ describe('WireGuardTransactionJournal', () => {
         'wireguard-transaction-journal-remove-failed',
       )
 
-      const committed = transitionWireGuardTransaction(
-        transitionWireGuardTransaction(
-          transitionWireGuardTransaction(entry, 'activating', 11_000),
-          'awaiting_confirmation',
-          12_000,
-          { postconditionsVerified: true },
-        ),
-        'committed',
-        13_000,
-        { confirmationReceived: true, postconditionsVerified: true },
-      )
-      await journal.update(committed)
+      await journal.transition(TRANSACTION_ID, 'activating', 11_000)
+      await journal.transition(TRANSACTION_ID, 'awaiting_confirmation', 12_000, { postconditionsVerified: true })
+      await journal.transition(TRANSACTION_ID, 'committed', 13_000, { confirmationReceived: true, postconditionsVerified: true })
       expect(await journal.removeTerminal(TRANSACTION_ID)).toBe(true)
       expect(await journal.load(TRANSACTION_ID)).toBeNull()
     } finally {
