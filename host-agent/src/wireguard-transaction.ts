@@ -20,6 +20,12 @@ export interface WireGuardTransaction {
   state: WireGuardTransactionState
 }
 
+export interface WireGuardTransitionEvidence {
+  postconditionsVerified?: boolean
+  confirmationReceived?: boolean
+  rollbackVerified?: boolean
+}
+
 export interface CreateWireGuardTransactionInput {
   transactionId: string
   profileUuid: string
@@ -148,10 +154,14 @@ export function transitionWireGuardTransaction(
   transaction: WireGuardTransaction,
   nextState: WireGuardTransactionState,
   nowMonotonicMs: number,
+  evidence: WireGuardTransitionEvidence = {},
 ): WireGuardTransaction {
   assertTransaction(transaction)
   if (!isSafeInteger(nowMonotonicMs) || nowMonotonicMs < transaction.createdAtMonotonicMs
     || !ALLOWED_TRANSITIONS[transaction.state].includes(nextState)
+    || (nextState === 'awaiting_confirmation' && evidence.postconditionsVerified !== true)
+    || (nextState === 'committed' && (evidence.confirmationReceived !== true || evidence.postconditionsVerified !== true))
+    || (nextState === 'rolled_back' && evidence.rollbackVerified !== true)
     || (nowMonotonicMs >= transaction.deadlineMonotonicMs
       && !['rolling_back', 'rolled_back', 'unknown'].includes(nextState))) {
     throw new Error('invalid-wireguard-transaction-transition')
