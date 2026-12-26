@@ -67,4 +67,4 @@ The first implementation tranche is deliberately limited to profile validation a
 
 ## Current implementation boundary
 
-The shipped VPN endpoint reports only aggregate state and active tunnel count. WG-1 validation, WG-2 key-generation/storage primitives and the WG-3 transaction design are present, but no runtime workflow invokes them. The endpoint does not expose profiles, peer information, credentials, or write operations. This ADR does not change that boundary and does not claim that WireGuard management is enabled.
+The shipped VPN endpoint reports only aggregate state and active tunnel count. WG-1 validation, WG-2 key-generation/storage primitives, and the WG-3 transaction state machine plus secret-free journal are implemented. No NetworkManager mutation workflow invokes them yet. The endpoint does not expose profiles, peer information, credentials, or write operations. This ADR does not change that boundary and does not claim that WireGuard management is enabled.
