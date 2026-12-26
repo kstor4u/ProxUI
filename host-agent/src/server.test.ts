@@ -5,7 +5,8 @@ import { randomUUID } from 'node:crypto'
 import { request as httpRequest } from 'node:http'
 import { connect as netConnect } from 'node:net'
 import { describe, expect, it, vi } from 'vitest'
-import { handleAgentRequest, startAgentServer } from './server.js'\nimport type { ProtectedRouteSnapshot } from './network-manager-routes.js'
+import { handleAgentRequest, startAgentServer } from './server.js'
+import type { ProtectedRouteSnapshot } from './network-manager-routes.js'
 
 function responseHarness() {
   const response = {
@@ -45,7 +46,8 @@ describe('host agent read-only protocol', () => {
     await vi.waitFor(() => expect(response.statusCode).toBe(503))
     expect(JSON.parse(response.body)).toMatchObject({ available: false, protectedRoutes: [] })
   })
-\n  it('serves only the versioned status endpoint', async () => {
+
+  it('serves only the versioned status endpoint', async () => {
     const status = { apiVersion: 1 as const, available: false, partial: false, reason: 'unsupported-platform' as const, observedAt: '2026-01-01T00:00:00.000Z', interfaces: [] }
     const reader = { readStatus: vi.fn(async () => status) }
     const response = responseHarness()
@@ -149,7 +151,11 @@ describe('host agent read-only protocol', () => {
         const socket = netConnect(socketPath)
         let response = ''
         socket.setTimeout(2_000, () => reject(new Error('Malformed request test timed out.')))
-        socket.on('connect', () => socket.write('GET /v1/status HTTP/1.1\r\nHost: local\r\nContent-Length: nope\r\n\r\n'))
+        socket.on('connect', () => socket.write('GET /v1/status HTTP/1.1\r
+Host: local\r
+Content-Length: nope\r
+\r
+'))
         socket.on('data', (chunk) => { response += chunk.toString('utf8') })
         socket.on('end', () => resolve(response))
         socket.on('error', reject)
