@@ -21,6 +21,20 @@ interface JournalStoreOptions {
   stateDirectory?: string
 }
 
+let journalMutationQueue: Promise<void> = Promise.resolve()
+
+async function withJournalMutation<T>(operation: () => Promise<T>): Promise<T> {
+  const previous = journalMutationQueue
+  let release: () => void = () => undefined
+  journalMutationQueue = new Promise<void>((resolvePromise) => { release = resolvePromise })
+  await previous
+  try {
+    return await operation()
+  } finally {
+    release()
+  }
+}
+
 interface JournalDirectory {
   path: string
   handle: FileHandle
@@ -115,6 +129,10 @@ export class WireGuardTransactionJournal {
   }
 
   async create(transaction: WireGuardTransaction): Promise<void> {
+    return withJournalMutation(() => this.createUnlocked(transaction))
+  }
+
+  private async createUnlocked(transaction: WireGuardTransaction): Promise<void> {
     let directory: JournalDirectory | undefined
     let temporaryPath: string | undefined
     let fileHandle: FileHandle | undefined
@@ -123,6 +141,7 @@ export class WireGuardTransactionJournal {
     try {
       const parsed = parseWireGuardTransaction(transaction)
       if (parsed.state !== 'checkpointed') throw new Error('invalid-initial-transaction-state')
+      if ((await this.list()).some(hasActiveWireGuardTransaction)) throw new Error('active-transaction-already-exists')
       directory = await this.openJournalDirectory()
       const finalPath = join(directory.path, `${parsed.transactionId}.json`)
       const temporary = await this.writeTemporary(directory, parsed)
@@ -161,6 +180,15 @@ export class WireGuardTransactionJournal {
     nextState: WireGuardTransactionState,
     nowMonotonicMs: number,
     evidence: WireGuardTransitionEvidence = {},
+  ): Promise<WireGuardTransaction> {
+    return withJournalMutation(() => this.transitionUnlocked(transactionId, nextState, nowMonotonicMs, evidence))
+  }
+
+  private async transitionUnlocked(
+    transactionId: string,
+    nextState: WireGuardTransactionState,
+    nowMonotonicMs: number,
+    evidence: WireGuardTransitionEvidence,
   ): Promise<WireGuardTransaction> {
     try {
       const current = await this.load(transactionId)
@@ -291,6 +319,10 @@ export class WireGuardTransactionJournal {
   }
 
   async removeTerminal(transactionId: string): Promise<boolean> {
+    return withJournalMutation(() => this.removeTerminalUnlocked(transactionId))
+  }
+
+  private async removeTerminalUnlocked(transactionId: string): Promise<boolean> {
     let directory: JournalDirectory | undefined
     try {
       const transaction = await this.load(transactionId)
