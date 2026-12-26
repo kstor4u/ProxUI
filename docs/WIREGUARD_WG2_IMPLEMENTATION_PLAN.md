@@ -7,11 +7,11 @@
 
 WG-2 may add a host-local identity-preparation capability, but it must remain unreachable from the HTTP API until its cryptographic provider, storage adapter, service permissions, backup exclusions, and tests have been reviewed together. WG-1 profile validation remains independent.
 
-This plan deliberately does not choose a cryptographic implementation by assumption. The current host agent has a D-Bus client but no WireGuard key-generation dependency. Node's generic key-pair API is not accepted as a drop-in WireGuard provider without proving the exact X25519 raw-key encoding, clamping, canonical base64 representation, and compatibility against independent WireGuard test vectors.
+This tranche selects Node's built-in `node:crypto` backed by OpenSSL X25519. It deliberately avoids a third-party curve dependency and does not use Node's generic `generateKeyPair` API. Raw 32-byte private scalars are imported through a fixed PKCS#8 X25519 DER prefix; public keys are extracted from a validated SPKI export. The implementation is covered by the RFC 7748 Alice known-answer vector and applies the same private-scalar clamping rules as `wireguard-tools`.
 
 ## Provider selection gate
 
-Before implementation, evaluate a maintained implementation that explicitly supports WireGuard-compatible Curve25519 private/public key derivation.
+Provider decision: Node's maintained OpenSSL X25519 implementation, accessed through `createPrivateKey` / `createPublicKey` and fixed DER prefixes. No additional npm dependency is required.
 
 The provider must:
 - generate cryptographically secure 32-byte private keys using the operating system CSPRNG;
@@ -21,15 +21,15 @@ The provider must:
 - have a maintained release, acceptable license, and no known unpatched critical/high vulnerability at the selected version;
 - document whether secret buffers can be cleared and what copies the runtime may retain.
 
-Do not use a shell command, spawn/exec, a user-supplied executable, an arbitrary D-Bus method, or an unreviewed cryptographic implementation. If no provider satisfies these requirements, WG-2 remains blocked rather than silently falling back.
+Do not use a shell command, spawn/exec, a user-supplied executable, an arbitrary D-Bus method, Node's generic `generateKeyPair`, or hand-written curve arithmetic. If the required OpenSSL X25519 provider is unavailable, WG-2 fails closed.
 
 ## Credential-store contract
 
 The store is a host-agent internal module, not an API or backend service.
 
 - Fixed directory: `/var/lib/proxos-network-agent/credentials`; callers cannot select a path or filename.
-- Directory must be a real directory, owned by root, mode `0700`; reject symlinks, unexpected owner, group/world permissions, and non-directory path components.
-- Credential files contain only the canonical 32-byte private key representation required by the selected provider; mode `0600`, root-owned.
+- Directory must be a real directory, owned by the dedicated `proxos-net-agent:proxos-net-agent` service identity, mode `0700`; reject symlinks, unexpected owner, group/world permissions, and non-directory path components. The current agent is intentionally unprivileged, so do not claim root ownership or run the entire agent as root merely to satisfy the storage contract.
+- Credential files contain only the canonical 32-byte private key representation required by the selected provider; owner `proxos-net-agent:proxos-net-agent`, mode `0600`.
 - Identity names are generated internally from a cryptographically random identifier and validated against a narrow fixed format.
 - Creation is atomic and no-clobber: create a unique temporary file in the verified directory, write all bytes, fsync the file, atomically publish without replacing an existing identity, fsync the directory, then remove temporary artifacts.
 - Never follow symlinks. Never overwrite an existing identity. Rotation and deletion are separate future operations.
@@ -39,8 +39,8 @@ The store is a host-agent internal module, not an API or backend service.
 
 ## Service and backup boundary
 
-- The systemd unit must create or validate the fixed state directory with restrictive ownership and permissions before the agent can use it.
-- The agent must not gain broad filesystem access. Grant write access only to the credential directory and only if the service's current user model requires it.
+- The systemd unit must declare `StateDirectory=proxos-network-agent` and `StateDirectoryMode=0700`, allowing systemd to create `/var/lib/proxos-network-agent` for the unprivileged service identity. The credential subdirectory must be created and checked with mode `0700`; no broader writable path may be granted.
+- The agent must not gain broad filesystem access. `ProtectSystem=strict` remains enabled; writable state is limited to `/var/lib/proxos-network-agent` through systemd's `StateDirectory` exception.
 - Credential files must be excluded from application exports, support bundles, diagnostics, logs, telemetry, MongoDB, task history, audit records, and installer output.
 - Backup policy must be explicit: either encrypted host-level backup with separately controlled recovery keys, or documented exclusion and regeneration. Never silently include plaintext credentials in ordinary ProxUI backups.
 - No secret-bearing input is accepted by the backend, browser, or agent HTTP socket.
