@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, readFile, readdir, lstat, chmod, symlink, rm } from 'node:fs/promises'
+import { mkdtemp, mkdir, readFile, writeFile, readdir, lstat, chmod, symlink, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
@@ -156,7 +156,7 @@ describe('WireGuardCredentialStore', () => {
       const credentialDirectory = join(stateDirectory, 'credentials')
       await mkdir(credentialDirectory, { mode: 0o700 })
       const target = join(outside, 'target')
-      await import('node:fs/promises').then(({ writeFile }) => writeFile(target, 'untouched'))
+      await writeFile(target, 'untouched')
       await symlink(target, join(credentialDirectory, `wg-${identityId}.key`))
       const store = new WireGuardCredentialStore({ stateDirectory, identityId: () => identityId })
       await expect(store.store(pair)).rejects.toThrow('wireguard-credential-store-failed')
