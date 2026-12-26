@@ -166,6 +166,10 @@ export class NetworkManagerReader {
     const now = this.now().getTime()
     const previous = this.wifiScanStartedAt.get(interfaceName)
     if (previous !== undefined && now - previous < WIFI_SCAN_COOLDOWN_MS) throw new Error('scan-rate-limited')
+    for (const [name, startedAt] of this.wifiScanStartedAt) {
+      if (now - startedAt >= WIFI_SCAN_COOLDOWN_MS) this.wifiScanStartedAt.delete(name)
+    }
+    if (this.wifiScanStartedAt.size >= 128) throw new Error('scan-capacity-reached')
     this.wifiScanStartedAt.set(interfaceName, now)
     const scan = this.performWifiScan(interfaceName)
     this.wifiScansInFlight.set(interfaceName, scan)
