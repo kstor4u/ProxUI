@@ -3,7 +3,7 @@ import { rateLimit } from 'express-rate-limit'
 import { env } from '../config/env.js'
 import { requireAdmin } from '../middleware/require-admin.js'
 import { asyncHandler } from '../middleware/async-handler.js'
-import { getHostNetworkStatus, getHostVpnStatus, getHostWifiScan } from '../services/host-network/status.js'
+import { getHostNetworkStatus, getHostVpnStatus, getHostWifiScan } from '../services/host-network/status.js'\nimport { getHostProtectedRoutes } from '../services/host-network/routes.js'
 
 export const hostNetworkRouter = Router()
 
@@ -15,7 +15,15 @@ export const hostNetworkStatusLimiter = rateLimit({
   message: { error: 'Trop de demandes de diagnostic réseau. Réessaie dans une minute.' },
 })
 
-hostNetworkRouter.get('/status', requireAdmin, hostNetworkStatusLimiter, asyncHandler(async (_req, res) => {
+
+hostNetworkRouter.get('/routes', requireAdmin, hostNetworkStatusLimiter, asyncHandler(async (_req, res) => {
+  try {
+    res.json(await getHostProtectedRoutes(env.HOST_NETWORK_SOCKET_PATH))
+  } catch {
+    res.status(503).json({ error: 'Routes réseau hôte indisponibles ou incomplètes.' })
+  }
+}))
+\nhostNetworkRouter.get('/status', requireAdmin, hostNetworkStatusLimiter, asyncHandler(async (_req, res) => {
   res.json(await getHostNetworkStatus(env.HOST_NETWORK_SOCKET_PATH))
 }))
 
