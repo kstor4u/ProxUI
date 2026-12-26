@@ -21,7 +21,7 @@ Use only the documented NetworkManager D-Bus API, after checking the runtime ver
 
 - Only the validated WG-1 profile schema may be translated into NetworkManager settings.
 - Keep IPv4 and IPv6 automatic default-route behavior explicitly disabled.
-- Reject every CIDR with prefix `/0`, regardless of its host bits, at validation and again at the NetworkManager adapter boundary.
+- Reject every CIDR with prefix `/0`, regardless of its host bits, at validation and again at the NetworkManager adapter boundary. Also reject prefixes shorter than `/6`; with the 32-route limit this prevents a candidate from covering an entire address family through a collection of broad split routes.
 - Keep DNS takeover, global DNS configuration, kill switch, fwmark routing, policy rules and full-tunnel behavior out of the first implementation.
 - Compare every proposed AllowedIPs route with the current management path and reject overlaps that could displace the administrator's route.
 - Use only explicit interface addresses and peer settings. Do not accept arbitrary NetworkManager setting names or D-Bus method names from the caller.
