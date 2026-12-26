@@ -14,7 +14,7 @@ interface AgentResponse {
 export function handleAgentRequest(
   request: AgentRequest,
   response: AgentResponse,
-  reader: Pick<NetworkManagerReader, 'readStatus'>,
+  reader: Pick<NetworkManagerReader, 'readStatus'> & Partial<Pick<NetworkManagerReader, 'scanWifi'>>,
 ): void {
   response.setHeader('Cache-Control', 'no-store')
   response.setHeader('Content-Type', 'application/json; charset=utf-8')
@@ -24,18 +24,46 @@ export function handleAgentRequest(
     response.end(JSON.stringify({ error: 'Corps de requête interdit.' }))
     return
   }
-  if (request.method !== 'GET' || request.url !== '/v1/status') {
-    response.statusCode = request.method === 'GET' ? 404 : 405
+  if (request.method !== 'GET') {
+    response.statusCode = 405
     response.end(JSON.stringify({ error: 'Endpoint indisponible.' }))
     return
   }
-
-  void reader.readStatus().then((status: HostNetworkStatus) => {
+  if (request.url === '/v1/status') {
+    void reader.readStatus().then((status: HostNetworkStatus) => {
+      response.statusCode = 200
+      response.end(JSON.stringify(status))
+    }).catch(() => {
+      response.statusCode = 503
+      response.end(JSON.stringify({ error: 'État réseau hôte indisponible.' }))
+    })
+    return
+  }
+  let parsedUrl: URL
+  try { parsedUrl = new URL(request.url ?? '', 'http://localhost') } catch {
+    response.statusCode = 404
+    response.end(JSON.stringify({ error: 'Endpoint indisponible.' }))
+    return
+  }
+  if (parsedUrl.pathname !== '/v1/wifi/scan' || [...parsedUrl.searchParams.keys()].some((key) => key !== 'interface')
+    || parsedUrl.searchParams.getAll('interface').length !== 1 || !reader.scanWifi) {
+    response.statusCode = 404
+    response.end(JSON.stringify({ error: 'Endpoint indisponible.' }))
+    return
+  }
+  const interfaceName = parsedUrl.searchParams.get('interface') ?? ''
+  if (!/^[A-Za-z0-9_.:-]{1,15}$/.test(interfaceName)) {
+    response.statusCode = 400
+    response.end(JSON.stringify({ error: 'Interface Wi-Fi invalide.' }))
+    return
+  }
+  void reader.scanWifi(interfaceName).then((result) => {
     response.statusCode = 200
-    response.end(JSON.stringify(status))
-  }).catch(() => {
-    response.statusCode = 503
-    response.end(JSON.stringify({ error: 'État réseau hôte indisponible.' }))
+    response.end(JSON.stringify(result))
+  }).catch((error: unknown) => {
+    const code = error instanceof Error ? error.message : ''
+    response.statusCode = code === 'scan-rate-limited' ? 429 : code === 'invalid-interface' ? 400 : 503
+    response.end(JSON.stringify({ error: code === 'scan-rate-limited' ? 'Un scan récent est déjà disponible. Réessaie dans 30 secondes.' : 'Scan Wi-Fi indisponible.' }))
   })
 }
 
