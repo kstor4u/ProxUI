@@ -5,7 +5,7 @@ describe('NetworkManager protected route discovery', () => {
   it('parses connected subnets, explicit routes and gateway host routes', () => {
     const parsed = parseProtectedRouteProperties(
       [{ address: '192.0.2.10', prefix: 24 }],
-      [{ dest: '198.51.100.0', prefix: 24, 'next-hop': '192.0.2.1', metric: 100 }],
+      [{ dest: '198.51.100.0', prefix: 24, 'next-hop': '192.0.2.1', metric: 100 }, { dest: '0.0.0.0', prefix: 0, 'next-hop': '192.0.2.1' }],
       '192.0.2.1',
     )
     expect(parsed).toEqual({
