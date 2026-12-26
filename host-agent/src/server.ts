@@ -1,6 +1,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { chmod } from 'node:fs/promises'
-import { NetworkManagerReader, type HostNetworkStatus } from './network-manager.js'\nimport { NetworkManagerRouteReader, type ProtectedRouteSnapshot } from './network-manager-routes.js'
+import { NetworkManagerReader, type HostNetworkStatus } from './network-manager.js'
+import { NetworkManagerRouteReader, type ProtectedRouteSnapshot } from './network-manager-routes.js'
 
 const MAX_CONNECTIONS = 8
 
@@ -40,7 +41,17 @@ export function handleAgentRequest(
     })
     return
   }
-  if (request.url === '/v1/routes') {\n    void routeReader.readProtectedRoutes().then((snapshot: ProtectedRouteSnapshot) => {\n      response.statusCode = snapshot.available ? 200 : 503\n      response.end(JSON.stringify(snapshot))\n    }).catch(() => {\n      response.statusCode = 503\n      response.end(JSON.stringify({ error: 'Routes réseau hôte indisponibles.' }))\n    })\n    return\n  }\n  if (request.url === '/v1/status') {
+  if (request.url === '/v1/routes') {
+    void routeReader.readProtectedRoutes().then((snapshot: ProtectedRouteSnapshot) => {
+      response.statusCode = snapshot.available ? 200 : 503
+      response.end(JSON.stringify(snapshot))
+    }).catch(() => {
+      response.statusCode = 503
+      response.end(JSON.stringify({ error: 'Routes réseau hôte indisponibles.' }))
+    })
+    return
+  }
+  if (request.url === '/v1/status') {
     void reader.readStatus().then((status: HostNetworkStatus) => {
       response.statusCode = 200
       response.end(JSON.stringify(status))
@@ -83,7 +94,8 @@ export async function startAgentServer(
   reader = new NetworkManagerReader(),
   wifiScanEnabled = process.env.HOST_AGENT_WIFI_SCAN_ENABLED === 'true',
 ): Promise<Server> {
-  const routeReader = new NetworkManagerRouteReader()\n  const server = createServer({ maxHeaderSize: 4 * 1024 }, (request, response) => handleAgentRequest(request, response, reader, wifiScanEnabled, routeReader))
+  const routeReader = new NetworkManagerRouteReader()
+  const server = createServer({ maxHeaderSize: 4 * 1024 }, (request, response) => handleAgentRequest(request, response, reader, wifiScanEnabled, routeReader))
   server.maxConnections = MAX_CONNECTIONS
   server.maxHeadersCount = 8
   server.maxRequestsPerSocket = 1
