@@ -81,7 +81,21 @@ describe('NetworkManager protected route discovery', () => {
     expect(result).toMatchObject({ available: true, partial: false, protectedRoutes: [] })
   })
 
-  it('marks an active device with no readable IP configuration as partial', async () => {\n    const managerPath = '/org/freedesktop/NetworkManager'\n    const devicePath = `${managerPath}/Devices/1`\n    const bus = {\n      connection: { on: vi.fn() },\n      getInterface: vi.fn(async (_service: string, path: string) => path === managerPath\n        ? { GetDevices: async () => [devicePath] }\n        : { $readProp: async (name: string) => name === 'State' ? 100 : '/' }),\n      close: vi.fn(async () => undefined),\n    }\n    const result = await new NetworkManagerRouteReader(() => bus as unknown as RouteReadBus).readProtectedRoutes()\n    expect(result).toMatchObject({ available: true, partial: true, protectedRoutes: [] })\n  })\n\n  it('fails closed when NetworkManager is unavailable or the read times out', async () => {
+  it('marks an active device with no readable IP configuration as partial', async () => {
+    const managerPath = '/org/freedesktop/NetworkManager'
+    const devicePath = `${managerPath}/Devices/1`
+    const bus = {
+      connection: { on: vi.fn() },
+      getInterface: vi.fn(async (_service: string, path: string) => path === managerPath
+        ? { GetDevices: async () => [devicePath] }
+        : { $readProp: async (name: string) => name === 'State' ? 100 : '/' }),
+      close: vi.fn(async () => undefined),
+    }
+    const result = await new NetworkManagerRouteReader(() => bus as unknown as RouteReadBus).readProtectedRoutes()
+    expect(result).toMatchObject({ available: true, partial: true, protectedRoutes: [] })
+  })
+
+  it('fails closed when NetworkManager is unavailable or the read times out', async () => {
     const failedBus = {
       connection: { on: vi.fn() }, getInterface: vi.fn(async () => { throw new Error('private D-Bus detail') }),
       close: vi.fn(async () => undefined),
@@ -99,7 +113,12 @@ describe('NetworkManager protected route discovery', () => {
     expect(stalledBus.close).toHaveBeenCalledOnce()
   })
 
-  it('returns an unavailable snapshot when the D-Bus client cannot be created', async () => {\n    const result = await new NetworkManagerRouteReader(() => { throw new Error('D-Bus unavailable') }).readProtectedRoutes()\n    expect(result).toMatchObject({ available: false, partial: false, protectedRoutes: [] })\n  })\n\n  it('does not open D-Bus on unsupported platforms', async () => {
+  it('returns an unavailable snapshot when the D-Bus client cannot be created', async () => {
+    const result = await new NetworkManagerRouteReader(() => { throw new Error('D-Bus unavailable') }).readProtectedRoutes()
+    expect(result).toMatchObject({ available: false, partial: false, protectedRoutes: [] })
+  })
+
+  it('does not open D-Bus on unsupported platforms', async () => {
     const factory = vi.fn()
     const result = await new NetworkManagerRouteReader(factory, 'win32').readProtectedRoutes()
     expect(result).toMatchObject({ available: false, protectedRoutes: [] })
