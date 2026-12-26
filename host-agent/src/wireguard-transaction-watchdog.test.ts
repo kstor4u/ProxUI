@@ -76,7 +76,7 @@ describe('WireGuard transaction watchdog', () => {
     await watchdog.arm(TRANSACTION_ID)
     h.setNow(121_000)
     await vi.advanceTimersByTimeAsync(120_000)
-    await vi.waitFor(() => expect(h.transaction?.state).toBe('rolled_back'))
+    expect(h.transaction?.state).toBe('rolled_back')
     expect(rollback).toHaveBeenCalledOnce()
     watchdog.close()
   })
