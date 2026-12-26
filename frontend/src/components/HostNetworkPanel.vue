@@ -11,6 +11,8 @@ const loading = ref(true)
 const wifiScan = ref<{ interface: string; accessPoints: Array<{ ssid: string; bssid: string; strength: number; frequency: number; security: 'open' | 'secured' }> } | null>(null)
 const scanningInterface = ref('')
 const scanError = ref('')
+const vpnStatus = ref<{ state: 'connected' | 'connecting' | 'disconnecting' | 'disconnected' | 'unknown'; activeTunnels: number } | null>(null)
+const vpnStatusError = ref('')
 
 async function scanWifi(interfaceName: string) {
   scanningInterface.value = interfaceName
@@ -30,6 +32,12 @@ onMounted(async () => {
   try {
     const response = await api.get<HostNetworkStatus>('/host-network/status')
     status.value = response.data
+    try {
+      const vpnResponse = await api.get<typeof vpnStatus.value>('/host-network/vpn/status')
+      vpnStatus.value = vpnResponse.data
+    } catch (reason) {
+      vpnStatusError.value = apiError(reason, t('État VPN indisponible.'))
+    }
   } catch (reason) {
     error.value = apiError(reason, t('État réseau hôte indisponible.'))
   } finally {
@@ -51,6 +59,11 @@ onMounted(async () => {
     <p v-else-if="error" class="form-error" role="status">{{ error }}</p>
     <template v-else-if="status?.available">
       <p class="muted">NetworkManager {{ status.networkManager?.version ?? t('version inconnue') }} · {{ hostNetworkLabel(status.networkManager?.state ?? 'unknown', locale) }}</p>
+      <section class="vpn-status" aria-live="polite">
+        <h3>{{ t('VPN') }}</h3>
+        <p v-if="vpnStatus">{{ t('Tunnels actifs') }} : {{ vpnStatus.activeTunnels }} · {{ hostNetworkLabel(vpnStatus.state, locale) }}</p>
+        <p v-else-if="vpnStatusError" class="muted" role="status">{{ vpnStatusError }}</p>
+      </section>
       <p v-if="status.partial" class="muted" role="status">{{ t("Certaines interfaces ou adresses n’ont pas pu être lues.") }}</p>
       <div v-if="status.interfaces.length" class="table-wrap">
         <table>
@@ -88,7 +101,7 @@ table{width:100%;border-collapse:collapse;text-align:left}
 th,td{padding:10px 12px;border-bottom:1px solid #263449;white-space:nowrap}
 th{color:#94a3b8;font-size:.8rem;font-weight:600}
 td{color:#e2e8f0;font-size:.9rem}
-.wifi-scan-results{margin-top:16px}
+.wifi-scan-results,.vpn-status{margin-top:16px}
 .wifi-scan-results ul{padding-left:20px}
 .wifi-scan-results li{padding:5px 0}
 </style>
