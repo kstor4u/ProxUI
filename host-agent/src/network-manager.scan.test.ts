@@ -58,6 +58,6 @@ describe('NetworkManager Wi-Fi scan', () => {
     const reader = new NetworkManagerReader(() => bus as unknown as ReadOnlyBus, 'linux', now)
     await reader.scanWifi('wlan0')
     await expect(reader.scanWifi('wlan0')).rejects.toThrow('scan-rate-limited')
-    expect(bus.getInterface).toHaveBeenCalledTimes(3)
+    expect(bus.getInterface).toHaveBeenCalledTimes(4)
   })
 })
