@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
-import { link, lstat, mkdir, open, readdir, unlink, type FileHandle } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
+import { link, lstat, mkdir, open, unlink, type FileHandle } from 'node:fs/promises'
+import { join, parse, resolve, sep } from 'node:path'
 
 const DEFAULT_STATE_DIRECTORY = '/var/lib/proxos-network-agent'
 const CREDENTIAL_DIRECTORY = 'credentials'
@@ -30,6 +30,17 @@ function currentOwner(): { uid: number; gid: number } {
     throw new Error('unsupported-platform')
   }
   return { uid: process.getuid(), gid: process.getgid() }
+}
+
+async function assertNoSymlinkPathComponents(path: string): Promise<void> {
+  const absolutePath = resolve(path)
+  const root = parse(absolutePath).root
+  let current = root
+  for (const component of absolutePath.slice(root.length).split(sep).filter(Boolean)) {
+    current = join(current, component)
+    const stat = await lstat(current)
+    if (!stat.isDirectory() || stat.isSymbolicLink()) throw new Error('unsafe-credential-path')
+  }
 }
 
 function assertDirectory(stat: Awaited<ReturnType<typeof lstat>>, uid: number, gid: number): void {
@@ -72,6 +83,7 @@ export class WireGuardCredentialStore {
         throw new Error('invalid-wireguard-key-pair')
       }
 
+      await assertNoSymlinkPathComponents(this.stateDirectory)
       const stateStat = await lstat(this.stateDirectory)
       assertDirectory(stateStat, owner.uid, owner.gid)
 
@@ -82,6 +94,7 @@ export class WireGuardCredentialStore {
         if (!error || typeof error !== 'object' || !('code' in error) || error.code !== 'EEXIST') throw error
       }
 
+      await assertNoSymlinkPathComponents(credentialDirectory)
       const directoryStat = await lstat(credentialDirectory)
       assertDirectory(directoryStat, owner.uid, owner.gid)
       directoryHandle = await open(credentialDirectory, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW)
