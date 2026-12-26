@@ -63,6 +63,8 @@ export class WireGuardTransactionWatchdog {
 
   async confirm(transactionId: string): Promise<void> {
     if (this.activeTransactionId !== transactionId) throw new Error('wireguard-watchdog-transaction-mismatch')
+    const transaction = await this.journal.load(transactionId)
+    if (transaction?.state !== 'committed') throw new Error('wireguard-transaction-not-committed')
     if (this.timer) clearTimeout(this.timer)
     this.timer = undefined
     this.activeTransactionId = undefined
