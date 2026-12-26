@@ -111,8 +111,13 @@ export class NetworkManagerRouteReader {
     if (this.platform !== 'linux') {
       return { apiVersion: 1, available: false, partial: false, observedAt, protectedRoutes: [] }
     }
-    const bus = this.busFactory()
-    bus.connection.on('error', () => undefined)
+    let bus: RouteReadBus
+    try {
+      bus = this.busFactory()
+      bus.connection.on('error', () => undefined)
+    } catch {
+      return { apiVersion: 1, available: false, partial: false, observedAt, protectedRoutes: [] }
+    }
     let timer: NodeJS.Timeout | undefined
     let closed = false
     const close = async () => {
@@ -135,12 +140,14 @@ export class NetworkManagerRouteReader {
               device.$readProp('State'), device.$readProp('Ip4Config'), device.$readProp('Ip6Config'),
             ])
             if (Number(dbus.toPlain(stateValue)) !== 100) continue
+            let readableConfigCount = 0
             for (const [configPathValue, iface] of [[ipv4Value, IP4_IFACE], [ipv6Value, IP6_IFACE]] as const) {
               const configPath = dbus.toPlain<unknown>(configPathValue)
               if (configPath === undefined || configPath === null || configPath === '/') continue
               if (!validPath(configPath)) { partial = true; continue }
               try {
                 const config = await bus.getInterface<Properties>(SERVICE, configPath, iface)
+                readableConfigCount += 1
                 const [addressValue, routeValue, gatewayValue] = await Promise.all([
                   config.$readProp('AddressData'), config.$readProp('RouteData'), config.$readProp('Gateway'),
                 ])
@@ -151,6 +158,7 @@ export class NetworkManagerRouteReader {
                 partial ||= parsed.partial
               } catch { partial = true }
             }
+            if (readableConfigCount === 0) partial = true
           } catch { partial = true }
         }
         if (routes.size > MAX_ROUTES) partial = true
