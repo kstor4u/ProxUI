@@ -35,7 +35,7 @@ The store is a host-agent internal module, not an API or backend service.
 - Never follow symlinks. Never overwrite an existing identity. Rotation and deletion are separate future operations.
 - On every failure, close descriptors and remove temporary files where possible. Do not include key bytes, filenames containing secret material, or raw filesystem errors in returned messages.
 - Keep key material in memory only for the shortest practical interval. Clear mutable buffers in `finally`; document that JavaScript garbage collection and provider internals prevent a hard zeroization guarantee.
-- The storage API returns only a non-secret opaque identity reference and the public key. It never returns private key bytes.
+- The store returns only a non-secret opaque identity reference and the public key. The only read path is a scoped internal callback; its mutable private-key buffer is cleared before the callback wrapper resolves, and no secret value is returned.
 
 ## Service and backup boundary
 
