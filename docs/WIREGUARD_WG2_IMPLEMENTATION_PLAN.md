@@ -1,0 +1,63 @@
+# WireGuard WG-2 — implementation plan
+
+**Status:** preparation only; no key-generation or credential-write capability is enabled.  
+**Parent decision:** [WIREGUARD_MANAGEMENT_DESIGN.md](WIREGUARD_MANAGEMENT_DESIGN.md)
+
+## Scope of this tranche
+
+WG-2 may add a host-local identity-preparation capability, but it must remain unreachable from the HTTP API until its cryptographic provider, storage adapter, service permissions, backup exclusions, and tests have been reviewed together. WG-1 profile validation remains independent.
+
+This plan deliberately does not choose a cryptographic implementation by assumption. The current host agent has a D-Bus client but no WireGuard key-generation dependency. Node's generic key-pair API is not accepted as a drop-in WireGuard provider without proving the exact X25519 raw-key encoding, clamping, canonical base64 representation, and compatibility against independent WireGuard test vectors.
+
+## Provider selection gate
+
+Before implementation, evaluate a maintained implementation that explicitly supports WireGuard-compatible Curve25519 private/public key derivation.
+
+The provider must:
+- generate cryptographically secure 32-byte private keys using the operating system CSPRNG;
+- derive the public key using WireGuard-compatible X25519 semantics;
+- expose raw 32-byte key material without text conversion or implicit format changes;
+- pass published WireGuard key vectors and cross-checks against an independent implementation;
+- have a maintained release, acceptable license, and no known unpatched critical/high vulnerability at the selected version;
+- document whether secret buffers can be cleared and what copies the runtime may retain.
+
+Do not use a shell command, spawn/exec, a user-supplied executable, an arbitrary D-Bus method, or an unreviewed cryptographic implementation. If no provider satisfies these requirements, WG-2 remains blocked rather than silently falling back.
+
+## Credential-store contract
+
+The store is a host-agent internal module, not an API or backend service.
+
+- Fixed directory: `/var/lib/proxos-network-agent/credentials`; callers cannot select a path or filename.
+- Directory must be a real directory, owned by root, mode `0700`; reject symlinks, unexpected owner, group/world permissions, and non-directory path components.
+- Credential files contain only the canonical 32-byte private key representation required by the selected provider; mode `0600`, root-owned.
+- Identity names are generated internally from a cryptographically random identifier and validated against a narrow fixed format.
+- Creation is atomic and no-clobber: create a unique temporary file in the verified directory, write all bytes, fsync the file, atomically publish without replacing an existing identity, fsync the directory, then remove temporary artifacts.
+- Never follow symlinks. Never overwrite an existing identity. Rotation and deletion are separate future operations.
+- On every failure, close descriptors and remove temporary files where possible. Do not include key bytes, filenames containing secret material, or raw filesystem errors in returned messages.
+- Keep key material in memory only for the shortest practical interval. Clear mutable buffers in `finally`; document that JavaScript garbage collection and provider internals prevent a hard zeroization guarantee.
+- The storage API returns only a non-secret opaque identity reference and the public key. It never returns private key bytes.
+
+## Service and backup boundary
+
+- The systemd unit must create or validate the fixed state directory with restrictive ownership and permissions before the agent can use it.
+- The agent must not gain broad filesystem access. Grant write access only to the credential directory and only if the service's current user model requires it.
+- Credential files must be excluded from application exports, support bundles, diagnostics, logs, telemetry, MongoDB, task history, audit records, and installer output.
+- Backup policy must be explicit: either encrypted host-level backup with separately controlled recovery keys, or documented exclusion and regeneration. Never silently include plaintext credentials in ordinary ProxUI backups.
+- No secret-bearing input is accepted by the backend, browser, or agent HTTP socket.
+
+## Required tests before WG-2 can be enabled
+
+Use injected filesystem and cryptographic-provider interfaces; tests must not need root or a real NetworkManager daemon.
+
+1. Provider vectors: known private/public pairs, random generation, canonical base64, malformed provider output.
+2. Filesystem: correct owner/modes; reject symlinked directory/file, wrong owner, permissive modes, regular-file parent, and path traversal.
+3. Atomicity: simulated short write, write failure, fsync failure, publish collision, and cleanup of temporary files.
+4. No-clobber: repeated identity creation cannot replace the original credential.
+5. Redaction: private bytes do not appear in thrown errors, logs, audit events, HTTP responses, or test diagnostics.
+6. Memory handling: mutable input/output buffers are cleared on success and all failure paths; document provider/runtime copies.
+7. Static boundary: no child-process imports or shell execution; no new API route; no backend/MongoDB dependency.
+8. Packaging: systemd state directory, permissions, backup exclusions, and upgrade behavior are validated by installer tests.
+
+## Exit criteria
+
+WG-2 is complete only when provider selection is justified with test vectors and dependency review, the credential store passes the full adversarial suite, systemd and backup boundaries are verified, and an independent review approves the exact implementation. Until then, no private-key generation, storage, import, profile creation, or tunnel activation is exposed or enabled.
