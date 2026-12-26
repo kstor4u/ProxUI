@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { getHostNetworkStatus, parseHostNetworkStatus } from './status.js'
+import { getHostNetworkStatus, getHostWifiScan, parseHostNetworkStatus } from './status.js'
 
 const validStatus = {
   apiVersion: 1,
@@ -23,6 +23,11 @@ describe('host network status boundary', () => {
     { ...validStatus, interfaces: new Array(129).fill(validStatus.interfaces[0]) },
   ])('rejects invalid agent status payloads', (value) => {
     expect(parseHostNetworkStatus(value)).toBeNull()
+  })
+
+  it('rejects invalid Wi-Fi interface names before contacting the agent', async () => {
+    await expect(getHostWifiScan('/run/proxos/agent.sock', '../../etc/passwd')).rejects.toThrow('invalid-interface')
+    await expect(getHostWifiScan('', 'wlan0')).rejects.toThrow('agent-not-configured')
   })
 
   it('keeps the feature disabled when the socket is not configured', async () => {
