@@ -88,15 +88,13 @@ export class WireGuardCredentialStore {
       assertDirectory(stateStat, owner.uid, owner.gid)
 
       const credentialDirectory = join(this.stateDirectory, CREDENTIAL_DIRECTORY)
-      let created = false
-      try {
+        try {
         await mkdir(credentialDirectory, { mode: 0o700 })
-        created = true
-      } catch (error) {
+        } catch (error) {
         if (!error || typeof error !== 'object' || !('code' in error) || error.code !== 'EEXIST') throw error
       }
 
-      if (created) {
+      {
         const parentHandle = await open(this.stateDirectory, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW)
         try {
           assertDirectory(await parentHandle.stat(), owner.uid, owner.gid)
