@@ -51,6 +51,17 @@ describe('NetworkManagerReader', () => {
   })
 
 
+
+  it('closes a stalled D-Bus connection when VPN status exceeds its deadline', async () => {
+    const bus = {
+      connection: { on: vi.fn() },
+      getInterface: vi.fn(() => new Promise(() => undefined)),
+      close: vi.fn(async () => undefined),
+    }
+    await expect(new NetworkManagerReader(() => bus as unknown as ReadOnlyBus, 'linux', () => new Date(), 10).readVpnStatus()).rejects.toThrow('vpn-status-timeout')
+    expect(bus.close).toHaveBeenCalledOnce()
+  })
+
   it('does not report VPN disconnected when an active connection cannot be inspected', async () => {
     const bus = {
       connection: { on: vi.fn() },
