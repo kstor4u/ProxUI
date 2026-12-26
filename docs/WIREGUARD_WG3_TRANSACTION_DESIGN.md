@@ -88,4 +88,4 @@ Failure transitions:
 
 ## Current boundary
 
-The pure transaction state machine, secret-free durable journal, and route-overlap preflight helper are implemented. The host validator now requires a non-empty, valid protected-route context before accepting a candidate for use. Live NetworkManager route collection and the D-Bus mutation adapter are still not enabled: no WireGuard profile is created, no NetworkManager write method is called, no route or DNS setting is changed, and no tunnel is activated.
+The pure transaction state machine, secret-free durable journal, and route-overlap preflight helper are implemented. The management-path preflight helper `validateHostWireGuardProfileWithManagementRoutes` requires a non-empty, valid protected-route context before accepting a candidate for use; the base WG-1 syntax validator remains separate. Live NetworkManager route collection and the D-Bus mutation adapter are still not enabled: no WireGuard profile is created, no NetworkManager write method is called, no route or DNS setting is changed, and no tunnel is activated.
