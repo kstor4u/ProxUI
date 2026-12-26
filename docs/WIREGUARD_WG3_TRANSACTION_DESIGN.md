@@ -88,4 +88,4 @@ Failure transitions:
 
 ## Current boundary
 
-This document is a design gate only. No WireGuard profile is created, no NetworkManager write method is called, no route or DNS setting is changed, and no tunnel is activated.
+The pure transaction state machine and secret-free durable journal are implemented. The NetworkManager D-Bus adapter and mutation workflow are still not enabled: no WireGuard profile is created, no NetworkManager write method is called, no route or DNS setting is changed, and no tunnel is activated.
