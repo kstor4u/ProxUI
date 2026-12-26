@@ -1,11 +1,11 @@
 # WireGuard WG-2 — implementation plan
 
-**Status:** preparation only; no key-generation or credential-write capability is enabled.  
+**Status:** WG-2 provider and credential-store primitives are implemented and merged, but are not wired into a runtime workflow or exposed through an API. Backup policy and independent review remain enablement gates.  
 **Parent decision:** [WIREGUARD_MANAGEMENT_DESIGN.md](WIREGUARD_MANAGEMENT_DESIGN.md)
 
 ## Scope of this tranche
 
-WG-2 may add a host-local identity-preparation capability, but it must remain unreachable from the HTTP API until its cryptographic provider, storage adapter, service permissions, backup exclusions, and tests have been reviewed together. WG-1 profile validation remains independent.
+WG-2 adds host-local identity-preparation primitives only. They remain unreachable from the HTTP API and are not invoked by a runtime workflow until the cryptographic provider, storage adapter, service permissions, backup exclusions, and tests have been reviewed together. WG-1 profile validation remains independent.
 
 This tranche selects Node's built-in `node:crypto` backed by OpenSSL X25519. It deliberately avoids a third-party curve dependency and does not use Node's generic `generateKeyPair` API. Raw 32-byte private scalars are imported through a fixed PKCS#8 X25519 DER prefix; public keys are extracted from a validated SPKI export. The implementation is covered by the RFC 7748 Alice known-answer vector and applies the same private-scalar clamping rules as `wireguard-tools`.
 
@@ -35,7 +35,7 @@ The store is a host-agent internal module, not an API or backend service.
 - Never follow symlinks. Never overwrite an existing identity. Rotation and deletion are separate future operations.
 - On every failure, close descriptors and remove temporary files where possible. Do not include key bytes, filenames containing secret material, or raw filesystem errors in returned messages.
 - Keep key material in memory only for the shortest practical interval. Clear mutable buffers in `finally`; document that JavaScript garbage collection and provider internals prevent a hard zeroization guarantee.
-- The storage API returns only a non-secret opaque identity reference and the public key. It never returns private key bytes.
+- The store returns only a non-secret opaque identity reference and the public key. The only read path is a scoped internal callback; its mutable private-key buffer is cleared before the callback wrapper resolves, and no secret value is returned.
 
 ## Service and backup boundary
 
