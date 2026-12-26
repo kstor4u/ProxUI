@@ -54,6 +54,15 @@ describe('WireGuard management route conflict guard', () => {
     expect(() => findWireGuardManagementRouteConflicts(['10.0.0.0/8'], ['bad/24'])).toThrow(
       'invalid-protected-management-route',
     )
+    expect(() => findWireGuardManagementRouteConflicts(new Array(1), ['192.168.1.0/24'])).toThrow(
+      'invalid-allowed-route',
+    )
+    expect(() => findWireGuardManagementRouteConflicts(['10.0.0.0/8'], new Array(1))).toThrow(
+      'invalid-protected-management-route',
+    )
+    expect(() => findWireGuardManagementRouteConflicts(['10.0.0.0/8'], new Array(129).fill('192.168.1.0/24'))).toThrow(
+      'management-route-context-required',
+    )
   })
 
   it('returns indexes only and never echoes route values', () => {
