@@ -32,8 +32,8 @@ describe('WireGuardCredentialStore', () => {
       expect(result).toEqual({ identityId: expect.any(String), publicKey: pair.publicKey.toString('base64') })
       expect(Object.keys(result).sort()).toEqual(['identityId', 'publicKey'])
       expect(stat.mode & 0o777).toBe(0o600)
-      expect(stat.uid).toBe(process.getuid())
-      expect(stat.gid).toBe(process.getgid())
+      expect(stat.uid).toBe(process.getuid?.())
+      expect(stat.gid).toBe(process.getgid?.())
       expect(await readFile(filePath)).toEqual(Buffer.alloc(32, 0x5a).map((value, index) => {
         if (index === 0) return value & 248
         if (index === 31) return (value & 127) | 64
@@ -53,8 +53,8 @@ describe('WireGuardCredentialStore', () => {
       await new WireGuardCredentialStore({ stateDirectory }).store(pair)
       const stat = await lstat(join(stateDirectory, 'credentials'))
       expect(stat.mode & 0o777).toBe(0o700)
-      expect(stat.uid).toBe(process.getuid())
-      expect(stat.gid).toBe(process.getgid())
+      expect(stat.uid).toBe(process.getuid?.())
+      expect(stat.gid).toBe(process.getgid?.())
     } finally {
       await rm(stateDirectory, { recursive: true, force: true })
     }
