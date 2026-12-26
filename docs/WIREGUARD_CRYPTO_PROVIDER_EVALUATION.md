@@ -1,53 +1,50 @@
 # WireGuard WG-2 — cryptographic provider evaluation
 
-**Decision:** select `@noble/curves` X25519 as the preferred implementation candidate, subject to the compatibility and dependency gates below. This is a provider selection, not permission to expose key generation or mutate host networking.
+**Decision:** use Node.js `node:crypto` backed by OpenSSL's native X25519 implementation as the preferred provider. No third-party cryptographic dependency is needed. The implementation uses raw 32-byte WireGuard private keys wrapped in the standard X25519 PKCS#8 import structure, then extracts the 32-byte public key from the corresponding SPKI export. The DER wrappers are fixed constants and are covered by known-answer tests.
 
-## Why this candidate
+This is not use of Node's generic `generateKeyPair` API. Entropy comes from `randomBytes(32)`; WireGuard scalar clamping is applied explicitly; OpenSSL performs the X25519 public-key derivation.
 
-- The project exposes X25519 through `@noble/curves/ed25519.js`, with `keygen()` and `getPublicKey()` APIs.
-- The implementation documents RFC 7748 conformance and includes RFC 7748 and Wycheproof X25519 test vectors.
-- The project publishes independent audit information: version 2.3.0 was audited by Trail of Bits in August 2026 with the stated scope covering the whole library. Earlier audits covered selected modules.
-- The host agent uses Node.js 22.12+, so the package's modern ESM API is compatible with the agent architecture.
+## Evidence and compatibility
+
+- Node's `createPrivateKey` accepts DER PKCS#8 private keys and `createPublicKey` exports DER SPKI public keys.
+- OpenSSL's X25519 implementation follows RFC 7748.
+- WireGuard tools generate a 32-byte random key and clamp it with `secret[0] &= 248`, `secret[31] = (secret[31] & 127) | 64` before base64 encoding.
+- The Linux WireGuard implementation also clamps the private key before deriving the public key.
+- A local Node.js 22 runtime check using the RFC 7748 Alice private-key vector derived the exact expected public key `8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a`.
 
 References:
-- https://www.npmjs.com/package/@noble/curves
-- https://github.com/paulmillr/noble-curves
+- https://nodejs.org/api/crypto.html#cryptocreateprivatekeykey
+- https://nodejs.org/api/crypto.html#cryptocreatepublickeykey
 - https://www.rfc-editor.org/rfc/rfc7748
+- https://git.zx2c4.com/wireguard-tools/tree/src/genkey.c
+- https://git.zx2c4.com/wireguard-tools/tree/src/curve25519.h
+- https://git.zx2c4.com/linux-dev/tree/drivers/net/wireguard/noise.c
 
-## Version policy
+## Implementation contract
 
-Do not blindly take the newest release. The published package page currently reports 2.5.2, while the explicitly described whole-library audit is for 2.3.0. Before adding a dependency:
-1. Review the changelog and security advisories between the audited release and the candidate release.
-2. Run the repository's production dependency audit against the exact pinned version.
-3. Prefer the latest version whose changes and advisories have been reviewed; record the exact version and npm integrity in the lockfile.
-4. Re-run the audit on every dependency update.
+The host-agent adapter must:
+- obtain exactly 32 bytes from `node:crypto.randomBytes`;
+- apply WireGuard scalar clamping before persistence;
+- derive the public key through OpenSSL X25519 using fixed DER prefixes;
+- validate the exported SPKI structure and extract exactly 32 public bytes;
+- compare a fixed RFC 7748 vector with the expected public key;
+- encode keys only at the eventual WireGuard config boundary using canonical standard base64;
+- never log, serialize, return through HTTP, or persist the private key outside the credential-store boundary;
+- clear mutable private and temporary DER buffers on all exits, while documenting that native OpenSSL copies and runtime GC prevent a hard zeroization guarantee.
 
-No dependency is added by this evaluation document.
+No shell command, child process, user-supplied executable, generic key-pair generation, hand-written curve arithmetic, WebCrypto PKCS8/SPKI wrapper, or third-party curve dependency is required.
 
-## WireGuard key-format compatibility
+## Required tests
 
-The provider's X25519 operation is RFC 7748-compatible, but that alone does not establish byte-for-byte compatibility with the WireGuard `wg genkey` output format.
-
-The adapter must:
-- obtain 32 bytes from Node's `node:crypto` CSPRNG;
-- apply the WireGuard/X25519 scalar clamping rules to the stored private bytes;
-- derive the public key using the provider's X25519 implementation;
-- verify exact public-key output against RFC 7748 known-answer vectors and independent WireGuard/libcurve25519 vectors;
-- encode both keys as canonical standard base64 of exactly 32 bytes;
-- never log, serialize, return through HTTP, or persist the private key outside the credential-store boundary.
-
-The adapter must not use a generic Ed25519 key, an Ed25519-to-X25519 conversion, WebCrypto PKCS8/SPKI encodings, or an unreviewed hand-written curve implementation.
-
-## Required proof before dependency adoption
-
-1. A fixed RFC 7748 vector produces the exact expected X25519 public key.
-2. A WireGuard-generated known-answer pair produces the same public key from the stored private-key bytes.
-3. Generated private keys are exactly 32 bytes, clamped before persistence, and have canonical base64 output.
-4. Public keys are exactly 32 bytes and canonical base64.
-5. Tests verify the CSPRNG source is called for every new key and that a failed derivation clears the mutable private buffer.
-6. Exact package version, license, transitive dependency, audit result, and npm integrity are recorded.
-7. No HTTP endpoint, backend route, MongoDB model, log, receipt, task record, or telemetry field can carry private key material.
+1. RFC 7748 Alice private/public known-answer vector.
+2. Generated keys are exactly 32 bytes, clamped exactly as WireGuard tools, and produce a 32-byte public key.
+3. Two generations use independent CSPRNG requests.
+4. Invalid CSPRNG output and provider errors fail closed without returning key material.
+5. The mutable private buffer is cleared if public-key derivation fails.
+6. DER export format/prefix/length is checked before extracting public bytes.
+7. No private-key value appears in errors, logs, API responses, task records, receipts, MongoDB, or telemetry.
+8. No HTTP endpoint or host network mutation is added by the key provider.
 
 ## Current capability boundary
 
-WG-1 profile validation is pure and already merged. WG-2 remains unimplemented: there is no key-generation endpoint, no private-key storage, no profile write, and no tunnel activation. The next code change should be a private host-agent adapter and isolated tests only, followed by the fixed-path credential store in a separate reviewable change.
+WG-1 profile validation and WG-2 security/storage requirements are documented separately. The key provider is an internal host-agent primitive only. It does not expose a route, persist credentials, create a profile, configure NetworkManager, or activate a tunnel. Credential storage remains a separate change with its own filesystem and service-permission review.
