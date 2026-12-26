@@ -53,7 +53,7 @@ function isWireGuardPublicKey(value: string): boolean {
 }
 
 function addError(errors: Array<{ field: string; code: string }>, field: string, code = 'invalid-value'): void {
-  errors.push({ field, code })
+  if (!errors.some(error => error.field === field && error.code === code)) errors.push({ field, code })
 }
 
 function validateStringArray(
@@ -97,7 +97,7 @@ function validateEndpoint(value: unknown, errors: Array<{ field: string; code: s
   }
 
   for (const key of Object.keys(value)) {
-    if (key !== 'host' && key !== 'port') addError(errors, `endpoint.${key}`, 'unknown-field')
+    if (key !== 'host' && key !== 'port') addError(errors, 'endpoint', 'unknown-field')
   }
 
   const host = value.host
@@ -127,7 +127,7 @@ export function validateHostWireGuardProfile(value: unknown): HostWireGuardProfi
       'interfaceName', 'addresses', 'peerPublicKey', 'endpoint', 'allowedIps', 'persistentKeepaliveSeconds',
     ])
     for (const key of Object.keys(value)) {
-      if (!allowedKeys.has(key)) addError(errors, key, 'unknown-field')
+      if (!allowedKeys.has(key)) addError(errors, 'profile', 'unknown-field')
     }
 
     const interfaceName = value.interfaceName
