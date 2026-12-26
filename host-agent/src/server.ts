@@ -15,6 +15,7 @@ export function handleAgentRequest(
   request: AgentRequest,
   response: AgentResponse,
   reader: Pick<NetworkManagerReader, 'readStatus'> & Partial<Pick<NetworkManagerReader, 'scanWifi'>>,
+  wifiScanEnabled = false,
 ): void {
   response.setHeader('Cache-Control', 'no-store')
   response.setHeader('Content-Type', 'application/json; charset=utf-8')
@@ -46,7 +47,7 @@ export function handleAgentRequest(
     return
   }
   if (parsedUrl.pathname !== '/v1/wifi/scan' || [...parsedUrl.searchParams.keys()].some((key) => key !== 'interface')
-    || parsedUrl.searchParams.getAll('interface').length !== 1 || !reader.scanWifi) {
+    || parsedUrl.searchParams.getAll('interface').length !== 1 || !wifiScanEnabled || !reader.scanWifi) {
     response.statusCode = 404
     response.end(JSON.stringify({ error: 'Endpoint indisponible.' }))
     return
@@ -70,8 +71,9 @@ export function handleAgentRequest(
 export async function startAgentServer(
   socketPath: string,
   reader = new NetworkManagerReader(),
+  wifiScanEnabled = process.env.HOST_AGENT_WIFI_SCAN_ENABLED === 'true',
 ): Promise<Server> {
-  const server = createServer({ maxHeaderSize: 4 * 1024 }, (request, response) => handleAgentRequest(request, response, reader))
+  const server = createServer({ maxHeaderSize: 4 * 1024 }, (request, response) => handleAgentRequest(request, response, reader, wifiScanEnabled))
   server.maxConnections = MAX_CONNECTIONS
   server.maxHeadersCount = 8
   server.maxRequestsPerSocket = 1
