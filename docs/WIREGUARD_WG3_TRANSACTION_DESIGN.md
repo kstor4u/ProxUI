@@ -1,0 +1,90 @@
+# WireGuard WG-3 — candidate profile and rollback transaction
+
+**Status:** design only. WG-3 must not be implemented until WG-2 storage is merged and its CI is green. This document does not enable host network writes.
+
+## NetworkManager API contract
+
+Use only the documented NetworkManager D-Bus API, after checking the runtime version and introspection data.
+
+### Stage a profile in memory
+
+- Use `org.freedesktop.NetworkManager.Settings.AddConnection2`.
+- Require NetworkManager >= 1.20 and verify the method signature at runtime.
+- Flags: `0x2 (in-memory)` plus `0x20 (block-autoconnect)`, combined as `0x22`.
+- Never set `0x1 (to-disk)`; the profile and private key must not be persisted by NetworkManager.
+- Stage the profile first, then activate it through the separate `ActivateConnection` method. Do not combine creation and activation in one call.
+- Set `connection.autoconnect=false`; the block-autoconnect flag is an additional guard.
+- Keep the private key in the dedicated host-agent credential store as the source of truth. The key may be supplied transiently to NetworkManager in a D-Bus message and held in NetworkManager memory while the profile is active. It must not be written to a keyfile, application database, log, receipt, task record, or telemetry.
+- The agent must rehydrate an in-memory profile from the protected credential store after a NetworkManager restart only after startup reconciliation confirms no pending rollback transaction.
+
+### WireGuard profile constraints
+
+- Only the validated WG-1 profile schema may be translated into NetworkManager settings.
+- Keep IPv4 and IPv6 automatic default-route behavior explicitly disabled.
+- Reject `0.0.0.0/0` and `::/0` at validation and again at the NetworkManager adapter boundary.
+- Keep DNS takeover, global DNS configuration, kill switch, fwmark routing, policy rules and full-tunnel behavior out of the first implementation.
+- Compare every proposed AllowedIPs route with the current management path and reject overlaps that could displace the administrator's route.
+- Use only explicit interface addresses and peer settings. Do not accept arbitrary NetworkManager setting names or D-Bus method names from the caller.
+- The initial profile must not autoconnect. Activation is an explicit, separately authorized operation.
+
+NetworkManager documents `wireguard.private-key` as a base64 256-bit key, and exposes `private-key-flags`. The chosen profile is in-memory only, so the system-managed secret must remain in NetworkManager memory and must never be saved to disk. This assumption must be proven with a disposable-host test that inspects the on-disk connection directories before and after staging, activation, rollback and NetworkManager restart.
+
+## Timed rollback checkpoint
+
+Before any activation:
+
+1. Re-read the current management interface, address, gateway, routes and connectivity status.
+2. Resolve the exact NetworkManager device object path(s) involved. Never pass an empty device list to `CheckpointCreate`; an empty list means all devices.
+3. Create a NetworkManager checkpoint with a non-zero rollback timeout (initial candidate: 120 seconds).
+4. Use only the narrow rollback flags `DELETE_NEW_CONNECTIONS (0x02)` and `DISCONNECT_NEW_DEVICES (0x04)` where supported. Do not use `DESTROY_ALL (0x01)`, which destroys existing checkpoints.
+5. Persist a transaction journal entry before activating the candidate. It contains only transaction ID, profile UUID, device object paths, checkpoint object path, creation time, deadline, and state. It contains no private key, PSK, endpoint credential or other secret.
+6. Activate the already-staged in-memory profile.
+7. Verify the expected tunnel state and management-path reachability through independent observations.
+8. Require a second, explicit confirmation from a recently authenticated administrator before the deadline. The confirmation must be bound to the transaction, account, session and CSRF protection.
+9. On confirmation, mark the transaction committed durably, then destroy the checkpoint. If confirmation is absent or any verification fails, invoke checkpoint rollback and verify that the management path is restored.
+
+NetworkManager checkpoints provide an automatic rollback timeout and explicit rollback/destroy methods. They are the primary watchdog if the agent process exits while NetworkManager remains running. Checkpoints are NetworkManager runtime state, not the durable transaction journal; do not assume the checkpoint object survives a NetworkManager restart or reboot.
+
+## Restart and crash recovery
+
+- If the agent process restarts while NetworkManager is still running, it must read the journal and reconcile the checkpoint before accepting any new mutation. A still-pending transaction is rolled back; the agent must not extend its deadline.
+- If NetworkManager restarts, an in-memory profile/checkpoint may disappear. Treat a missing checkpoint or profile as an interrupted transaction, never as a successful commit. Verify the management path, mark the transaction rolled back or unknown, and only then consider rehydrating a committed profile from the credential store.
+- On host reboot, in-memory NetworkManager profiles are not restored from disk. A boot-time reconciliation step must inspect and close any pending journal entry before any profile rehydration.
+- Journal writes must be atomic, fsynced, versioned and idempotent. Recovery must tolerate partial writes, missing D-Bus objects, expired deadlines and duplicate rollback attempts.
+- The rollback path must be available independently of the frontend and backend. A browser tab, user session or ProxUI container restart must not cancel the NetworkManager checkpoint.
+- Never let a successful HTTP response alone mark a transaction committed. Commit requires observed postconditions plus the explicit confirmation.
+
+## Transaction state machine
+
+`prepared → checkpointed → activating → awaiting_confirmation → committed`
+
+Failure transitions:
+
+- Any error before activation: discard the staged in-memory profile and close the transaction.
+- Activation failure or failed reachability probe: `rolling_back → rolled_back`.
+- Deadline reached without confirmation: automatic checkpoint rollback, then `rolled_back`.
+- Agent restart with pending journal: reconcile/rollback before accepting writes.
+- Missing checkpoint/profile or inconclusive state: `unknown`; fail closed and require operator recovery rather than guessing.
+
+## Security and test gates
+
+1. D-Bus adapter uses a fixed allowlist of interfaces, methods, property names and setting keys; no shell, subprocess or arbitrary method dispatch.
+2. The private key exists only in the credential store, a short-lived mutable buffer, the D-Bus call payload and NetworkManager memory. Redaction tests cover every error/log/audit path.
+3. AddConnection2 is always called with exactly in-memory + block-autoconnect flags; tests reject to-disk and unknown flags.
+4. No default route, DNS takeover, route overlap with the management path, or automatic activation is possible.
+5. Checkpoint timeout is non-zero and bounded; empty device list and DESTROY_ALL are rejected.
+6. Simulate process crash, NetworkManager restart, host reboot, lost D-Bus connection, timeout, rollback failure, duplicate confirmation and concurrent transactions.
+7. Verify on supported NetworkManager versions that the private key never appears in `/etc/NetworkManager/system-connections`, `/run/NetworkManager`, logs, support bundles or application backups.
+8. A single active network mutation transaction is allowed per host. A second request is rejected until the first is committed or reconciled.
+9. A separate review must approve the exact D-Bus permission/polkit boundary and the rollback implementation before any write capability is enabled.
+
+## References
+
+- NetworkManager Settings D-Bus API and AddConnection2 flags: https://www.networkmanager.dev/docs/api/latest/gdbus-org.freedesktop.NetworkManager.Settings.html
+- NetworkManager checkpoint create/rollback/destroy API: https://networkmanager.dev/docs/api/latest/gdbus-org.freedesktop.NetworkManager.html
+- NetworkManager WireGuard profile properties and secret flags: https://networkmanager.pages.freedesktop.org/NetworkManager/NetworkManager/nm-settings-dbus.html
+- RFC 7748 X25519: https://www.rfc-editor.org/rfc/rfc7748
+
+## Current boundary
+
+This document is a design gate only. No WireGuard profile is created, no NetworkManager write method is called, no route or DNS setting is changed, and no tunnel is activated.
