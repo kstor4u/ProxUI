@@ -71,8 +71,11 @@ describe('WireGuardTransactionJournal', () => {
     const entry = transaction()
     try {
       await journal.create(entry)
+      await journal.transition(TRANSACTION_ID, 'activating', 11_000)
+      await journal.transition(TRANSACTION_ID, 'awaiting_confirmation', 12_000, { postconditionsVerified: true })
+      const committed = await journal.transition(TRANSACTION_ID, 'committed', 13_000, { confirmationReceived: true, postconditionsVerified: true })
       await expect(journal.create(entry)).rejects.toThrow('wireguard-transaction-journal-create-failed')
-      expect(await journal.load(TRANSACTION_ID)).toEqual(entry)
+      expect(await journal.load(TRANSACTION_ID)).toEqual(committed)
       expect((await readdir(join(stateDirectory, 'transactions'))).filter(name => name.startsWith('.tmp-'))).toEqual([])
     } finally {
       await rm(stateDirectory, { recursive: true, force: true })
