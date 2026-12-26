@@ -38,7 +38,7 @@ describe('NetworkManager checkpoint rollback adapter', () => {
       getInterface: vi.fn(async () => ({ CheckpointRollback: rollback })),
       close,
     }
-    const adapter = new NetworkManagerCheckpointRollbackAdapter(verify, () => bus)
+    const adapter = new NetworkManagerCheckpointRollbackAdapter(verify, () => bus as never)
     expect(await adapter.rollback(transaction())).toBe(true)
     expect(rollback).toHaveBeenCalledWith(CHECKPOINT)
     expect(verify).toHaveBeenCalledOnce()
@@ -60,13 +60,13 @@ describe('NetworkManager checkpoint rollback adapter', () => {
       ...bus,
       getInterface: vi.fn(async () => ({ CheckpointRollback: async () => ({ [DEVICE]: 3 }) })),
     }
-    const failed = new NetworkManagerCheckpointRollbackAdapter(vi.fn(async () => true), () => failedBus)
+    const failed = new NetworkManagerCheckpointRollbackAdapter(vi.fn(async () => true), () => failedBus as never)
     expect(await failed.rollback(transaction())).toBe(false)
   })
 
   it('does not contact NetworkManager for malformed checkpoint or device paths', async () => {
     const busFactory = vi.fn()
-    const adapter = new NetworkManagerCheckpointRollbackAdapter(async () => true, busFactory)
+    const adapter = new NetworkManagerCheckpointRollbackAdapter(async () => true, busFactory as never)
     expect(await adapter.rollback({ ...transaction(), checkpointPath: '/bad/path' })).toBe(false)
     expect(await adapter.rollback({ ...transaction(), devicePaths: ['/bad/device'] })).toBe(false)
     expect(busFactory).not.toHaveBeenCalled()
@@ -79,7 +79,7 @@ describe('NetworkManager checkpoint rollback adapter', () => {
       getInterface: vi.fn(async () => ({ CheckpointRollback: async () => { throw new Error('private dbus detail') } })),
       close,
     }
-    const adapter = new NetworkManagerCheckpointRollbackAdapter(async () => true, () => bus)
+    const adapter = new NetworkManagerCheckpointRollbackAdapter(async () => true, () => bus as never)
     expect(await adapter.rollback(transaction())).toBe(false)
     expect(close).toHaveBeenCalledOnce()
   })
