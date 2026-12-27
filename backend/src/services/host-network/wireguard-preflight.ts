@@ -26,9 +26,22 @@ export function parseHostWireGuardPreflightResult(value: unknown): HostWireGuard
   return { success: false, errors }
 }
 
-export function preflightHostWireGuardProfile(socketPath: string, profile: unknown): Promise<HostWireGuardPreflightResult> {
+function isSecretFreeProfileShape(profile: Record<string, unknown>): boolean {
   const allowedFields = new Set(['interfaceName', 'addresses', 'peerPublicKey', 'endpoint', 'allowedIps', 'persistentKeepaliveSeconds'])
-  if (!socketPath || !isRecord(profile) || !Object.keys(profile).every(key => allowedFields.has(key))) {
+  if (!Object.keys(profile).every(key => allowedFields.has(key))) return false
+  if (typeof profile.interfaceName !== 'string' || typeof profile.peerPublicKey !== 'string'
+    || !Array.isArray(profile.addresses) || !profile.addresses.every(value => typeof value === 'string')
+    || !Array.isArray(profile.allowedIps) || !profile.allowedIps.every(value => typeof value === 'string')
+    || !isRecord(profile.endpoint)
+    || !Object.keys(profile.endpoint).every(key => key === 'host' || key === 'port')
+    || typeof profile.endpoint.host !== 'string'
+    || typeof profile.endpoint.port !== 'number') return false
+  return profile.persistentKeepaliveSeconds === undefined
+    || typeof profile.persistentKeepaliveSeconds === 'number'
+}
+
+export function preflightHostWireGuardProfile(socketPath: string, profile: unknown): Promise<HostWireGuardPreflightResult> {
+  if (!socketPath || !isRecord(profile) || !isSecretFreeProfileShape(profile)) {
     return Promise.reject(new Error('invalid-preflight-request'))
   }
   let body: string
