@@ -177,7 +177,7 @@ La V0.7 reprend les meilleures idées de ces projets sans dupliquer leurs périm
 
 - [x] Prévisualisations non exécutables DNS/TLS/route, preuves manquantes et garde-fous explicites.
 - [x] Décisions administrateur owner-scoped sur les prévisualisations (besoin de preuves / accepté pour planification / rejeté), avec audit et sans exécution.
-- [ ] Plans de correction déterministes soumis à approbation humaine.
+- [x] Plans de correction déterministes soumis à approbation humaine. _(Brouillons digestés et décision administrateur, sans exécution.)_
 
 - [x] Brouillons de plans de correction DNS/TLS/routes, typés, digestés, idempotents, expirables et strictement non exécutables.
 
@@ -198,11 +198,11 @@ La V0.8 transforme les inventaires et diagnostics déjà disponibles en un socle
 Le plan détaillé et les critères de sortie sont décrits dans [`docs/ROADMAP_V08.md`](ROADMAP_V08.md).
 
 **Axes V0.8 :**
-- [ ] **V0.8-A — Centre d'attention opérateur :** regrouper les alertes actionnables, leur sévérité, leur fraîcheur, leur provenance et leur acquittement ; dédupliquer les événements et conserver un historique auditable.
-- [ ] **V0.8-B — Sauvegardes vérifiables :** distinguer visibilité, intégrité, cohérence applicative et restaurabilité ; produire des preuves explicites et une prévisualisation de restauration sans lancer de restauration.
-- [ ] **V0.8-C — Versions et maintenance :** collecter des versions disponibles depuis des sources explicitement autorisées, comparer avec les versions installées, exposer les écarts et préparer des plans d'update digestés sans exécution automatique.
-- [ ] **V0.8-D — Durcissement de l'agent et du cycle de vie :** compléter les gates de préproduction, la révocation, la concurrence et la réconciliation ; conserver l'exécution distante fermée tant que les validations ne sont pas signées.
-- [ ] **V0.8-E — Exploitabilité et reprise :** améliorer l'export des preuves, les diagnostics de dépendances, les contrôles de santé applicatifs et les procédures de reprise documentées.
+- [x] **V0.8-A — Centre d'attention opérateur :** regrouper les alertes actionnables, leur sévérité, leur fraîcheur, leur provenance et leur acquittement ; dédupliquer les événements et conserver un historique auditable.
+- [x] **V0.8-B — Sauvegardes vérifiables :** distinguer visibilité, intégrité, cohérence applicative et restaurabilité ; produire des preuves explicites et une prévisualisation de restauration sans lancer de restauration. _(Preuves et prévisualisation ; la sonde PBS reste à essayer sur un serveur réel.)_
+- [ ] **V0.8-C — Versions et maintenance :** collecter des versions disponibles depuis des sources explicitement autorisées, comparer avec les versions installées, exposer les écarts et préparer des plans d'update digestés sans exécution automatique. _(Reste : aucune route n’alimente encore les versions installées, décision requise.)_
+- [x] **V0.8-D — Durcissement de l'agent et du cycle de vie :** compléter les gates de préproduction, la révocation, la concurrence et la réconciliation ; conserver l'exécution distante fermée tant que les validations ne sont pas signées. _(Gates logicielles ; la préproduction jetable reste à faire.)_
+- [x] **V0.8-E — Exploitabilité et reprise :** améliorer l'export des preuves, les diagnostics de dépendances, les contrôles de santé applicatifs et les procédures de reprise documentées. _(Diagnostic et dossier disponibles par API.)_
 
 ## V0.9 — Catalogue et déploiement déclaratif
 
