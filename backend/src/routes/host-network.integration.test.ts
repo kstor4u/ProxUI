@@ -38,6 +38,7 @@ async function startTestApp(): Promise<string> {
     req.session.sessionVersion = 1
     req.session.save((error) => error ? next(error) : res.sendStatus(204))
   })
+  app.use(express.json({ limit: '16kb' }))
   app.use(csrfProtection(origin))
   app.use('/api/host-network', hostNetworkRouter)
   server = createServer(app)
