@@ -2,29 +2,72 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { chmod } from 'node:fs/promises'
 import { NetworkManagerReader, type HostNetworkStatus } from './network-manager.js'
 import { NetworkManagerRouteReader, type ProtectedRouteSnapshot } from './network-manager-routes.js'
+import { validateHostWireGuardProfileWithLiveManagementRoutes } from './wireguard-profile.js'
 
 const MAX_CONNECTIONS = 8
 
-interface AgentRequest { method?: string; url?: string; headers?: Record<string, string | string[] | undefined> }
+interface AgentRequest {
+  method?: string
+  url?: string
+  headers?: Record<string, string | string[] | undefined>
+  [Symbol.asyncIterator]?: () => AsyncIterator<Uint8Array>
+}
 interface AgentResponse {
   statusCode: number
   setHeader(name: string, value: string): unknown
   end(value?: string): unknown
 }
 
-export function handleAgentRequest(
+export async function handleAgentRequest(
   request: AgentRequest,
   response: AgentResponse,
   reader: Pick<NetworkManagerReader, 'readStatus'> & Partial<Pick<NetworkManagerReader, 'scanWifi' | 'readVpnStatus'>>,
   wifiScanEnabled = false,
   routeReader: Pick<NetworkManagerRouteReader, 'readProtectedRoutes'> = new NetworkManagerRouteReader(),
-): void {
+): Promise<void> {
   response.setHeader('Cache-Control', 'no-store')
   response.setHeader('Content-Type', 'application/json; charset=utf-8')
   response.setHeader('Connection', 'close')
-  if (request.headers?.['transfer-encoding'] || request.headers?.['content-length'] && request.headers['content-length'] !== '0') {
+  const hasBody = Boolean(request.headers?.['transfer-encoding'])
+    || Boolean(request.headers?.['content-length'] && request.headers['content-length'] !== '0')
+  const isPreflight = request.method === 'POST' && request.url === '/v1/wireguard/preflight'
+  if (hasBody && !isPreflight || isPreflight && (
+    request.headers?.['transfer-encoding'] !== undefined
+    || typeof request.headers?.['content-length'] !== 'string'
+    || !/^[1-9][0-9]{0,4}$/.test(request.headers['content-length'])
+    || Number(request.headers['content-length']) > 16 * 1024
+  )) {
     response.statusCode = 400
-    response.end(JSON.stringify({ error: 'Corps de requête interdit.' }))
+    response.end(JSON.stringify({ error: 'Corps de requête invalide.' }))
+    return
+  }
+  if (isPreflight) {
+    const iterator = request[Symbol.asyncIterator]
+    if (!iterator) {
+      response.statusCode = 400
+      response.end(JSON.stringify({ error: 'Corps de requête invalide.' }))
+      return
+    }
+    try {
+      const chunks: Uint8Array[] = []
+      let size = 0
+      const stream = iterator.call(request)
+      while (true) {
+        const next = await stream.next()
+        if (next.done) break
+        size += next.value.byteLength
+        if (size > 16 * 1024) throw new Error('body-too-large')
+        chunks.push(next.value)
+      }
+      if (size !== Number(request.headers?.['content-length'])) throw new Error('body-size-mismatch')
+      const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown
+      const result = await validateHostWireGuardProfileWithLiveManagementRoutes(body, routeReader)
+      response.statusCode = result.success ? 200 : 422
+      response.end(JSON.stringify(result))
+    } catch {
+      response.statusCode = 400
+      response.end(JSON.stringify({ error: 'Prévalidation WireGuard invalide ou indisponible.' }))
+    }
     return
   }
   if (request.method !== 'GET') {
@@ -96,7 +139,7 @@ export async function startAgentServer(
   wifiScanEnabled = process.env.HOST_AGENT_WIFI_SCAN_ENABLED === 'true',
 ): Promise<Server> {
   const routeReader = new NetworkManagerRouteReader()
-  const server = createServer({ maxHeaderSize: 4 * 1024 }, (request, response) => handleAgentRequest(request, response, reader, wifiScanEnabled, routeReader))
+  const server = createServer({ maxHeaderSize: 4 * 1024 }, (request, response) => { void handleAgentRequest(request, response, reader, wifiScanEnabled, routeReader) })
   server.maxConnections = MAX_CONNECTIONS
   server.maxHeadersCount = 8
   server.maxRequestsPerSocket = 1
