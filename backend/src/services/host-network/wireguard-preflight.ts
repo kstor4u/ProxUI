@@ -10,11 +10,15 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 export function parseHostWireGuardPreflightResult(value: unknown): HostWireGuardPreflightResult | null {
   if (!isRecord(value) || typeof value.success !== 'boolean') return null
-  if (value.success) return isRecord(value.data) ? { success: true } : null
-  if (!Array.isArray(value.errors) || value.errors.length < 1 || value.errors.length > 64) return null
+  if (value.success) {
+    return Object.keys(value).every(key => key === 'success' || key === 'data') && isRecord(value.data)
+      ? { success: true }
+      : null
+  }
+  if (!Object.keys(value).every(key => key === 'success' || key === 'errors') || !Array.isArray(value.errors) || value.errors.length < 1 || value.errors.length > 64) return null
   const errors: Array<{ field: string; code: string }> = []
   for (const entry of value.errors) {
-    if (!isRecord(entry) || typeof entry.field !== 'string' || typeof entry.code !== 'string'
+    if (!isRecord(entry) || !Object.keys(entry).every(key => key === 'field' || key === 'code') || typeof entry.field !== 'string' || typeof entry.code !== 'string'
       || !/^[A-Za-z][A-Za-z0-9.]{0,63}$/.test(entry.field)
       || !/^[a-z][a-z0-9-]{0,63}$/.test(entry.code)) return null
     errors.push({ field: entry.field, code: entry.code })
@@ -23,7 +27,10 @@ export function parseHostWireGuardPreflightResult(value: unknown): HostWireGuard
 }
 
 export function preflightHostWireGuardProfile(socketPath: string, profile: unknown): Promise<HostWireGuardPreflightResult> {
-  if (!socketPath || !isRecord(profile)) return Promise.reject(new Error('invalid-preflight-request'))
+  const allowedFields = new Set(['interfaceName', 'addresses', 'peerPublicKey', 'endpoint', 'allowedIps', 'persistentKeepaliveSeconds'])
+  if (!socketPath || !isRecord(profile) || !Object.keys(profile).every(key => allowedFields.has(key))) {
+    return Promise.reject(new Error('invalid-preflight-request'))
+  }
   let body: string
   try { body = JSON.stringify(profile) } catch { return Promise.reject(new Error('invalid-preflight-request')) }
   const size = Buffer.byteLength(body)
