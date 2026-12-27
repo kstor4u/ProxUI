@@ -27,6 +27,8 @@ describe('NetworkManager checkpoint rollback adapter', () => {
     expect(isCheckpointRollbackVerified({}, [DEVICE])).toBe(false)
     expect(isCheckpointRollbackVerified({ [DEVICE]: 0, '/org/freedesktop/NetworkManager/Devices/3': 0 }, [DEVICE])).toBe(false)
     expect(isCheckpointRollbackVerified({ [DEVICE]: 0 }, [])).toBe(false)
+    expect(isCheckpointRollbackVerified({ [DEVICE]: 0 }, null as unknown as string[])).toBe(false)
+    expect(isCheckpointRollbackVerified({ [DEVICE]: 0 }, [DEVICE, DEVICE])).toBe(false)
   })
 
   it('requires both NetworkManager device success and independent management reachability', async () => {
@@ -83,4 +85,13 @@ describe('NetworkManager checkpoint rollback adapter', () => {
     expect(await adapter.rollback(transaction())).toBe(false)
     expect(close).toHaveBeenCalledOnce()
   })
+
+  it('rejects duplicate and non-array device lists before opening D-Bus', async () => {
+    const busFactory = vi.fn()
+    const adapter = new NetworkManagerCheckpointRollbackAdapter(async () => true, busFactory as never)
+    expect(await adapter.rollback({ ...transaction(), devicePaths: [DEVICE, DEVICE] })).toBe(false)
+    expect(await adapter.rollback({ ...transaction(), devicePaths: null as unknown as string[] })).toBe(false)
+    expect(busFactory).not.toHaveBeenCalled()
+  })
+
 })
