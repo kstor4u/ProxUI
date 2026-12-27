@@ -1,5 +1,5 @@
 {
-  "_version": "2.65.2",
+  "_version": "2.67.0",
   "_note": "null = valeur par défaut du script. Documentation des variables : proxmox-homelab-variables.md ou ./install.sh --describe [VARIABLE]. Peut contenir des mots de passe : droits 600, jamais dans git.",
   "sites": {},
   "webapps": {},
@@ -26,6 +26,7 @@
     "ENABLE_MAIL": "skip",
     "ENABLE_DNS": "skip",
     "ENABLE_MONITOR": "skip",
+    "ENABLE_PROXUI": "skip",
     "ENABLE_AI": "skip",
     "ENABLE_AUTH": "skip",
     "ENABLE_MAPS": "skip"
@@ -39,6 +40,9 @@
     "COLLABORA_SUBDOMAIN": null,
     "ONLYOFFICE_SUBDOMAIN": null,
     "NODE_SUBDOMAIN": null,
+    "NODE_ROOT_DOMAIN": null,
+    "PREPROD_SUBDOMAIN": null,
+    "PREPROD_IP": null,
     "NTFY_SUBDOMAIN": null,
     "HOMEPAGE_SUBDOMAIN": null,
     "AUTH_SUBDOMAIN": null,
@@ -46,6 +50,7 @@
     "MAIL_SUBDOMAIN": null,
     "HOMEASSISTANT_SUBDOMAIN": null,
     "KUMA_SUBDOMAIN": null,
+    "PROXUI_SUBDOMAIN": null,
     "AI_SUBDOMAIN": null
   },
   "docker_apps": {

@@ -57,6 +57,9 @@ V^sous_domaines^PORTAL_SUBDOMAIN^str^0^^home^Sous-domaine(s) du portail. Un ou p
 V^sous_domaines^COLLABORA_SUBDOMAIN^str^0^^office^Sous-domaine(s) de Collabora : https://<nom>.<domaine>. Un ou plusieurs noms séparés par des espaces. Défaut : office.
 V^sous_domaines^ONLYOFFICE_SUBDOMAIN^str^0^^onlyoffice^Sous-domaine(s) d'OnlyOffice (un ou plusieurs noms). Défaut : onlyoffice.
 V^sous_domaines^NODE_SUBDOMAIN^str^0^^web^NODE : <nom>.<domaine> via SWAG (HTTPS) ; un ou plusieurs noms. Vide = pas de proxy SWAG. Défaut : web.
+V^sous_domaines^NODE_ROOT_DOMAIN^bool^0^^false^NODE : true = l'application répond aussi sur le domaine sans sous-domaine (https://<domaine>), en plus de NODE_SUBDOMAIN. Le domaine doit avoir un enregistrement A. Défaut : false.
+V^sous_domaines^PREPROD_SUBDOMAIN^str^0^^^Sous-domaine relayé vers le serveur de préproduction (ex. "preprod") : DNS et certificat sur CE serveur, puis renvoi en HTTPS vers PREPROD_IP. À remplir sur le serveur de production seulement, avec PREPROD_IP. Défaut : vide.
+V^sous_domaines^PREPROD_IP^str^0^^^IP LAN de l'hôte Proxmox de préproduction (ex. 192.168.1.4). Il redirige déjà le port 443 vers son SWAG, qui doit répondre au nom <PREPROD_SUBDOMAIN>.<domaine>. Défaut : vide.
 V^sous_domaines^NTFY_SUBDOMAIN^str^0^^ntfy^MONITOR : ntfy.<domaine> via SWAG pour les alertes hors du LAN ; un ou plusieurs noms. Vide = LAN/VPN seulement.
 V^sous_domaines^HOMEPAGE_SUBDOMAIN^str^0^^^MONITOR : déconseillé, Homepage n'a pas d'authentification. Un ou plusieurs noms.
 V^sous_domaines^AUTH_SUBDOMAIN^str^0^^auth^AUTH : portail de connexion <nom>.<domaine>. Défaut : auth.

@@ -24,6 +24,14 @@ server {
 CONF
 }
 
+# Noms servis par l'application Node : sous-domaines NODE_SUBDOMAIN, plus le domaine nu si NODE_ROOT_DOMAIN.
+swag_node_server_names() {
+    local names
+    names="$(sd_fqdns NODE_SUBDOMAIN)"
+    [[ "${NODE_ROOT_DOMAIN:-false}" == "true" ]] && names+="${names:+ }${DOMAIN}"
+    printf '%s' "$names"
+}
+
 # Conf nginx SWAG du sous-domaine NODE_SUBDOMAIN -> application Node (CT NODE).
 swag_node_conf() {
     cat <<CONF
@@ -31,7 +39,7 @@ server {
     listen 443 ssl;
     listen [::]:443 ssl;
 
-    server_name $(sd_fqdns NODE_SUBDOMAIN);
+    server_name $(swag_node_server_names);
 
     include /config/nginx/ssl.conf;
 
@@ -284,8 +292,8 @@ CONF_EOF
 "
     fi
 
-    if [[ "$ENABLE_NODE" == "true" && -n "$NODE_SUBDOMAIN" ]]; then
-        out+="cat > /opt/swag/config/nginx/site-confs/${NODE_SUBDOMAIN}.conf <<'CONF_EOF'
+    if [[ "$ENABLE_NODE" == "true" && -n "$(swag_node_server_names)" ]]; then
+        out+="cat > /opt/swag/config/nginx/site-confs/${NODE_SUBDOMAIN:-node-root}.conf <<'CONF_EOF'
 $(swag_node_conf)
 CONF_EOF
 "
@@ -302,8 +310,51 @@ CONF_EOF
     out+="$(swag_webapps_conf_blocks)"
     out+="$(swag_auth_conf_blocks)"
     out+="$(swag_maps_conf_blocks)"
+    out+=$'\n'"$(swag_preprod_conf_blocks)"
 
     printf '%s' "$out"
+}
+
+# Renvoi HTTPS d'un sous-domaine vers le serveur de préproduction. Le certificat vu par le navigateur est
+# celui de CE serveur ; nginx ne vérifie pas celui de la préproduction (réseau local).
+swag_preprod_conf() {
+    cat <<CONF
+# Renvoi vers la préproduction : généré par l'installateur homelab.
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+
+    server_name $(sd_fqdns PREPROD_SUBDOMAIN);
+
+    include /config/nginx/ssl.conf;
+
+    client_max_body_size 0;
+
+    location / {
+        include /config/nginx/proxy.conf;
+        include /config/nginx/resolver.conf;
+        proxy_ssl_server_name on;
+        proxy_ssl_name \$host;
+        proxy_pass https://${PREPROD_IP}:443;
+    }
+}
+CONF
+}
+
+# Écrit la conf de renvoi, ou la supprime si le renvoi n'est plus demandé (nom de fichier stable).
+# Un ancien preprod.conf posé à la main vers la même IP est retiré (nom servi en double sinon).
+swag_preprod_conf_blocks() {
+    local dir=/opt/swag/config/nginx/site-confs
+    if [[ -n "${PREPROD_IP:-}" && -n "${SUBDOMAIN_ALL[PREPROD_SUBDOMAIN]:-}" ]]; then
+        cat <<BLOCK
+if grep -qF 'proxy_pass https://${PREPROD_IP}:443;' ${dir}/preprod.conf 2> /dev/null; then rm -f ${dir}/preprod.conf; fi
+cat > ${dir}/homelab-preprod.conf <<'CONF_EOF'
+$(swag_preprod_conf)
+CONF_EOF
+BLOCK
+    else
+        echo "rm -f ${dir}/homelab-preprod.conf"
+    fi
 }
 
 # Vérifie que Let's Encrypt a bien émis le certificat. Si l'émission échoue,
