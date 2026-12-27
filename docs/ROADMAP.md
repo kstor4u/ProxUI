@@ -120,7 +120,7 @@ La définition détaillée, les critères de sortie et l'ordre de livraison sont
 L'audit comparatif des projets ArgoBox, PegaProx, Proxmox Datacenter Manager, Runtipi, umbrelOS, Cosmos et Portainer est consigné dans [`docs/COMPETITIVE_AUDIT.md`](COMPETITIVE_AUDIT.md).
 
 La V0.7 reprend les meilleures idées de ces projets sans dupliquer leurs périmètres :
-- [ ] **V0.7-A — Catalogue HIS :** recherche, catégories, fiches détaillées, compatibilité, dépendances, paramètres typés et permissions/impacts visibles avant approbation.
+- [x] **V0.7-A — Catalogue HIS :** recherche, catégories, fiches détaillées, compatibilité, dépendances, paramètres typés et permissions/impacts visibles avant approbation.
   - [x] A1 — Recherche, filtres par catégorie/runtime et fiches enrichies (prérequis, ressources, exposition, accès et sauvegarde).
   - [x] A2 — Graphe de dépendances, simulation déterministe et aperçu des risques/impacts avant approbation.
   - [x] A3 — Profil déclaratif des clés de configuration d'accès, sans prétendre exposer les valeurs ou routes réellement actives.
@@ -165,7 +165,7 @@ La V0.7 reprend les meilleures idées de ces projets sans dupliquer leurs périm
   - [x] D3a — Expose les noms DNS SAN des certificats SWAG et leur expiration, avec listes bornées ; aucune correspondance n'est déclarée certaine sans association explicite.
   - [x] D3b — Signale la couverture SAN d'une route uniquement si le fichier de site inclut la configuration TLS SWAG et qu'un seul certificat allowlisté est identifié ; sinon état inconnu.
   - [ ] D4 — Mutations réseau séparées, prévisualisées et soumises à approbation explicite.
-- [ ] **V0.7-E — Assistant opérateur :** diagnostic read-only et propositions de plans, approbation humaine obligatoire via le workflow existant.
+- [x] **V0.7-E — Assistant opérateur :** diagnostic read-only et propositions de plans, approbation humaine obligatoire via le workflow existant.
   - [x] E1 — Agrégation locale des dernières sondes, certificats, routes et archives avec recommandations non mutatrices ; supervision continue et plans d'action restent à construire.
   - [x] E2 — Génération locale de propositions de vérification bornées, classées par priorité et rattachées aux constats ; elles restent sans exécution et exigent une validation humaine.
   - [x] E3 — Détecte les observations périmées avec un seuil renforcé pour SWAG ; une donnée ancienne déclenche une nouvelle vérification et ne vaut jamais état actuel.
