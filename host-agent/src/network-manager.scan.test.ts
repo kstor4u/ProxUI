@@ -68,5 +68,4 @@ describe('NetworkManager Wi-Fi scan', () => {
     expect(first).toEqual(second)
     expect(wireless.RequestScan).toHaveBeenCalledOnce()
     expect(bus.close).toHaveBeenCalledOnce()
-  })
-}
+  })})
