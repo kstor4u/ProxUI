@@ -60,4 +60,12 @@ describe('NetworkManager Wi-Fi scan', () => {
     await expect(reader.scanWifi('wlan0')).rejects.toThrow('scan-rate-limited')
     expect(bus.getInterface).toHaveBeenCalledTimes(4)
   })
-})
+
+  it('coalesces concurrent scans for the same interface into one NetworkManager request', async () => {
+    const { bus, wireless } = scanBus([0, 1])
+    const reader = new NetworkManagerReader(() => bus as unknown as ReadOnlyBus, 'linux')
+    const [first, second] = await Promise.all([reader.scanWifi('wlan0'), reader.scanWifi('wlan0')])
+    expect(first).toEqual(second)
+    expect(wireless.RequestScan).toHaveBeenCalledOnce()
+    expect(bus.close).toHaveBeenCalledOnce()
+  })})
