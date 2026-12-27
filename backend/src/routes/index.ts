@@ -11,6 +11,7 @@ import { auditRouter } from './audit.js'
 import { hostNetworkRouter } from './host-network.js'
 import { hisRouter } from './his.js'
 import { hisCatalogComparisonRouter } from './his-catalog-comparison.js'
+import { hisMaintenanceRouter } from './his-maintenance.js'
 import { notificationsRouter } from './notifications.js'
 import { hisAttentionRouter } from './his-attention.js'
 import { applicationCatalogRouter } from './application-catalog.js'
@@ -33,6 +34,7 @@ apiRouter.use('/his', hisRouter)
 apiRouter.use('/his/catalog', hisCatalogComparisonRouter)
 apiRouter.use('/notifications', notificationsRouter)
 apiRouter.use('/his/attention', hisAttentionRouter)
+apiRouter.use('/his/maintenance-plans', hisMaintenanceRouter)
 apiRouter.use('/catalog/applications', applicationCatalogRouter)
 apiRouter.use('/catalog/templates', applicationTemplateRouter)
 apiRouter.use('/catalog/secrets', applicationSecretsRouter)

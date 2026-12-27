@@ -10,6 +10,7 @@ import { HisAgentPreprodAttestation } from '../models/HisAgentPreprodAttestation
 import { HisAttentionEvent } from '../models/HisAttentionEvent.js'
 import { HisBackupPolicy } from '../models/HisBackupPolicy.js'
 import { HisBackupVerification } from '../models/HisBackupVerification.js'
+import { HisMaintenancePlan } from '../models/HisMaintenancePlan.js'
 import { HisOperationPlan } from '../models/HisOperationPlan.js'
 import { HisOperatorChangePlanDraft } from '../models/HisOperatorChangePlanDraft.js'
 import { HisOperatorChangeReview } from '../models/HisOperatorChangeReview.js'
@@ -50,6 +51,7 @@ export async function deleteOwnerScopedData(
     () => HisAttentionEvent.deleteMany({ ownerId }),
     () => HisBackupPolicy.deleteMany({ ownerId }),
     () => HisBackupVerification.deleteMany({ ownerId }),
+    () => HisMaintenancePlan.deleteMany({ ownerId }),
     () => HisOperationPlan.deleteMany({ ownerId }),
     () => HisOperatorChangePlanDraft.deleteMany({ ownerId }),
     () => HisOperatorChangeReview.deleteMany({ ownerId }),

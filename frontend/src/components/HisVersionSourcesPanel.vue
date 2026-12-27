@@ -8,7 +8,7 @@ const { t } = useI18n()
 const auth = useAuthStore()
 type SourceKind = 'his-manifest' | 'github-release' | 'oci-registry' | 'apt-package' | 'service-probe'
 type Policy = { serviceId: string; sourceKind: SourceKind; sourceId: string; enabled: boolean; maxAgeSeconds: number }
-type Observation = { serviceId: string; sourceKind: SourceKind; sourceId: string; status: 'ok' | 'source_error' | 'unsupported'; value?: string | null; observedAt: string; maxAgeSeconds: number; freshness: 'fresh' | 'stale'; errorCode?: string | null }
+type Observation = { serviceId: string; sourceKind: SourceKind; sourceId: string; status: 'ok' | 'source_error' | 'unsupported'; value?: string | null; observedAt: string; maxAgeSeconds: number; freshness: 'fresh' | 'stale'; errorCode?: string | null; evidenceDigest?: string | null }
 const policies = ref<Policy[]>([])
 const observations = ref<Observation[]>([])
 const loading = ref(false)
@@ -69,6 +69,13 @@ function observationFor(policy: Policy) {
   return observations.value.find((item) => item.serviceId === policy.serviceId && item.sourceKind === policy.sourceKind && item.sourceId === policy.sourceId)
 }
 
+function ageOf(observedAt: string) {
+  const minutes = Math.max(0, Math.floor((Date.now() - new Date(observedAt).getTime()) / 60000))
+  if (minutes < 60) return minutes + ' min'
+  if (minutes < 2880) return Math.floor(minutes / 60) + ' h'
+  return Math.floor(minutes / 1440) + ' d'
+}
+
 onMounted(load)
 </script>
 
@@ -107,6 +114,11 @@ onMounted(load)
             <span v-if="observationFor(policy)?.status === 'source_error'"> · {{ t('Erreur de source') }} ({{ observationFor(policy)?.errorCode }})</span>
           </small>
           <small v-else class="muted">{{ t('Aucune observation enregistrée.') }}</small>
+          <small v-if="observationFor(policy)" class="muted">
+            {{ t('Âge') }} : {{ ageOf(observationFor(policy)!.observedAt) }} · {{ t('Source') }} : {{ policy.sourceKind }} {{ policy.sourceId }}
+            <span v-if="observationFor(policy)?.evidenceDigest"> · {{ t('Preuve') }} {{ observationFor(policy)!.evidenceDigest!.slice(0, 12) }}</span>
+          </small>
+          <small class="muted">{{ t('Comparaison SemVer ; aucune conclusion si la preuve est périmée ou absente.') }}</small>
         </div>
         <button v-if="auth.user?.role === 'admin' && policy.enabled && (policy.sourceKind === 'github-release' || policy.sourceKind === 'oci-registry')" class="text-button" type="button" :disabled="syncing[policy.serviceId + ':' + policy.sourceKind + ':' + policy.sourceId]" @click="synchronize(policy)">
           {{ t(syncing[policy.serviceId + ':' + policy.sourceKind + ':' + policy.sourceId] ? 'Synchronisation…' : 'Synchroniser') }}

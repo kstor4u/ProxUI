@@ -11,6 +11,7 @@ const { purge } = vi.hoisted(() => ({ purge: {
   HisAttentionEvent: vi.fn(),
   HisBackupPolicy: vi.fn(),
   HisBackupVerification: vi.fn(),
+  HisMaintenancePlan: vi.fn(),
   HisOperationPlan: vi.fn(),
   HisOperatorChangePlanDraft: vi.fn(),
   HisOperatorChangeReview: vi.fn(),
@@ -38,6 +39,7 @@ vi.mock('../models/HisAgentPreprodAttestation.js', () => ({ HisAgentPreprodAttes
 vi.mock('../models/HisAttentionEvent.js', () => ({ HisAttentionEvent: { deleteMany: purge.HisAttentionEvent } }))
 vi.mock('../models/HisBackupPolicy.js', () => ({ HisBackupPolicy: { deleteMany: purge.HisBackupPolicy } }))
 vi.mock('../models/HisBackupVerification.js', () => ({ HisBackupVerification: { deleteMany: purge.HisBackupVerification } }))
+vi.mock('../models/HisMaintenancePlan.js', () => ({ HisMaintenancePlan: { deleteMany: purge.HisMaintenancePlan } }))
 vi.mock('../models/HisOperationPlan.js', () => ({ HisOperationPlan: { deleteMany: purge.HisOperationPlan } }))
 vi.mock('../models/HisOperatorChangePlanDraft.js', () => ({ HisOperatorChangePlanDraft: { deleteMany: purge.HisOperatorChangePlanDraft } }))
 vi.mock('../models/HisOperatorChangeReview.js', () => ({ HisOperatorChangeReview: { deleteMany: purge.HisOperatorChangeReview } }))
@@ -62,8 +64,8 @@ describe('owner-scoped data erasure', () => {
   beforeEach(() => vi.clearAllMocks())
 
   it('runs every owner-data purge and reports the number of collections processed', async () => {
-    const operations = Array.from({ length: 25 }, () => vi.fn().mockResolvedValue({ deletedCount: 1 }))
-    await expect(deleteOwnerScopedData(ownerId, operations)).resolves.toEqual({ collectionsProcessed: 25 })
+    const operations = Array.from({ length: 26 }, () => vi.fn().mockResolvedValue({ deletedCount: 1 }))
+    await expect(deleteOwnerScopedData(ownerId, operations)).resolves.toEqual({ collectionsProcessed: 26 })
     for (const operation of operations) expect(operation).toHaveBeenCalledOnce()
   })
 
@@ -82,6 +84,7 @@ describe('owner-scoped data erasure', () => {
     expect(purge.HisAttentionEvent).toHaveBeenCalledWith({ ownerId })
     expect(purge.HisBackupPolicy).toHaveBeenCalledWith({ ownerId })
     expect(purge.HisBackupVerification).toHaveBeenCalledWith({ ownerId })
+    expect(purge.HisMaintenancePlan).toHaveBeenCalledWith({ ownerId })
     expect(purge.HisOperationPlan).toHaveBeenCalledWith({ ownerId })
     expect(purge.HisOperatorChangePlanDraft).toHaveBeenCalledWith({ ownerId })
     expect(purge.HisOperatorChangeReview).toHaveBeenCalledWith({ ownerId })
