@@ -5,7 +5,7 @@ The Compose stack is a hardened single-host starting point, not a complete produ
 ## Requirements
 
 - Docker Engine with the Compose plugin
-- A dedicated host or VM for ProxOS
+- A dedicated host or VM for ProxUI
 - A reverse proxy or ingress that terminates HTTPS before exposing the UI
 
 ## First installation
@@ -35,7 +35,7 @@ The UI is available to a reverse proxy on `127.0.0.1:8080`. Configure that proxy
 
 ## Optional host network diagnostics (read-only)
 
-The host network agent is optional and disabled by default. This first tranche supports only Linux hosts with systemd and NetworkManager. It reads interface state, NetworkManager connectivity and assigned IP addresses; it cannot scan Wi-Fi, edit profiles, change routes, start VPNs or authenticate captive portals. The UI shows the result only to administrators. On unsupported platforms or if NetworkManager/the agent is unavailable, the endpoint reports a bounded unavailable status.
+The host network agent is optional and disabled by default. It supports Linux hosts with systemd and NetworkManager and exposes bounded, read-only diagnostics: interface/connectivity state, protected-route snapshots, VPN tunnel status, and a WireGuard profile preflight that checks proposed routes without staging a profile. It can also request a rate-limited Wi-Fi access-point scan when `HOST_AGENT_WIFI_SCAN_ENABLED=true`; this asks NetworkManager to scan but does not read saved Wi-Fi credentials or modify connection profiles. The UI restricts these operations to administrators. When NetworkManager or the agent is unavailable, endpoints return a bounded unavailable status. Captive-portal state is reported with localized guidance only; ProxUI does not authenticate or bypass the portal.
 
 The agent runs outside Docker as the dedicated unprivileged `proxos-net-agent` service account, using the system D-Bus socket to read NetworkManager status and device properties. Its implemented protocol issues only the documented read calls and has no shell or network-write endpoint. This is not an OS-enforced D-Bus/Polkit restriction: effective rights come from the host policy and must be inspected as described below. Install Node.js 22.12 or newer on the host. Build the package and install its runtime files:
 
@@ -66,11 +66,11 @@ docker compose -f deployment/docker-compose.yml -f deployment/docker-compose.hos
 
 The overlay grants only the backend a read-only mount of the dedicated runtime directory and the socket group's supplemental GID. It does not mount the D-Bus socket into Docker. The API checks the current persisted user role on each request; the `GET` status endpoint is safe/read-only and therefore does not require mutation CSRF headers. Restart the backend after installing/enabling the host service. If the socket is missing, backend health and normal ProxOS functions remain independent; this diagnostic returns unavailable. Do not grant the service or backend elevated capabilities to make diagnostics work.
 
-The agent code reads only an explicit NetworkManager property allowlist and has a five-second whole-snapshot timeout and a 48 KiB response bound. This is not a D-Bus sandbox: the service account's actual D-Bus/Polkit rights remain those configured by the host. Review those rights on the supported Linux/NetworkManager matrix before enabling the agent; this first tranche does not install a custom D-Bus or Polkit policy.
+The agent uses an explicit NetworkManager D-Bus method/property allowlist, bounded request/response sizes, scan cooldowns and whole-operation timeouts. Wi-Fi scan requests are the only active discovery operation; no connection profile is created, modified or deleted. This is not a D-Bus sandbox: the service account's actual D-Bus/Polkit rights remain those configured by the host. Review those rights on the supported Linux/NetworkManager matrix before enabling the agent; this first tranche does not install a custom D-Bus or Polkit policy.
 
 Before enabling this optional overlay on any host profile, complete the [disposable Linux VM validation procedure](../docs/HOST_NETWORK_VM_VALIDATION.md). It checks exact OS/systemd/NetworkManager and container versions, effective D-Bus/Polkit permissions, host/container UID/GID and socket access (including rootless/user-namespace modes), request rejection, and unchanged network state. The support matrix remains pending until a human records a GO for the exact tested tuple. Do not start Wi-Fi scanning or any write feature before that validation and a separate review.
 
-This is a read-only first step, not approval for network changes. Wi-Fi scanning/configuration, captive-portal interaction, VPNs and rollback transactions remain separate future work and require their own reviews and tests in a disposable Linux VM.
+This is still a non-mutating management boundary: Wi-Fi scanning, VPN status and WireGuard preflight do not configure the host network. Wi-Fi profile management, VPN activation/disconnection and captive-portal authentication remain disabled. The WireGuard transaction journal/watchdog and checkpoint rollback components are not connected to production startup; no tunnel activation or NetworkManager configuration write is exposed. These future write capabilities require a complete rollback/reachability chain, separate review and disposable Linux VM certification.
 
 
 ## Optional HIS status agent over mTLS (read-only)
