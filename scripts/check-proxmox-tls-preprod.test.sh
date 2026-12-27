@@ -34,6 +34,7 @@ expect_failure "DNS hostname" proxmox.example "$tmp_dir/ca.pem"
 expect_failure "IPv6 address" 2001:db8::1 "$tmp_dir/ca.pem"
 expect_failure "invalid IPv4" 999.1.1.1 "$tmp_dir/ca.pem"
 expect_failure "invalid port" 192.0.2.10 "$tmp_dir/ca.pem" 70000
+expect_failure "non-Proxmox API port" 192.0.2.10 "$tmp_dir/ca.pem" 443
 expect_failure "missing CA" 192.0.2.10 "$tmp_dir/missing-ca.pem"
 
 PATH="$tmp_dir/bin:$PATH" bash "$script" 192.0.2.10 "$tmp_dir/ca.pem" 8006 >/dev/null
