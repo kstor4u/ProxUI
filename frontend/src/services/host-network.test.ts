@@ -14,8 +14,8 @@ describe('host network labels', () => {
   })
 
   it('provides captive portal guidance in French and English only when detected', () => {
-    expect(hostNetworkConnectivityGuidance('portal', 'fr')).toContain('NetworkManager signale un portail captif')
-    expect(hostNetworkConnectivityGuidance('portal', 'en')).toContain('NetworkManager reports a captive portal')
+    expect(hostNetworkConnectivityGuidance('portal', 'fr')).toContain('NetworkManager signale un portail captif sur l’hôte ProxUI')
+    expect(hostNetworkConnectivityGuidance('portal', 'en')).toContain('NetworkManager reports a captive portal on the ProxUI host')
     expect(hostNetworkConnectivityGuidance('full', 'fr')).toBeNull()
     expect(hostNetworkConnectivityGuidance('unknown', 'en')).toBeNull()
   })
