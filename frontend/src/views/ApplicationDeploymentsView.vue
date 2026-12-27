@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { api, apiError } from '../services/api'
 import {
@@ -17,11 +16,9 @@ import {
   type ApplicationDeploymentPlan,
 } from '../services/applicationDeployments'
 import { useI18n } from '../i18n'
-import LocaleSwitcher from '../components/LocaleSwitcher.vue'
 import { validateApplicationTemplateParameters } from '../services/applicationTemplateParameters'
 
 const { t } = useI18n()
-const router = useRouter()
 const auth = useAuthStore()
 const plans = ref<ApplicationDeploymentPlan[]>([])
 const selected = ref<ApplicationDeploymentPlan | null>(null)
@@ -244,9 +241,6 @@ async function download(format: 'json' | 'markdown') {
   catch (cause) { error.value = apiError(cause, t('Impossible de générer cet export.')) }
 }
 
-async function logout() {
-  try { await auth.logout() } finally { await router.replace('/login') }
-}
 watch(serverId, (value) => { void loadNodes(value) })
 watch(templateSelection, resetParameterValues, { immediate: true })
 onMounted(async () => { await Promise.all([load(), loadOptions()]) })
@@ -260,12 +254,7 @@ onMounted(async () => { await Promise.all([load(), loadOptions()]) })
         <h1>{{ t('Historique des déploiements') }}</h1>
         <p class="muted">{{ t('Prévisualisations conservées, état de fraîcheur et effets prévus. Aucun déploiement n’est exécuté depuis cette vue.') }}</p>
       </div>
-      <div class="topbar-actions">
-        <LocaleSwitcher />
-        <button class="text-button" type="button" @click="router.push('/catalog')">{{ t('Catalogue') }}</button>
-        <button class="text-button" type="button" @click="router.push('/')">{{ t('Tableau de bord') }}</button>
-        <button class="text-button" type="button" @click="logout">{{ t('Déconnexion') }}</button>
-      </div>
+      
     </header>
 
     <p v-if="error" class="notice error-notice" role="alert">{{ error }}</p>

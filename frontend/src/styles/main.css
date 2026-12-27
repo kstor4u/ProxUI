@@ -167,3 +167,5 @@ p { line-height: 1.6; }
 .provisioning-form input,.provisioning-form select{width:100%;padding:11px 12px;border:1px solid #334155;border-radius:9px;background:#0b1525;color:#e5e7eb}
 .provisioning-form .notice,.provisioning-form button,.provisioning-form>p{grid-column:1/-1}
 @media(max-width:650px){.provisioning-form{grid-template-columns:1fr}}
+
+.app-shell .dashboard{padding-top:32px}

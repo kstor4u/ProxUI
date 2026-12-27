@@ -1,10 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
-import { useAuthStore } from '../stores/auth'
 import { api, apiError } from '../services/api'
 import { useI18n } from '../i18n'
-import LocaleSwitcher from '../components/LocaleSwitcher.vue'
 
 interface Preferences {
   configured: boolean
@@ -29,8 +26,7 @@ interface NotificationRecord {
 interface HistoryResponse { notifications: NotificationRecord[]; pagination: { page: number; limit: number; total: number; pages: number } }
 
 const { t, locale } = useI18n()
-const router = useRouter()
-const auth = useAuthStore()
+
 const preferences = ref<Preferences | null>(null)
 const notifications = ref<NotificationRecord[]>([])
 const pagination = ref({ page: 1, limit: 50, total: 0, pages: 0 })
@@ -110,9 +106,6 @@ function errorCodeLabel(value?: string | null): string {
 function formatDate(value: string): string {
   return new Date(value).toLocaleString(locale.value === 'en' ? 'en-US' : 'fr-FR')
 }
-async function logout() {
-  try { await auth.logout() } finally { await router.replace('/login') }
-}
 onMounted(load)
 </script>
 
@@ -124,11 +117,7 @@ onMounted(load)
         <h1>{{ t('Historique des notifications') }}</h1>
         <p class="muted">{{ t('Historique consultable des événements envoyés au canal Telegram associé à ton compte.') }}</p>
       </div>
-      <div class="topbar-actions">
-        <LocaleSwitcher />
-        <button class="text-button" type="button" @click="router.push('/')">{{ t('Tableau de bord') }}</button>
-        <button class="text-button" type="button" @click="logout">{{ t('Déconnexion') }}</button>
-      </div>
+      
     </header>
 
     <p v-if="error" class="notice error-notice" role="alert">{{ error }}</p>

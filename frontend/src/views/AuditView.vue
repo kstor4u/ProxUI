@@ -1,9 +1,6 @@
 <script setup lang="ts">
 import { useI18n } from '../i18n'
-import LocaleSwitcher from '../components/LocaleSwitcher.vue'
 import { onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
-import { useAuthStore } from '../stores/auth'
 import { api, apiError } from '../services/api'
 
 const { t, locale } = useI18n()
@@ -23,8 +20,7 @@ interface AuditResponse {
   pagination: { page: number; limit: number; total: number; pages: number }
 }
 
-const auth = useAuthStore()
-const router = useRouter()
+
 const events = ref<AuditEvent[]>([])
 const page = ref(1)
 const pages = ref(1)
@@ -83,9 +79,6 @@ function formatDate(value: string) {
   return new Intl.DateTimeFormat(locale.value === 'en' ? 'en-US' : 'fr-FR', { dateStyle: 'medium', timeStyle: 'medium' }).format(new Date(value))
 }
 
-async function logout() {
-  try { await auth.logout() } finally { await router.replace('/login') }
-}
 
 onMounted(() => loadEvents())
 </script>
@@ -98,11 +91,7 @@ onMounted(() => loadEvents())
         <h1>{{ t("Journal d’audit") }}</h1>
         <p class="muted">{{ t("Historique des connexions et des opérations sensibles.") }}</p>
       </div>
-      <div class="topbar-actions">
-        <button class="text-button" type="button" @click="router.push('/')">{{ t("Tableau de bord") }}</button>
-        <button class="text-button" type="button" @click="router.push('/users')">{{ t("Utilisateurs") }}</button>
-        <LocaleSwitcher /><button class="text-button" type="button" @click="logout">{{ t("Déconnexion") }}</button>
-      </div>
+      
     </header>
 
     <p v-if="error" class="notice error-notice" role="alert">{{ error }}</p>

@@ -1,8 +1,7 @@
 <script setup lang="ts">
+import { confirmAction } from '../services/confirm'
 import { useI18n } from '../i18n'
-import LocaleSwitcher from '../components/LocaleSwitcher.vue'
 import { onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
 import { useAuthStore, type AuthUser } from '../stores/auth'
 import { api, apiError } from '../services/api'
 
@@ -10,7 +9,6 @@ const { t } = useI18n()
 interface ManagedUser extends AuthUser { createdAt?: string; deletionPendingAt?: string | null }
 
 const auth = useAuthStore()
-const router = useRouter()
 const users = ref<ManagedUser[]>([])
 const email = ref('')
 const password = ref('')
@@ -51,7 +49,7 @@ async function changeRole(user: ManagedUser, nextRole: 'admin' | 'user') {
 }
 
 async function deleteUser(user: ManagedUser) {
-  if (!window.confirm(t('Supprimer le compte') + ` ${user.email} ?`)) return
+  if (!await confirmAction({ title: 'Supprimer le compte', confirmLabel: 'Supprimer', danger: true, message: t('Supprimer le compte') + ` ${user.email} ?` })) return
   error.value = ''; success.value = ''
   try {
     await api.delete(`/users/${user.id}`)
@@ -63,9 +61,6 @@ async function deleteUser(user: ManagedUser) {
   }
 }
 
-async function logout() {
-  try { await auth.logout() } finally { await router.replace('/login') }
-}
 
 onMounted(async () => {
   loading.value = true
@@ -83,10 +78,7 @@ onMounted(async () => {
         <h1>{{ t("Utilisateurs") }}</h1>
         <p class="muted">{{ t("Gère les comptes et les droits d’accès à ProxOS.") }}</p>
       </div>
-      <div class="topbar-actions">
-        <button class="text-button" type="button" @click="router.push('/')">{{ t("Tableau de bord") }}</button><button class="text-button" type="button" @click="router.push('/audit')">{{ t("Journal d’audit") }}</button>
-        <LocaleSwitcher /><button class="text-button" type="button" @click="logout">{{ t("Déconnexion") }}</button>
-      </div>
+      
     </header>
 
     <p v-if="error" class="notice error-notice" role="alert">{{ error }}</p>

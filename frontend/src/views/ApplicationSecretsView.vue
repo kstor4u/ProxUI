@@ -1,7 +1,6 @@
 <script setup lang="ts">
+import { confirmAction } from '../services/confirm'
 import { onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
-import { useAuthStore } from '../stores/auth'
 import { apiError } from '../services/api'
 import {
   createApplicationSecret,
@@ -10,11 +9,9 @@ import {
   type ApplicationSecretMetadata,
 } from '../services/applicationSecrets'
 import { useI18n } from '../i18n'
-import LocaleSwitcher from '../components/LocaleSwitcher.vue'
 
 const { t } = useI18n()
-const router = useRouter()
-const auth = useAuthStore()
+
 const secrets = ref<ApplicationSecretMetadata[]>([])
 const name = ref('')
 const value = ref('')
@@ -47,7 +44,7 @@ async function create() {
 }
 
 async function revoke(secret: ApplicationSecretMetadata) {
-  if (!window.confirm(t('Révoquer cette référence ? Les futurs accès seront refusés.'))) return
+  if (!await confirmAction({ title: 'Révocation', confirmLabel: 'Révoquer', danger: true, message: t('Révoquer cette référence ? Les futurs accès seront refusés.') })) return
   error.value = ''
   notice.value = ''
   try {
@@ -59,9 +56,6 @@ async function revoke(secret: ApplicationSecretMetadata) {
   }
 }
 
-async function logout() {
-  try { await auth.logout() } finally { await router.replace('/login') }
-}
 onMounted(load)
 </script>
 
@@ -73,12 +67,7 @@ onMounted(load)
         <h1>{{ t('Références de secrets') }}</h1>
         <p class="muted">{{ t('Les valeurs sont chiffrées côté serveur. Seuls les identifiants et libellés sont consultables.') }}</p>
       </div>
-      <div class="topbar-actions">
-        <LocaleSwitcher />
-        <button class="text-button" type="button" @click="router.push('/catalog')">{{ t('Catalogue') }}</button>
-        <button class="text-button" type="button" @click="router.push('/')">{{ t('Tableau de bord') }}</button>
-        <button class="text-button" type="button" @click="logout">{{ t('Déconnexion') }}</button>
-      </div>
+      
     </header>
 
     <p v-if="error" class="notice error-notice" role="alert">{{ error }}</p>

@@ -1,10 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { api, apiError } from '../services/api'
 import { useI18n } from '../i18n'
-import LocaleSwitcher from '../components/LocaleSwitcher.vue'
 
 type Service = { id: string; name: string; kind: 'ct' | 'vm' | 'host' | 'embedded' | 'dynamic'; guestId?: number }
 type Server = { id: string; name: string }
@@ -22,7 +20,6 @@ type Plan = {
 }
 
 const { t, locale } = useI18n()
-const router = useRouter()
 const auth = useAuthStore()
 const isAdmin = computed(() => auth.user?.role === 'admin')
 
@@ -128,11 +125,7 @@ onMounted(load)
         <h1>{{ t('Maintenance') }}</h1>
         <p class="muted">{{ t('Préparer une mise à jour sans rien exécuter.') }}</p>
       </div>
-      <div class="topbar-actions">
-        <LocaleSwitcher />
-        <button class="text-button" type="button" @click="router.push('/')">{{ t('Tableau de bord') }}</button>
-        <button class="text-button" type="button" @click="router.push('/his')">{{ t('Services HIS') }}</button>
-      </div>
+      
     </header>
 
     <p v-if="error" class="notice error-notice" role="alert">{{ error }}</p>

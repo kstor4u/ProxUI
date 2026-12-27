@@ -1,14 +1,13 @@
 <script setup lang="ts">
 import { useI18n } from '../i18n'
-import LocaleSwitcher from '../components/LocaleSwitcher.vue'
 import { onMounted, onUnmounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
 import VChart from 'vue-echarts'
 import { use } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
 import { LineChart } from 'echarts/charts'
 import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components'
 import { useAuthStore } from '../stores/auth'
+import { confirmAction } from '../services/confirm'
 import HostNetworkPanel from '../components/HostNetworkPanel.vue'
 import { api, apiError } from '../services/api'
 import { formatBytes as bytes, overviewGuestCount, overviewMemory, overviewPercent, overviewStatusLabel } from '../services/overview'
@@ -30,7 +29,7 @@ interface ResourceNode { node: string; status: string; maxcpu?: number; details?
 interface NodeInfo { node: string; status: string; maxcpu?: number }
 interface OverviewNode { node: string; status: 'online'|'offline'|'partial'|'unknown'; cpuUsage?: number; maxCpu?: number; memoryUsed?: number; memoryTotal?: number; qemuCount?: number; lxcCount?: number; error?: string }
 interface OverviewServer { id: string; name: string; baseUrl: string; status: 'online'|'offline'|'partial'; nodes: OverviewNode[]; nodeCount: number; onlineNodeCount: number; qemuCount: number|null; lxcCount: number|null; cpuCores: number|null; cpuUsagePercent: number|null; memoryUsed: number|null; memoryTotal: number|null; error?: string }
-const auth=useAuthStore(),router=useRouter()
+const auth=useAuthStore()
 const servers=ref<Server[]>([]),selectedServer=ref(''),nodes=ref<NodeInfo[]>([]),resources=ref<ResourceNode[]>([])
 const overviewServers=ref<OverviewServer[]>([]),overviewLoading=ref(false),overviewError=ref(''),overviewFetchedAt=ref('')
 const fetchedAt=ref(''),refreshing=ref(false),autoRefresh=ref(true),refreshSeconds=30
@@ -65,7 +64,7 @@ function chartOption(samples:RrdSample[]) {
  const memory=samples.map(s=>s.memtotal?Math.round((s.memused??0)/s.memtotal*1000)/10:null)
  const netIn=samples.map(s=>s.netin===undefined?null:Math.round(s.netin/1048576*100)/100)
  const netOut=samples.map(s=>s.netout===undefined?null:Math.round(s.netout/1048576*100)/100)
- return { animation:false, tooltip:{trigger:'axis'}, legend:{textStyle:{color:'#cbd5e1'}}, grid:{left:48,right:52,top:34,bottom:42}, xAxis:{type:'category',data:times,axisLabel:{color:'#94a3b8',hideOverlap:true},axisLine:{lineStyle:{color:'#334155'}}}, yAxis:[{type:'value',min:0,max:100,axisLabel:{color:'#94a3b8',formatter:'{value}%'},splitLine:{lineStyle:{color:'#263449'}}},{type:'value',min:0,axisLabel:{color:'#94a3b8',formatter:'{value} MB/s'},splitLine:{show:false}}], series:[{name:'CPU',type:'line',smooth:true,showSymbol:false,data:cpu},{name:'RAM',type:'line',smooth:true,showSymbol:false,data:memory},{name:'Réseau entrant',type:'line',smooth:true,showSymbol:false,yAxisIndex:1,data:netIn},{name:'Réseau sortant',type:'line',smooth:true,showSymbol:false,yAxisIndex:1,data:netOut}] }
+ return { animation:false, tooltip:{trigger:'axis'}, legend:{textStyle:{color:'#cbd5e1'}}, grid:{left:48,right:52,top:34,bottom:42}, xAxis:{type:'category',data:times,axisLabel:{color:'#94a3b8',hideOverlap:true},axisLine:{lineStyle:{color:'#334155'}}}, yAxis:[{type:'value',min:0,max:100,axisLabel:{color:'#94a3b8',formatter:'{value}%'},splitLine:{lineStyle:{color:'#263449'}}},{type:'value',min:0,axisLabel:{color:'#94a3b8',formatter:'{value} MB/s'},splitLine:{show:false}}], series:[{name:'CPU',type:'line',smooth:true,showSymbol:false,data:cpu},{name:'RAM',type:'line',smooth:true,showSymbol:false,data:memory},{name:t('Réseau entrant'),type:'line',smooth:true,showSymbol:false,yAxisIndex:1,data:netIn},{name:t('Réseau sortant'),type:'line',smooth:true,showSymbol:false,yAxisIndex:1,data:netOut}] }
 }
 async function loadServers(){const r=await api.get<{servers:Server[]}>('/proxmox/servers');servers.value=r.data.servers}
 async function loadOverview(silent=false){if(overviewLoading.value)return;overviewLoading.value=true;if(!silent)overviewError.value='';try{const r=await api.get<{servers:OverviewServer[];fetchedAt:string}>('/proxmox/overview');overviewServers.value=r.data.servers;overviewFetchedAt.value=r.data.fetchedAt;overviewError.value=''}catch(e){if(!silent)overviewError.value=apiError(e,t('Impossible de charger la vue multi-serveurs.'))}finally{overviewLoading.value=false}}
@@ -126,14 +125,14 @@ async function runBackupAction(action:'create'|'restore',backup?:BackupInfo){
  const guest=selectedGuest.value,serverId=selectedServer.value
  const label=guest.guest.name||(guest.type==='qemu'?'VM ':'CT ')+guest.guest.vmid
  if(action==='create'){
-  if(!backupStorage.value){backupsError.value='Aucun stockage compatible avec les sauvegardes.';return}
-  if(!window.confirm('Lancer une sauvegarde de '+label+' sur '+backupStorage.value+' ?'))return
+  if(!backupStorage.value){backupsError.value=t('Aucun stockage compatible avec les sauvegardes.');return}
+  if(!await confirmAction({title:'Sauvegarde',confirmLabel:'Lancer',danger:false,message:t('Lancer une sauvegarde de {label} sur {storage} ?',{label,storage:backupStorage.value})}))return
  }else{
   if(!backup)return
   if(!Number.isSafeInteger(restoreTargetVmid.value)||restoreTargetVmid.value<100||restoreTargetVmid.value>999999999||restoreTargetVmid.value===guest.guest.vmid){
-   backupsError.value='Choisis un nouvel ID de VM/CT différent de celui de la source.';return
+   backupsError.value=t('Choisis un nouvel ID de VM/CT différent de celui de la source.');return
   }
-  if(!window.confirm('Restaurer cette sauvegarde vers un nouvel ID '+restoreTargetVmid.value+' ? La machine source ne sera pas écrasée.'))return
+  if(!await confirmAction({title:'Restauration',confirmLabel:'Restaurer',danger:false,message:t('Restaurer cette sauvegarde vers un nouvel ID {vmid} ? La machine source ne sera pas écrasée.',{vmid:restoreTargetVmid.value})}))return
  }
  backupActionLoading.value=true;backupsError.value='';backupMessage.value=''
  try{
@@ -145,7 +144,7 @@ async function runBackupAction(action:'create'|'restore',backup?:BackupInfo){
    r=await api.post<{taskId:string;action:string;targetVmid:number;trackingWarning?:boolean}>(base+'/restore',{archive:backup!.volid,targetVmid:restoreTargetVmid.value})
   }
   const taskVmid=action==='create'?guest.guest.vmid:restoreTargetVmid.value
-  backupMessage.value=(action==='create'?'Sauvegarde lancée.':'Restauration lancée vers l’ID '+taskVmid+'.')+' Tâche : '+r.data.taskId+(r.data.trackingWarning?' — suivi local indisponible, consulte Proxmox.':'')
+  backupMessage.value=(action==='create'?t('Sauvegarde lancée.'):t('Restauration lancée vers l’ID {vmid}.',{vmid:taskVmid}))+' '+t('Tâche :')+' '+r.data.taskId+(r.data.trackingWarning?' — '+t('suivi local indisponible, consulte Proxmox.'):'')
   watchTask({serverId,taskId:r.data.taskId,node:guest.node,vmid:taskVmid,guestType:guest.type,action:r.data.action})
   void loadRecentTasks(serverId)
   void loadBackups()
@@ -166,8 +165,9 @@ async function runSnapshotAction(action:'create'|'delete'|'rollback',name?:strin
  if(!selectedServer.value||!selectedGuest.value||auth.user?.role!=='admin'||snapshotActionLoading.value)return
  const guest=selectedGuest.value,serverId=selectedServer.value
  const label=guest.guest.name||(guest.type==='qemu'?'VM ':'CT ')+guest.guest.vmid
- if(action!=='create'&&!window.confirm((action==='delete'?'Supprimer définitivement le snapshot ':'Restaurer le snapshot '+(name??'')+' de ')+label+' ?'))return
- if(action==='create'&&!/^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/.test(snapshotName.value.trim())){snapshotsError.value='Nom invalide : 1 à 40 caractères, lettres, chiffres, point, tiret ou soulignement.';return}
+ if(action==='delete'&&!await confirmAction({title:'Suppression de snapshot',confirmLabel:'Supprimer',danger:true,message:t('Supprimer définitivement le snapshot {name} de {label} ?',{name:name??'',label})}))return
+ if(action==='rollback'&&!await confirmAction({title:'Restauration de snapshot',confirmLabel:'Restaurer',danger:true,message:t('Restaurer le snapshot {name} de {label} ? Les changements postérieurs seront perdus.',{name:name??'',label})}))return
+ if(action==='create'&&!/^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/.test(snapshotName.value.trim())){snapshotsError.value=t('Nom invalide : 1 à 40 caractères, lettres, chiffres, point, tiret ou soulignement.');return}
  snapshotActionLoading.value=true;snapshotsError.value=''
  try{
   const base='/proxmox/servers/'+serverId+'/guests/'+encodeURIComponent(guest.node)+'/'+guest.type+'/'+guest.guest.vmid+'/snapshots'
@@ -177,7 +177,7 @@ async function runSnapshotAction(action:'create'|'delete'|'rollback',name?:strin
   else r=await api.post<{taskId:string;action:string;trackingWarning?:boolean}>(base+'/'+encodeURIComponent(name??'')+'/rollback')
   if(action==='create'){snapshotName.value='';snapshotDescription.value=''}
   watchTask({serverId,taskId:r.data.taskId,node:guest.node,vmid:guest.guest.vmid,guestType:guest.type,action:r.data.action})
-  if(r.data.trackingWarning)snapshotsError.value='Opération lancée, mais le suivi local n’a pas pu être enregistré.'
+  if(r.data.trackingWarning)snapshotsError.value=t('Opération lancée, mais le suivi local n’a pas pu être enregistré.')
   void loadRecentTasks(serverId)
   void loadSnapshots()
  }catch(e){snapshotsError.value=apiError(e,t('Opération de snapshot impossible.'))}
@@ -208,10 +208,10 @@ async function createProvisionedGuest(){
  if(!selectedServer.value||auth.user?.role!=='admin'||provisioningLoading.value)return
  const f=provisioningForm.value
  if(!Number.isSafeInteger(f.vmid)||f.vmid<100||!Number.isSafeInteger(f.cores)||f.cores<1||!Number.isSafeInteger(f.memory)||f.memory<256||!Number.isSafeInteger(f.diskSizeGb)||!f.storage||!f.bridge.trim()){
-  provisioningError.value='Vérifie les paramètres de la machine.';return
+  provisioningError.value=t('Vérifie les paramètres de la machine.');return
  }
  const kind=f.type==='qemu'?'VM QEMU':'conteneur LXC'
- if(!window.confirm('Créer '+kind+' '+(f.name||f.vmid)+' (ID '+f.vmid+') sur '+f.node+' ? La machine sera créée arrêtée.'))return
+ if(!await confirmAction({title:'Création de machine',confirmLabel:'Créer',danger:false,message:t('Créer {kind} {name} (ID {vmid}) sur {node} ? La machine sera créée arrêtée.',{kind,name:f.name||f.vmid,vmid:f.vmid,node:f.node})}))return
  provisioningLoading.value=true;provisioningError.value='';provisioningMessage.value=''
  try{
   const payload=f.type==='qemu'
@@ -275,7 +275,7 @@ async function runGuestAction(action:'start'|'shutdown'|'reboot'){
  const guest=selectedGuest.value
  const label=guest.guest.name||(guest.type==='qemu'?'VM ':'CT ')+guest.guest.vmid
  const prompts={start:'Démarrer',shutdown:'Arrêter proprement',reboot:'Redémarrer'}
- if(!window.confirm(prompts[action]+' '+label+' ?'))return
+ if(!await confirmAction({title:prompts[action],confirmLabel:prompts[action],danger:action!=='start',message:t(prompts[action])+' '+label+' ?'}))return
  guestActionLoading.value=true;guestActionMessage.value='';error.value=''
  try{
   const path='/proxmox/servers/'+selectedServer.value+'/guests/'+encodeURIComponent(guest.node)+'/'+guest.type+'/'+guest.guest.vmid+'/actions'
@@ -303,14 +303,14 @@ async function saveGuestConfig(){
  if(!guest||!serverId||auth.user?.role!=='admin'||configSaving.value)return
  const f=configForm.value
  if(!Number.isSafeInteger(f.cores)||f.cores<1||f.cores>64||!Number.isSafeInteger(f.memory)||f.memory<(guest.type==='qemu'?512:256)||f.memory>1048576||!/^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$/.test(f.name)){
-  configSaveError.value='Vérifie le nom, le nombre de cœurs et la mémoire.';return
+  configSaveError.value=t('Vérifie le nom, le nombre de cœurs et la mémoire.');return
  }
- if(!window.confirm('Appliquer la nouvelle configuration à '+(guest.guest.name||'la machine '+guest.guest.vmid)+' ? La machine doit rester arrêtée.'))return
+ if(!await confirmAction({title:'Configuration',confirmLabel:'Appliquer',danger:false,message:t('Appliquer la nouvelle configuration à {name} ? La machine doit rester arrêtée.',{name:guest.guest.name||guest.guest.vmid})}))return
  configSaving.value=true;configSaveError.value='';configSaveMessage.value=''
  try{
   const payload=guest.type==='qemu'?{name:f.name,cores:f.cores,memory:f.memory,onboot:f.onboot}:{hostname:f.name,cores:f.cores,memory:f.memory,onboot:f.onboot}
   await api.put('/proxmox/servers/'+serverId+'/guests/'+encodeURIComponent(guest.node)+'/'+guest.type+'/'+guest.guest.vmid+'/config',payload)
-  configEditorOpen.value=false;configSaveMessage.value='Configuration mise à jour et journalisée.'
+  configEditorOpen.value=false;configSaveMessage.value=t('Configuration mise à jour et journalisée.')
   await loadGuestConfig();await loadResources(true)
  }catch(e){configSaveError.value=apiError(e,t('Modification de la configuration impossible.'))}
  finally{configSaving.value=false}
@@ -319,7 +319,7 @@ function openGuestNetworkEditor(){
  if(!selectedGuest.value||selectedGuest.value.guest.status!=='stopped'||auth.user?.role!=='admin')return
  networkSaveError.value='';networkSaveMessage.value=''
  networkInterfaces.value=Object.keys(guestConfig.value).filter(key=>/^net(?:[0-9]|[12][0-9]|3[01])$/.test(key)&&typeof guestConfig.value[key]==='string').sort((a,b)=>Number(a.slice(3))-Number(b.slice(3)))
- if(!networkInterfaces.value.length){networkSaveError.value='Aucune interface réseau modifiable n’a été trouvée.';return}
+ if(!networkInterfaces.value.length){networkSaveError.value=t('Aucune interface réseau modifiable n’a été trouvée.');return}
  networkForm.value={interfaceName:networkInterfaces.value[0]!,bridge:'',firewall:false,vlanTag:''}
  loadNetworkInterface()
  networkEditorOpen.value=true
@@ -336,13 +336,13 @@ async function saveGuestNetwork(){
  if(!guest||!serverId||auth.user?.role!=='admin'||networkSaving.value)return
  const f=networkForm.value
  if(!networkInterfaces.value.includes(f.interfaceName)||!/^[A-Za-z0-9_.-]{1,64}$/.test(f.bridge)|| (f.vlanTag!==''&&(!/^[0-9]+$/.test(f.vlanTag)||Number(f.vlanTag)<1||Number(f.vlanTag)>4094))){
-  networkSaveError.value='Bridge invalide ou VLAN hors plage (1 à 4094).';return
+  networkSaveError.value=t('Bridge invalide ou VLAN hors plage (1 à 4094).');return
  }
- if(!window.confirm('Appliquer ces paramètres à '+f.interfaceName+' : bridge '+f.bridge+', pare-feu '+(f.firewall?'activé':'désactivé')+' et VLAN '+(f.vlanTag||'non défini')+' ? La machine doit rester arrêtée.'))return
+ if(!await confirmAction({title:'Réseau',confirmLabel:'Appliquer',danger:false,message:t('Appliquer ces paramètres à {iface} : bridge {bridge}, pare-feu {firewall}, VLAN {vlan} ? La machine doit rester arrêtée.',{iface:f.interfaceName,bridge:f.bridge,firewall:t(f.firewall?'activé':'désactivé'),vlan:f.vlanTag||t('non défini')})}))return
  networkSaving.value=true;networkSaveError.value='';networkSaveMessage.value=''
  try{
   await api.put('/proxmox/servers/'+serverId+'/guests/'+encodeURIComponent(guest.node)+'/'+guest.type+'/'+guest.guest.vmid+'/network',{interfaceName:f.interfaceName,bridge:f.bridge,firewall:f.firewall,vlanTag:f.vlanTag===''?null:Number(f.vlanTag)})
-  networkEditorOpen.value=false;networkSaveMessage.value='Configuration de '+f.interfaceName+' mise à jour et journalisée.'
+  networkEditorOpen.value=false;networkSaveMessage.value=t('Configuration de {name} mise à jour et journalisée.',{name:f.interfaceName})
   await loadGuestConfig()
  }catch(e){networkSaveError.value=apiError(e,t('Modification de la configuration réseau impossible.'))}
  finally{networkSaving.value=false}
@@ -363,13 +363,13 @@ async function resizeGuestDisk(){
  const guest=selectedGuest.value,serverId=selectedServer.value,f=diskResizeForm.value
  if(!guest||!serverId||auth.user?.role!=='admin'||diskResizeSaving.value)return
  if(!availableResizeDisks().some(disk=>disk.key===f.disk)||!Number.isSafeInteger(f.increaseGb)||f.increaseGb<1||f.increaseGb>2048){
-  diskResizeError.value='Choisis un disque existant et une augmentation comprise entre 1 et 2048 Go.';return
+  diskResizeError.value=t('Choisis un disque existant et une augmentation comprise entre 1 et 2048 Go.');return
  }
- if(!window.confirm('Augmenter '+f.disk+' de '+f.increaseGb+' Go ? Cette opération est irréversible : ProxOS ne réduit jamais la capacité du disque. La machine doit rester arrêtée.'))return
+ if(!await confirmAction({title:'Agrandissement de disque',confirmLabel:'Agrandir',danger:true,message:t('Augmenter {disk} de {size} Go ? Cette opération est irréversible : ProxOS ne réduit jamais la capacité du disque. La machine doit rester arrêtée.',{disk:f.disk,size:f.increaseGb})}))return
  diskResizeSaving.value=true;diskResizeError.value='';diskResizeMessage.value=''
  try{
   await api.put('/proxmox/servers/'+serverId+'/guests/'+encodeURIComponent(guest.node)+'/'+guest.type+'/'+guest.guest.vmid+'/disk/resize',{disk:f.disk,increaseGb:f.increaseGb})
-  diskResizeOpen.value=false;diskResizeMessage.value='Demande d’agrandissement envoyée. Vérifie ensuite le partitionnement et le système de fichiers dans la machine.'
+  diskResizeOpen.value=false;diskResizeMessage.value=t('Demande d’agrandissement envoyée. Vérifie ensuite le partitionnement et le système de fichiers dans la machine.')
   await loadGuestConfig();await loadResources(true)
  }catch(e){diskResizeError.value=apiError(e,t('Agrandissement du disque impossible.'))}
  finally{diskResizeSaving.value=false}
@@ -404,18 +404,17 @@ function percent(v?:number,t?:number){return v!==undefined&&t?Math.min(100,Math.
 function storageHealth(used?:number,total?:number){if(used===undefined||!total)return'Inconnu';const usage=percent(used,total);return usage>=90?'Critique':usage>=80?'À surveiller':'Normal'}
 async function addServer(){error.value='';success.value='';loading.value=true;try{const r=await api.post<{server:Server}>('/proxmox/servers',form.value);servers.value.unshift(r.data.server);form.value={name:'',baseUrl:'https://',username:'root@pam',tokenId:'',tokenSecret:''};showForm.value=false;selectServer(r.data.server.id);void loadOverview(true);success.value=t('Serveur enregistré. Le secret est chiffré côté serveur.')}catch(e){error.value=apiError(e,t('Impossible d’enregistrer ce serveur.'))}finally{loading.value=false}}
 async function testServer(){if(!selectedServer.value)return;error.value='';success.value='';testing.value=true;nodes.value=[];try{const r=await api.post<{version:string;nodes:NodeInfo[]}>('/proxmox/servers/'+selectedServer.value+'/test');nodes.value=r.data.nodes;success.value=t('Connexion réussie')+' — Proxmox VE '+r.data.version;await loadServers();await loadResources()}catch(e){error.value=apiError(e,t('Test de connexion impossible. Vérifie la configuration backend.'));await loadServers()}finally{testing.value=false}}
-async function removeServer(){if(!selectedServer.value||!window.confirm(t('Supprimer ce serveur enregistré ?')))return;try{await api.delete('/proxmox/servers/'+selectedServer.value);servers.value=servers.value.filter(s=>s.id!==selectedServer.value);selectedServer.value='';resources.value=[];void loadOverview(true);success.value=t('Serveur supprimé.')}catch(e){error.value=apiError(e,t('Suppression impossible.'))}}
-async function logout(){try{await auth.logout()}finally{await router.replace('/login')}}
+async function removeServer(){if(!selectedServer.value||!await confirmAction({title:'Supprimer le serveur',confirmLabel:'Supprimer',danger:true,message:t('Supprimer ce serveur enregistré ?')}))return;try{await api.delete('/proxmox/servers/'+selectedServer.value);servers.value=servers.value.filter(s=>s.id!==selectedServer.value);selectedServer.value='';resources.value=[];void loadOverview(true);success.value=t('Serveur supprimé.')}catch(e){error.value=apiError(e,t('Suppression impossible.'))}}
 function startAutoRefresh(){if(refreshTimer)clearInterval(refreshTimer);if(overviewRefreshTimer)clearInterval(overviewRefreshTimer);refreshTimer=setInterval(()=>{if(autoRefresh.value&&selectedServer.value)void loadResources(true)},refreshSeconds*1000);overviewRefreshTimer=setInterval(()=>{if(autoRefresh.value)void loadOverview(true)},60_000)}
 onMounted(async()=>{try{await Promise.all([loadServers(),loadOverview()]);if(servers.value.length&&!selectedServer.value){selectedServer.value=servers.value[0].id;await Promise.all([loadResources(),loadRecentTasks(servers.value[0].id)])}}catch(e){error.value=apiError(e,t('Impossible de charger les serveurs.'))}startAutoRefresh()})
 onUnmounted(()=>{if(refreshTimer)clearInterval(refreshTimer);if(overviewRefreshTimer)clearInterval(overviewRefreshTimer);stopTaskPolling()})
 </script>
 <template>
 <main class="dashboard">
-<header class="topbar"><div><p class="eyebrow">{{ t("PROXOS / ESPACE DE GESTION") }}</p><h1>{{ t("Vue d’ensemble") }}</h1><p class="muted">{{ t('Bonjour') }} {{auth.user?.email}}. {{ t('Voici ton infrastructure.') }}</p></div><div class="topbar-actions"><button class="text-button" @click="router.push('/notifications')">{{ t("Notifications") }}</button><button class="text-button" @click="router.push('/maintenance')">{{ t("Maintenance") }}</button><button class="text-button" @click="router.push('/attention')">{{ t("Centre d’attention") }}</button><button class="text-button" @click="router.push('/infrastructure')">{{ t("Stockage & réseau") }}</button><button class="text-button" @click="router.push('/his')">{{ t("Services HIS") }}</button><button class="text-button" @click="router.push('/catalog')">{{ t("Catalogue applicatif") }}</button><button v-if="auth.user?.role==='admin'" class="text-button" @click="router.push('/users')">{{ t("Utilisateurs") }}</button><button v-if="auth.user?.role==='admin'" class="text-button" @click="router.push('/audit')">{{ t("Journal d’audit") }}</button><span class="role-label">{{t(auth.user?.role === 'admin' ? 'Administrateur' : 'Utilisateur')}}</span><LocaleSwitcher /><button class="text-button" @click="logout">{{ t("Déconnexion") }}</button></div></header>
+<header class="topbar"><div><p class="eyebrow">{{ t("PROXOS / ESPACE DE GESTION") }}</p><h1>{{ t("Vue d’ensemble") }}</h1><p class="muted">{{ t('Bonjour') }} {{auth.user?.email}}. {{ t('Voici ton infrastructure.') }}</p></div></header>
 <section class="welcome-card"><div><p class="eyebrow">{{ t("INFRASTRUCTURE") }}</p><h2>{{ servers.length }} {{ t('serveur(s) enregistré(s)') }}</h2><p class="muted">{{ t("Vue synthétique de tes hyperviseurs Proxmox.") }}</p></div><button v-if="auth.user?.role==='admin'" class="primary-button" @click="showForm=!showForm">{{showForm ? t('Fermer') : t('+ Créer VM / CT')}}</button></section>
 <HostNetworkPanel v-if="auth.user?.role==='admin'" />
-<section v-if="showForm&&auth.user?.role==='admin'" class="panel form-panel"><h2>{{ t("Nouvelle connexion Proxmox") }}</h2><p class="muted">{{ t("Utilise un API Token avec les permissions minimales nécessaires. Le secret est chiffré côté serveur.") }}</p><form class="server-form" @submit.prevent="addServer"><label>{{ t("Nom du serveur") }}<input v-model.trim="form.name" required maxlength="80" placeholder="Mon Proxmox"></label><label>{{ t("URL HTTPS") }}<input v-model.trim="form.baseUrl" required type="url" placeholder="https://192.168.1.10:8006"></label><label>{{ t("Utilisateur Proxmox") }}<input v-model.trim="form.username" required placeholder="proxos@pve"></label><label>{{ t("Identifiant du token") }}<input v-model.trim="form.tokenId" required placeholder="proxos-token"></label><label class="wide-field">{{ t("Secret du token") }}<input v-model="form.tokenSecret" required type="password" autocomplete="off" placeholder="Secret API Token"></label><button class="primary-button" type="submit" :disabled="loading">{{loading ? t('Enregistrement…') : t('Enregistrer le serveur')}}</button></form></section>
+<section v-if="showForm&&auth.user?.role==='admin'" class="panel form-panel"><h2>{{ t("Nouvelle connexion Proxmox") }}</h2><p class="muted">{{ t("Utilise un API Token avec les permissions minimales nécessaires. Le secret est chiffré côté serveur.") }}</p><form class="server-form" @submit.prevent="addServer"><label>{{ t("Nom du serveur") }}<input v-model.trim="form.name" required maxlength="80" :placeholder="t('Mon Proxmox')"></label><label>{{ t("URL HTTPS") }}<input v-model.trim="form.baseUrl" required type="url" placeholder="https://192.168.1.10:8006"></label><label>{{ t("Utilisateur Proxmox") }}<input v-model.trim="form.username" required placeholder="proxos@pve"></label><label>{{ t("Identifiant du token") }}<input v-model.trim="form.tokenId" required placeholder="proxos-token"></label><label class="wide-field">{{ t("Secret du token") }}<input v-model="form.tokenSecret" required type="password" autocomplete="off" :placeholder="t('Secret API Token')"></label><button class="primary-button" type="submit" :disabled="loading">{{loading ? t('Enregistrement…') : t('Enregistrer le serveur')}}</button></form></section>
 <p v-if="error" class="notice error-notice" role="alert">{{error}}</p><p v-if="success" class="notice success-notice" role="status">{{success}}</p>
 <section v-if="servers.length" class="panel overview-panel" aria-labelledby="overview-title">
  <div class="section-heading"><div><p class="eyebrow">{{ t("SUPERVISION") }}</p><h2 id="overview-title">{{ t("Vue multi-serveurs") }}</h2><p class="muted">{{overviewServers.filter(server=>server.status==='online').length}}/{{overviewServers.length}} {{ t('serveurs accessibles') }} · {{ t('actualisé') }} {{overviewFetchedAt?new Date(overviewFetchedAt).toLocaleTimeString(locale === 'en' ? 'en-US' : 'fr-FR'):'—'}}</p></div><button class="text-button" :disabled="overviewLoading" @click="loadOverview()">{{overviewLoading ? t('Actualisation…') : t('Actualiser')}}</button></div>
@@ -444,7 +443,7 @@ onUnmounted(()=>{if(refreshTimer)clearInterval(refreshTimer);if(overviewRefreshT
  </div>
 </section>
 <section v-if="servers.length" class="panel server-panel"><div class="section-heading"><div><p class="eyebrow">{{ t("MES HYPERVISEURS") }}</p><h2>{{ t("Serveurs Proxmox") }}</h2></div><span class="muted">{{ servers.length }} {{ t('total') }}</span></div>
-<div class="server-toolbar"><select :value="selectedServer" aria-label="Sélectionner un serveur" @change="selectServer(($event.target as HTMLSelectElement).value)"><option value="">{{ t("Sélectionner un serveur") }}</option><option v-for="s in servers" :key="s.id" :value="s.id">{{s.name}} — {{s.baseUrl}}</option></select><button class="primary-button" :disabled="!selectedServer||refreshing" @click="loadResources()">{{refreshing ? t('Actualisation…') : t('Actualiser maintenant')}}</button><button v-if="auth.user?.role==='admin'" class="text-button" :disabled="!selectedServer||testing" @click="testServer">{{testing ? t('Test…') : t('Tester la connexion')}}</button><button v-if="auth.user?.role==='admin'" class="primary-button" :disabled="!selectedServer||!resources.length" @click="openProvisioning">{{ t("+ Créer VM / CT") }}</button><button v-if="auth.user?.role==='admin'" class="danger-button" :disabled="!selectedServer" @click="removeServer">{{ t("Supprimer") }}</button></div>
+<div class="server-toolbar"><select :value="selectedServer" :aria-label="t('Sélectionner un serveur')" @change="selectServer(($event.target as HTMLSelectElement).value)"><option value="">{{ t("Sélectionner un serveur") }}</option><option v-for="s in servers" :key="s.id" :value="s.id">{{s.name}} — {{s.baseUrl}}</option></select><button class="primary-button" :disabled="!selectedServer||refreshing" @click="loadResources()">{{refreshing ? t('Actualisation…') : t('Actualiser maintenant')}}</button><button v-if="auth.user?.role==='admin'" class="text-button" :disabled="!selectedServer||testing" @click="testServer">{{testing ? t('Test…') : t('Tester la connexion')}}</button><button v-if="auth.user?.role==='admin'" class="primary-button" :disabled="!selectedServer||!resources.length" @click="openProvisioning">{{ t("+ Créer VM / CT") }}</button><button v-if="auth.user?.role==='admin'" class="danger-button" :disabled="!selectedServer" @click="removeServer">{{ t("Supprimer") }}</button></div>
 <p v-if="provisioningMessage" class="notice success-notice" role="status">{{provisioningMessage}}</p>
 <div v-if="showProvisioning&&auth.user?.role==='admin'" class="panel provisioning-panel">
  <div class="section-heading"><div><p class="eyebrow">{{ t("DÉPLOIEMENT") }}</p><h3>{{ t("Créer une VM ou un conteneur") }}</h3></div><button class="text-button" @click="showProvisioning=false">{{ t("Fermer") }}</button></div>
@@ -481,17 +480,17 @@ onUnmounted(()=>{if(refreshTimer)clearInterval(refreshTimer);if(overviewRefreshT
  </div>
  <div v-if="activeTask&&activeTask.serverId===selectedServer" class="task-tracker" aria-live="polite">
   <div class="section-heading"><div><h3>{{ t("Journal de la tâche") }}</h3><small class="muted">{{activeTask.taskId}}</small></div><strong>{{t(taskStatusLabel(taskState?.status))}}</strong></div>
-  <p v-if="taskState?.exitstatus" class="muted">Résultat : {{taskState.exitstatus}}</p>
+  <p v-if="taskState?.exitstatus" class="muted">{{ t('Résultat :') }} {{taskState.exitstatus}}</p>
   <p v-if="taskError" class="notice error-notice">{{taskError}}</p>
   <pre v-if="taskLog.length" class="task-log">{{taskLog.map(line=>line.t).join('\n')}}</pre>
   <p v-else-if="!taskError" class="muted">{{ t("Aucune ligne de journal disponible pour le moment.") }}</p>
  </div>
 </section>
-<div v-if="resources.length" class="resource-inventory"><div class="section-heading"><div><p class="eyebrow">{{ t("INVENTAIRE EN DIRECT") }}</p><h2>{{ t("Nœuds et machines") }}</h2></div><small class="muted">{{resources.length}} nœud(s)</small></div>
+<div v-if="resources.length" class="resource-inventory"><div class="section-heading"><div><p class="eyebrow">{{ t("INVENTAIRE EN DIRECT") }}</p><h2>{{ t("Nœuds et machines") }}</h2></div><small class="muted">{{resources.length}} {{ t('nœud(s)') }}</small></div>
 <article v-for="node in resources" :key="node.node" class="node-card"><div class="node-heading"><strong>{{node.node}} — {{node.status}}</strong><small class="muted">{{node.maxcpu??'—'}} CPU · uptime {{Math.floor((node.details?.uptime??0)/86400)}} j</small></div>
 <div class="usage-grid"><div class="usage-card"><div><span>{{ t("CPU") }}</span><strong>{{Math.round((node.details?.cpu??0)*100)}}%</strong></div><div class="resource-bar"><span :style="{width:Math.min(100,(node.details?.cpu??0)*100)+'%'}"></span></div></div><div class="usage-card"><div><span>{{ t("Mémoire") }}</span><strong>{{percent(node.details?.memory?.used,node.details?.memory?.total)}}%</strong></div><div class="resource-bar"><span :style="{width:percent(node.details?.memory?.used,node.details?.memory?.total)+'%'}"></span></div><small>{{bytes(node.details?.memory?.used)}} / {{bytes(node.details?.memory?.total)}}</small></div></div>
-<div class="chart-panel"><h3>{{ t("Historique CPU, RAM et réseau — Proxmox RRD") }}</h3><p v-if="node.rrdError" class="muted">Historique indisponible : {{node.rrdError}} Vérifie les droits de lecture des métriques sur le token Proxmox.</p><VChart v-else-if="node.rrd.length" class="resource-chart"  :option="chartOption(node.rrd)" autoresize /><p v-else class="muted">{{ t("Aucune mesure historique disponible pour cette période.") }}</p></div>
-<div class="storage-list"><h3>{{ t("Stockages") }}</h3><p v-if="node.storage.some(disk=>storageHealth(disk.used,disk.total)==='Critique')" class="notice error-notice" role="alert">{{ t("Stockage critique : au moins un espace dépasse 90 % d’occupation.") }}</p><p v-else-if="node.storage.some(disk=>storageHealth(disk.used,disk.total)==='À surveiller')" class="notice" role="status">{{ t("Attention : au moins un espace dépasse 80 % d’occupation.") }}</p><article v-for="disk in node.storage" :key="disk.storage" class="storage-row"><div class="storage-title"><strong>{{disk.storage}}</strong><small>{{disk.type||'stockage'}} · {{bytes(disk.used)}} / {{bytes(disk.total)}}</small></div><strong>{{percent(disk.used,disk.total)}}% · {{storageHealth(disk.used,disk.total)}}</strong><div class="resource-bar"><span :style="{width:percent(disk.used,disk.total)+'%'}"></span></div></article><p v-if="!node.storage.length" class="muted">{{ t("Aucun stockage remonté par l’API.") }}</p></div>
+<div class="chart-panel"><h3>{{ t("Historique CPU, RAM et réseau — Proxmox RRD") }}</h3><p v-if="node.rrdError" class="muted">{{ t('Historique indisponible :') }} {{node.rrdError}} {{ t('Vérifie les droits de lecture des métriques sur le token Proxmox.') }}</p><VChart v-else-if="node.rrd.length" class="resource-chart"  :option="chartOption(node.rrd)" autoresize /><p v-else class="muted">{{ t("Aucune mesure historique disponible pour cette période.") }}</p></div>
+<div class="storage-list"><h3>{{ t("Stockages") }}</h3><p v-if="node.storage.some(disk=>storageHealth(disk.used,disk.total)==='Critique')" class="notice error-notice" role="alert">{{ t("Stockage critique : au moins un espace dépasse 90 % d’occupation.") }}</p><p v-else-if="node.storage.some(disk=>storageHealth(disk.used,disk.total)==='À surveiller')" class="notice" role="status">{{ t("Attention : au moins un espace dépasse 80 % d’occupation.") }}</p><article v-for="disk in node.storage" :key="disk.storage" class="storage-row"><div class="storage-title"><strong>{{disk.storage}}</strong><small>{{disk.type||t('stockage')}} · {{bytes(disk.used)}} / {{bytes(disk.total)}}</small></div><strong>{{percent(disk.used,disk.total)}}% · {{t(storageHealth(disk.used,disk.total))}}</strong><div class="resource-bar"><span :style="{width:percent(disk.used,disk.total)+'%'}"></span></div></article><p v-if="!node.storage.length" class="muted">{{ t("Aucun stockage remonté par l’API.") }}</p></div>
 <div class="guest-columns"><div><h3>{{ t("Machines virtuelles QEMU") }}<span>{{node.qemu.length}}</span></h3><article v-for="g in node.qemu" :key="'q'+g.vmid" class="guest-row" :class="{selected:selectedGuest?.node===node.node&&selectedGuest?.type==='qemu'&&selectedGuest?.guest.vmid===g.vmid}" role="button" tabindex="0" @click="toggleGuest(node.node,'qemu',g)" @keydown.enter="toggleGuest(node.node,'qemu',g)"><div><strong>{{g.name||'VM '+g.vmid}}</strong><small>ID {{g.vmid}} · {{g.status}}</small></div><small>{{bytes(g.mem)}} / {{bytes(g.maxmem)}}</small></article><p v-if="!node.qemu.length" class="muted">{{ t("Aucune VM.") }}</p></div><div><h3>{{ t("Conteneurs LXC") }}<span>{{node.lxc.length}}</span></h3><article v-for="g in node.lxc" :key="'l'+g.vmid" class="guest-row" :class="{selected:selectedGuest?.node===node.node&&selectedGuest?.type==='lxc'&&selectedGuest?.guest.vmid===g.vmid}" role="button" tabindex="0" @click="toggleGuest(node.node,'lxc',g)" @keydown.enter="toggleGuest(node.node,'lxc',g)"><div><strong>{{g.name||'CT '+g.vmid}}</strong><small>ID {{g.vmid}} · {{g.status}}</small></div><small>{{bytes(g.mem)}} / {{bytes(g.maxmem)}}</small></article><p v-if="!node.lxc.length" class="muted">{{ t("Aucun conteneur.") }}</p></div></div>
 <div v-if="selectedGuest?.node===node.node" class="chart-panel guest-detail-panel">
  <div class="section-heading"><div><p class="eyebrow">{{ t("DÉTAIL DE LA MACHINE") }}</p><h3>{{selectedGuest.guest.name||((selectedGuest.type==='qemu'?'VM ':'CT ')+selectedGuest.guest.vmid)}}</h3></div><button class="text-button" @click="selectedGuest=null;guestRrd=[];guestRrdError='';guestConfig={};guestConfigError=''">{{ t("Fermer") }}</button></div>
@@ -506,7 +505,7 @@ onUnmounted(()=>{if(refreshTimer)clearInterval(refreshTimer);if(overviewRefreshT
  <div v-if="auth.user?.role==='admin'&&selectedGuest.guest.status==='stopped'" class="guest-actions"><button class="text-button" :disabled="guestConfigLoading" @click="openGuestConfigEditor">{{ t("Modifier la configuration") }}</button></div>
  <p v-if="configSaveMessage" class="notice success-notice" role="status">{{configSaveMessage}}</p>
  <div v-if="configEditorOpen&&auth.user?.role==='admin'" class="panel provisioning-panel">
-  <h3>Modifier {{t(selectedGuest.type === 'qemu' ? 'la VM' : 'le conteneur')}} {{selectedGuest.guest.vmid}}</h3>
+  <h3>{{ t('Modifier') }} {{t(selectedGuest.type === 'qemu' ? 'la VM' : 'le conteneur')}} {{selectedGuest.guest.vmid}}</h3>
   <p class="muted">{{ t("Modification autorisée uniquement lorsque la machine est arrêtée. Les changements sont enregistrés dans le journal d’audit.") }}</p>
   <form class="provisioning-form" @submit.prevent="saveGuestConfig">
    <label>{{t(selectedGuest.type === 'qemu' ? 'Nom du serveur' : 'Hostname du conteneur')}}<input v-model.trim="configForm.name" required maxlength="63" pattern="[A-Za-z0-9][A-Za-z0-9._-]*"></label>
@@ -525,7 +524,7 @@ onUnmounted(()=>{if(refreshTimer)clearInterval(refreshTimer);if(overviewRefreshT
     <label>{{ t("Interface") }}<select v-model="networkForm.interfaceName" @change="loadNetworkInterface"><option v-for="networkInterface in networkInterfaces" :key="networkInterface" :value="networkInterface">{{networkInterface}}</option></select></label>
     <label>{{ t("Bridge") }}<input v-model.trim="networkForm.bridge" required maxlength="64" pattern="[A-Za-z0-9_.-]{1,64}" placeholder="vmbr0"></label>
     <label class="toggle-label"><input v-model="networkForm.firewall" type="checkbox">{{ t("Pare-feu activé") }}</label>
-    <label>{{ t("Tag VLAN (facultatif)") }}<input v-model="networkForm.vlanTag" type="number" min="1" max="4094" step="1" placeholder="Aucun"></label>
+    <label>{{ t("Tag VLAN (facultatif)") }}<input v-model="networkForm.vlanTag" type="number" min="1" max="4094" step="1" :placeholder="t('Aucun')"></label>
     <p v-if="networkSaveError" class="notice error-notice" role="alert">{{networkSaveError}}</p>
     <div class="guest-actions"><button class="primary-button" type="submit" :disabled="networkSaving">{{networkSaving ? t('Enregistrement…') : t('Enregistrer le réseau')}}</button><button class="text-button" type="button" :disabled="networkSaving" @click="networkEditorOpen=false">{{ t("Annuler") }}</button></div>
    </form>
@@ -546,7 +545,7 @@ onUnmounted(()=>{if(refreshTimer)clearInterval(refreshTimer);if(overviewRefreshT
   </div>
  </section>
  <p v-if="guestConfigLoading" class="muted">{{ t("Chargement de la configuration…") }}</p>
- <p v-else-if="guestConfigError" class="muted">Configuration indisponible : {{guestConfigError}}</p>
+ <p v-else-if="guestConfigError" class="muted">{{ t('Configuration indisponible :') }} {{guestConfigError}}</p>
  <div v-else-if="Object.keys(guestConfig).length" class="guest-config-grid"><div v-for="(value,key) in guestConfig" :key="key" class="guest-config-item"><span>{{configLabel(String(key))}}</span><strong>{{value}}</strong></div></div>
  <p v-else class="muted">{{ t("Aucun paramètre de configuration disponible.") }}</p>
  <section class="snapshot-panel">
@@ -556,43 +555,43 @@ onUnmounted(()=>{if(refreshTimer)clearInterval(refreshTimer);if(overviewRefreshT
   <p v-else-if="!snapshots.length" class="muted">{{ t("Aucun snapshot pour cette machine.") }}</p>
   <div v-else class="task-history-list">
    <div v-for="snapshot in snapshots" :key="snapshot.name" class="task-history-row">
-    <span><strong>{{snapshot.name}}</strong><small>{{snapshot.snaptime?new Date(snapshot.snaptime*1000).toLocaleString(locale === 'en' ? 'en-US' : 'fr-FR'):'Date inconnue'}}<template v-if="snapshot.description"> · {{snapshot.description}}</template></small></span>
+    <span><strong>{{snapshot.name}}</strong><small>{{snapshot.snaptime?new Date(snapshot.snaptime*1000).toLocaleString(locale === 'en' ? 'en-US' : 'fr-FR'):t('Date inconnue')}}<template v-if="snapshot.description"> · {{snapshot.description}}</template></small></span>
     <span v-if="auth.user?.role==='admin'" class="guest-actions">
-     <button class="text-button" :disabled="snapshotActionLoading" @click="runSnapshotAction('rollback',snapshot.name)">Restaurer</button>
-     <button class="danger-button" :disabled="snapshotActionLoading" @click="runSnapshotAction('delete',snapshot.name)">Supprimer</button>
+     <button class="text-button" :disabled="snapshotActionLoading" @click="runSnapshotAction('rollback',snapshot.name)">{{ t('Restaurer') }}</button>
+     <button class="danger-button" :disabled="snapshotActionLoading" @click="runSnapshotAction('delete',snapshot.name)">{{ t('Supprimer') }}</button>
     </span>
    </div>
   </div>
   <form v-if="auth.user?.role==='admin'" class="snapshot-create" @submit.prevent="runSnapshotAction('create')">
-   <label>Nom du snapshot<input v-model.trim="snapshotName" required maxlength="40" pattern="[A-Za-z0-9][A-Za-z0-9._-]{0,39}" placeholder="avant-mise-a-jour"></label>
-   <label>Description<input v-model.trim="snapshotDescription" maxlength="255" placeholder="Optionnelle"></label>
-   <button class="primary-button" type="submit" :disabled="snapshotActionLoading||!snapshotName.trim()">{{snapshotActionLoading?'Opération…':'Créer un snapshot'}}</button>
+   <label>{{ t('Nom du snapshot') }}<input v-model.trim="snapshotName" required maxlength="40" pattern="[A-Za-z0-9][A-Za-z0-9._-]{0,39}" :placeholder="t('avant-mise-a-jour')"></label>
+   <label>{{ t('Description') }}<input v-model.trim="snapshotDescription" maxlength="255" :placeholder="t('Optionnelle')"></label>
+   <button class="primary-button" type="submit" :disabled="snapshotActionLoading||!snapshotName.trim()">{{t(snapshotActionLoading?'Opération…':'Créer un snapshot')}}</button>
   </form>
  </section>
  <section class="snapshot-panel backup-panel">
-  <div class="section-heading"><div><p class="eyebrow">RÉTENTION</p><h3>Sauvegardes</h3></div><button class="text-button" :disabled="backupsLoading||backupActionLoading" @click="loadBackups">{{backupsLoading?'Chargement…':'Actualiser'}}</button></div>
+  <div class="section-heading"><div><p class="eyebrow">{{ t('RÉTENTION') }}</p><h3>{{ t('Sauvegardes') }}</h3></div><button class="text-button" :disabled="backupsLoading||backupActionLoading" @click="loadBackups">{{t(backupsLoading?'Chargement…':'Actualiser')}}</button></div>
   <p v-if="backupsError" class="notice error-notice">{{backupsError}}</p>
   <p v-if="backupMessage" class="notice success-notice" role="status">{{backupMessage}}</p>
-  <p v-if="backupsLoading&&!backups.length" class="muted">Chargement des sauvegardes…</p>
-  <p v-else-if="!backups.length" class="muted">Aucune sauvegarde trouvée pour cette machine.</p>
+  <p v-if="backupsLoading&&!backups.length" class="muted">{{ t('Chargement des sauvegardes…') }}</p>
+  <p v-else-if="!backups.length" class="muted">{{ t('Aucune sauvegarde trouvée pour cette machine.') }}</p>
   <div v-else class="task-history-list">
    <div v-for="backup in backups" :key="backup.volid" class="task-history-row">
-    <span><strong>{{backup.volid}}</strong><small>{{backup.ctime?new Date(backup.ctime*1000).toLocaleString(locale === 'en' ? 'en-US' : 'fr-FR'):'Date inconnue'}} · {{bytes(backup.size)}}<template v-if="backup.notes"> · {{backup.notes}}</template></small></span>
+    <span><strong>{{backup.volid}}</strong><small>{{backup.ctime?new Date(backup.ctime*1000).toLocaleString(locale === 'en' ? 'en-US' : 'fr-FR'):t('Date inconnue')}} · {{bytes(backup.size)}}<template v-if="backup.notes"> · {{backup.notes}}</template></small></span>
     <button v-if="auth.user?.role==='admin'" class="text-button" :disabled="backupActionLoading" @click="probeBackup(backup)">{{t('Lire la vérification')}}</button>
-    <button v-if="auth.user?.role==='admin'" class="text-button" :disabled="backupActionLoading" @click="runBackupAction('restore',backup)">Restaurer vers un nouvel ID</button>
+    <button v-if="auth.user?.role==='admin'" class="text-button" :disabled="backupActionLoading" @click="runBackupAction('restore',backup)">{{ t('Restaurer vers un nouvel ID') }}</button>
    </div>
   </div>
   <div v-if="auth.user?.role==='admin'" class="snapshot-create">
-   <label>Stockage de sauvegarde<select v-model="backupStorage" :disabled="backupActionLoading||!backupStorages.length"><option v-for="storage in backupStorages" :key="storage.storage" :value="storage.storage">{{storage.storage}}</option></select></label>
-   <button class="primary-button" :disabled="backupActionLoading||!backupStorage" @click="runBackupAction('create')">{{backupActionLoading?'Opération…':'Lancer une sauvegarde'}}</button>
-   <label>ID de destination pour restauration<input v-model.number="restoreTargetVmid" type="number" min="100" max="999999999" step="1"></label>
-   <small class="muted">La restauration crée une nouvelle VM/CT et refuse un ID déjà présent sur le nœud.</small>
+   <label>{{ t('Stockage de sauvegarde') }}<select v-model="backupStorage" :disabled="backupActionLoading||!backupStorages.length"><option v-for="storage in backupStorages" :key="storage.storage" :value="storage.storage">{{storage.storage}}</option></select></label>
+   <button class="primary-button" :disabled="backupActionLoading||!backupStorage" @click="runBackupAction('create')">{{t(backupActionLoading?'Opération…':'Lancer une sauvegarde')}}</button>
+   <label>{{ t('ID de destination pour restauration') }}<input v-model.number="restoreTargetVmid" type="number" min="100" max="999999999" step="1"></label>
+   <small class="muted">{{ t('La restauration crée une nouvelle VM/CT et refuse un ID déjà présent sur le nœud.') }}</small>
   </div>
  </section>
- <h3>Historique de la machine</h3><p v-if="guestRrdLoading" class="muted">Chargement des métriques…</p><p v-else-if="guestRrdError" class="muted">Historique indisponible : {{guestRrdError}}</p><VChart v-else-if="guestRrd.length" class="resource-chart" :option="chartOption(guestRrd)" autoresize /><p v-else class="muted">Aucune mesure historique disponible pour cette machine sur cette période.</p>
+ <h3>{{ t('Historique de la machine') }}</h3><p v-if="guestRrdLoading" class="muted">{{ t('Chargement des métriques…') }}</p><p v-else-if="guestRrdError" class="muted">{{ t('Historique indisponible :') }} {{guestRrdError}}</p><VChart v-else-if="guestRrd.length" class="resource-chart" :option="chartOption(guestRrd)" autoresize /><p v-else class="muted">{{ t('Aucune mesure historique disponible pour cette machine sur cette période.') }}</p>
 </div>
 </article></div>
-<div v-else-if="selectedServer" class="empty-state compact-empty"><p class="muted">Aucune donnée chargée pour ce serveur. Lance une actualisation.</p></div></section>
-<section v-else class="empty-state"><div class="empty-icon">⌘</div><h2>Aucun serveur connecté</h2><p class="muted">Enregistre ton premier serveur Proxmox pour commencer.</p><button v-if="auth.user?.role==='admin'" class="primary-button" @click="showForm=true">Ajouter mon premier serveur</button></section>
-<p class="footer-note">ProxOS · Données live actualisées toutes les 30 secondes · Historique fourni par Proxmox · Secrets API conservés côté serveur.</p></main>
+<div v-else-if="selectedServer" class="empty-state compact-empty"><p class="muted">{{ t('Aucune donnée chargée pour ce serveur. Lance une actualisation.') }}</p></div></section>
+<section v-else class="empty-state"><div class="empty-icon">⌘</div><h2>{{ t('Aucun serveur connecté') }}</h2><p class="muted">{{ t('Enregistre ton premier serveur Proxmox pour commencer.') }}</p><button v-if="auth.user?.role==='admin'" class="primary-button" @click="showForm=true">{{ t('Ajouter mon premier serveur') }}</button></section>
+<p class="footer-note">{{ t('ProxOS · Données live actualisées toutes les 30 secondes · Historique fourni par Proxmox · Secrets API conservés côté serveur.') }}</p></main>
 </template>
