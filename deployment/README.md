@@ -55,7 +55,7 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now proxos-host-agent.service
 ```
 
-systemd creates `/run/proxos-network-agent` as `proxos-net-agent:proxos-net-agent` mode `0750` and `/var/lib/proxos-network-agent` as the private persistent state directory with mode `0700`. The state directory is reserved for host-agent credentials and is not mounted into Docker or exported through the ProxUI API. The service's `UMask=0007` and explicit socket `chmod(0660)` make the socket owned by `proxos-net-agent:proxos-net-agent`; its group write permission allows Unix-socket connections. Keep this group dedicated to the ProxOS backend. The overlay mounts only this directory read-only and adds its numeric GID to the backend container. This prevents filesystem writes through the mount; it does not prevent connecting to the socket. Docker rootless mode or user-namespace remapping may change effective UID/GID access, so verify these permissions on a disposable Linux VM before enabling the overlay.
+systemd creates `/run/proxos-network-agent` as `proxos-net-agent:proxos-net-agent` mode `0750` and `/var/lib/proxos-network-agent` as the private persistent state directory with mode `0700`. The state directory is reserved for host-agent credentials and is not mounted into Docker or exported through the ProxUI API. The service's `UMask=0007` and explicit socket `chmod(0660)` make the socket owned by `proxos-net-agent:proxos-net-agent`; its group write permission allows Unix-socket connections. Keep this group dedicated to the ProxUI backend. The overlay mounts only this directory read-only and adds its numeric GID to the backend container. This prevents filesystem writes through the mount; it does not prevent connecting to the socket. Docker rootless mode or user-namespace remapping may change effective UID/GID access, so verify these permissions on a disposable Linux VM before enabling the overlay.
 
 Then obtain the numeric group ID and start Compose with the optional overlay:
 
@@ -64,7 +64,7 @@ export PROXOS_NETWORK_AGENT_GID="$(getent group proxos-net-agent | cut -d: -f3)"
 docker compose -f deployment/docker-compose.yml -f deployment/docker-compose.host-network.yml up -d --build
 ```
 
-The overlay grants only the backend a read-only mount of the dedicated runtime directory and the socket group's supplemental GID. It does not mount the D-Bus socket into Docker. The API checks the current persisted user role on each request; the `GET` status endpoint is safe/read-only and therefore does not require mutation CSRF headers. Restart the backend after installing/enabling the host service. If the socket is missing, backend health and normal ProxOS functions remain independent; this diagnostic returns unavailable. Do not grant the service or backend elevated capabilities to make diagnostics work.
+The overlay grants only the backend a read-only mount of the dedicated runtime directory and the socket group's supplemental GID. It does not mount the D-Bus socket into Docker. The API checks the current persisted user role on each request; the `GET` status endpoint is safe/read-only and therefore does not require mutation CSRF headers. Restart the backend after installing/enabling the host service. If the socket is missing, backend health and normal ProxUI functions remain independent; this diagnostic returns unavailable. Do not grant the service or backend elevated capabilities to make diagnostics work.
 
 The agent uses an explicit NetworkManager D-Bus method/property allowlist, bounded request/response sizes, scan cooldowns and whole-operation timeouts. Wi-Fi scan requests are the only active discovery operation; no connection profile is created, modified or deleted. This is not a D-Bus sandbox: the service account's actual D-Bus/Polkit rights remain those configured by the host. Review those rights on the supported Linux/NetworkManager matrix before enabling the agent; this first tranche does not install a custom D-Bus or Polkit policy.
 
@@ -167,30 +167,30 @@ TELEGRAM_BOT_TOKEN=your-bot-token
 TELEGRAM_USER_MAP='{"123456789":"admin@example.com","987654321":"user@example.com"}'
 ```
 
-Replace the numeric keys with the actual Telegram user IDs and the values with existing ProxOS account emails. The bot resolves the account on every command, so the current ProxOS role is always used. Keep the token and mapping private; never commit them. Restart the backend after changing the mapping.
+Replace the numeric keys with the actual Telegram user IDs and the values with existing ProxUI account emails. The bot resolves the account on every command, so the current ProxUI role is always used. Keep the token and mapping private; never commit them. Restart the backend after changing the mapping.
 
 The bot uses outbound HTTPS long polling to `api.telegram.org`; no inbound webhook port is needed. This first version supports one backend replica per bot token. It only responds in private chats.
 
 Commands:
-- `/servers` — list servers owned by the mapped ProxOS account.
+- `/servers` — list servers owned by the mapped ProxUI account.
 - `/status SERVER_ID` — Proxmox version and node status.
 - `/vms SERVER_ID` — QEMU/LXC inventory.
 - `/alerts on|off` — enable or disable storage alerts for the mapped account's servers.
 - `/alerts thresholds` — show current thresholds; `/alerts thresholds 75 90` sets warning and critical percentages.
-- `/tasks SERVER_ID` — recent ProxOS-tracked tasks.
+- `/tasks SERVER_ID` — recent ProxUI-tracked tasks.
 - `/startvm SERVER_ID NODE qemu|lxc VMID`, `/shutdownvm ...`, `/rebootvm ...` — administrator-only actions.
 - `/confirm CODE` — confirm a pending action within 60 seconds; `/cancel CODE` cancels it.
 
-The confirmation code is bound to the Telegram ID and ProxOS account that requested the action. Successful actions are added to task history and the audit log. Restrict outbound network access to the required Proxmox management ranges and `api.telegram.org`.
+The confirmation code is bound to the Telegram ID and ProxUI account that requested the action. Successful actions are added to task history and the audit log. Restrict outbound network access to the required Proxmox management ranges and `api.telegram.org`.
 
-Storage alert thresholds are stored per ProxOS account and apply to all servers owned by that account. The warning threshold must be an integer from 1 to 99 and the critical threshold must be greater than the warning threshold and at most 100. New subscriptions keep the existing defaults of 80% and 90%; setting thresholds does not enable alerts.
+Storage alert thresholds are stored per ProxUI account and apply to all servers owned by that account. The warning threshold must be an integer from 1 to 99 and the critical threshold must be greater than the warning threshold and at most 100. New subscriptions keep the existing defaults of 80% and 90%; setting thresholds does not enable alerts.
 
 ## Operations
 
 - Check readiness with `docker compose ps`; backend health depends on MongoDB and the API health endpoint.
 - Review logs with `docker compose logs -f backend frontend mongodb`.
 - Update with `git pull` followed by `docker compose up -d --build`; take and verify a backup first.
-- Restrict outbound access from the ProxOS host/container to the required Proxmox management networks and infrastructure services.
+- Restrict outbound access from the ProxUI host/container to the required Proxmox management networks and infrastructure services.
 - Keep Docker, the host OS, MongoDB and Node base images patched. Pin image digests for environments that require reproducible deployments.
 - Monitor disk capacity, backup completion, container restarts and authentication failures.
 
