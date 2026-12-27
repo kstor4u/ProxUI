@@ -17,7 +17,7 @@ Sauvegarder la base et la clé de chiffrement à des emplacements distincts.
 ## Sauvegarder MongoDB
 
 ```bash
-docker compose exec -T <service-mongo> mongodump --archive --gzip > proxui-$(date +%F).archive.gz
+docker compose -f deployment/docker-compose.yml exec -T mongodb mongodump --archive --gzip > proxui-$(date +%F).archive.gz
 ```
 
 Ajouter les options d'authentification de votre déploiement sans les écrire dans un script versionné.
@@ -26,7 +26,7 @@ Ajouter les options d'authentification de votre déploiement sans les écrire da
 
 1. Arrêter le backend (aucune écriture pendant la restauration).
 2. Restaurer le fichier d'environnement d'origine.
-3. `docker compose exec -T <service-mongo> mongorestore --archive --gzip --drop < proxui-AAAA-MM-JJ.archive.gz`
+3. `docker compose -f deployment/docker-compose.yml exec -T mongodb mongorestore --archive --gzip --drop < proxui-AAAA-MM-JJ.archive.gz`
 4. Redémarrer le backend, puis vérifier `GET /api/health/ready` et `GET /api/health/diagnostic`.
 5. Vérifier qu'un serveur Proxmox répond : un échec de déchiffrement signale une mauvaise clé.
 

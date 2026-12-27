@@ -30,6 +30,14 @@ describe('declared permissions and capabilities', () => {
     expect(read('backend/src/services/his/orchestration.ts')).toMatch(/requestHisPlanExecution\([^)]*\): Promise<never>/)
   })
 
+  it('the interface offers the same probes and the same administrator gates', () => {
+    const view = read('frontend/src/views/HisView.vue')
+    const declared = /const statusServiceIds = new Set\(\[([^\]]*)\]\)/.exec(view)?.[1] ?? ''
+    expect([...declared.matchAll(/'([a-z0-9-]+)'/g)].map((match) => match[1]).sort()).toEqual([...hisStatusServiceIdSchema.options].sort())
+    expect(view).toContain("auth.user?.role === 'admin' && statusReady.value")
+    expect(read('frontend/src/views/AttentionView.vue')).toContain("const canDecide = computed(() => auth.user?.role === 'admin')")
+  })
+
   it('every sensitive HIS route is admin-gated on the server', () => {
     for (const file of ['his', 'his-attention', 'his-maintenance']) {
       const source = read(`backend/src/routes/${file}.ts`)

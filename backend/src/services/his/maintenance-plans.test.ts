@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const state = vi.hoisted(() => ({ plan: null as any, available: '1.1.0', updates: [] as any[] }))
+const state = vi.hoisted(() => ({ plan: null as any, available: '1.1.0', sourceEnabled: true, updates: [] as any[] }))
 const observedAt = () => new Date(Date.now() - 1000).toISOString()
 
 vi.mock('../../models/HisMaintenancePlan.js', () => ({ HisMaintenancePlan: {
@@ -13,6 +13,9 @@ vi.mock('../../models/HisMaintenancePlan.js', () => ({ HisMaintenancePlan: {
 } }))
 vi.mock('../../models/HisVersionObservation.js', () => ({ HisVersionObservation: {
   findOne: () => ({ lean: async () => ({ value: state.available, status: 'ok', observedAt: observedAt(), maxAgeSeconds: 3600, sourceKind: 'github-release', sourceId: 'a/b' }) }),
+} }))
+vi.mock('../../models/HisVersionSourcePolicy.js', () => ({ HisVersionSourcePolicy: {
+  findOne: () => ({ lean: async () => ({ enabled: state.sourceEnabled, maxAgeSeconds: 3600 }) }),
 } }))
 vi.mock('./backup-policies.js', () => ({ listHisBackupPolicies: async () => [{ serviceId: 'node', enabled: true, maxAgeDays: 7, minimumArchives: 1 }] }))
 vi.mock('./proxmox-inventory.js', () => ({ fetchHisProxmoxServerInventories: async () => [{
@@ -30,7 +33,7 @@ const planId = '64b000000000000000000009'
 const request = { instanceId: 'node-1', sourceKind: 'github-release', sourceId: 'a/b' }
 
 describe('maintenance plan approval', () => {
-  beforeEach(() => { state.plan = null; state.available = '1.1.0'; state.updates = [] })
+  beforeEach(() => { state.plan = null; state.available = '1.1.0'; state.sourceEnabled = true; state.updates = [] })
 
   it('approves only the reviewed digest', async () => {
     const plan = await createHisMaintenancePlan(owner, request) as any
@@ -42,6 +45,13 @@ describe('maintenance plan approval', () => {
   it('invalidates the draft when the observed version changed', async () => {
     const plan = await createHisMaintenancePlan(owner, request) as any
     state.available = '2.0.0'
+    await expect(approveHisMaintenancePlan(owner, planId, plan.digest)).rejects.toMatchObject({ code: 'conflict' })
+    expect(state.plan.state).toBe('invalidated')
+  })
+
+  it('invalidates the draft when its version source is disabled', async () => {
+    const plan = await createHisMaintenancePlan(owner, request) as any
+    state.sourceEnabled = false
     await expect(approveHisMaintenancePlan(owner, planId, plan.digest)).rejects.toMatchObject({ code: 'conflict' })
     expect(state.plan.state).toBe('invalidated')
   })

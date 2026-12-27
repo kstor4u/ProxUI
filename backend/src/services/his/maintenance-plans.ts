@@ -1,6 +1,7 @@
 import { isValidObjectId } from 'mongoose'
 import { HisMaintenancePlan } from '../../models/HisMaintenancePlan.js'
 import { HisVersionObservation } from '../../models/HisVersionObservation.js'
+import { HisVersionSourcePolicy } from '../../models/HisVersionSourcePolicy.js'
 import { listHisBackupPolicies } from './backup-policies.js'
 import { hisServices } from './catalog.js'
 import { buildHisMaintenancePlan, HisMaintenancePlanError } from './maintenance-plan.js'
@@ -19,18 +20,21 @@ async function currentPlan(ownerId: string, request: HisMaintenanceRequest, now:
   const entry = entries[0]!
   const service = hisServices.find((item) => item.id === entry.serviceId)
   if (!service) throw new HisMaintenancePlanError('not_found', 'Service hors catalogue.')
-  const [servers, observation, policies] = await Promise.all([
+  const source = { ownerId, serviceId: service.id, sourceKind: request.sourceKind, sourceId: request.sourceId }
+  const [servers, observation, sourcePolicy, policies] = await Promise.all([
     fetchHisProxmoxServerInventories(ownerId),
-    HisVersionObservation.findOne({ ownerId, serviceId: service.id, sourceKind: request.sourceKind, sourceId: request.sourceId }).lean() as Promise<any>,
+    HisVersionObservation.findOne(source).lean() as Promise<any>,
+    HisVersionSourcePolicy.findOne(source).lean() as Promise<any>,
     listHisBackupPolicies(ownerId) as Promise<any[]>,
   ])
   return buildHisMaintenancePlan({
     service,
     entry,
     node: findExactProxmoxGuestNode(entry, servers),
-    available: observation?.value ? {
+    // A removed or disabled source withdraws its evidence; its freshness rule is part of the digest.
+    available: observation?.value && sourcePolicy?.enabled ? {
       value: observation.value, source: 'github-release', status: observation.status,
-      observedAt: new Date(observation.observedAt).toISOString(), maxAgeSeconds: observation.maxAgeSeconds,
+      observedAt: new Date(observation.observedAt).toISOString(), maxAgeSeconds: sourcePolicy.maxAgeSeconds,
       sourceKind: observation.sourceKind, sourceId: observation.sourceId,
     } : undefined,
     backupPolicy: policies.find((policy) => policy.serviceId === service.id),
