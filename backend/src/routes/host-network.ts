@@ -29,7 +29,7 @@ hostNetworkRouter.get('/routes', requireAdmin, hostNetworkStatusLimiter, asyncHa
 hostNetworkRouter.post('/wireguard/preflight', requireAdmin, hostNetworkStatusLimiter, asyncHandler(async (req, res) => {
   try {
     const result = await preflightHostWireGuardProfile(env.HOST_NETWORK_SOCKET_PATH, req.body)
-    res.status(result.success ? 200 : 422).json(result)
+    res.json(result)
   } catch (error) {
     if (error instanceof Error && error.message === 'invalid-preflight-request') {
       res.status(400).json({ error: 'Profil WireGuard invalide ou champs non autorisés.' })
