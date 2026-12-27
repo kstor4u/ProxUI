@@ -30,12 +30,14 @@ function createSystemBus(): RollbackBus {
 
 /** Require one successful result for every original checkpoint device and no extras. */
 export function isCheckpointRollbackVerified(value: unknown, devicePaths: string[]): boolean {
-  if (!value || typeof value !== 'object' || Array.isArray(value) || devicePaths.length < 1 || devicePaths.length > 16) return false
+  if (!value || typeof value !== 'object' || Array.isArray(value)
+    || !Array.isArray(devicePaths) || devicePaths.length < 1 || devicePaths.length > 16
+    || devicePaths.some(path => typeof path !== 'string' || !DEVICE_PATH.test(path))
+    || new Set(devicePaths).size !== devicePaths.length) return false
   const result = value as Record<string, unknown>
   const keys = Object.keys(result)
   return keys.length === devicePaths.length
-    && new Set(devicePaths).size === devicePaths.length
-    && devicePaths.every(path => DEVICE_PATH.test(path) && Object.hasOwn(result, path) && result[path] === 0)
+    && devicePaths.every(path => Object.hasOwn(result, path) && result[path] === 0)
 }
 
 export type ManagementPathVerifier = () => Promise<boolean>
