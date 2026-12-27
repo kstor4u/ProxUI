@@ -1,6 +1,6 @@
 # Host network agent: disposable Linux VM validation
 
-**Status:** required human validation procedure for the read-only diagnostics in PR #6. It is not approval to enable host management or to run network-changing operations. Run only on a disposable Linux VM with a console/snapshot recovery path; never use a developer workstation or a production ProxOS host.
+**Status:** required human validation procedure for the read-only host-network diagnostics. It is not approval to enable host management or to run network-changing operations. Run only on a disposable Linux VM with a console/snapshot recovery path; never use a developer workstation or a production ProxUI host.
 
 Run repository-relative commands from a disposable checkout of the exact PR/release under test. Never capture raw Compose configuration: it may contain resolved environment values. The inspection command below filters output to group and mount metadata only.
 
@@ -8,7 +8,7 @@ Run repository-relative commands from a disposable checkout of the exact PR/rele
 
 - Take a VM snapshot and confirm console access before installing the agent. Use an isolated test network with no production routes or credentials.
 - Do not install permissive D-Bus or Polkit rules. Do not edit NetworkManager profiles, connect/disconnect devices, scan Wi-Fi, or change addresses/routes during this procedure.
-- The only agent request allowed during validation is `GET /v1/status`. The agent itself should reject every other method/path. Do not point mutation probes at the broader ProxOS API.
+- The only agent request allowed during validation is `GET /v1/status`. The agent itself should reject every other method/path. Do not point mutation probes at the broader ProxUI API.
 - Record command output with secrets removed. This procedure must not collect Wi-Fi keys, full profile data, or private network credentials.
 - Any unexplained permission, identity mapping, policy, protocol, or version result is **NO-GO**. Do not fix it by adding capabilities, making the runtime directory writable, granting broad D-Bus/Polkit rights, or running the agent as root.
 
@@ -85,7 +85,7 @@ pkcheck --version
 sudo -u proxos-net-agent nmcli general permissions
 ```
 
-If the distribution provides an authorization-check command that can evaluate the target Unix UID without granting it, record checks for the exact actions shown by the installed NetworkManager policy. Do not invoke an authorization tool with an option that grants, caches, or interactively approves access. If effective permissions cannot be determined unambiguously, the result is NO-GO. This version of ProxOS does not ship a custom D-Bus or Polkit policy; do not claim that the in-process allowlist constrains a compromised agent.
+If the distribution provides an authorization-check command that can evaluate the target Unix UID without granting it, record checks for the exact actions shown by the installed NetworkManager policy. Do not invoke an authorization tool with an option that grants, caches, or interactively approves access. If effective permissions cannot be determined unambiguously, the result is NO-GO. This version of ProxUI does not ship a custom D-Bus or Polkit policy; do not claim that the in-process allowlist constrains a compromised agent.
 
 ## 3. Check backend group and mount permissions
 
@@ -122,7 +122,7 @@ socket.on("error", error => { console.error(error.message); process.exitCode = 1
 '
 ```
 
-Expected: HTTP 200 (or a bounded generic unavailable/partial response if NetworkManager data is unavailable), valid JSON in the documented schema, no secrets, and no raw D-Bus error text. Confirm unauthorized users receive 401 and an authenticated non-admin receives 403 from the ProxOS API; confirm an admin receives only the bounded read-only status. Do not put credentials in the command line or recorded output.
+Expected: HTTP 200 (or a bounded generic unavailable/partial response if NetworkManager data is unavailable), valid JSON in the documented schema, no secrets, and no raw D-Bus error text. Confirm unauthorized users receive 401 and an authenticated non-admin receives 403 from the ProxUI API; confirm an admin receives only the bounded read-only status. Do not put credentials in the command line or recorded output.
 
 Verify that the socket mount is read-only and that the agent rejects other methods without calling NetworkManager. These requests target only the dedicated agent socket:
 
