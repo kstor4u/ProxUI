@@ -1,4 +1,4 @@
-# Variables du fichier de réponses (installateur v2.67.0)
+# Variables du fichier de réponses (installateur v2.68.0)
 
 Fichier généré par `./install.sh --init-answers` / `--update-answers` : ne pas l'éditer, il est régénéré.
 Une variable en particulier : `./install.sh --describe NOM` (ou le début d'un nom, ex. `NEXTCLOUD_`).
@@ -238,6 +238,7 @@ Dans le CT : `/opt/webapp/app` (`server.js` + `package.json`, écoute sur `PORT`
 - **AUTH_USER** (texte) : AUTH : premier compte Authelia. Vide = ADMIN_USER.
 - **AUTH_EMAIL** (texte) : AUTH : e-mail du premier compte. Vide = LE_EMAIL.
 - **AUTH_PASSWORD** (texte) : AUTH : vide = généré, gardé dans le fichier des secrets et affiché. Changer ensuite : ./install.sh --run auth_user_reset.
+- **AUTH_PROTECT** (texte) : AUTH : services exposés à placer derrière Authelia, en plus de leur propre connexion : homeassistant, kuma, ai (séparés par des espaces ou des virgules). Exige ENABLE_AUTH et le sous-domaine du service. Attention : les applications mobiles et les appels API (application Home Assistant, API d'Open WebUI, URL « push » de Kuma) ne passent pas Authelia par l'adresse publique. Appliquer : ./install.sh --run repair_swag_subdomains. Défaut : vide (aucun).
 - **AUTH_POLICY** (texte) : AUTH : one_factor (mot de passe) | two_factor (mot de passe + code TOTP ; codes d'inscription : ./install.sh --run auth_notifications). Défaut : one_factor.
 - **AUTH_SESSION_INACTIVITY** (texte) : AUTH : déconnexion après cette inactivité. Défaut : 1d.
 - **AUTH_SESSION_EXPIRATION** (texte) : AUTH : durée maximale d'une session. Défaut : 7d.

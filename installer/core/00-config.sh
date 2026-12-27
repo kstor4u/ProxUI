@@ -54,7 +54,7 @@ export DEBIAN_FRONTEND=noninteractive
 export LC_ALL=C.UTF-8 LANG=C.UTF-8
 unset LANGUAGE LC_CTYPE LC_MESSAGES LC_COLLATE LC_TIME LC_NUMERIC LC_MONETARY 2>/dev/null || true
 
-SCRIPT_VERSION="2.67.0"
+SCRIPT_VERSION="2.68.0"
 
 # ---------------------------------------------------------------------------
 # Modules
@@ -463,6 +463,7 @@ AUTH_IMAGE="authelia/authelia:4.39"
 AUTH_SUBDOMAIN="auth"       # portail de connexion : <nom>.${DOMAIN}
 AUTH_USER=""                # premier compte ; vide = ADMIN_USER
 AUTH_EMAIL=""               # vide = LE_EMAIL
+AUTH_PROTECT=""             # services exposés à mettre derrière Authelia : homeassistant kuma ai (vide = aucun)
 AUTH_PASSWORD=""            # vide = généré (fichier des secrets, résumé)
 AUTH_POLICY="one_factor"    # one_factor (mot de passe) | two_factor (+ code TOTP)
 AUTH_SESSION_INACTIVITY="1d"

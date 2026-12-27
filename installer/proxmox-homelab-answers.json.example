@@ -1,5 +1,5 @@
 {
-  "_version": "2.67.0",
+  "_version": "2.68.0",
   "_note": "null = valeur par défaut du script. Documentation des variables : proxmox-homelab-variables.md ou ./install.sh --describe [VARIABLE]. Peut contenir des mots de passe : droits 600, jamais dans git.",
   "sites": {},
   "webapps": {},
@@ -154,6 +154,7 @@
     "AUTH_USER": null,
     "AUTH_EMAIL": null,
     "AUTH_PASSWORD": null,
+    "AUTH_PROTECT": null,
     "AUTH_POLICY": null,
     "AUTH_SESSION_INACTIVITY": null,
     "AUTH_SESSION_EXPIRATION": null,

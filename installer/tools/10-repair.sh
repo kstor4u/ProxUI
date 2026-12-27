@@ -649,6 +649,7 @@ repair_swag_subdomains() {
     local csv compose new_compose tmp script fq i=10
 
     pct status "$SWAG_ID" >/dev/null 2>&1 || die "CT SWAG ${SWAG_ID} introuvable."
+    check_auth_protect
 
     csv="$(subdomain_hosts_csv)"
     info "SWAG : sous-domaines du certificat : ${csv}"
@@ -709,6 +710,9 @@ repair_swag_subdomains() {
     fi
 
     homeassistant_proxy_trust || true
+
+    # Services protégés : Authelia doit aussi connaître leurs noms (sinon accès refusé).
+    if [[ -n "${AUTH_PROTECT:-}" ]]; then auth_apply; fi
 
     info "SWAG : mise à jour de la zone DNS et d'AdGuard..."
     dns_zone_generate || true

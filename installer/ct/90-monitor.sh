@@ -94,7 +94,7 @@ homepage_services_yaml() {
 "
         fi
         [[ "$ENABLE_HOMEASSISTANT" == "true" ]] && home+="    - Home Assistant:
-        href: http://${LAN_IP}:${HOMEASSISTANT_HTTP_PORT}
+        href: $(monitor_href "$(sd_all HOMEASSISTANT_SUBDOMAIN | head -n1)" "$HOMEASSISTANT_HTTP_PORT")
         description: Domotique
         siteMonitor: http://${dip}:${HOMEASSISTANT_HTTP_PORT}/
 "
@@ -114,7 +114,7 @@ homepage_services_yaml() {
         siteMonitor: http://${DNS_IP%%/*}/
 "
     [[ "$MONITOR_KUMA" == "true" ]] && infra+="    - Uptime Kuma:
-        href: http://${LAN_IP}:${KUMA_PORT}
+        href: $(monitor_href "$(sd_all KUMA_SUBDOMAIN | head -n1)" "$KUMA_PORT")
         description: Disponibilité des services
         siteMonitor: http://${MONITOR_IP%%/*}:${KUMA_PORT}/
 "
@@ -128,6 +128,12 @@ homepage_services_yaml() {
         href: $(monitor_href "${NODE_SUBDOMAIN:-}" "$NODE_HTTP_PORT")
         description: Site web (Node.js + MongoDB)
         siteMonitor: http://${NODE_IP%%/*}:${NODE_HTTP_PORT}/
+"
+
+    [[ "${ENABLE_AI:-false}" == "true" ]] && apps+="    - Assistant IA:
+        href: $(monitor_href "$(sd_all AI_SUBDOMAIN | head -n1)" "$AI_WEB_PORT")
+        description: Open WebUI (IA locale)
+        siteMonitor: http://${AI_IP%%/*}:${AI_WEB_PORT}/health
 "
 
     [[ -n "$files" ]] && printf -- '- Fichiers:\n%s\n' "$files"

@@ -159,6 +159,7 @@ V^services_optionnels^WEBAPP_DNS_CHECK^bool^0^^true^APPLIS WEB : --webapp-add re
 V^services_optionnels^AUTH_USER^str^0^^^AUTH : premier compte Authelia. Vide = ADMIN_USER.
 V^services_optionnels^AUTH_EMAIL^str^0^^^AUTH : e-mail du premier compte. Vide = LE_EMAIL.
 V^services_optionnels^AUTH_PASSWORD^str^0^^^AUTH : vide = généré, gardé dans le fichier des secrets et affiché. Changer ensuite : ./install.sh --run auth_user_reset.
+V^services_optionnels^AUTH_PROTECT^str^0^^^AUTH : services exposés à placer derrière Authelia, en plus de leur propre connexion : homeassistant, kuma, ai (séparés par des espaces ou des virgules). Exige ENABLE_AUTH et le sous-domaine du service. Attention : les applications mobiles et les appels API (application Home Assistant, API d'Open WebUI, URL « push » de Kuma) ne passent pas Authelia par l'adresse publique. Appliquer : ./install.sh --run repair_swag_subdomains. Défaut : vide (aucun).
 V^services_optionnels^AUTH_POLICY^str^0^^one_factor^AUTH : one_factor (mot de passe) | two_factor (mot de passe + code TOTP ; codes d'inscription : ./install.sh --run auth_notifications). Défaut : one_factor.
 V^services_optionnels^AUTH_SESSION_INACTIVITY^str^0^^1d^AUTH : déconnexion après cette inactivité. Défaut : 1d.
 V^services_optionnels^AUTH_SESSION_EXPIRATION^str^0^^7d^AUTH : durée maximale d'une session. Défaut : 7d.

@@ -159,7 +159,12 @@ CONF
 }
 
 # Conf nginx générique : sous-domaine(s) d'une variable -> http://IP:PORT (WebSocket via proxy.conf de SWAG).
-swag_proxy_conf() {   # $1 = variable de sous-domaine, $2 = IP, $3 = port, $4 = taille max du corps
+swag_proxy_conf() {   # $1 = variable de sous-domaine, $2 = IP, $3 = port, $4 = taille max du corps, $5 = "authelia" (facultatif)
+    local auth_srv="" auth_loc=""
+    if [[ "${5:-}" == "authelia" ]]; then
+        auth_srv=$'\n'"    include /config/nginx/homelab-authelia-server.conf;"
+        auth_loc=$'\n'"        include /config/nginx/homelab-authelia-location.conf;"
+    fi
     cat <<CONF
 server {
     listen 443 ssl;
@@ -169,9 +174,9 @@ server {
 
     include /config/nginx/ssl.conf;
 
-    client_max_body_size ${4:-50M};
+    client_max_body_size ${4:-50M};${auth_srv}
 
-    location / {
+    location / {${auth_loc}
         include /config/nginx/proxy.conf;
         include /config/nginx/resolver.conf;
         proxy_pass http://$2:$3;
@@ -186,7 +191,7 @@ CONF
 # nom retiré du fichier de réponses cesse d'être servi.
 swag_lan_services_conf_blocks() {
 
-    local out="" spec var file active ip port size
+    local out="" spec var file active ip port size auth
 
     for spec in \
         "HOMEASSISTANT_SUBDOMAIN|homeassistant|$([[ "${ENABLE_DOCKER:-false}" == "true" && "${ENABLE_HOMEASSISTANT:-false}" == "true" ]] && echo 1)|${DOCKER_IP%%/*}|${HOMEASSISTANT_HTTP_PORT}|50M" \
@@ -195,8 +200,10 @@ swag_lan_services_conf_blocks() {
         "PROXUI_SUBDOMAIN|proxui|$([[ "${ENABLE_PROXUI:-false}" == "true" ]] && echo 1)|${PROXUI_IP%%/*}|${PROXUI_PORT}|50M"; do
         IFS='|' read -r var file active ip port size <<< "$spec"
         if [[ -n "$active" && -n "${SUBDOMAIN_ALL[$var]:-}" ]]; then
+            auth=""
+            auth_protects "$file" && auth="authelia"
             out+="cat > /opt/swag/config/nginx/site-confs/${file}.conf <<'CONF_EOF'
-$(swag_proxy_conf "$var" "$ip" "$port" "$size")
+$(swag_proxy_conf "$var" "$ip" "$port" "$size" "$auth")
 CONF_EOF
 "
         else
@@ -400,6 +407,8 @@ verify_swag_certificate() {
 }
 
 create_swag_ct() {
+
+    check_auth_protect
 
     if pct status "$SWAG_ID" >/dev/null 2>&1; then
 
