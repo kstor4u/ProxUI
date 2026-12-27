@@ -3,6 +3,7 @@ import { useI18n } from '../i18n'
 import { onMounted, ref } from 'vue'
 import { api, apiError } from '../services/api'
 import { hostNetworkAvailabilityMessage, hostNetworkLabel, type HostNetworkStatus } from '../services/host-network'
+import WireGuardPreflightPanel from './WireGuardPreflightPanel.vue'
 
 const { t, locale } = useI18n()
 const status = ref<HostNetworkStatus | null>(null)
@@ -64,6 +65,7 @@ onMounted(async () => {
         <p v-if="vpnStatus">{{ t('Tunnels actifs') }} : {{ vpnStatus.activeTunnels }} · {{ hostNetworkLabel(vpnStatus.state, locale) }}</p>
         <p v-else-if="vpnStatusError" class="muted" role="status">{{ vpnStatusError }}</p>
       </section>
+      <WireGuardPreflightPanel />
       <p v-if="status.partial" class="muted" role="status">{{ t("Certaines interfaces ou adresses n’ont pas pu être lues.") }}</p>
       <div v-if="status.interfaces.length" class="table-wrap">
         <table>
