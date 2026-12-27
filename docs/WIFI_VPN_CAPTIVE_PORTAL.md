@@ -2,7 +2,7 @@
 
 ## Décision de sécurité
 
-La V0.5 livre la conception et les diagnostics en lecture seule. Elle n'active aucune modification réseau de l'hôte ProxOS. L'interface principale, le backend et l'agent HIS ne doivent jamais devenir un proxy shell ou un proxy D-Bus général.
+La V0.5 livre la conception et les diagnostics en lecture seule. Elle n'active aucune modification réseau de l'hôte ProxUI. L'interface principale, le backend et l'agent HIS ne doivent jamais devenir un proxy shell ou un proxy D-Bus général.
 
 La conception détaillée et ses contraintes d'architecture sont maintenues dans [HOST_NETWORK_DESIGN.md](HOST_NETWORK_DESIGN.md). La validation de l'agent de diagnostic sur VM jetable est définie dans [HOST_NETWORK_VM_VALIDATION.md](HOST_NETWORK_VM_VALIDATION.md).
 
@@ -12,7 +12,7 @@ La conception détaillée et ses contraintes d'architecture sont maintenues dans
 | --- | --- | --- |
 | État réseau hôte | Lecture NetworkManager, interfaces, adresses et connectivité | Aucun changement de profil, d'adresse ou de route |
 | Wi-Fi | Détection des interfaces ; code de scan ponctuel en lecture seule (SSID, BSSID, puissance, fréquence, sécurité), protégé par cooldown et désactivé par défaut | Activation du scan après validation VM et autorisation explicite ; ajout de profil, connexion/déconnexion et stockage de secrets non implémentés |
-| Portail captif | Détection de l'état portail/captive portal lorsque NetworkManager le signale | Aucun contournement, aucune acceptation automatique ; navigateur isolé non implémenté |
+| Portail captif | Détection NetworkManager et consigne d'assistance localisée FR/EN dans l'interface lorsque l'état `portal` est signalé | Aucun contournement, aucune acceptation automatique ; navigateur isolé non implémenté |
 | WireGuard | Architecture décrite, clés privées conservées côté hôte | Création de tunnel, activation, routage et kill switch non implémentés |
 | OpenVPN | Option documentée pour une étude ultérieure | Pas un prérequis V0.5, aucun moteur ni import de profil |
 | Réseau Proxmox | Inventaire par nœud des interfaces et bridges ; configuration réseau de l'invité dans le workflow admin existant | Aucun changement de bridge ou de réseau hôte depuis la vue Infrastructure |
@@ -30,4 +30,4 @@ La conception détaillée et ses contraintes d'architecture sont maintenues dans
 
 ## État
 
-La V0.5 livre le diagnostic réseau en lecture seule et le code du scan Wi-Fi ponctuel, mais le scan reste désactivé par défaut dans l'agent systemd. Son activation attend la validation sur VM jetable et une autorisation explicite de l'opérateur. Lorsqu'il est activé, il est limité côté agent à un appel par interface toutes les 30 secondes et côté API à cinq appels par minute et par client. Aucun profil, secret, connexion, route ou configuration VPN n'est modifié ou renvoyé. Le runbook de validation VM reste à exécuter par un opérateur ayant accès à un environnement jetable.
+La V0.5 livre le diagnostic réseau en lecture seule, l'aide utilisateur FR/EN pour les portails captifs signalés par NetworkManager et le code du scan Wi-Fi ponctuel. Cette aide ne lance pas de navigateur isolé, ne réalise aucune authentification et ne contourne pas le portail. Le scan reste désactivé par défaut dans l'agent systemd. Son activation attend la validation sur VM jetable et une autorisation explicite de l'opérateur. Lorsqu'il est activé, il est limité côté agent à un appel par interface toutes les 30 secondes et côté API à cinq appels par minute et par client. Aucun profil, secret, connexion, route ou configuration VPN n'est modifié ou renvoyé. Le runbook de validation VM reste à exécuter par un opérateur ayant accès à un environnement jetable.
