@@ -38,6 +38,16 @@ if bash "$checker" v1.0.0 "$tmp/missing.md" >/dev/null 2>&1; then
   exit 1
 fi
 
+cat > "$tmp/empty-section.md" <<'EOF'
+## V1.0 — production readiness
+No release gates listed.
+## Non-negotiable release invariants
+EOF
+if bash "$checker" v1.0.0 "$tmp/empty-section.md" >/dev/null 2>&1; then
+  echo "Expected an empty V1.0 checklist to fail closed." >&2
+  exit 1
+fi
+
 cat > "$tmp/missing-end.md" <<'EOF'
 ## V1.0 — production readiness
 - [x] Looks complete but section terminator is missing
