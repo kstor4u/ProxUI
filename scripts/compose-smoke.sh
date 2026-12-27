@@ -233,6 +233,15 @@ status="$(curl --silent --show-error --output "$response_file" --write-out '%{ht
   "$api/catalog/secrets")"
 [[ "$status" == "201" ]] || { echo "Cleanup owner secret creation failed: HTTP $status" >&2; cat "$response_file"; exit 1; }
 cleanup_secret_ref="$(jq -r '.secret.secretRef' "$response_file")"
+if grep -Fq "$cleanup_token_secret" "$response_file"; then
+  echo "Application secret plaintext was returned by the API." >&2
+  exit 1
+fi
+docker compose --env-file "$deployment_env" -f "$compose_file" exec -T mongodb mongosh --quiet --eval "const record = db.getSiblingDB('proxos').applicationsecrets.findOne({secretRef:'$cleanup_secret_ref'}); if (!record || !record.ciphertext || !record.iv || !record.authTag || record.ciphertext.includes('$cleanup_token_secret') || record.iv.includes('$cleanup_token_secret') || record.authTag.includes('$cleanup_token_secret')) quit(1)"
+if docker compose --env-file "$deployment_env" -f "$compose_file" logs --no-color backend | grep -Fq "$cleanup_token_secret"; then
+  echo "Application secret plaintext appeared in backend logs." >&2
+  exit 1
+fi
 status="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' \
   --cookie-jar "$admin_cookie" --cookie "$admin_cookie" -H "$origin_header" -H "$csrf_header" -X DELETE \
   "$api/users/$cleanup_owner_id")"
