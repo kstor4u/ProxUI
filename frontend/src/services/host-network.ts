@@ -56,3 +56,11 @@ export function hostNetworkLabel(value: string, locale: 'fr' | 'en' = 'fr'): str
   }
   return labels[value] ?? value
 }
+
+
+export function hostNetworkConnectivityGuidance(connectivity: string, locale: 'fr' | 'en' = 'fr'): string | null {
+  if (connectivity !== 'portal') return null
+  return locale === 'en'
+    ? 'NetworkManager reports a captive portal on the ProxUI host. Local sign-in may be required; ProxUI does not bypass the portal.'
+    : 'NetworkManager signale un portail captif sur l’hôte ProxUI. Une authentification locale peut être nécessaire ; ProxUI ne contourne pas le portail.'
+}
