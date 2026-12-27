@@ -853,6 +853,7 @@ const english: Record<string, string> = {
   'Santé du service': 'Service health',
   'Tous les états': 'All states',
   'Donnée périmée': 'Stale data',
+  'NetworkManager signale un portail captif. Ouvre une page web dans ton navigateur pour effectuer toi-même l’authentification ; ProxUI ne contourne pas le portail.': 'NetworkManager reports a captive portal. Open a web page in your browser and complete the sign-in yourself; ProxUI does not bypass the portal.',
   'Santé applicative': 'Application health',
   'Aucune preuve runtime fraîche disponible.': 'No fresh runtime evidence available.',
   'Les alertes de stockage utilisent également cette limite. Les événements supprimés par la limite restent visibles dans l’historique.': 'Storage alerts also use this limit. Events suppressed by the limit remain visible in the history.',
