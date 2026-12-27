@@ -21,6 +21,64 @@ function responseHarness() {
 
 describe('host agent read-only protocol', () => {
 
+  it('runs bounded live WireGuard preflight through the local protocol without staging a profile', async () => {
+    const profile = {
+      interfaceName: 'wg0', addresses: ['10.8.0.2/32'],
+      peerPublicKey: Buffer.alloc(32, 7).toString('base64'),
+      endpoint: { host: '85.69.95.35', port: 51820 },
+      allowedIps: ['10.8.0.0/24'],
+    }
+    const body = JSON.stringify(profile)
+    const routeReader = { readProtectedRoutes: vi.fn(async () => ({
+      apiVersion: 1 as const, available: true, partial: false,
+      observedAt: '2026-01-01T00:00:00.000Z', protectedRoutes: ['192.168.1.0/24'],
+    })) }
+    const response = responseHarness()
+    const request = {
+      method: 'POST', url: '/v1/wireguard/preflight',
+      headers: { 'content-length': String(Buffer.byteLength(body)) },
+      async *[Symbol.asyncIterator]() { yield Buffer.from(body) },
+    }
+    await handleAgentRequest(request, response, { readStatus: vi.fn() }, false, routeReader)
+    expect(response.statusCode).toBe(200)
+    expect(JSON.parse(response.body)).toMatchObject({ success: true })
+    expect(routeReader.readProtectedRoutes).toHaveBeenCalledOnce()
+  })
+
+  it('rejects oversized or transfer-encoded preflight bodies before reading routes', async () => {
+    const routeReader = { readProtectedRoutes: vi.fn() }
+    const response = responseHarness()
+    await handleAgentRequest({
+      method: 'POST', url: '/v1/wireguard/preflight',
+      headers: { 'content-length': '16385' },
+      async *[Symbol.asyncIterator]() { yield Buffer.from('{}') },
+    }, response, { readStatus: vi.fn() }, false, routeReader)
+    expect(response.statusCode).toBe(400)
+    expect(routeReader.readProtectedRoutes).not.toHaveBeenCalled()
+
+    const chunked = responseHarness()
+    await handleAgentRequest({
+      method: 'POST', url: '/v1/wireguard/preflight',
+      headers: { 'transfer-encoding': 'chunked' },
+      async *[Symbol.asyncIterator]() { yield Buffer.from('{}') },
+    }, chunked, { readStatus: vi.fn() }, false, routeReader)
+    expect(chunked.statusCode).toBe(400)
+    expect(routeReader.readProtectedRoutes).not.toHaveBeenCalled()
+  })
+
+  it('rejects malformed preflight JSON without exposing the parser error', async () => {
+    const routeReader = { readProtectedRoutes: vi.fn() }
+    const response = responseHarness()
+    await handleAgentRequest({
+      method: 'POST', url: '/v1/wireguard/preflight',
+      headers: { 'content-length': '1' },
+      async *[Symbol.asyncIterator]() { yield Buffer.from('{') },
+    }, response, { readStatus: vi.fn() }, false, routeReader)
+    expect(response.statusCode).toBe(400)
+    expect(response.body).not.toContain('Unexpected')
+    expect(routeReader.readProtectedRoutes).not.toHaveBeenCalled()
+  })
+
   it('serves a sanitized protected-route snapshot through the local agent protocol', async () => {
     const snapshot: ProtectedRouteSnapshot = {
       apiVersion: 1, available: true, partial: false, observedAt: '2026-01-01T00:00:00.000Z',
