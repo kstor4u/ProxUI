@@ -43,6 +43,7 @@ For a first installation, leave `PROXOS_ENCRYPTION_KEYRING_JSON={}` and `PROXOS_
 | `HIS_AGENT_V2_PREFLIGHT_ENABLED` | Enables signed read-only V2 preflight | `false` |
 | `HIS_AGENT_V2_AUDIENCE`, `HIS_AGENT_V2_KEY_ID`, `HIS_AGENT_V2_SIGNING_KEY_FILE` | V2 request identity/signing configuration | Empty; required only when V2 preflight is enabled |
 | `HOST_NETWORK_SOCKET_PATH` | Optional local host-network read-only agent socket | Empty/disabled |
+The optional host agent has its own systemd environment and is configured on the Linux host, not in `backend/.env`. Wi-Fi access-point scanning is disabled by default. To enable the bounded scan endpoint, set `HOST_AGENT_WIFI_SCAN_ENABLED=true` in the host agent's systemd environment, then restart `proxos-host-agent.service`. Leave it unset or `false` to keep scanning disabled. This flag does not enable Wi-Fi profile access, connection changes, VPN activation, or captive-portal authentication.
 
 The HIS pre-production runner keyring contains public PEM keys only. Keep the corresponding private keys in a protected disposable validation runner, separate from ProxUI and the Proxmox target. The runner must sign the canonical evidence digest; an administrator cannot substitute an unsigned checklist. See [the HIS pre-production validation procedure](../installer/docs/HIS_AGENT_PREPROD_VALIDATION.md).
 
