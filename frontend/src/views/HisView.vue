@@ -187,7 +187,7 @@ type HisInventory = {
 type HisRuntimeState = {
   guest: { state: 'running' | 'stopped' | 'unknown'; freshness: 'fresh' | 'stale' | 'unknown' }
   service: { state: 'healthy' | 'degraded' | 'stopped' | 'unknown' | 'not-installed'; freshness: 'fresh' | 'stale' | 'unknown' }
-  version: { value?: string; source?: 'his-installer' | 'package-manager' | 'container-image' | 'service-probe'; freshness: 'fresh' | 'stale' | 'unknown' }
+  version: { value?: string; source?: 'his-installer' | 'package-manager' | 'container-image' | 'service-probe' | 'operator-declared'; freshness: 'fresh' | 'stale' | 'unknown' }
 }
 type HisRuntimeEntry = {
   serviceId: string
@@ -195,7 +195,7 @@ type HisRuntimeEntry = {
   relation: 'standalone' | 'embedded'
   parentInstanceId?: string
   guest: { serverId: string; type: 'ct' | 'vm'; id: number; node?: string }
-  source: 'his-installer' | 'his-agent'
+  source: 'his-installer' | 'his-agent' | 'operator-declared'
   discoveredAt: string
   lastSeenAt: string
   state: HisRuntimeState

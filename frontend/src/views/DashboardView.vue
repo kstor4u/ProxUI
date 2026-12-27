@@ -152,6 +152,16 @@ async function runBackupAction(action:'create'|'restore',backup?:BackupInfo){
  }catch(e){backupsError.value=apiError(e,t('Opération de sauvegarde impossible.'))}
  finally{backupActionLoading.value=false}
 }
+async function probeBackup(backup:BackupInfo){
+ if(!selectedServer.value||!selectedGuest.value||auth.user?.role!=='admin'||backupActionLoading.value)return
+ const guest=selectedGuest.value,serverId=selectedServer.value
+ backupActionLoading.value=true;backupsError.value='';backupMessage.value=''
+ try{
+  const r=await api.post<{verification:{status:string}}>('/proxmox/servers/'+serverId+'/backup-evidence/probe',{node:guest.node,type:guest.type,vmid:guest.guest.vmid,storage:backup.storage,volid:backup.volid})
+  backupMessage.value=t('Vérification enregistrée par Proxmox :')+' '+t(r.data.verification.status)
+ }catch(e){backupsError.value=apiError(e,t('Vérification de sauvegarde indisponible.'))}
+ finally{backupActionLoading.value=false}
+}
 async function runSnapshotAction(action:'create'|'delete'|'rollback',name?:string){
  if(!selectedServer.value||!selectedGuest.value||auth.user?.role!=='admin'||snapshotActionLoading.value)return
  const guest=selectedGuest.value,serverId=selectedServer.value
@@ -402,7 +412,7 @@ onUnmounted(()=>{if(refreshTimer)clearInterval(refreshTimer);if(overviewRefreshT
 </script>
 <template>
 <main class="dashboard">
-<header class="topbar"><div><p class="eyebrow">{{ t("PROXOS / ESPACE DE GESTION") }}</p><h1>{{ t("Vue d’ensemble") }}</h1><p class="muted">{{ t('Bonjour') }} {{auth.user?.email}}. {{ t('Voici ton infrastructure.') }}</p></div><div class="topbar-actions"><button class="text-button" @click="router.push('/notifications')">{{ t("Notifications") }}</button><button class="text-button" @click="router.push('/attention')">{{ t("Centre d’attention") }}</button><button class="text-button" @click="router.push('/infrastructure')">{{ t("Stockage & réseau") }}</button><button class="text-button" @click="router.push('/his')">{{ t("Services HIS") }}</button><button class="text-button" @click="router.push('/catalog')">{{ t("Catalogue applicatif") }}</button><button v-if="auth.user?.role==='admin'" class="text-button" @click="router.push('/users')">{{ t("Utilisateurs") }}</button><button v-if="auth.user?.role==='admin'" class="text-button" @click="router.push('/audit')">{{ t("Journal d’audit") }}</button><span class="role-label">{{t(auth.user?.role === 'admin' ? 'Administrateur' : 'Utilisateur')}}</span><LocaleSwitcher /><button class="text-button" @click="logout">{{ t("Déconnexion") }}</button></div></header>
+<header class="topbar"><div><p class="eyebrow">{{ t("PROXOS / ESPACE DE GESTION") }}</p><h1>{{ t("Vue d’ensemble") }}</h1><p class="muted">{{ t('Bonjour') }} {{auth.user?.email}}. {{ t('Voici ton infrastructure.') }}</p></div><div class="topbar-actions"><button class="text-button" @click="router.push('/notifications')">{{ t("Notifications") }}</button><button class="text-button" @click="router.push('/maintenance')">{{ t("Maintenance") }}</button><button class="text-button" @click="router.push('/attention')">{{ t("Centre d’attention") }}</button><button class="text-button" @click="router.push('/infrastructure')">{{ t("Stockage & réseau") }}</button><button class="text-button" @click="router.push('/his')">{{ t("Services HIS") }}</button><button class="text-button" @click="router.push('/catalog')">{{ t("Catalogue applicatif") }}</button><button v-if="auth.user?.role==='admin'" class="text-button" @click="router.push('/users')">{{ t("Utilisateurs") }}</button><button v-if="auth.user?.role==='admin'" class="text-button" @click="router.push('/audit')">{{ t("Journal d’audit") }}</button><span class="role-label">{{t(auth.user?.role === 'admin' ? 'Administrateur' : 'Utilisateur')}}</span><LocaleSwitcher /><button class="text-button" @click="logout">{{ t("Déconnexion") }}</button></div></header>
 <section class="welcome-card"><div><p class="eyebrow">{{ t("INFRASTRUCTURE") }}</p><h2>{{ servers.length }} {{ t('serveur(s) enregistré(s)') }}</h2><p class="muted">{{ t("Vue synthétique de tes hyperviseurs Proxmox.") }}</p></div><button v-if="auth.user?.role==='admin'" class="primary-button" @click="showForm=!showForm">{{showForm ? t('Fermer') : t('+ Créer VM / CT')}}</button></section>
 <HostNetworkPanel v-if="auth.user?.role==='admin'" />
 <section v-if="showForm&&auth.user?.role==='admin'" class="panel form-panel"><h2>{{ t("Nouvelle connexion Proxmox") }}</h2><p class="muted">{{ t("Utilise un API Token avec les permissions minimales nécessaires. Le secret est chiffré côté serveur.") }}</p><form class="server-form" @submit.prevent="addServer"><label>{{ t("Nom du serveur") }}<input v-model.trim="form.name" required maxlength="80" placeholder="Mon Proxmox"></label><label>{{ t("URL HTTPS") }}<input v-model.trim="form.baseUrl" required type="url" placeholder="https://192.168.1.10:8006"></label><label>{{ t("Utilisateur Proxmox") }}<input v-model.trim="form.username" required placeholder="proxos@pve"></label><label>{{ t("Identifiant du token") }}<input v-model.trim="form.tokenId" required placeholder="proxos-token"></label><label class="wide-field">{{ t("Secret du token") }}<input v-model="form.tokenSecret" required type="password" autocomplete="off" placeholder="Secret API Token"></label><button class="primary-button" type="submit" :disabled="loading">{{loading ? t('Enregistrement…') : t('Enregistrer le serveur')}}</button></form></section>
@@ -568,6 +578,7 @@ onUnmounted(()=>{if(refreshTimer)clearInterval(refreshTimer);if(overviewRefreshT
   <div v-else class="task-history-list">
    <div v-for="backup in backups" :key="backup.volid" class="task-history-row">
     <span><strong>{{backup.volid}}</strong><small>{{backup.ctime?new Date(backup.ctime*1000).toLocaleString(locale === 'en' ? 'en-US' : 'fr-FR'):'Date inconnue'}} · {{bytes(backup.size)}}<template v-if="backup.notes"> · {{backup.notes}}</template></small></span>
+    <button v-if="auth.user?.role==='admin'" class="text-button" :disabled="backupActionLoading" @click="probeBackup(backup)">{{t('Lire la vérification')}}</button>
     <button v-if="auth.user?.role==='admin'" class="text-button" :disabled="backupActionLoading" @click="runBackupAction('restore',backup)">Restaurer vers un nouvel ID</button>
    </div>
   </div>

@@ -36,7 +36,7 @@ export type AuditAction =
   | 'his.adapter.key.revoke'
   | 'his.adapter.key.activate'
   | 'his.adapter.key.register'
-  | 'his.backup.policy' | 'his.backup.probe' | 'his.maintenance.plan' | 'his.maintenance.approve' | 'his.dossier.export'
+  | 'his.backup.policy' | 'his.backup.probe' | 'his.maintenance.plan' | 'his.maintenance.approve' | 'his.runtime.declare' | 'his.runtime.remove' | 'his.dossier.export'
   | 'his.attention.acknowledge'
   | 'his.attention.reopen'
   | 'his.version.source.policy'

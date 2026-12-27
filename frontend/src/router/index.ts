@@ -15,6 +15,7 @@ const router = createRouter({
     { path: '/catalog/secrets', name: 'catalog-secrets', component: () => import('../views/ApplicationSecretsView.vue'), meta: { requiresAuth: true, requiresAdmin: true } },
     { path: '/catalog/deployments', name: 'catalog-deployments', component: () => import('../views/ApplicationDeploymentsView.vue'), meta: { requiresAuth: true } },
     { path: '/attention', name: 'attention', component: () => import('../views/AttentionView.vue'), meta: { requiresAuth: true } },
+    { path: '/maintenance', name: 'maintenance', component: () => import('../views/MaintenanceView.vue'), meta: { requiresAuth: true } },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
 })
