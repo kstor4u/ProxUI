@@ -23,7 +23,7 @@ export interface ProxmoxGuest { vmid: number; name?: string; status: string; cpu
 export interface ProxmoxTaskStatus { status: 'running' | 'stopped'; exitstatus?: string; type?: string; user?: string; starttime?: number; endtime?: number }
 export interface ProxmoxTaskLogEntry { n: number; t: string }
 export interface ProxmoxSnapshot { name: string; snaptime?: number; description?: string; vmstate?: boolean; parent?: string }
-export interface ProxmoxBackup { volid: string; format?: string; size?: number; ctime?: number; vmid?: number; notes?: string }
+export interface ProxmoxBackup { volid: string; format?: string; size?: number; ctime?: number; vmid?: number; notes?: string; /** Recorded by Proxmox Backup Server only. */ verification?: { state?: string; upid?: string } }
 
 export interface ProxmoxNode {
   node: string

@@ -13,10 +13,10 @@ describe('HIS attention event query', () => {
   it('does not add unspecified filters or allow caller-provided owner overrides', () => {
     expect(buildHisAttentionEventQuery('owner-1', {
       source: 'his',
-      freshness: 'stale',
+      freshness: 'unknown',
       limit: 25,
       offset: 0,
-    })).toEqual({ ownerId: 'owner-1', source: 'his', freshness: 'stale' })
+    })).toEqual({ ownerId: 'owner-1', source: 'his', freshness: 'unknown' })
   })
 
   it('isolates identical event identifiers under different owners', () => {

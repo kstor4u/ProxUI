@@ -4,7 +4,7 @@ import { User } from '../../models/User.js'
 
 interface AuditEvent {
   action: AuditAction
-  targetType: 'user' | 'server' | 'session' | 'guest' | 'service' | 'attention-event'
+  targetType: 'user' | 'server' | 'session' | 'guest' | 'service' | 'attention-event' | 'backup'
   targetId?: string
   targetLabel?: string
   details?: Record<string, string | number | boolean>
@@ -45,7 +45,7 @@ export async function recordAuditEvent(req: Request, event: AuditEvent): Promise
 export async function recordCriticalAuditEvent(input: {
   actorId: string
   action: AuditAction
-  targetType: 'user' | 'server' | 'session' | 'guest' | 'service' | 'attention-event'
+  targetType: 'user' | 'server' | 'session' | 'guest' | 'service' | 'attention-event' | 'backup'
   targetId?: string
   targetLabel?: string
   details?: Record<string, string | number | boolean>
