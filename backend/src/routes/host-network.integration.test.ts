@@ -1,9 +1,9 @@
 import express from 'express'
 import session from 'express-session'
 import { createServer } from 'node:http'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { csrfProtection } from '../middleware/csrf.js'
-import { hostNetworkRouter } from './host-network.js'
+import { hostNetworkRouter, hostNetworkStatusLimiter } from './host-network.js'
 
 const mockAccess = vi.hoisted(() => ({ role: 'admin', sessionVersion: 1 }))
 const mockRoutes = vi.hoisted(() => vi.fn(async () => ({
@@ -44,6 +44,12 @@ async function startTestApp(): Promise<string> {
   if (!address || typeof address === 'string') throw new Error('Test server did not bind a TCP port.')
   return `http://127.0.0.1:${address.port}`
 }
+
+beforeEach(() => {
+  // The limiter is a module singleton; reset the loopback test client between cases.
+  hostNetworkStatusLimiter.resetKey('::ffff:127.0.0.1')
+  hostNetworkStatusLimiter.resetKey('127.0.0.1')
+})
 
 afterEach(async () => {
   mockAccess.role = 'admin'
