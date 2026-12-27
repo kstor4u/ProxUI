@@ -5,6 +5,7 @@ import { requireAdmin } from '../middleware/require-admin.js'
 import { asyncHandler } from '../middleware/async-handler.js'
 import { getHostNetworkStatus, getHostVpnStatus, getHostWifiScan } from '../services/host-network/status.js'
 import { getHostProtectedRoutes } from '../services/host-network/routes.js'
+import { preflightHostWireGuardProfile } from '../services/host-network/wireguard-preflight.js'
 
 export const hostNetworkRouter = Router()
 
@@ -22,6 +23,15 @@ hostNetworkRouter.get('/routes', requireAdmin, hostNetworkStatusLimiter, asyncHa
     res.json(await getHostProtectedRoutes(env.HOST_NETWORK_SOCKET_PATH))
   } catch {
     res.status(503).json({ error: 'Routes réseau hôte indisponibles ou incomplètes.' })
+  }
+}))
+
+hostNetworkRouter.post('/wireguard/preflight', requireAdmin, hostNetworkStatusLimiter, asyncHandler(async (req, res) => {
+  try {
+    const result = await preflightHostWireGuardProfile(env.HOST_NETWORK_SOCKET_PATH, req.body)
+    res.status(result.success ? 200 : 422).json(result)
+  } catch {
+    res.status(503).json({ error: 'Prévalidation WireGuard hôte indisponible.' })
   }
 }))
 
