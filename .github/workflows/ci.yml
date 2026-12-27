@@ -39,6 +39,8 @@ jobs:
         run: bash scripts/check-v1-release-gates.test.sh
       - name: Test Proxmox TLS preproduction checker
         run: bash scripts/check-proxmox-tls-preprod.test.sh
+      - name: Test Proxmox TLS preproduction handshake
+        run: bash scripts/check-proxmox-tls-preprod.integration.test.sh
       - name: Validate installer shell syntax and secret logging
         run: |
           bash -n installer/host/15-admin-user.sh
