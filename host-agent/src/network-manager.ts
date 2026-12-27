@@ -195,6 +195,7 @@ export class NetworkManagerReader {
           if (state === 1 || state === 2) activeTunnels += 1
           if (state === 1) connecting = true
           if (state === 3) disconnecting = true
+          if (state !== 1 && state !== 2 && state !== 3) partial = true
         } catch { partial = true /* Do not claim a complete disconnected state when an object is unreadable. */ }
       }
       const state = activeTunnels > 0 ? (connecting ? 'connecting' : partial ? 'unknown' : 'connected')
