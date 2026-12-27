@@ -470,3 +470,27 @@ This signature establishes provenance from the configured runner; it does not re
 ## 8. HIS V2 operation queue retention
 
 The active admission limit counts only live `accepted`, `queued`, `running` and `cancel_requested` operations. Expired `accepted`/`queued` work is transitioned to `expired` before admission is evaluated; terminal expired records follow the configured terminal retention cleanup. `reconciliation_required` records are **retained indefinitely until an operator resolves them** and are excluded from active queue capacity, so an ambiguous operation remains auditable without permanently starving new work. They must never be auto-replayed or automatically deleted.
+
+
+## 14. Dry-run configuration check and installation rollback
+
+Before any start, validate the configuration without opening a port, generating a certificate or enabling a unit:
+
+```bash
+sudo bash -c 'set -a; . /etc/his-agent/agent.env; exec python3 /opt/his/agent/server.py --check-config'
+```
+
+`configuration_ok` only means the files, permissions and variables are coherent. It is not a GO.
+
+Preconditions for enabling the agent: disposable host identified, `--check-config` successful, firewall rule prepared, rollback owner named, independent security review and written human GO.
+
+Rollback of the installation itself (disposable host only):
+
+```bash
+sudo systemctl disable --now his-agent.service
+sudo rm /etc/systemd/system/his-agent.service
+sudo systemctl daemon-reload
+sudo rm -r /opt/his/agent
+```
+
+`/etc/his-agent` and `/var/lib/his-agent` are kept: they hold keys and evidence that a human removes deliberately.

@@ -247,6 +247,30 @@ class MTLSAgentIntegrationTests(unittest.TestCase):
         self.assertEqual(status, 403)
         self.assertEqual(payload["error"], "client_certificate_not_allowed")
 
+    def _issue(self, stem, ca_stem, cn):
+        key, csr, cert, ext = (self.directory / (stem + suffix) for suffix in (".key", ".csr", ".crt", ".ext"))
+        self._run_openssl("req", "-newkey", "rsa:2048", "-nodes", "-keyout", str(key), "-out", str(csr), "-subj", "/CN=" + cn)
+        ext.write_text("extendedKeyUsage=clientAuth\nsubjectAltName=URI:urn:proxui:instance:" + cn + "\n", encoding="utf-8")
+        self._run_openssl(
+            "x509", "-req", "-in", str(csr), "-CA", str(self.directory / (ca_stem + ".crt")),
+            "-CAkey", str(self.directory / (ca_stem + ".key")), "-CAcreateserial",
+            "-out", str(cert), "-days", "2", "-sha256", "-extfile", str(ext),
+        )
+        return self._client_context(stem)
+
+    def test_rotated_certificate_with_the_same_identity_is_accepted(self):
+        rotated = self._issue("rotated", "ca", "proxui-test")
+        self.assertEqual(self.request("GET", "/health", context=rotated)[0], 200)
+
+    def test_same_identity_from_an_untrusted_ca_is_refused(self):
+        self._run_openssl(
+            "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", str(self.directory / "rogue-ca.key"),
+            "-out", str(self.directory / "rogue-ca.crt"), "-days", "2", "-subj", "/CN=Rogue CA",
+        )
+        rogue = self._issue("rogue", "rogue-ca", "proxui-test")
+        with self.assertRaises((ssl.SSLError, ConnectionError, http.client.HTTPException)):
+            self.request("GET", "/health", context=rogue)
+
     def test_requires_a_client_certificate_during_tls_handshake(self):
         context = ssl.create_default_context(
             ssl.Purpose.SERVER_AUTH,
