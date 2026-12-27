@@ -8,7 +8,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function parseResult(value: unknown): HostWireGuardPreflightResult | null {
+export function parseHostWireGuardPreflightResult(value: unknown): HostWireGuardPreflightResult | null {
   if (!isRecord(value) || typeof value.success !== 'boolean') return null
   if (value.success) return isRecord(value.data) ? { success: true } : null
   if (!Array.isArray(value.errors) || value.errors.length < 1 || value.errors.length > 64) return null
@@ -55,7 +55,7 @@ export function preflightHostWireGuardProfile(socketPath: string, profile: unkno
       res.on('end', () => {
         if (res.statusCode !== 200 && res.statusCode !== 422) { finish(new Error('agent-unavailable')); return }
         try {
-          const parsed = parseResult(JSON.parse(Buffer.concat(chunks).toString('utf8')))
+          const parsed = parseHostWireGuardPreflightResult(JSON.parse(Buffer.concat(chunks).toString('utf8')))
           if (!parsed || (res.statusCode === 200) !== parsed.success) finish(new Error('agent-response-invalid'))
           else finish(undefined, parsed)
         } catch { finish(new Error('agent-response-invalid')) }
