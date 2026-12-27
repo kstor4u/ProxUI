@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { parseHostWireGuardPreflightResult } from './wireguard-preflight.js'
+import { parseHostWireGuardPreflightResult, preflightHostWireGuardProfile } from './wireguard-preflight.js'
 
 describe('host WireGuard preflight response validation', () => {
+  it('refuses secret-bearing or non-object profiles before contacting the agent', async () => {
+    await expect(preflightHostWireGuardProfile('/tmp/agent.sock', {
+      interfaceName: 'wg0', PrivateKey: 'must-never-be-forwarded',
+    })).rejects.toThrow('invalid-preflight-request')
+    await expect(preflightHostWireGuardProfile('/tmp/agent.sock', null))
+      .rejects.toThrow('invalid-preflight-request')
+  })
+
   it('accepts a successful secret-free host result and exposes only its status', () => {
     expect(parseHostWireGuardPreflightResult({
       success: true,
