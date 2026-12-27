@@ -160,7 +160,8 @@ export function transitionWireGuardTransaction(
   evidence: WireGuardTransitionEvidence = {},
 ): WireGuardTransaction {
   assertTransaction(transaction)
-  if (!isSafeInteger(nowMonotonicMs) || nowMonotonicMs < transaction.createdAtMonotonicMs
+  if (!isSafeInteger(nowMonotonicMs)
+    || (nowMonotonicMs < transaction.createdAtMonotonicMs && !['rolling_back', 'rolled_back', 'unknown'].includes(nextState))
     || !ALLOWED_TRANSITIONS[transaction.state].includes(nextState)
     || (nextState === 'awaiting_confirmation' && evidence.postconditionsVerified !== true)
     || (nextState === 'committed' && (evidence.confirmationReceived !== true || evidence.postconditionsVerified !== true))

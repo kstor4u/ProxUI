@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { validateHostWireGuardProfile, validateHostWireGuardProfileWithManagementRoutes } from './wireguard-profile.js'
+import { validateHostWireGuardProfile, validateHostWireGuardProfileWithLiveManagementRoutes, validateHostWireGuardProfileWithManagementRoutes } from './wireguard-profile.js'
 
 const publicKey = Buffer.alloc(32, 7).toString('base64')
 const validProfile = {
@@ -93,6 +93,80 @@ describe('host-agent WireGuard profile validation', () => {
       success: false,
       errors: [{ field: 'managementPath', code: 'management-route-unavailable' }],
     })
+  })
+
+
+  it('uses live NetworkManager routes and every resolved endpoint address in preflight', async () => {
+    const routeReader = {
+      readProtectedRoutes: async () => ({
+        apiVersion: 1 as const, available: true, partial: false,
+        observedAt: '2026-01-01T00:00:00.000Z',
+        protectedRoutes: ['192.168.1.0/24', '10.10.10.1/32'],
+      }),
+    }
+    const result = await validateHostWireGuardProfileWithLiveManagementRoutes(
+      validProfile,
+      routeReader,
+      async hostname => {
+        expect(hostname).toBe('vpn.example.net')
+        return [
+          { address: '85.69.95.35', family: 4 },
+          { address: '2001:db8:ffff::35', family: 6 },
+        ]
+      },
+    )
+    expect(result).toEqual({ success: true, data: validProfile })
+  })
+
+  it('rejects AllowedIPs that capture any resolved endpoint address', async () => {
+    const routeReader = {
+      readProtectedRoutes: async () => ({
+        apiVersion: 1 as const, available: true, partial: false,
+        observedAt: '2026-01-01T00:00:00.000Z', protectedRoutes: ['192.168.1.0/24'],
+      }),
+    }
+    const candidate = { ...validProfile, allowedIps: ['85.69.95.0/24'] }
+    const result = await validateHostWireGuardProfileWithLiveManagementRoutes(
+      candidate, routeReader, async () => [{ address: '85.69.95.35', family: 4 }],
+    )
+    expect(result).toEqual({
+      success: false,
+      errors: [{ field: 'allowedIps.0', code: 'management-route-overlap' }],
+    })
+  })
+
+  it('fails closed on partial route snapshots, DNS failures and malformed resolutions', async () => {
+    const partialReader = {
+      readProtectedRoutes: async () => ({
+        apiVersion: 1 as const, available: true, partial: true,
+        observedAt: '2026-01-01T00:00:00.000Z', protectedRoutes: ['192.168.1.0/24'],
+      }),
+    }
+    const completeReader = {
+      readProtectedRoutes: async () => ({
+        apiVersion: 1 as const, available: true, partial: false,
+        observedAt: '2026-01-01T00:00:00.000Z', protectedRoutes: ['192.168.1.0/24'],
+      }),
+    }
+    const unavailable = await validateHostWireGuardProfileWithLiveManagementRoutes(validProfile, partialReader, async () => [])
+    expect(unavailable).toEqual({ success: false, errors: [{ field: 'managementPath', code: 'management-route-unavailable' }] })
+    const dnsFailure = await validateHostWireGuardProfileWithLiveManagementRoutes(validProfile, completeReader, async () => { throw new Error('private DNS detail') })
+    expect(dnsFailure).toEqual({ success: false, errors: [{ field: 'managementPath', code: 'management-route-unavailable' }] })
+    const malformed = await validateHostWireGuardProfileWithLiveManagementRoutes(validProfile, completeReader, async () => [{ address: 'not-an-ip', family: 4 }])
+    expect(malformed).toEqual({ success: false, errors: [{ field: 'managementPath', code: 'management-route-unavailable' }] })
+  })
+
+  it('uses literal endpoint IPs without performing DNS resolution', async () => {
+    const routeReader = {
+      readProtectedRoutes: async () => ({
+        apiVersion: 1 as const, available: true, partial: false,
+        observedAt: '2026-01-01T00:00:00.000Z', protectedRoutes: ['192.168.1.0/24'],
+      }),
+    }
+    const lookup = async () => { throw new Error('DNS must not be queried for an IP literal') }
+    const candidate = { ...validProfile, endpoint: { host: '85.69.95.35', port: 51820 } }
+    expect(await validateHostWireGuardProfileWithLiveManagementRoutes(candidate, routeReader, lookup))
+      .toEqual({ success: true, data: candidate })
   })
 
   it('rejects malformed inputs and hostile getters without throwing', () => {

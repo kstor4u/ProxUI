@@ -1,6 +1,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { chmod } from 'node:fs/promises'
 import { NetworkManagerReader, type HostNetworkStatus } from './network-manager.js'
+import { NetworkManagerRouteReader, type ProtectedRouteSnapshot } from './network-manager-routes.js'
 
 const MAX_CONNECTIONS = 8
 
@@ -16,6 +17,7 @@ export function handleAgentRequest(
   response: AgentResponse,
   reader: Pick<NetworkManagerReader, 'readStatus'> & Partial<Pick<NetworkManagerReader, 'scanWifi' | 'readVpnStatus'>>,
   wifiScanEnabled = false,
+  routeReader: Pick<NetworkManagerRouteReader, 'readProtectedRoutes'> = new NetworkManagerRouteReader(),
 ): void {
   response.setHeader('Cache-Control', 'no-store')
   response.setHeader('Content-Type', 'application/json; charset=utf-8')
@@ -37,6 +39,16 @@ export function handleAgentRequest(
     }).catch(() => {
       response.statusCode = 503
       response.end(JSON.stringify({ error: 'État VPN hôte indisponible.' }))
+    })
+    return
+  }
+  if (request.url === '/v1/routes') {
+    void routeReader.readProtectedRoutes().then((snapshot: ProtectedRouteSnapshot) => {
+      response.statusCode = snapshot.available ? 200 : 503
+      response.end(JSON.stringify(snapshot))
+    }).catch(() => {
+      response.statusCode = 503
+      response.end(JSON.stringify({ error: 'Routes réseau hôte indisponibles.' }))
     })
     return
   }
@@ -83,7 +95,8 @@ export async function startAgentServer(
   reader = new NetworkManagerReader(),
   wifiScanEnabled = process.env.HOST_AGENT_WIFI_SCAN_ENABLED === 'true',
 ): Promise<Server> {
-  const server = createServer({ maxHeaderSize: 4 * 1024 }, (request, response) => handleAgentRequest(request, response, reader, wifiScanEnabled))
+  const routeReader = new NetworkManagerRouteReader()
+  const server = createServer({ maxHeaderSize: 4 * 1024 }, (request, response) => handleAgentRequest(request, response, reader, wifiScanEnabled, routeReader))
   server.maxConnections = MAX_CONNECTIONS
   server.maxHeadersCount = 8
   server.maxRequestsPerSocket = 1

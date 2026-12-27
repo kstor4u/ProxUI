@@ -6,6 +6,7 @@ import { request as httpRequest } from 'node:http'
 import { connect as netConnect } from 'node:net'
 import { describe, expect, it, vi } from 'vitest'
 import { handleAgentRequest, startAgentServer } from './server.js'
+import type { ProtectedRouteSnapshot } from './network-manager-routes.js'
 
 function responseHarness() {
   const response = {
@@ -19,6 +20,33 @@ function responseHarness() {
 }
 
 describe('host agent read-only protocol', () => {
+
+  it('serves a sanitized protected-route snapshot through the local agent protocol', async () => {
+    const snapshot: ProtectedRouteSnapshot = {
+      apiVersion: 1, available: true, partial: false, observedAt: '2026-01-01T00:00:00.000Z',
+      protectedRoutes: ['10.10.10.0/24', '10.10.10.1/32'],
+    }
+    const reader = { readStatus: vi.fn() }
+    const routeReader = { readProtectedRoutes: vi.fn(async () => snapshot) }
+    const response = responseHarness()
+    handleAgentRequest({ method: 'GET', url: '/v1/routes' }, response, reader, false, routeReader)
+    await vi.waitFor(() => expect(response.statusCode).toBe(200))
+    expect(JSON.parse(response.body)).toEqual(snapshot)
+    expect(routeReader.readProtectedRoutes).toHaveBeenCalledOnce()
+  })
+
+  it('returns unavailable when the protected-route snapshot is incomplete at source', async () => {
+    const reader = { readStatus: vi.fn() }
+    const routeReader = { readProtectedRoutes: vi.fn(async () => ({
+      apiVersion: 1 as const, available: false, partial: false, observedAt: '2026-01-01T00:00:00.000Z',
+      protectedRoutes: [],
+    })) }
+    const response = responseHarness()
+    handleAgentRequest({ method: 'GET', url: '/v1/routes' }, response, reader, false, routeReader)
+    await vi.waitFor(() => expect(response.statusCode).toBe(503))
+    expect(JSON.parse(response.body)).toMatchObject({ available: false, protectedRoutes: [] })
+  })
+
   it('serves only the versioned status endpoint', async () => {
     const status = { apiVersion: 1 as const, available: false, partial: false, reason: 'unsupported-platform' as const, observedAt: '2026-01-01T00:00:00.000Z', interfaces: [] }
     const reader = { readStatus: vi.fn(async () => status) }
