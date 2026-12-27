@@ -1,6 +1,6 @@
 # WireGuard WG-3 — candidate profile and rollback transaction
 
-**Status:** design only. WG-3 must not be implemented until WG-2 storage is merged and its CI is green. This document does not enable host network writes.
+**Status:** WG-2 credential storage and the read-only WG-3 preflight are integrated. The transaction design below remains design-only: no checkpoint creation, profile staging, activation, or NetworkManager configuration write is connected to the agent. Implementation stays blocked until a concrete out-of-band management-path verifier, checkpoint lifecycle adapter, startup recovery wiring, and disposable-host validation are complete. This document does not enable host network writes.
 
 ## NetworkManager API contract
 
