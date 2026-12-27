@@ -2,7 +2,7 @@
 import { useI18n } from '../i18n'
 import { onMounted, ref } from 'vue'
 import { api, apiError } from '../services/api'
-import { hostNetworkAvailabilityMessage, hostNetworkLabel, type HostNetworkStatus } from '../services/host-network'
+import { hostNetworkAvailabilityMessage, hostNetworkConnectivityGuidance, hostNetworkLabel, type HostNetworkStatus } from '../services/host-network'
 import WireGuardPreflightPanel from './WireGuardPreflightPanel.vue'
 
 const { t, locale } = useI18n()
@@ -60,7 +60,7 @@ onMounted(async () => {
     <p v-else-if="error" class="form-error" role="status">{{ error }}</p>
     <template v-else-if="status?.available">
       <p class="muted">NetworkManager {{ status.networkManager?.version ?? t('version inconnue') }} · {{ hostNetworkLabel(status.networkManager?.state ?? 'unknown', locale) }}</p>
-      <p v-if="status.networkManager?.connectivity === 'portal'" class="muted" role="status">{{ t('NetworkManager signale un portail captif. Ouvre une page web dans ton navigateur pour effectuer toi-même l’authentification ; ProxUI ne contourne pas le portail.') }}</p>
+      <p v-if="status.networkManager?.connectivity === 'portal'" class="muted" role="status">{{ hostNetworkConnectivityGuidance(status.networkManager?.connectivity ?? 'unknown', locale) }}</p>
       <section class="vpn-status" aria-live="polite">
         <h3>{{ t('VPN') }}</h3>
         <p v-if="vpnStatus">{{ t('Tunnels actifs') }} : {{ vpnStatus.activeTunnels }} · {{ hostNetworkLabel(vpnStatus.state, locale) }}</p>
