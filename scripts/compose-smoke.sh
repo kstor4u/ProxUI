@@ -237,6 +237,10 @@ if grep -Fq "$cleanup_token_secret" "$response_file"; then
   echo "Application secret plaintext was returned by the API." >&2
   exit 1
 fi
+if grep -Eq '"(ciphertext|iv|authTag)"[[:space:]]*:' "$response_file"; then
+  echo "Encrypted application secret components were returned by the API." >&2
+  exit 1
+fi
 docker compose --env-file "$deployment_env" -f "$compose_file" exec -T mongodb mongosh --quiet --eval "const record = db.getSiblingDB('proxos').applicationsecrets.findOne({secretRef:'$cleanup_secret_ref'}); if (!record || !/^[A-Za-z0-9._-]+:[A-Za-z0-9+/]+=*$/.test(record.ciphertext) || !/^[A-Za-z0-9+/]+=*$/.test(record.iv) || !/^[A-Za-z0-9+/]+=*$/.test(record.authTag)) quit(1)"
 if docker compose --env-file "$deployment_env" -f "$compose_file" logs --no-color backend | grep -Fq "$cleanup_token_secret"; then
   echo "Application secret plaintext appeared in backend logs." >&2
