@@ -24,7 +24,7 @@ export async function handleAgentRequest(
   reader: Pick<NetworkManagerReader, 'readStatus'> & Partial<Pick<NetworkManagerReader, 'scanWifi' | 'readVpnStatus'>>,
   wifiScanEnabled = false,
   routeReader: Pick<NetworkManagerRouteReader, 'readProtectedRoutes'> = new NetworkManagerRouteReader(),
-): void {
+): Promise<void> {
   response.setHeader('Cache-Control', 'no-store')
   response.setHeader('Content-Type', 'application/json; charset=utf-8')
   response.setHeader('Connection', 'close')
@@ -139,7 +139,7 @@ export async function startAgentServer(
   wifiScanEnabled = process.env.HOST_AGENT_WIFI_SCAN_ENABLED === 'true',
 ): Promise<Server> {
   const routeReader = new NetworkManagerRouteReader()
-  const server = createServer({ maxHeaderSize: 4 * 1024 }, (request, response) => handleAgentRequest(request, response, reader, wifiScanEnabled, routeReader))
+  const server = createServer({ maxHeaderSize: 4 * 1024 }, (request, response) => { void handleAgentRequest(request, response, reader, wifiScanEnabled, routeReader) })
   server.maxConnections = MAX_CONNECTIONS
   server.maxHeadersCount = 8
   server.maxRequestsPerSocket = 1
