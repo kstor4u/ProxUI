@@ -30,7 +30,11 @@ hostNetworkRouter.post('/wireguard/preflight', requireAdmin, hostNetworkStatusLi
   try {
     const result = await preflightHostWireGuardProfile(env.HOST_NETWORK_SOCKET_PATH, req.body)
     res.status(result.success ? 200 : 422).json(result)
-  } catch {
+  } catch (error) {
+    if (error instanceof Error && error.message === 'invalid-preflight-request') {
+      res.status(400).json({ error: 'Profil WireGuard invalide ou champs non autorisés.' })
+      return
+    }
     res.status(503).json({ error: 'Prévalidation WireGuard hôte indisponible.' })
   }
 }))
