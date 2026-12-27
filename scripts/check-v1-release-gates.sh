@@ -24,6 +24,11 @@ section="$(awk '
   exit 2
 }
 
+if ! grep -Eq '^[[:space:]]*-[[:space:]]+\[[ xX]\]' <<<"$section"; then
+  echo "V1.0 release blocked: no checklist entries found." >&2
+  exit 1
+fi
+
 if grep -nF '[ ]' <<<"$section"; then
   echo "V1.0 release blocked: mandatory roadmap gates remain unchecked." >&2
   exit 1
