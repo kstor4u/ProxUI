@@ -60,7 +60,9 @@ ProxUI is a French-first web application for managing a Proxmox VE homelab throu
 ### Host diagnostics
 
 - Optional read-only Linux host network diagnostics through a dedicated unprivileged agent and Unix socket
-- No Wi-Fi profile access, network writes, VPN management or captive-portal operations
+- Wi-Fi interface discovery and bounded access-point scans; scans are read-only and rate-limited
+- VPN tunnel status and NetworkManager captive-portal state reporting, with localized user guidance
+- No Wi-Fi profile secrets are read, no network configuration is changed, and no VPN connection/disconnection or captive-portal authentication is performed
 
 ## Security boundaries
 
