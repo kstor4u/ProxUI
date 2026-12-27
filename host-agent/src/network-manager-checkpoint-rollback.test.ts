@@ -27,6 +27,8 @@ describe('NetworkManager checkpoint rollback adapter', () => {
     expect(isCheckpointRollbackVerified({}, [DEVICE])).toBe(false)
     expect(isCheckpointRollbackVerified({ [DEVICE]: 0, '/org/freedesktop/NetworkManager/Devices/3': 0 }, [DEVICE])).toBe(false)
     expect(isCheckpointRollbackVerified({ [DEVICE]: 0 }, [])).toBe(false)
+    expect(isCheckpointRollbackVerified({ [DEVICE]: 0 }, null as unknown as string[])).toBe(false)
+    expect(isCheckpointRollbackVerified({ [DEVICE]: 0 }, [DEVICE, DEVICE])).toBe(false)
   })
 
   it('requires both NetworkManager device success and independent management reachability', async () => {
