@@ -83,4 +83,13 @@ describe('NetworkManager checkpoint rollback adapter', () => {
     expect(await adapter.rollback(transaction())).toBe(false)
     expect(close).toHaveBeenCalledOnce()
   })
+
+  it('rejects duplicate and non-array device lists before opening D-Bus', async () => {
+    const busFactory = vi.fn()
+    const adapter = new NetworkManagerCheckpointRollbackAdapter(async () => true, busFactory as never)
+    expect(await adapter.rollback({ ...transaction(), devicePaths: [DEVICE, DEVICE] })).toBe(false)
+    expect(await adapter.rollback({ ...transaction(), devicePaths: null as unknown as string[] })).toBe(false)
+    expect(busFactory).not.toHaveBeenCalled()
+  })
+
 })
