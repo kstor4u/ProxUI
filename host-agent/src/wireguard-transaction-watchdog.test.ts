@@ -98,4 +98,29 @@ describe('WireGuard transaction watchdog', () => {
     await watchdog.recoverPending()
     expect(h.transaction?.state).toBe('rolled_back')
   })
+
+  it('coalesces concurrent startup recovery attempts into one rollback', async () => {
+    const h = harness()
+    let releaseRollback: (() => void) | undefined
+    const rollbackGate = new Promise<void>((resolve) => { releaseRollback = resolve })
+    const rollback = vi.fn(async () => {
+      await rollbackGate
+      return true
+    })
+    const watchdog = new WireGuardTransactionWatchdog(h.journal, { rollback }, () => BOOT_ID, h.now)
+
+    const first = watchdog.recoverPending()
+    const second = watchdog.recoverPending()
+    await vi.waitFor(() => expect(rollback).toHaveBeenCalledOnce())
+    releaseRollback?.()
+
+    const results = await Promise.all([first, second])
+    expect(results).toEqual([
+      { transactionId: TRANSACTION_ID, outcome: 'rolled-back' },
+      { transactionId: TRANSACTION_ID, outcome: 'rolled-back' },
+    ])
+    expect(rollback).toHaveBeenCalledOnce()
+    expect(h.transaction?.state).toBe('rolled_back')
+  })
+
 })
