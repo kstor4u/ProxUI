@@ -52,10 +52,13 @@ export class NetworkManagerCheckpointRollbackAdapter implements WireGuardRollbac
   ) {}
 
   async rollback(transaction: WireGuardTransaction): Promise<boolean> {
-    if (!CHECKPOINT_PATH.test(transaction.checkpointPath)
+    if (!transaction || typeof transaction !== 'object'
+      || typeof transaction.checkpointPath !== 'string' || !CHECKPOINT_PATH.test(transaction.checkpointPath)
+      || !Array.isArray(transaction.devicePaths)
       || transaction.devicePaths.length < 1
       || transaction.devicePaths.length > 16
-      || transaction.devicePaths.some(path => !DEVICE_PATH.test(path))) return false
+      || new Set(transaction.devicePaths).size !== transaction.devicePaths.length
+      || transaction.devicePaths.some(path => typeof path !== 'string' || !DEVICE_PATH.test(path))) return false
 
     let bus: RollbackBus
     try {
