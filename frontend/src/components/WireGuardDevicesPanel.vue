@@ -103,7 +103,10 @@ function hideQr() {
   qrName.value = ''
 }
 
-onBeforeUnmount(hideQr)
+onBeforeUnmount(() => {
+  hideQr()
+  clearCreatedConfig()
+})
 
 function clearCreatedConfig() {
   createdConfig.value = ''
