@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import importlib.util
+import hashlib
+import hmac
 import os
 import re
 import tempfile
@@ -43,17 +45,28 @@ class WireGuardApiTests(unittest.TestCase):
         self.assertFalse(api.configured())
         api.TOKEN = "a" * 64
 
-    def test_authentication_is_bound_to_exact_proxui_source_ip(self) -> None:
-        request = SimpleNamespace(
-            headers={"X-WG-Management-Token": "a" * 64},
-            client_address=("10.10.10.114", 40000),
+    def signed_request(self, method: str, path: str, body: bytes = b"", peer: str = "10.10.10.114"):
+        timestamp = str(int(__import__("time").time() * 1000))
+        nonce = __import__("secrets").token_hex(16)
+        digest = hashlib.sha256(body).hexdigest()
+        canonical = "\\n".join((method, path, timestamp, nonce, digest))
+        signature = hmac.new(bytes.fromhex(api.TOKEN), canonical.encode(), hashlib.sha256).hexdigest()
+        return SimpleNamespace(
+            command=method,
+            path=path,
+            headers={"X-WG-Timestamp": timestamp, "X-WG-Nonce": nonce, "X-WG-Signature": signature},
+            client_address=(peer, 40000),
         )
-        self.assertTrue(api.authorized(request))
-        request.client_address = ("10.10.10.115", 40000)
-        self.assertFalse(api.authorized(request))
-        request.client_address = ("10.10.10.114", 40000)
-        request.headers["X-WG-Management-Token"] = "b" * 64
-        self.assertFalse(api.authorized(request))
+
+    def test_authentication_is_source_bound_signed_and_replay_protected(self) -> None:
+        request = self.signed_request("GET", "/v1/peers")
+        self.assertTrue(api.authorized(request, b""))
+        self.assertFalse(api.authorized(request, b""))
+        wrong_peer = self.signed_request("GET", "/v1/peers", peer="10.10.10.115")
+        self.assertFalse(api.authorized(wrong_peer, b""))
+        wrong_signature = self.signed_request("GET", "/v1/peers")
+        wrong_signature.headers["X-WG-Signature"] = "b" * 64
+        self.assertFalse(api.authorized(wrong_signature, b""))
 
     def test_request_body_is_bounded_and_must_be_an_object(self) -> None:
         body = b'{"name":"phone","profile":"lan"}'
@@ -61,15 +74,15 @@ class WireGuardApiTests(unittest.TestCase):
             headers={"Content-Length": str(len(body))},
             rfile=BytesIO(body),
         )
-        self.assertEqual(api.read_json(request), {"name": "phone", "profile": "lan"})
+        self.assertEqual(api.parse_json(api.read_body(request)), {"name": "phone", "profile": "lan"})
         request.headers["Content-Length"] = "99999"
         with self.assertRaises(ValueError):
-            api.read_json(request)
+            api.read_body(request)
         body = b'["not","an","object"]'
         request.headers["Content-Length"] = str(len(body))
         request.rfile = BytesIO(body)
         with self.assertRaises(ValueError):
-            api.read_json(request)
+            api.parse_json(api.read_body(request))
 
     def test_peer_inventory_exposes_only_non_secret_metadata(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
