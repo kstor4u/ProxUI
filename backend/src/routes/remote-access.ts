@@ -21,7 +21,7 @@ function gatewayTokenMatches(candidate: string | undefined): boolean {
 
 remoteAccessRouter.get('/', requireAdmin, asyncHandler(async (_req, res) => {
   const state = await RemoteAccessState.findOne({ key: 'proxui' }).lean()
-  res.json({ enabled: state?.enabled ?? false, available: Boolean(env.PROXUI_GATEWAY_TOKEN) })
+  res.json({ enabled: state?.enabled ?? env.PROXUI_REMOTE_ACCESS_DEFAULT, available: Boolean(env.PROXUI_GATEWAY_TOKEN) })
 }))
 
 remoteAccessRouter.patch('/', requireAdmin, asyncHandler(async (req, res) => {
@@ -59,6 +59,6 @@ remoteAccessRouter.get('/gateway-check', asyncHandler(async (req, res) => {
     return
   }
   const state = await RemoteAccessState.findOne({ key: 'proxui' }).lean()
-  if (state?.enabled === true) res.status(204).end()
+  if ((state?.enabled ?? env.PROXUI_REMOTE_ACCESS_DEFAULT) === true) res.status(204).end()
   else res.status(403).end()
 }))
