@@ -21,12 +21,14 @@ import { applicationSecretsRouter } from './application-secrets.js'
 import { applicationDeploymentsRouter } from './application-deployments.js'
 import { remoteAccessRouter } from './remote-access.js'
 import { wireGuardDevicesRouter } from './wireguard-devices.js'
+import { sshDevicesRouter } from './ssh-devices.js'
 
 export const apiRouter = Router()
 apiRouter.use(noStore)
 apiRouter.use('/health', healthRouter)
 apiRouter.use('/remote-access', remoteAccessRouter)
 apiRouter.use('/wireguard', wireGuardDevicesRouter)
+apiRouter.use('/ssh', sshDevicesRouter)
 apiRouter.use('/auth', authRouter)
 apiRouter.use('/proxmox', proxmoxRouter)
 apiRouter.use('/proxmox', proxmoxSnapshotsRouter)
