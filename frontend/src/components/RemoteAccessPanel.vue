@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { useI18n } from '../i18n'
 import { api, apiError } from '../services/api'
+import { confirmAction } from '../services/confirm'
 
 const { t } = useI18n()
 const enabled = ref(false)
@@ -27,11 +28,21 @@ async function load() {
 
 async function toggle() {
   if (!available.value || saving.value) return
+  const nextEnabled = !enabled.value
+  const accepted = await confirmAction({
+    title: t('Confirmer le changement d’accès distant'),
+    message: nextEnabled
+      ? t('L’activation autorise l’accès à ProxUI depuis Internet via HTTPS. Vérifie que le compte administrateur est protégé et que SWAG/TLS sont configurés.')
+      : t('La désactivation bloque les nouvelles connexions publiques via SWAG. L’accès local au CT ProxUI reste disponible.'),
+    confirmLabel: nextEnabled ? t('Activer l’accès extérieur') : t('Désactiver l’accès extérieur'),
+    danger: nextEnabled,
+  })
+  if (!accepted) return
   saving.value = true
   error.value = ''
   message.value = ''
   try {
-    const response = await api.patch<{ enabled: boolean; available: boolean }>('/remote-access', { enabled: !enabled.value })
+    const response = await api.patch<{ enabled: boolean; available: boolean }>('/remote-access', { enabled: nextEnabled })
     enabled.value = response.data.enabled
     message.value = enabled.value
       ? t('Accès distant autorisé. Le proxy HTTPS peut maintenant répondre.')
