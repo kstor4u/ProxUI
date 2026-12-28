@@ -1,3 +1,4 @@
+import { isIP } from 'node:net'
 import { env } from '../config/env.js'
 
 export interface WireGuardPeer {
