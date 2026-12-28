@@ -122,6 +122,7 @@ function downloadConfig() {
   anchor.download = createdName.value + '.conf'
   anchor.click()
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  clearCreatedConfig()
 }
 
 async function revoke(device: Device) {
