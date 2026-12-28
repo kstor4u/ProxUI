@@ -11,6 +11,7 @@ const devices = ref<Device[]>([])
 const loading = ref(true)
 const saving = ref(false)
 const revoking = ref('')
+const downloading = ref('')
 const error = ref('')
 const message = ref('')
 const createdConfig = ref('')
@@ -48,6 +49,26 @@ async function createDevice() {
     error.value = apiError(reason, t('Impossible de créer cet appareil WireGuard.'))
   } finally {
     saving.value = false
+  }
+}
+
+async function exportConfig(device: Device) {
+  if (downloading.value) return
+  downloading.value = device.name
+  error.value = ''
+  try {
+    const response = await api.get<{ config: string }>('/wireguard/devices/' + encodeURIComponent(device.name) + '/config')
+    const blob = new Blob([response.data.config], { type: 'text/plain;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = device.name + '.conf'
+    anchor.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  } catch (reason) {
+    error.value = apiError(reason, t('Impossible d’exporter cette configuration WireGuard.'))
+  } finally {
+    downloading.value = ''
   }
 }
 
@@ -140,7 +161,7 @@ onMounted(load)
         <tbody>
           <tr v-for="device in devices" :key="device.name">
             <td>{{ device.name }}</td><td>{{ device.profile }}</td><td>{{ device.address }}</td><td>{{ device.exit }}</td>
-            <td><button type="button" class="danger-button" :disabled="Boolean(revoking)" @click="revoke(device)">{{ revoking === device.name ? t('Révocation…') : t('Révoquer') }}</button></td>
+            <td class="actions"><button type="button" class="secondary-button" :disabled="Boolean(downloading)" @click="exportConfig(device)">{{ downloading === device.name ? t('Export…') : t('Télécharger') }}</button><button type="button" class="danger-button" :disabled="Boolean(revoking)" @click="revoke(device)">{{ revoking === device.name ? t('Révocation…') : t('Révoquer') }}</button></td>
           </tr>
         </tbody>
       </table>
@@ -162,7 +183,7 @@ onMounted(load)
 table{width:100%;border-collapse:collapse;text-align:left}
 th,td{padding:10px 12px;border-bottom:1px solid #263449;white-space:nowrap}
 th{color:#94a3b8;font-size:.8rem;font-weight:600}
-td{color:#e2e8f0;font-size:.9rem}
+td{color:#e2e8f0;font-size:.9rem}.actions{display:flex;gap:8px}
 .danger-button{border:1px solid #b91c1c;border-radius:7px;padding:7px 10px;background:transparent;color:#fca5a5}
 @media(max-width:700px){.device-form{grid-template-columns:1fr}}
 </style>
