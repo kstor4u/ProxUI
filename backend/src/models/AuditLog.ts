@@ -54,6 +54,9 @@ export type AuditAction =
   | 'catalog.secret.create'
   | 'catalog.secret.revoke'
   | 'security.remote_access.update'
+  | 'wireguard.device.create'
+  | 'wireguard.device.revoke'
+  | 'wireguard.device.config.export'
 
 interface AuditLogRecord {
   actorId?: string
@@ -81,7 +84,7 @@ const auditLogSchema = new mongoose.Schema<AuditLogRecord>({
       'proxmox.snapshot.create', 'proxmox.snapshot.delete', 'proxmox.snapshot.rollback',
       'proxmox.backup.create', 'proxmox.backup.restore', 'proxmox.guest.create', 'proxmox.guest.config.update',
       'his.status.request', 'his.preflight.request', 'his.operator.review', 'his.operator.change.review', 'his.operator.change.plan.draft', 'his.operator.change.plan.decision', 'his.operator.reconciliation.signed', 'his.adapter.key.register', 'his.adapter.key.activate', 'his.adapter.key.revoke', 'his.adapter.key.emergency_stop', 'his.adapter.preprod.submit', 'his.adapter.preprod.approve', 'his.adapter.preprod.reject', 'his.adapter.preprod.revoke', 'his.backup.policy', 'his.backup.probe', 'his.maintenance.plan', 'his.maintenance.approve', 'his.dossier.export', 'his.attention.acknowledge', 'his.attention.reopen', 'his.version.source.policy', 'his.version.source.sync', 'catalog.template.create', 'catalog.template.trust', 'catalog.deployment.plan.create', 'catalog.deployment.plan.batch', 'catalog.deployment.plan.approve', 'catalog.deployment.plan.revoke', 'catalog.application.create', 'catalog.application.signature.verify', 'catalog.application.favorite.add', 'catalog.application.favorite.remove',
-      'catalog.secret.create', 'catalog.secret.revoke', 'security.remote_access.update',
+      'catalog.secret.create', 'catalog.secret.revoke', 'security.remote_access.update', 'wireguard.device.create', 'wireguard.device.revoke', 'wireguard.device.config.export',
     ],
     required: true,
     index: true,
