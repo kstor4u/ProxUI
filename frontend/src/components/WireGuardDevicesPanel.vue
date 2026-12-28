@@ -42,7 +42,7 @@ async function createDevice() {
   createdConfig.value = ''
   createdName.value = ''
   try {
-    const response = await api.post<{ name: string; config: string }>('/wireguard/devices', form.value)
+    const response = await api.post<{ name: string; config: string }>('/wireguard/devices', form.value, { timeout: 45_000 })
     createdName.value = response.data.name
     createdConfig.value = response.data.config
     form.value.name = ''
