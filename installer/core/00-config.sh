@@ -54,7 +54,7 @@ export DEBIAN_FRONTEND=noninteractive
 export LC_ALL=C.UTF-8 LANG=C.UTF-8
 unset LANGUAGE LC_CTYPE LC_MESSAGES LC_COLLATE LC_TIME LC_NUMERIC LC_MONETARY 2>/dev/null || true
 
-SCRIPT_VERSION="2.68.0"
+SCRIPT_VERSION="2.69.0"
 
 # ---------------------------------------------------------------------------
 # Modules
@@ -444,6 +444,7 @@ MONGO_ADMIN_PASSWORD=""     # vide = généré et affiché dans le résumé fina
 MONGO_DB="app"              # base utilisée par l'application d'exemple
 NODE_SUBDOMAIN="web"       # <sous-domaine>.${DOMAIN} -> application via SWAG (HTTPS) ; vide = pas de proxy SWAG
 NODE_ROOT_DOMAIN=false      # true = l'application répond aussi sur ${DOMAIN} (sans sous-domaine)
+SERVER_ROLE="prod"          # prod | preprod (voir core/36-server-role.sh)
 PREPROD_SUBDOMAIN=""        # nom relayé par SWAG vers le serveur de préproduction (ex. "preprod")
 PREPROD_IP=""               # IP LAN du serveur de préproduction (hôte Proxmox, qui redirige 443 vers son SWAG)
 NODE_MONGO_EXPOSE=false     # true = MongoDB joignable sur le réseau privé (10.10.10.107:27017)

@@ -1,11 +1,12 @@
 {
-  "_version": "2.68.0",
+  "_version": "2.69.0",
   "_note": "null = valeur par défaut du script. Documentation des variables : proxmox-homelab-variables.md ou ./install.sh --describe [VARIABLE]. Peut contenir des mots de passe : droits 600, jamais dans git.",
   "sites": {},
   "webapps": {},
   "obligatoire": {
     "DOMAIN": "exemple.fr",
     "LE_EMAIL": "toi@exemple.fr",
+    "SERVER_ROLE": "prod",
     "ROOT_PASSWORD": "",
     "SAMBA_PASSWORD": "",
     "DATA_DISK": "/dev/sdb",

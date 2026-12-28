@@ -88,6 +88,8 @@ load_answers_file() {
     # Sous-domaines : un ou plusieurs noms par service ; les variables ne gardent que le nom principal
     normalize_subdomains
 
+    check_server_role
+
     # Sites (domaines) : racine des données du site principal, sites secondaires
     sites_load
 

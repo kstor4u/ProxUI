@@ -540,6 +540,11 @@ repair_nextcloud_data_mount() {
 # Validation "http" = Let's Encrypt doit joindre le port 80 depuis Internet.
 check_letsencrypt() {
 
+    if is_preprod; then
+        info "SWAG : préproduction, certificat auto-signé : aucun contrôle Let's Encrypt."
+        return 0
+    fi
+
     local pub_ip name v4 v6 code
     local -a names=("${DOMAIN}") web_names=()
     local h
@@ -624,6 +629,7 @@ repair_swag_add_media() {
     info "SWAG : media.conf écrit."
 
     info "SWAG : redémarrage et émission du certificat (jusqu'à ~2 min)..."
+    swag_cert_prepare
     pct exec "$SWAG_ID" -- bash -c "cd /opt/swag && docker compose up -d --force-recreate" | tail -n 5
 
     sleep 60
@@ -687,6 +693,8 @@ repair_swag_subdomains() {
         info "SWAG : SUBDOMAINS / EXTRA_DOMAINS déjà à jour."
     fi
 
+    swag_cert_prepare
+
     script="$(mktemp)"
     {
         echo '#!/usr/bin/env bash'
@@ -726,6 +734,12 @@ swag_backup_certs() {
 
     local tmp="/root/swag-letsencrypt.tgz"
 
+    # Ne jamais écraser une vraie sauvegarde par le certificat auto-signé.
+    if is_preprod; then
+        info "SWAG : préproduction, pas de sauvegarde de certificat."
+        return 0
+    fi
+
     if ! pct exec "$SWAG_ID" -- test -d /opt/swag/config/etc/letsencrypt/live; then
         warn "SWAG : aucun certificat Let's Encrypt à sauvegarder (SWAG sert un certificat auto-signé)."
         return 0
@@ -745,6 +759,8 @@ swag_backup_certs() {
 # Restaure les certificats sauvegardés dans un SWAG fraîchement réinstallé, puis
 # redémarre SWAG : il détecte un certificat valide et n'en redemande pas.
 swag_restore_certs() {
+
+    ! is_preprod || die "Préproduction : SWAG utilise un certificat auto-signé, ne restaure pas celui de la production ici."
 
     [[ -f "$SWAG_CERT_BACKUP" ]] \
         || die "Aucune sauvegarde de certificats : ${SWAG_CERT_BACKUP} (voir swag_backup_certs)."
@@ -822,6 +838,7 @@ swag_regenerate_certs() {
     fi
 
     info "SWAG : redémarrage et émission du certificat (jusqu'à ~2 min)..."
+    swag_cert_prepare
     pct exec "$SWAG_ID" -- bash -c "cd /opt/swag && docker compose up -d --force-recreate" | tail -n 5
 
     sleep 60

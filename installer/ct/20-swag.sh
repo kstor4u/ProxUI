@@ -368,10 +368,72 @@ BLOCK
 # SWAG démarre quand même avec un certificat AUTO-SIGNÉ (Firefox affiche
 # MOZILLA_PKIX_ERROR_SELF_SIGNED_CERT) : sans cette vérification l'échec
 # reste silencieux. N'interrompt jamais l'installation (simple avertissement).
+# Script (exécuté dans le CT SWAG, AVANT tout démarrage du conteneur) qui prépare le certificat.
+# preprod : certificat auto-signé placé là où SWAG attend celui de Let's Encrypt ; SWAG le trouve et
+# n'appelle pas certbot. L'image supprime le certificat si ses paramètres ont changé depuis le dernier
+# démarrage : .donoteditthisfile.conf est donc écrit d'après le docker-compose.yml.
+# prod : retire un certificat auto-signé resté d'un passage en preprod (sinon certbot ne serait jamais appelé).
+swag_cert_prepare_script() {
+
+    printf 'SERVER_ROLE=%q\n' "${SERVER_ROLE:-prod}"
+    cat <<'CERT_EOF'
+SWAG_DIR="${SWAG_DIR:-/opt/swag}"
+env_of() { sed -nE "s/^[[:space:]]*- $1=(.*)\$/\1/p" "$SWAG_DIR/docker-compose.yml" | head -n 1 | tr -d '"' | tr '[:upper:]' '[:lower:]'; }
+URL="$(env_of URL)"
+[[ -n "$URL" ]] || { echo "ERREUR: URL absente du docker-compose.yml de SWAG." >&2; exit 1; }
+CFG="$SWAG_DIR/config"
+LE="$CFG/etc/letsencrypt"
+LIVE="$LE/live/$URL"
+ours() { [[ -f "$LIVE/fullchain.pem" ]] && openssl x509 -in "$LIVE/fullchain.pem" -noout -subject | grep -q 'homelab-preprod'; }
+
+if [[ "$SERVER_ROLE" != "preprod" ]]; then
+    if ours; then rm -rf "$LIVE"; echo "SWAG : ancien certificat auto-signé de préproduction retiré."; fi
+    exit 0
+fi
+
+SUBS="$(env_of SUBDOMAINS)"
+EXTRA="$(env_of EXTRA_DOMAINS)"
+mkdir -p "$LIVE"
+
+# Un vrai certificat déjà présent est conservé (jamais écrasé).
+if [[ ! -f "$LIVE/fullchain.pem" ]] || ours; then
+    san="DNS:$URL"
+    for h in ${SUBS//,/ }; do san+=",DNS:$h.$URL"; done
+    for h in ${EXTRA//,/ }; do san+=",DNS:$h"; done
+    if ! ours || [[ "$(cat "$LIVE/.san" 2>/dev/null)" != "$san" ]]; then
+        openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj "/O=homelab-preprod/CN=preprod" \
+            -addext "subjectAltName=$san" -keyout "$LIVE/privkey.pem" -out "$LIVE/fullchain.pem" 2>/dev/null \
+            || { echo "ERREUR: certificat auto-signé impossible à créer." >&2; exit 1; }
+        chmod 600 "$LIVE/privkey.pem"
+        printf '%s' "$san" > "$LIVE/.san"
+        echo "SWAG : certificat auto-signé de préproduction créé."
+    fi
+fi
+
+echo "ORIGURL=\"$URL\" ORIGSUBDOMAINS=\"$SUBS\" ORIGONLY_SUBDOMAINS=\"false\" ORIGEXTRA_DOMAINS=\"$EXTRA\" ORIGVALIDATION=\"http\" ORIGDNSPLUGIN=\"\" ORIGPROPAGATION=\"\" ORIGSTAGING=\"false\" ORIGCERTPROVIDER=\"\" ORIGEMAIL=\"$(env_of EMAIL)\" ORIGCERT_PROFILE=\"\"" > "$CFG/.donoteditthisfile.conf"
+CERT_EOF
+}
+
+# Prépare le certificat dans un SWAG existant (CT démarré).
+swag_cert_prepare() {
+
+    local script
+    script="$(mktemp)"
+    { echo '#!/usr/bin/env bash'; echo 'set -Eeuo pipefail'; swag_cert_prepare_script; } > "$script"
+    pct_push_script "$SWAG_ID" "$script" /root/swag-cert.sh
+    rm -f "$script"
+    pct exec "$SWAG_ID" -- bash /root/swag-cert.sh || die "Préparation du certificat SWAG échouée."
+}
+
 # Utilisable seule : ./install.sh --run verify_swag_certificate
 verify_swag_certificate() {
 
     local attempt
+
+    if is_preprod; then
+        info "SWAG : préproduction, certificat auto-signé (pas de Let's Encrypt)."
+        return 0
+    fi
 
     info "SWAG : attente de l'émission du certificat Let's Encrypt (jusqu'à 3 min)..."
 
@@ -444,10 +506,11 @@ create_swag_ct() {
     SCRIPT="$(mktemp)"
 
     # Sous-domaines du certificat et confs nginx : voir core/35-subdomains.sh
-    local SWAG_SUBDOMAINS SWAG_CONF_BLOCKS SWAG_EXTRA_DOMAINS
+    local SWAG_SUBDOMAINS SWAG_CONF_BLOCKS SWAG_EXTRA_DOMAINS SWAG_CERT_SCRIPT
     SWAG_SUBDOMAINS="$(subdomain_hosts_csv)"
     SWAG_EXTRA_DOMAINS="$(webapps_extra_domains_csv)"
     SWAG_CONF_BLOCKS="$(swag_conf_blocks)"
+    SWAG_CERT_SCRIPT="$(swag_cert_prepare_script)"
 
     cat > "$SCRIPT" <<EOF
 #!/usr/bin/env bash
@@ -518,6 +581,14 @@ COMPOSE_EOF
 cd /opt/swag
 
 docker compose pull
+
+cat > /root/swag-cert.sh <<'SWAGCERT_EOF'
+#!/usr/bin/env bash
+set -Eeuo pipefail
+${SWAG_CERT_SCRIPT}
+SWAGCERT_EOF
+bash /root/swag-cert.sh
+
 docker compose up -d
 
 for attempt in \$(seq 1 30); do

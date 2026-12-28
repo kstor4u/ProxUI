@@ -163,6 +163,11 @@ subdomains_status() {
         printf '  %-24s %-30s %s\n' "$v" "${SUBDOMAIN_ALL[$v]}" "$state"
     done
 
+    if is_preprod; then
+        info "Préproduction : certificat auto-signé, pas de contrôle DNS ni Let's Encrypt."
+        return 0
+    fi
+
     wanted=("$DOMAIN" "${all_fq[@]}")
 
     if declare -F webapp_dns_check > /dev/null; then

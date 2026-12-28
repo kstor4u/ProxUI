@@ -7,6 +7,7 @@ core/15-answers-load.sh
 core/20-cleanup.sh
 core/30-variables-secrets.sh
 core/35-subdomains.sh
+core/36-server-role.sh
 core/36-sites.sh
 core/40-run-mode.sh
 host/05-hostname.sh

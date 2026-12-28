@@ -238,6 +238,9 @@ webapp_dns_check() {   # domaines...
 
     local pub d a aaaa bad=0 how
 
+    # En préproduction, les noms publics pointent vers la box, donc vers la production : rien à contrôler.
+    ! is_preprod || return 0
+
     pub="$(curl -s4 --max-time 10 https://api.ipify.org 2>/dev/null || true)"
     if [[ ! "$pub" =~ ^[0-9.]+$ ]]; then
         warn "DNS : IP publique inconnue (pas d'accès à api.ipify.org) : contrôle des enregistrements A ignoré."

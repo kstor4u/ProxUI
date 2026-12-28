@@ -27,6 +27,7 @@ G^xmrig^XMRIG (si ENABLE_XMRIG)
 G^avance^AVANCÉ (rarement utile) : identifiants, adresses, ressources, montages, ports
 V^obligatoire^DOMAIN^str^1^exemple.fr^ipassed.fr^Ton nom de domaine, servi par SWAG (enregistrements DNS A vers ton IP publique). Peut être un sous-domaine (ex. machin.ipassed.fr : cloud.machin.ipassed.fr, mail.machin.ipassed.fr...) ; voir DNS_ZONE_*. À CHANGER : tous les sous-domaines en dépendent. Défaut du script : ipassed.fr.
 V^obligatoire^LE_EMAIL^str^1^toi@exemple.fr^^E-mail de contact Let's Encrypt (alertes d'expiration). Défaut : vide.
+V^obligatoire^SERVER_ROLE^str^1^prod^prod^Rôle du serveur : "prod" ou "preprod". En preprod : certificat auto-signé au lieu de Let's Encrypt (le relais de production l'accepte), pas de copie hors site, pas de zone DNS, messages Telegram préfixés [PREPROD] ; laisser PREPROD_SUBDOMAIN et PREPROD_IP vides et utiliser un bot Telegram dédié. Défaut : prod.
 V^obligatoire^ROOT_PASSWORD^str^1^^^Mot de passe root des VM/CT. Vide = demandé au lancement.
 V^obligatoire^SAMBA_PASSWORD^str^1^^^Mot de passe de l'utilisateur Samba « fileshare ». Vide = demandé.
 V^obligatoire^DATA_DISK^str^1^/dev/sdb^/dev/sdb^Disque ou grappe RAID (/dev/mdX, formatée en entier) à formater pour les données. Formaté QUE s'il ne porte pas déjà le label DATA. En interactif (sans fichier de réponses), l'installateur LISTE les disques et grappes détectés (disque système exclu, contenu affiché) et tu choisis ; ce fichier sert en mode automatique. Défaut : /dev/sdb.
