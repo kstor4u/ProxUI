@@ -26,6 +26,17 @@ describe('SSH manager response validation', () => {
     await expect(listSshDevices()).resolves.toHaveLength(1)
   })
 
+  it('rejects oversized chunked responses without a Content-Length header', async () => {
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('x'.repeat(70_000)))
+        controller.close()
+      },
+    })
+    vi.mocked(fetch).mockResolvedValueOnce(new Response(stream, { status: 200 }))
+    await expect(listSshDevices()).rejects.toThrow('SSH manager unavailable')
+  })
+
   it('rejects oversized manager responses', async () => {
     vi.mocked(fetch).mockResolvedValueOnce(new Response('x'.repeat(70_000), {
       status: 200,
