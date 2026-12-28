@@ -92,6 +92,18 @@ export async function getWireGuardPeerConfig(name: string): Promise<string> {
   return config
 }
 
+export async function getWireGuardPeerQr(name: string): Promise<Buffer> {
+  const response = await managerRequest('/v1/peers/' + encodeURIComponent(name) + '/qr')
+  if (response.status === 404) throw new WireGuardManagerError(404)
+  if (!response.ok) throw new WireGuardManagerError(503)
+  const image = Buffer.from(await response.arrayBuffer())
+  const pngSignature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
+  if (image.length < 64 || image.length > 262_144 || !image.subarray(0, 8).equals(pngSignature)) {
+    throw new WireGuardManagerError(503)
+  }
+  return image
+}
+
 export async function revokeWireGuardPeer(name: string): Promise<void> {
   const response = await managerRequest('/v1/peers/' + encodeURIComponent(name), 'DELETE')
   if (response.status === 404) throw new WireGuardManagerError(404)
