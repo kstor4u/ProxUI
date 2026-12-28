@@ -100,11 +100,26 @@ export async function createWireGuardPeer(input: { name: string; profile: WireGu
   const response = await managerRequest('/v1/peers', 'POST', input)
   if (response.status === 409) throw new WireGuardManagerError(409)
   if (!response.ok) throw new WireGuardManagerError(503)
-  const config = (await readBoundedBody(response, 16_384)).toString('utf8')
-  if (config.length < 80 || config.length > 16_384 || !config.includes('[Interface]') || !config.includes('PrivateKey = ')) {
+  try {
+    const config = (await readBoundedBody(response, 16_384)).toString('utf8')
+    if (config.length < 80 || !/^\\[Interface\\]\\s/m.test(config)
+      || !/^PrivateKey\\s*=\\s*[A-Za-z0-9+/]{40,}=?\\s*$/m.test(config)
+      || !/^\\[Peer\\]\\s/m.test(config)
+      || !/^PublicKey\\s*=\\s*[A-Za-z0-9+/]{40,}=?\\s*$/m.test(config)) {
+      throw new WireGuardManagerError(503)
+    }
+    return config
+  } catch {
+    // The peer was created by the manager but its secret could not be safely
+    // delivered. Best-effort rollback prevents an inaccessible orphan peer.
+    try {
+      await managerRequest('/v1/peers/' + encodeURIComponent(input.name), 'DELETE')
+    } catch {
+      // Preserve the original failure; the manager's peer inventory remains
+      // available for an administrator to identify any failed cleanup.
+    }
     throw new WireGuardManagerError(503)
   }
-  return config
 }
 
 export async function getWireGuardPeerConfig(name: string): Promise<string> {
