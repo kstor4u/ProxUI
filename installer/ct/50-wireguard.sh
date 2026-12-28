@@ -1007,7 +1007,7 @@ PYAPI
 # Installe le control-plane HTTP privé du CT WireGuard. Le secret reste dans
 # un fichier root-only du CT et dans le .env root-only de ProxUI.
 wg_proxui_api_install() {
-    local token env_tmp unit_tmp api_tmp
+    local token env_tmp unit_tmp api_tmp cert_tmp server_ip
     token="$(pct exec "$WG_ID" -- bash -lc "sed -n 's/^WG_API_TOKEN=//p' /etc/wireguard/proxui-api.env" 2>/dev/null | tr -d '\r\n')"
     if [[ ! "$token" =~ ^[a-f0-9]{64}$ ]]; then token="$(openssl rand -hex 32)"; fi
     [[ "${PROXUI_IP:-}" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}(/([0-9]|[12][0-9]|3[0-2]))?$ ]] || die "PROXUI_IP doit être une adresse IPv4 valide pour sécuriser l'API WireGuard."
@@ -1020,6 +1020,28 @@ WG_API_ALLOWED_IP=${PROXUI_IP%%/*}
 EOF_WGAPI
     pct push "$WG_ID" "$env_tmp" /etc/wireguard/proxui-api.env --perms 0600
     rm -f "$env_tmp"
+    server_ip="${WG_IP%%/*}"
+    [[ "$server_ip" =~ ^[0-9.]+$ ]] || die "WG_IP doit être une IPv4 valide pour le certificat TLS de gestion."
+    cert_tmp="$(mktemp)"
+    cat > "$cert_tmp" <<EOF_WGCERT
+#!/usr/bin/env bash
+set -Eeuo pipefail
+if [[ ! -s /etc/wireguard/proxui-api.crt || ! -s /etc/wireguard/proxui-api.key ]]; then
+    openssl req -x509 -newkey rsa:3072 -sha256 -nodes -days 3650 \
+        -keyout /etc/wireguard/proxui-api.key -out /etc/wireguard/proxui-api.crt \
+        -subj "/CN=wireguard-manager" \
+        -addext "subjectAltName=IP:$server_ip" \
+        -addext "basicConstraints=critical,CA:TRUE" \
+        -addext "keyUsage=critical,digitalSignature,keyEncipherment,keyCertSign" \
+        -addext "extendedKeyUsage=serverAuth"
+fi
+chmod 0600 /etc/wireguard/proxui-api.key
+chmod 0644 /etc/wireguard/proxui-api.crt
+EOF_WGCERT
+    pct push "$WG_ID" "$cert_tmp" /root/wg-api-cert.sh --perms 0700
+    rm -f "$cert_tmp"
+    pct exec "$WG_ID" -- /root/wg-api-cert.sh
+    pct exec "$WG_ID" -- rm -f /root/wg-api-cert.sh
     api_tmp="$(mktemp)"
     wireguard_api_server_script > "$api_tmp"
     pct push "$WG_ID" "$api_tmp" /usr/local/sbin/wg-proxui-api.py --perms 0700
