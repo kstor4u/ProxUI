@@ -64,10 +64,15 @@ describe('WireGuard manager response validation', () => {
 
   it('accepts a structurally valid re-exported WireGuard configuration', async () => {
     const key = Buffer.alloc(32, 7).toString('base64')
-    vi.mocked(fetch).mockResolvedValueOnce(new Response(
-      '[Interface]\\nPrivateKey = ' + key + '\\nAddress = 10.10.10.2/32\\n[Peer]\\nPublicKey = ' + key + '\\nAllowedIPs = 10.10.10.0/24',
-      { status: 200 },
-    ))
+    const config = [
+      '[Interface]',
+      'PrivateKey = ' + key,
+      'Address = 10.10.10.2/32',
+      '[Peer]',
+      'PublicKey = ' + key,
+      'AllowedIPs = 10.10.10.0/24',
+    ].join('\\n')
+    vi.mocked(fetch).mockResolvedValueOnce(new Response(config, { status: 200 }))
     await expect(getWireGuardPeerConfig('phone')).resolves.toContain('[Interface]')
   })
 
