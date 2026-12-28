@@ -49,7 +49,7 @@ class WireGuardApiTests(unittest.TestCase):
         timestamp = str(int(__import__("time").time() * 1000))
         nonce = __import__("secrets").token_hex(16)
         digest = hashlib.sha256(body).hexdigest()
-        canonical = "\\n".join((method, path, timestamp, nonce, digest))
+        canonical = "\n".join((method, path, timestamp, nonce, digest))
         signature = hmac.new(bytes.fromhex(api.TOKEN), canonical.encode(), hashlib.sha256).hexdigest()
         return SimpleNamespace(
             command=method,
