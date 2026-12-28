@@ -14,6 +14,7 @@ host/05-hostname.sh
 host/10-apt.sh
 host/15-admin-user.sh
 host/16-ssh-external.sh
+host/17-proxui-ssh-api.sh
 host/20-bridges-lan.sh
 host/30-firewall.sh
 host/35-existing-volume.sh
