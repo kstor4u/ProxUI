@@ -1054,7 +1054,7 @@ EOF_WGAPI
     cat > "$cert_tmp" <<EOF_WGCERT
 #!/usr/bin/env bash
 set -Eeuo pipefail
-if [[ ! -s /etc/wireguard/proxui-api.crt || ! -s /etc/wireguard/proxui-api.key ]]; then
+if [[ ! -s /etc/wireguard/proxui-api.crt || ! -s /etc/wireguard/proxui-api.key ]] || ! openssl x509 -in /etc/wireguard/proxui-api.crt -noout -ext subjectAltName 2>/dev/null | grep -Fq "IP Address:$server_ip"; then
     openssl req -x509 -newkey rsa:3072 -sha256 -nodes -days 3650 \
         -keyout /etc/wireguard/proxui-api.key -out /etc/wireguard/proxui-api.crt \
         -subj "/CN=wireguard-manager" \
