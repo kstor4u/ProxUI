@@ -73,8 +73,15 @@ wireGuardDevicesRouter.get('/devices/:name/config', wireGuardDevicesLimiter, asy
     return
   }
   try {
+    const config = await getWireGuardPeerConfig(req.params.name)
+    await recordAuditEvent(req, {
+      action: 'wireguard.device.config.export',
+      targetType: 'service',
+      targetId: req.params.name,
+      targetLabel: req.params.name,
+    })
     res.setHeader('Cache-Control', 'no-store')
-    res.json({ config: await getWireGuardPeerConfig(req.params.name) })
+    res.json({ config })
   } catch (error) {
     managerError(res, error)
   }
