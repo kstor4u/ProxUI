@@ -27,7 +27,7 @@ async function managerRequest(path: string, method = 'GET', body?: Record<string
   const timestamp = Date.now().toString()
   const nonce = randomBytes(16).toString('hex')
   const bodyDigest = createHash('sha256').update(rawBody).digest('hex')
-  const canonical = [method, path, timestamp, nonce, bodyDigest].join('\\n')
+  const canonical = [method, path, timestamp, nonce, bodyDigest].join('\n')
   const signature = createHmac('sha256', Buffer.from(token, 'hex')).update(canonical).digest('hex')
   let response: Response
   try {
