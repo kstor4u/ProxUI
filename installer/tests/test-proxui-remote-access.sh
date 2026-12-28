@@ -55,6 +55,10 @@ assert_gateway_published() {
         echo "Expected the internal auth subrequest location to disable recursive auth_request." >&2
         exit 1
     }
+    [[ "$output" == *"proxy_read_timeout 3s;"* ]] || {
+        echo "Expected a bounded gateway subrequest timeout." >&2
+        exit 1
+    }
     [[ "$output" == *"gateway-check"* && "$output" == *"$PROXUI_GATEWAY_TOKEN"* ]] || {
         echo "Expected the authenticated gateway subrequest." >&2
         exit 1
