@@ -35,8 +35,6 @@ create_proxui_ct() {
     gateway_token="$(openssl rand -hex 32)"
     wg_api_token=""
     wg_manager_url=""
-    wg_api_token=""
-    wg_manager_url=""
     wg_ca_file=""
     if [[ "${ENABLE_WIREGUARD:-false}" == "true" ]] && pct status "${WG_ID}" >/dev/null 2>&1; then
         wg_api_token="$(pct exec "${WG_ID}" -- bash -lc "sed -n 's/^WG_API_TOKEN=//p' /etc/wireguard/proxui-api.env" 2>/dev/null | tr -d '\r\n')"
@@ -47,7 +45,6 @@ create_proxui_ct() {
         else
             warn "WireGuard : jeton de gestion absent ; gestion des appareils indisponible."
         fi
-    fi
     fi
     if [[ "${PROXUI_REMOTE_ACCESS:-false}" == "true" ]]; then
         origin="https://${PROXUI_SUBDOMAIN}.${DOMAIN}"
@@ -124,7 +121,7 @@ EOF_INSTALL
 reconfigure_proxui() {
     pct status "$PROXUI_ID" >/dev/null 2>&1 || die "CT ProxUI ${PROXUI_ID} absent."
     pct status "$PROXUI_ID" | grep -q running || pct start "$PROXUI_ID"
-    local origin gateway_token public_origin wg_api_token wg_manager_url wg_ca_tmp
+    local origin gateway_token public_origin wg_api_token wg_manager_url wg_ca_tmp ca_env
     wg_api_token=""
     wg_manager_url=""
     if [[ "${ENABLE_WIREGUARD:-false}" == "true" ]] && pct status "${WG_ID}" >/dev/null 2>&1; then
@@ -147,8 +144,10 @@ reconfigure_proxui() {
         gateway_token="$(openssl rand -hex 32)"
         pct exec "$PROXUI_ID" -- bash -lc "printf '\\nPROXUI_GATEWAY_TOKEN=%s\\n' '$gateway_token' >> /opt/proxui/source/backend/.env"
     fi
+    ca_env=""
+    if [[ -n "$wg_manager_url" ]]; then ca_env="/run/secrets/wg-manager-ca.pem"; fi
     info "ProxUI : synchronisation des origines navigateur, du jeton SWAG et du reverse proxy."
-    pct exec "$PROXUI_ID" -- env "FRONTEND_ORIGIN=$origin" "PUBLIC_ORIGIN=$public_origin" "REMOTE_DEFAULT=${PROXUI_REMOTE_ACCESS:-false}" "WG_MANAGER_URL=$wg_manager_url" "WG_MANAGER_TOKEN=$wg_api_token" "NODE_EXTRA_CA_CERTS=/run/secrets/wg-manager-ca.pem" bash -lc '
+    pct exec "$PROXUI_ID" -- env "FRONTEND_ORIGIN=$origin" "PUBLIC_ORIGIN=$public_origin" "REMOTE_DEFAULT=${PROXUI_REMOTE_ACCESS:-false}" "WG_MANAGER_URL=$wg_manager_url" "WG_MANAGER_TOKEN=$wg_api_token" "NODE_EXTRA_CA_CERTS=$ca_env" bash -lc '
         set -e
         f=/opt/proxui/source/backend/.env
         set_env() { key="$1"; value="$2"; if grep -q "^${key}=" "$f"; then sed -i "s|^${key}=.*|${key}=${value}|" "$f"; else printf "\n%s=%s\n" "$key" "$value" >> "$f"; fi; }
