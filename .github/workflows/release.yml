@@ -83,7 +83,7 @@ jobs:
 
       - name: Backend image metadata
         id: backend-meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: ghcr.io/${{ github.repository_owner }}/proxui-backend
           tags: |
@@ -105,7 +105,7 @@ jobs:
 
       - name: Frontend image metadata
         id: frontend-meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: ghcr.io/${{ github.repository_owner }}/proxui-frontend
           tags: |
