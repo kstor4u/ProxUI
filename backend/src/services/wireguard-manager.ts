@@ -52,7 +52,7 @@ export async function listWireGuardPeers(): Promise<WireGuardPeer[]> {
       const value = peer as Record<string, unknown>
       if (typeof value.name !== 'string' || !/^[a-z0-9][a-z0-9_-]{0,31}$/.test(value.name)
         || !['lan', 'backup', 'internet', 'tor'].includes(String(value.profile))
-        || typeof value.address !== 'string' || !/^\d{1,3}(?:\.\d{1,3}){3}$/.test(value.address)
+        || typeof value.address !== 'string' || isIP(value.address) !== 4
         || typeof value.exit !== 'string' || value.exit.length > 32) throw new Error('invalid')
       return { name: value.name, profile: value.profile as WireGuardPeer['profile'], address: value.address, exit: value.exit }
     })
