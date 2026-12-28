@@ -1,3 +1,4 @@
+import { createHash, createHmac, randomBytes } from 'node:crypto'
 import { isIP } from 'node:net'
 import { env } from '../config/env.js'
 
@@ -22,16 +23,24 @@ function managerConfiguration(): { url: string; token: string } {
 
 async function managerRequest(path: string, method = 'GET', body?: Record<string, string>): Promise<Response> {
   const { url, token } = managerConfiguration()
+  const rawBody = body ? JSON.stringify(body) : ''
+  const timestamp = Date.now().toString()
+  const nonce = randomBytes(16).toString('hex')
+  const bodyDigest = createHash('sha256').update(rawBody).digest('hex')
+  const canonical = [method, path, timestamp, nonce, bodyDigest].join('\\n')
+  const signature = createHmac('sha256', Buffer.from(token, 'hex')).update(canonical).digest('hex')
   let response: Response
   try {
     response = await fetch(url + path, {
       method,
       headers: {
         Accept: 'application/json, text/plain',
-        'X-WG-Management-Token': token,
+        'X-WG-Timestamp': timestamp,
+        'X-WG-Nonce': nonce,
+        'X-WG-Signature': signature,
         ...(body ? { 'Content-Type': 'application/json' } : {}),
       },
-      ...(body ? { body: JSON.stringify(body) } : {}),
+      ...(body ? { body: rawBody } : {}),
       redirect: 'error',
       signal: AbortSignal.timeout(10_000),
     })
