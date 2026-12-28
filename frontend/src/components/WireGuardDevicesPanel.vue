@@ -105,6 +105,11 @@ function hideQr() {
 
 onBeforeUnmount(hideQr)
 
+function clearCreatedConfig() {
+  createdConfig.value = ''
+  createdName.value = ''
+}
+
 function downloadConfig() {
   if (!createdConfig.value || !createdName.value) return
   const blob = new Blob([createdConfig.value], { type: 'text/plain;charset=utf-8' })
@@ -181,6 +186,7 @@ onMounted(load)
       <h3>{{ t('Configuration de') }} {{ createdName }}</h3>
       <p class="muted">{{ t('Cette configuration contient la clé privée du client. Ne la partage pas et conserve-la uniquement sur l’appareil concerné.') }}</p>
       <button type="button" class="secondary-button" @click="downloadConfig">{{ t('Télécharger le fichier .conf') }}</button>
+      <button type="button" class="secondary-button" @click="clearCreatedConfig">{{ t('Effacer la configuration de l’écran') }}</button>
       <details>
         <summary>{{ t('Afficher la configuration (secret)') }}</summary>
         <textarea readonly rows="12" :value="createdConfig" spellcheck="false" />
