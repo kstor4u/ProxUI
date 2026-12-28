@@ -65,6 +65,8 @@ async function createDevice() {
 
 async function exportConfig(device: Device) {
   if (downloading.value) return
+  clearCreatedConfig()
+  hideQr()
   downloading.value = device.name
   error.value = ''
   try {
@@ -85,6 +87,7 @@ async function exportConfig(device: Device) {
 
 async function showQr(device: Device) {
   clearCreatedConfig()
+  hideQr()
   qrLoading.value = device.name
   error.value = ''
   try {
