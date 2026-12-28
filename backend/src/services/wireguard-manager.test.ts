@@ -51,6 +51,26 @@ describe('WireGuard manager response validation', () => {
     expect(vi.mocked(fetch).mock.calls[1][1]?.method).toBe('DELETE')
   })
 
+  it('rejects chunked re-exported configurations that exceed the limit', async () => {
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('x'.repeat(17_000)))
+        controller.close()
+      },
+    })
+    vi.mocked(fetch).mockResolvedValueOnce(new Response(stream, { status: 200 }))
+    await expect(getWireGuardPeerConfig('phone')).rejects.toThrow('WireGuard manager unavailable')
+  })
+
+  it('accepts a structurally valid re-exported WireGuard configuration', async () => {
+    const key = Buffer.alloc(32, 7).toString('base64')
+    vi.mocked(fetch).mockResolvedValueOnce(new Response(
+      '[Interface]\\nPrivateKey = ' + key + '\\nAddress = 10.10.10.2/32\\n[Peer]\\nPublicKey = ' + key + '\\nAllowedIPs = 10.10.10.0/24',
+      { status: 200 },
+    ))
+    await expect(getWireGuardPeerConfig('phone')).resolves.toContain('[Interface]')
+  })
+
   it('rejects oversized re-exported configurations and QR images', async () => {
     vi.mocked(fetch)
       .mockResolvedValueOnce(new Response('x'.repeat(17_000), {
