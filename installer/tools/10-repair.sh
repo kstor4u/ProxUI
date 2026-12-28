@@ -657,6 +657,12 @@ repair_swag_subdomains() {
     pct status "$SWAG_ID" >/dev/null 2>&1 || die "CT SWAG ${SWAG_ID} introuvable."
     check_auth_protect
 
+    # Le jeton de passerelle est créé dans le CT ProxUI et reste hors du fichier de réponses.
+    PROXUI_GATEWAY_TOKEN=""
+    if [[ "${ENABLE_PROXUI:-false}" == "true" ]] && pct status "$PROXUI_ID" >/dev/null 2>&1; then
+        PROXUI_GATEWAY_TOKEN="$(pct exec "$PROXUI_ID" -- bash -lc "sed -n 's/^PROXUI_GATEWAY_TOKEN=//p' /opt/proxui/source/backend/.env" 2>/dev/null | tr -d '\r\n')"
+    fi
+
     csv="$(subdomain_hosts_csv)"
     info "SWAG : sous-domaines du certificat : ${csv}"
 

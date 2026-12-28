@@ -38,6 +38,9 @@ jobs:
             bash -n "$script"
           done
           echo "Validated ${#scripts[@]} shell scripts."
+      - name: Test ProxUI live remote access gateway
+        shell: bash
+        run: bash tests/test-proxui-remote-access.sh
       - name: Test all host-agent probes
         shell: bash
         run: |

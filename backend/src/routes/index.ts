@@ -19,10 +19,12 @@ import { applicationCatalogRouter } from './application-catalog.js'
 import { applicationTemplateRouter } from './application-templates.js'
 import { applicationSecretsRouter } from './application-secrets.js'
 import { applicationDeploymentsRouter } from './application-deployments.js'
+import { remoteAccessRouter } from './remote-access.js'
 
 export const apiRouter = Router()
 apiRouter.use(noStore)
 apiRouter.use('/health', healthRouter)
+apiRouter.use('/remote-access', remoteAccessRouter)
 apiRouter.use('/auth', authRouter)
 apiRouter.use('/proxmox', proxmoxRouter)
 apiRouter.use('/proxmox', proxmoxSnapshotsRouter)
