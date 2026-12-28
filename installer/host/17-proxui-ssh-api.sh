@@ -367,7 +367,7 @@ EOF_SSHENV
     cat > "$cert_tmp" <<EOF_SSHCERT
 #!/usr/bin/env bash
 set -Eeuo pipefail
-if [[ ! -s /etc/proxui/ssh-api.crt || ! -s /etc/proxui/ssh-api.key ]]; then
+if [[ ! -s /etc/proxui/ssh-api.crt || ! -s /etc/proxui/ssh-api.key ]] || ! openssl x509 -in /etc/proxui/ssh-api.crt -noout -ext subjectAltName 2>/dev/null | grep -Fq "IP Address:$bind_ip"; then
     openssl req -x509 -newkey rsa:3072 -sha256 -nodes -days 3650 \
         -keyout /etc/proxui/ssh-api.key -out /etc/proxui/ssh-api.crt \
         -subj "/CN=proxui-ssh-manager" \
