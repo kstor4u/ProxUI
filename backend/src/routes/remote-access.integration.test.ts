@@ -71,6 +71,11 @@ describe('remote access gateway integration', () => {
     const deniedWithoutToken = await fetch(`${baseUrl}/api/remote-access/gateway-check`)
     expect(deniedWithoutToken.status).toBe(403)
 
+    const invalidToken = await fetch(`${baseUrl}/api/remote-access/gateway-check`, {
+      headers: { 'X-ProxUI-Gateway-Token': 'b'.repeat(64) },
+    })
+    expect(invalidToken.status).toBe(403)
+
     const headers = { 'X-ProxUI-Gateway-Token': 'a'.repeat(64) }
     const initiallyDisabled = await fetch(`${baseUrl}/api/remote-access/gateway-check`, { headers })
     expect(initiallyDisabled.status).toBe(403)
@@ -102,6 +107,10 @@ describe('remote access gateway integration', () => {
     })
     expect(updated.status).toBe(200)
     expect(await updated.json()).toMatchObject({ enabled: true, available: true })
+    const gateway = await fetch(`${baseUrl}/api/remote-access/gateway-check`, {
+      headers: { 'X-ProxUI-Gateway-Token': 'a'.repeat(64) },
+    })
+    expect(gateway.status).toBe(204)
     expect(mocks.audit).toHaveBeenCalledOnce()
   })
 })
