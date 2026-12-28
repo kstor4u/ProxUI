@@ -742,6 +742,68 @@ WG_PRIVATE_NET="${PRIVATE_NET}"
 EOF
 }
 
+# Installe le control-plane HTTP privé du CT WireGuard. Le secret reste dans
+# un fichier root-only du CT et dans le .env root-only de ProxUI.
+wg_proxui_api_install() {
+    local source_dir token env_tmp unit_tmp
+    source_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+    token="$(pct exec "$WG_ID" -- bash -lc "sed -n 's/^WG_API_TOKEN=//p' /etc/wireguard/proxui-api.env" 2>/dev/null | tr -d '\r\n')"
+    if [[ ! "$token" =~ ^[a-f0-9]{64}$ ]]; then token="$(openssl rand -hex 32)"; fi
+    [[ "${PROXUI_IP:-}" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}(/([0-9]|[12][0-9]|3[0-2]))?$ ]] || die "PROXUI_IP doit être une adresse IPv4 valide pour sécuriser l'API WireGuard."
+    env_tmp="$(mktemp)"
+    cat > "$env_tmp" <<EOF_WGAPI
+WG_API_BIND=0.0.0.0
+WG_API_PORT=8765
+WG_API_TOKEN=$token
+WG_API_ALLOWED_IP=${PROXUI_IP%%/*}
+EOF_WGAPI
+    pct push "$WG_ID" "$env_tmp" /etc/wireguard/proxui-api.env --perms 0600
+    rm -f "$env_tmp"
+    pct push "$WG_ID" "${source_dir}/wireguard-api.py" /usr/local/sbin/wg-proxui-api.py --perms 0700
+    unit_tmp="$(mktemp)"
+    cat > "$unit_tmp" <<'EOF_WGUNIT'
+[Unit]
+Description=ProxUI restricted WireGuard peer management API
+After=network-online.target wg-quick@wg0.service
+Wants=network-online.target
+Requires=wg-quick@wg0.service
+
+[Service]
+Type=simple
+User=root
+Group=root
+EnvironmentFile=/etc/wireguard/proxui-api.env
+ExecStartPre=/bin/sh -c '/usr/sbin/iptables -C INPUT -p tcp -s "$WG_API_ALLOWED_IP" --dport 8765 -j ACCEPT || /usr/sbin/iptables -I INPUT 1 -p tcp -s "$WG_API_ALLOWED_IP" --dport 8765 -j ACCEPT'
+ExecStartPre=/bin/sh -c '/usr/sbin/iptables -C INPUT -p tcp --dport 8765 -j DROP || /usr/sbin/iptables -I INPUT 2 -p tcp --dport 8765 -j DROP'
+ExecStart=/usr/bin/python3 /usr/local/sbin/wg-proxui-api.py
+ExecStopPost=/bin/sh -c '/usr/sbin/iptables -D INPUT -p tcp -s "$WG_API_ALLOWED_IP" --dport 8765 -j ACCEPT 2>/dev/null || true; /usr/sbin/iptables -D INPUT -p tcp --dport 8765 -j DROP 2>/dev/null || true'
+Restart=on-failure
+RestartSec=3
+TimeoutStartSec=10
+TimeoutStopSec=5
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/etc/wireguard
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW
+AmbientCapabilities=CAP_NET_ADMIN CAP_NET_RAW
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=true
+MemoryMax=128M
+TasksMax=16
+
+[Install]
+WantedBy=multi-user.target
+EOF_WGUNIT
+    pct push "$WG_ID" "$unit_tmp" /etc/systemd/system/wg-proxui-api.service --perms 0644
+    rm -f "$unit_tmp"
+    pct exec "$WG_ID" -- systemctl daemon-reload
+    pct exec "$WG_ID" -- systemctl enable --now wg-proxui-api.service
+    WG_API_TOKEN="$token"
+}
+
 # Pousse (ou met à jour) le CLI et l'environnement dans le CT.
 wg_push_files() {
 
@@ -757,6 +819,8 @@ wg_push_files() {
     wireguard_cli_script > "$tmp"
     pct push "$WG_ID" "$tmp" "$WG_CLI" --perms 0700
     rm -f "$tmp"
+
+    wg_proxui_api_install
 
     pct exec "$WG_ID" -- test -x "$WG_CLI" \
         || die "Le CLI ${WG_CLI} est absent ou non exécutable dans le CT ${WG_ID}."
