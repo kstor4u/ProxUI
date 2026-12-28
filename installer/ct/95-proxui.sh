@@ -26,8 +26,9 @@ create_proxui_ct() {
         --unprivileged 1 --features "nesting=1" --onboot 1 --password "$ROOT_PASSWORD"
     pct start "$PROXUI_ID"
     pct_wait_for_network "$PROXUI_ID"
+    deploy_proxui_ssh_api
 
-    local work env_file session_secret encryption_key gateway_token origin wg_api_token wg_manager_url wg_ca_file
+    local work env_file session_secret encryption_key gateway_token origin wg_api_token wg_manager_url wg_ca_file ssh_api_token ssh_manager_url manager_ca_file
     work="$(mktemp -d)"
     env_file="${work}/proxui.env"
     session_secret="$(openssl rand -base64 48)"
@@ -36,6 +37,12 @@ create_proxui_ct() {
     wg_api_token=""
     wg_manager_url=""
     wg_ca_file=""
+    ssh_api_token="$(sed -n 's/^SSH_API_TOKEN=//p' /etc/proxui/ssh-api.env | tr -d '\r\n')"
+    [[ "$ssh_api_token" =~ ^[a-f0-9]{64}$ ]] || die "Gestionnaire SSH ProxUI : jeton absent ou invalide."
+    ssh_manager_url="https://${PRIVATE_GW}:8766"
+    manager_ca_file="${work}/manager-ca.pem"
+    : > "$manager_ca_file"
+    cat /etc/proxui/ssh-api.crt >> "$manager_ca_file"
     if [[ "${ENABLE_WIREGUARD:-false}" == "true" ]] && pct status "${WG_ID}" >/dev/null 2>&1; then
         wg_api_token="$(pct exec "${WG_ID}" -- bash -lc "sed -n 's/^WG_API_TOKEN=//p' /etc/wireguard/proxui-api.env" 2>/dev/null | tr -d '\r\n')"
         if [[ "$wg_api_token" =~ ^[a-f0-9]{64}$ ]]; then
@@ -61,6 +68,9 @@ PROXUI_GATEWAY_TOKEN=${gateway_token}
 PROXUI_REMOTE_ACCESS_DEFAULT=${PROXUI_REMOTE_ACCESS:-false}
 WG_MANAGER_URL=${wg_manager_url}
 WG_MANAGER_TOKEN=${wg_api_token}
+SSH_MANAGER_URL=${ssh_manager_url}
+SSH_MANAGER_TOKEN=${ssh_api_token}
+NODE_EXTRA_CA_CERTS=/run/secrets/manager-ca.pem
 NODE_EXTRA_CA_CERTS=$([[ -n "${wg_manager_url}" ]] && printf '%s' '/run/secrets/wg-manager-ca.pem')
 SESSION_SECRET=${session_secret}
 SESSION_MAX_AGE_MS=86400000
@@ -91,6 +101,9 @@ git clone --depth 1 https://github.com/kstor4u/ProxUI.git /opt/proxui/source
 cp /root/proxui.env /opt/proxui/source/backend/.env
 chmod 600 /opt/proxui/source/backend/.env
 mkdir -p /opt/proxui/source/deployment/secrets
+: > /opt/proxui/source/deployment/secrets/manager-ca.pem
+if [[ -s /root/manager-ca.pem ]]; then cp /root/manager-ca.pem /opt/proxui/source/deployment/secrets/manager-ca.pem; fi
+chmod 644 /opt/proxui/source/deployment/secrets/manager-ca.pem
 : > /opt/proxui/source/deployment/secrets/wg-manager-ca.pem
 if [[ -s /root/wg-manager-ca.pem ]]; then cp /root/wg-manager-ca.pem /opt/proxui/source/deployment/secrets/wg-manager-ca.pem; fi
 chmod 644 /opt/proxui/source/deployment/secrets/wg-manager-ca.pem
@@ -102,6 +115,7 @@ docker compose up -d --build
 docker compose ps
 EOF_INSTALL
     pct push "$PROXUI_ID" "$env_file" /root/proxui.env --perms 0600
+    pct push "$PROXUI_ID" "$manager_ca_file" /root/manager-ca.pem --perms 0644
     if [[ -n "$wg_ca_file" ]]; then pct push "$PROXUI_ID" "$wg_ca_file" /root/wg-manager-ca.pem --perms 0644; fi
     pct push "$PROXUI_ID" "${work}/install-proxui.sh" /root/install-proxui.sh
     pct exec "$PROXUI_ID" -- chmod 700 /root/install-proxui.sh
@@ -121,18 +135,24 @@ EOF_INSTALL
 reconfigure_proxui() {
     pct status "$PROXUI_ID" >/dev/null 2>&1 || die "CT ProxUI ${PROXUI_ID} absent."
     pct status "$PROXUI_ID" | grep -q running || pct start "$PROXUI_ID"
-    local origin gateway_token public_origin wg_api_token wg_manager_url wg_ca_tmp ca_env
+    deploy_proxui_ssh_api
+    local origin gateway_token public_origin wg_api_token wg_manager_url wg_ca_tmp ca_env ssh_api_token ssh_manager_url manager_ca_tmp
     wg_api_token=""
     wg_manager_url=""
+    ssh_api_token="$(sed -n 's/^SSH_API_TOKEN=//p' /etc/proxui/ssh-api.env | tr -d '\r\n')"
+    [[ "$ssh_api_token" =~ ^[a-f0-9]{64}$ ]] || die "Gestionnaire SSH ProxUI : jeton absent ou invalide."
+    ssh_manager_url="https://${PRIVATE_GW}:8766"
+    manager_ca_tmp="$(mktemp)"
+    cat /etc/proxui/ssh-api.crt > "$manager_ca_tmp"
     if [[ "${ENABLE_WIREGUARD:-false}" == "true" ]] && pct status "${WG_ID}" >/dev/null 2>&1; then
         wg_api_token="$(pct exec "${WG_ID}" -- bash -lc "sed -n 's/^WG_API_TOKEN=//p' /etc/wireguard/proxui-api.env" 2>/dev/null | tr -d '\r\n')"
         [[ "$wg_api_token" =~ ^[a-f0-9]{64}$ ]] || die "WireGuard : jeton de gestion absent ; gestion des appareils non configurée."
         wg_manager_url="https://${WG_IP%%/*}:8765"
         wg_ca_tmp="$(mktemp)"
         pct pull "${WG_ID}" /etc/wireguard/proxui-api.crt "$wg_ca_tmp" || die "WireGuard : certificat TLS du gestionnaire introuvable."
-        pct exec "$PROXUI_ID" -- mkdir -p /opt/proxui/source/deployment/secrets
-        pct push "$PROXUI_ID" "$wg_ca_tmp" /opt/proxui/source/deployment/secrets/wg-manager-ca.pem --perms 0644
-        rm -f "$wg_ca_tmp"
+    pct exec "$PROXUI_ID" -- mkdir -p /opt/proxui/source/deployment/secrets
+    pct push "$PROXUI_ID" "$manager_ca_tmp" /opt/proxui/source/deployment/secrets/manager-ca.pem --perms 0644
+    rm -f "$manager_ca_tmp"
     else
         pct exec "$PROXUI_ID" -- mkdir -p /opt/proxui/source/deployment/secrets
         pct exec "$PROXUI_ID" -- bash -lc ': > /opt/proxui/source/deployment/secrets/wg-manager-ca.pem'
@@ -147,7 +167,7 @@ reconfigure_proxui() {
     ca_env=""
     if [[ -n "$wg_manager_url" ]]; then ca_env="/run/secrets/wg-manager-ca.pem"; fi
     info "ProxUI : synchronisation des origines navigateur, du jeton SWAG et du reverse proxy."
-    pct exec "$PROXUI_ID" -- env "FRONTEND_ORIGIN=$origin" "PUBLIC_ORIGIN=$public_origin" "REMOTE_DEFAULT=${PROXUI_REMOTE_ACCESS:-false}" "WG_MANAGER_URL=$wg_manager_url" "WG_MANAGER_TOKEN=$wg_api_token" "NODE_EXTRA_CA_CERTS=$ca_env" bash -lc '
+    pct exec "$PROXUI_ID" -- env "FRONTEND_ORIGIN=$origin" "PUBLIC_ORIGIN=$public_origin" "REMOTE_DEFAULT=${PROXUI_REMOTE_ACCESS:-false}" "WG_MANAGER_URL=$wg_manager_url" "WG_MANAGER_TOKEN=$wg_api_token" "SSH_MANAGER_URL=$ssh_manager_url" "SSH_MANAGER_TOKEN=$ssh_api_token" "NODE_EXTRA_CA_CERTS=/run/secrets/manager-ca.pem" bash -lc '
         set -e
         f=/opt/proxui/source/backend/.env
         set_env() { key="$1"; value="$2"; if grep -q "^${key}=" "$f"; then sed -i "s|^${key}=.*|${key}=${value}|" "$f"; else printf "\n%s=%s\n" "$key" "$value" >> "$f"; fi; }
@@ -156,6 +176,8 @@ reconfigure_proxui() {
         set_env PROXUI_REMOTE_ACCESS_DEFAULT "$REMOTE_DEFAULT"
         set_env WG_MANAGER_URL "$WG_MANAGER_URL"
         set_env WG_MANAGER_TOKEN "$WG_MANAGER_TOKEN"
+        set_env SSH_MANAGER_URL "$SSH_MANAGER_URL"
+        set_env SSH_MANAGER_TOKEN "$SSH_MANAGER_TOKEN"
         set_env NODE_EXTRA_CA_CERTS "$NODE_EXTRA_CA_CERTS"
         cd /opt/proxui/source/deployment
         docker compose up -d --force-recreate backend
