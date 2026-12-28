@@ -423,5 +423,6 @@ EOF_SSHUNIT
     install -m 0644 "$unit_tmp" /etc/systemd/system/proxui-ssh-api.service
     rm -f "$unit_tmp"
     systemctl daemon-reload
-    systemctl enable --now proxui-ssh-api.service
+    systemctl enable proxui-ssh-api.service
+    systemctl restart proxui-ssh-api.service
 }
