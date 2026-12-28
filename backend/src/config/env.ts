@@ -110,6 +110,7 @@ const envSchema = z.object({
   PORT: z.coerce.number().int().positive().default(3000),
   MONGODB_URI: z.string().default('mongodb://localhost:27017/proxos'),
   FRONTEND_ORIGIN: z.string().url().default('http://localhost:5173'),
+  FRONTEND_ORIGINS: z.string().default('').transform((value) => value.split(',').map((origin) => origin.trim()).filter(Boolean)).refine((origins) => origins.length <= 8 && origins.every((origin) => { try { return new URL(origin).origin === origin } catch { return false } }), 'FRONTEND_ORIGINS must contain up to eight exact origins.'),
   SESSION_SECRET: z.string().min(32, 'SESSION_SECRET must contain at least 32 characters.'),
   PROXOS_ENCRYPTION_KEY: z.string().default('').refine((value) => !value || /^[A-Za-z0-9+/]{43}=$/.test(value) && Buffer.from(value, 'base64').length === 32 && Buffer.from(value, 'base64').toString('base64') === value, 'PROXOS_ENCRYPTION_KEY must decode to 32 bytes.'),
   PROXOS_ENCRYPTION_KEYRING_JSON: encryptionKeyringSchema,
