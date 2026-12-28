@@ -22,6 +22,7 @@ ENABLE_DOCKER=false
 ENABLE_MONITOR=false
 ENABLE_AI=false
 PROXUI_REMOTE_ACCESS=false
+PROXUI_GATEWAY_TOKEN=
 SUBDOMAIN_ALL[PROXUI_SUBDOMAIN]="proxui"
 
 swag_proxy_conf() {
@@ -33,31 +34,31 @@ assert_not_published() {
     local output
     output="$(swag_lan_services_conf_blocks)"
     [[ "$output" == *"rm -f /opt/swag/config/nginx/site-confs/proxui.conf"* ]] || {
-        echo "Expected ProxUI vhost removal while remote access is disabled." >&2
-        exit 1
-    }
-    [[ "$output" != *"cat > /opt/swag/config/nginx/site-confs/proxui.conf"* ]] || {
-        echo "ProxUI vhost was generated while remote access is disabled." >&2
+        echo "Expected no public ProxUI vhost before the gateway token exists." >&2
         exit 1
     }
     ! subdomain_hosts cert | grep -qx 'proxui'
 }
 
-assert_published() {
+assert_gateway_published() {
     local output
     output="$(swag_lan_services_conf_blocks)"
     [[ "$output" == *"cat > /opt/swag/config/nginx/site-confs/proxui.conf"* ]] || {
-        echo "Expected ProxUI vhost generation when remote access is enabled." >&2
+        echo "Expected the ProxUI gateway vhost after provisioning its token." >&2
         exit 1
     }
-    [[ "$output" == *"server_name proxui.example.test;"* ]] || {
-        echo "Expected ProxUI hostname in generated vhost." >&2
+    [[ "$output" == *"auth_request /_proxui_remote_gate;"* ]] || {
+        echo "Expected the live access gate in the ProxUI vhost." >&2
+        exit 1
+    }
+    [[ "$output" == *"gateway-check"* && "$output" == *"$PROXUI_GATEWAY_TOKEN"* ]] || {
+        echo "Expected the authenticated gateway subrequest." >&2
         exit 1
     }
     subdomain_hosts cert | grep -qx 'proxui'
 }
 
 assert_not_published
-PROXUI_REMOTE_ACCESS=true
-assert_published
-echo "ProxUI remote-access opt-in tests passed."
+PROXUI_GATEWAY_TOKEN="$(printf 'a%.0s' {1..64})"
+assert_gateway_published
+echo "ProxUI live remote-access gateway tests passed."
