@@ -16,6 +16,32 @@ export class WireGuardManagerError extends Error {
   }
 }
 
+async function readBoundedBody(response: Response, maxBytes: number): Promise<Buffer> {
+  const declaredLength = response.headers.get('content-length')
+  if (declaredLength && /^\\d+$/.test(declaredLength) && Number(declaredLength) > maxBytes) {
+    throw new WireGuardManagerError(503)
+  }
+  if (!response.body) throw new WireGuardManagerError(503)
+  const reader = response.body.getReader()
+  const chunks: Uint8Array[] = []
+  let total = 0
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      total += value.byteLength
+      if (total > maxBytes) {
+        await reader.cancel()
+        throw new WireGuardManagerError(503)
+      }
+      chunks.push(value)
+    }
+  } finally {
+    reader.releaseLock()
+  }
+  return Buffer.concat(chunks, total)
+}
+
 function managerConfiguration(): { url: string; token: string } {
   if (!env.WG_MANAGER_URL || !env.WG_MANAGER_TOKEN) throw new WireGuardManagerError(503)
   return { url: env.WG_MANAGER_URL, token: env.WG_MANAGER_TOKEN }
@@ -54,7 +80,7 @@ export async function listWireGuardPeers(): Promise<WireGuardPeer[]> {
   const response = await managerRequest('/v1/peers')
   if (!response.ok) throw new WireGuardManagerError(response.status === 403 ? 503 : 503)
   try {
-    const payload = await response.json() as { peers?: unknown }
+    const payload = JSON.parse((await readBoundedBody(response, 64 * 1024)).toString('utf8')) as { peers?: unknown }
     if (!Array.isArray(payload.peers) || payload.peers.length > 254) throw new Error('invalid')
     return payload.peers.map((peer): WireGuardPeer => {
       if (!peer || typeof peer !== 'object') throw new Error('invalid')
@@ -74,7 +100,7 @@ export async function createWireGuardPeer(input: { name: string; profile: WireGu
   const response = await managerRequest('/v1/peers', 'POST', input)
   if (response.status === 409) throw new WireGuardManagerError(409)
   if (!response.ok) throw new WireGuardManagerError(503)
-  const config = await response.text()
+  const config = (await readBoundedBody(response, 16_384)).toString('utf8')
   if (config.length < 80 || config.length > 16_384 || !config.includes('[Interface]') || !config.includes('PrivateKey = ')) {
     throw new WireGuardManagerError(503)
   }
@@ -96,7 +122,7 @@ export async function getWireGuardPeerQr(name: string): Promise<Buffer> {
   const response = await managerRequest('/v1/peers/' + encodeURIComponent(name) + '/qr')
   if (response.status === 404) throw new WireGuardManagerError(404)
   if (!response.ok) throw new WireGuardManagerError(503)
-  const image = Buffer.from(await response.arrayBuffer())
+  const image = await readBoundedBody(response, 262_144)
   const pngSignature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
   if (image.length < 64 || image.length > 262_144 || !image.subarray(0, 8).equals(pngSignature)) {
     throw new WireGuardManagerError(503)
