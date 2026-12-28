@@ -9,7 +9,13 @@ import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/compon
 import { useAuthStore } from '../stores/auth'
 import { confirmAction } from '../services/confirm'
 import HostNetworkPanel from '../components/HostNetworkPanel.vue'
+<<<<<<< main
 import RemoteAccessPanel from '../components/RemoteAccessPanel.vue'
+import WireGuardDevicesPanel from '../components/WireGuardDevicesPanel.vue'
+import SSHDevicesPanel from '../components/SSHDevicesPanel.vue'
+=======
+import RemoteAccessPanel from '../components/RemoteAccessPanel.vue'
+>>>>>>> preprod
 import { api, apiError } from '../services/api'
 import { formatBytes as bytes, overviewGuestCount, overviewMemory, overviewPercent, overviewStatusLabel } from '../services/overview'
 
@@ -414,9 +420,17 @@ onUnmounted(()=>{if(refreshTimer)clearInterval(refreshTimer);if(overviewRefreshT
 <main class="dashboard">
 <header class="topbar"><div><p class="eyebrow">{{ t("PROXOS / ESPACE DE GESTION") }}</p><h1>{{ t("Vue d’ensemble") }}</h1><p class="muted">{{ t('Bonjour') }} {{auth.user?.email}}. {{ t('Voici ton infrastructure.') }}</p></div></header>
 <section class="welcome-card"><div><p class="eyebrow">{{ t("INFRASTRUCTURE") }}</p><h2>{{ servers.length }} {{ t('serveur(s) enregistré(s)') }}</h2><p class="muted">{{ t("Vue synthétique de tes hyperviseurs Proxmox.") }}</p></div><button v-if="auth.user?.role==='admin'" class="primary-button" @click="showForm=!showForm">{{showForm ? t('Fermer') : t('+ Créer VM / CT')}}</button></section>
+<<<<<<< main
+<RemoteAccessPanel v-if="auth.user?.role==='admin'" />
+    <WireGuardDevicesPanel v-if="auth.user?.role==='admin'" />
+    <SSHDevicesPanel v-if="auth.user?.role==='admin'" />
+    <HostNetworkPanel v-if="auth.user?.role==='admin'" />
+<section v-if="showForm&&auth.user?.role==='admin'" class="panel form-panel"><h2>{{ t("Nouvelle connexion Proxmox") }}</h2><p class="muted">{{ t("Utilise un API Token avec les permissions minimales nécessaires. Le secret est chiffré côté serveur.") }}</p><form class="server-form" @submit.prevent="addServer"><label>{{ t("Nom du serveur") }}<input v-model.trim="form.name" required maxlength="80" :placeholder="t('Mon Proxmox')"></label><label>{{ t("URL HTTPS") }}<input v-model.trim="form.baseUrl" required type="url" placeholder="https://192.168.1.10:8006"></label><label>{{ t("Utilisateur Proxmox") }}<input v-model.trim="form.username" required placeholder="proxos@pve"></label><label>{{ t("Identifiant du token") }}<input v-model.trim="form.tokenId" required placeholder="proxos-token"></label><label class="wide-field">{{ t("Secret du token") }}<input v-model="form.tokenSecret" required type="password" autocomplete="off" :placeholder="t('Secret API Token')"></label><button class="primary-button" type="submit" :disabled="loading">{{loading ? t('Enregistrement…') : t('Enregistrer le serveur')}}</button></form></section>
+=======
 <RemoteAccessPanel v-if="auth.user?.role==='admin'" />
     <HostNetworkPanel v-if="auth.user?.role==='admin'" />
 <section v-if="showForm&&auth.user?.role==='admin'" class="panel form-panel"><h2>{{ t("Nouvelle connexion Proxmox") }}</h2><p class="muted">{{ t("Utilise un API Token avec les permissions minimales nécessaires. Le secret est chiffré côté serveur.") }}</p><form class="server-form" @submit.prevent="addServer"><label>{{ t("Nom du serveur") }}<input v-model.trim="form.name" required maxlength="80" :placeholder="t('Mon Proxmox')"></label><label>{{ t("URL HTTPS") }}<input v-model.trim="form.baseUrl" required type="url" placeholder="https://192.168.1.10:8006"></label><label>{{ t("Utilisateur Proxmox") }}<input v-model.trim="form.username" required placeholder="proxos@pve"></label><label>{{ t("Identifiant du token") }}<input v-model.trim="form.tokenId" required placeholder="proxos-token"></label><label class="wide-field">{{ t("Secret du token") }}<input v-model="form.tokenSecret" required type="password" autocomplete="off" :placeholder="t('Secret API Token')"></label><button class="primary-button" type="submit" :disabled="loading">{{loading ? t('Enregistrement…') : t('Enregistrer le serveur')}}</button></form></section>
+>>>>>>> preprod
 <p v-if="error" class="notice error-notice" role="alert">{{error}}</p><p v-if="success" class="notice success-notice" role="status">{{success}}</p>
 <section v-if="servers.length" class="panel overview-panel" aria-labelledby="overview-title">
  <div class="section-heading"><div><p class="eyebrow">{{ t("SUPERVISION") }}</p><h2 id="overview-title">{{ t("Vue multi-serveurs") }}</h2><p class="muted">{{overviewServers.filter(server=>server.status==='online').length}}/{{overviewServers.length}} {{ t('serveurs accessibles') }} · {{ t('actualisé') }} {{overviewFetchedAt?new Date(overviewFetchedAt).toLocaleTimeString(locale === 'en' ? 'en-US' : 'fr-FR'):'—'}}</p></div><button class="text-button" :disabled="overviewLoading" @click="loadOverview()">{{overviewLoading ? t('Actualisation…') : t('Actualiser')}}</button></div>
