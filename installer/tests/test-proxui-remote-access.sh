@@ -69,4 +69,12 @@ assert_gateway_published() {
 assert_not_published
 PROXUI_GATEWAY_TOKEN="$(printf 'a%.0s' {1..64})"
 assert_gateway_published
+# Le jeton généré/relus par l'installateur doit être propagé au générateur SWAG
+# à la création comme lors d'une reconfiguration ultérieure du CT.
+token_assignments="$(grep -Fc 'PROXUI_GATEWAY_TOKEN="$gateway_token"' "${ROOT}/ct/95-proxui.sh")"
+[[ "$token_assignments" -ge 2 ]] || {
+    echo "Expected the ProxUI gateway token to be propagated during create and reconfigure." >&2
+    exit 1
+}
+
 echo "ProxUI live remote-access gateway tests passed."
