@@ -141,6 +141,8 @@ const envSchema = z.object({
   HOST_NETWORK_SOCKET_PATH: z.string().max(100).default('').refine((value) => !value || value.startsWith('/') && !value.includes('\0'), 'HOST_NETWORK_SOCKET_PATH must be an absolute Unix socket path.'),
   PROXUI_GATEWAY_TOKEN: z.string().regex(/^(?:[a-f0-9]{64})?$/, 'PROXUI_GATEWAY_TOKEN must be 64 lowercase hexadecimal characters when configured.').default(''),
   PROXUI_REMOTE_ACCESS_DEFAULT: z.string().default('false').transform((value) => value === 'true'),
+  WG_MANAGER_URL: z.string().default('').refine((value) => !value || /^http:\/\/(?:10(?:\\.[0-9]{1,3}){3}|172\\.(?:1[6-9]|2[0-9]|3[01])(?:\\.[0-9]{1,3}){2}|192\\.168(?:\\.[0-9]{1,3}){2}):8765$/.test(value), 'WG_MANAGER_URL must be an HTTP private IPv4 address on port 8765.'),
+  WG_MANAGER_TOKEN: z.string().regex(/^(?:[a-f0-9]{64})?$/, 'WG_MANAGER_TOKEN must be 64 lowercase hexadecimal characters when configured.').default(''),
 }).superRefine((value, context) => {
   const configuredKeys = { ...value.PROXOS_ENCRYPTION_KEYRING_JSON }
   if (value.PROXOS_ENCRYPTION_KEY) {
@@ -173,6 +175,8 @@ const envSchema = z.object({
       context.addIssue({ code: z.ZodIssueCode.custom, path: ['HIS_AGENT_V2_KEY_ID'], message: 'HIS_AGENT_V2_KEY_ID invalide.' })
     }
   }
+
+  if (Boolean(value.WG_MANAGER_URL) !== Boolean(value.WG_MANAGER_TOKEN)) context.addIssue({ code: z.ZodIssueCode.custom, path: ['WG_MANAGER_URL'], message: 'WG_MANAGER_URL and WG_MANAGER_TOKEN must be configured together.' })
 
   const hasToken = value.TELEGRAM_BOT_TOKEN.length > 0
   const hasUsers = Object.keys(value.TELEGRAM_USER_MAP).length > 0
