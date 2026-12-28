@@ -163,8 +163,8 @@ def target_paths():
 def parse_public_key(value: object) -> tuple[str, str, str]:
     if not isinstance(value, str) or len(value) > 4096 or "\n" in value or "\r" in value:
         raise ValueError("invalid_public_key")
-    parts = value.strip().split()
-    if len(parts) not in (2, 3) or parts[0] not in ALLOWED_KEY_TYPES:
+    parts = value.strip().split(None, 2)
+    if len(parts) < 2 or parts[0] not in ALLOWED_KEY_TYPES:
         raise ValueError("invalid_public_key")
     try:
         decoded = base64.b64decode(parts[1], validate=True)
