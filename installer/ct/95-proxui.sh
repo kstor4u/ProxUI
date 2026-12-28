@@ -71,7 +71,6 @@ WG_MANAGER_TOKEN=${wg_api_token}
 SSH_MANAGER_URL=${ssh_manager_url}
 SSH_MANAGER_TOKEN=${ssh_api_token}
 NODE_EXTRA_CA_CERTS=/run/secrets/manager-ca.pem
-NODE_EXTRA_CA_CERTS=$([[ -n "${wg_manager_url}" ]] && printf '%s' '/run/secrets/wg-manager-ca.pem')
 SESSION_SECRET=${session_secret}
 SESSION_MAX_AGE_MS=86400000
 BOOTSTRAP_ADMIN_ENABLED=true
@@ -104,9 +103,6 @@ mkdir -p /opt/proxui/source/deployment/secrets
 : > /opt/proxui/source/deployment/secrets/manager-ca.pem
 if [[ -s /root/manager-ca.pem ]]; then cp /root/manager-ca.pem /opt/proxui/source/deployment/secrets/manager-ca.pem; fi
 chmod 644 /opt/proxui/source/deployment/secrets/manager-ca.pem
-: > /opt/proxui/source/deployment/secrets/wg-manager-ca.pem
-if [[ -s /root/wg-manager-ca.pem ]]; then cp /root/wg-manager-ca.pem /opt/proxui/source/deployment/secrets/wg-manager-ca.pem; fi
-chmod 644 /opt/proxui/source/deployment/secrets/wg-manager-ca.pem
 # SWAG atteint l'interface via le réseau privé du CT ; aucun port n'est publié sur Internet directement.
 printf 'PROXUI_BIND_ADDRESS=0.0.0.0\n' > /opt/proxui/source/deployment/.env
 chmod 600 /opt/proxui/source/deployment/.env
@@ -116,7 +112,7 @@ docker compose ps
 EOF_INSTALL
     pct push "$PROXUI_ID" "$env_file" /root/proxui.env --perms 0600
     pct push "$PROXUI_ID" "$manager_ca_file" /root/manager-ca.pem --perms 0644
-    if [[ -n "$wg_ca_file" ]]; then pct push "$PROXUI_ID" "$wg_ca_file" /root/wg-manager-ca.pem --perms 0644; fi
+    if [[ -n "$wg_ca_file" ]]; then cat "$wg_ca_file" >> "$manager_ca_file"; fi
     pct push "$PROXUI_ID" "${work}/install-proxui.sh" /root/install-proxui.sh
     pct exec "$PROXUI_ID" -- chmod 700 /root/install-proxui.sh
     rm -rf "$work"
@@ -150,13 +146,12 @@ reconfigure_proxui() {
         wg_manager_url="https://${WG_IP%%/*}:8765"
         wg_ca_tmp="$(mktemp)"
         pct pull "${WG_ID}" /etc/wireguard/proxui-api.crt "$wg_ca_tmp" || die "WireGuard : certificat TLS du gestionnaire introuvable."
+        cat "$wg_ca_tmp" >> "$manager_ca_tmp"
+        rm -f "$wg_ca_tmp"
+    fi
     pct exec "$PROXUI_ID" -- mkdir -p /opt/proxui/source/deployment/secrets
     pct push "$PROXUI_ID" "$manager_ca_tmp" /opt/proxui/source/deployment/secrets/manager-ca.pem --perms 0644
     rm -f "$manager_ca_tmp"
-    else
-        pct exec "$PROXUI_ID" -- mkdir -p /opt/proxui/source/deployment/secrets
-        pct exec "$PROXUI_ID" -- bash -lc ': > /opt/proxui/source/deployment/secrets/wg-manager-ca.pem'
-    fi
     public_origin="https://${PROXUI_SUBDOMAIN}.${DOMAIN}"
     if [[ "${PROXUI_REMOTE_ACCESS:-false}" == "true" ]]; then origin="$public_origin"; else origin="http://${PROXUI_IP%%/*}:${PROXUI_PORT}"; fi
     gateway_token="$(pct exec "$PROXUI_ID" -- bash -lc "sed -n 's/^PROXUI_GATEWAY_TOKEN=//p' /opt/proxui/source/backend/.env" 2>/dev/null | tr -d '\r\n')"
