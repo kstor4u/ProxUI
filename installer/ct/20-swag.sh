@@ -247,6 +247,10 @@ swag_lan_services_conf_blocks() {
 ${conf}
 CONF_EOF
 "
+            if [[ "$file" == "proxui" ]]; then
+                out+="chmod 600 /opt/swag/config/nginx/site-confs/proxui.conf
+"
+            fi
         else
             out+="rm -f /opt/swag/config/nginx/site-confs/${file}.conf
 "
