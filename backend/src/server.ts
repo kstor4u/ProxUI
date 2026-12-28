@@ -10,10 +10,12 @@ import { logSafeError } from './middleware/safe-error-log.js'
 import { startTelegramBot } from './services/telegram/bot.js'
 
 const httpServer = createServer(app)
+const allowedFrontendOrigins = new Set([env.FRONTEND_ORIGIN, ...(env.FRONTEND_ORIGINS ?? [])])
 const io = new Server(httpServer, {
-  cors: { origin: env.FRONTEND_ORIGIN, credentials: true },
+  cors: { origin: [...allowedFrontendOrigins], credentials: true },
   allowRequest: (request, callback) => {
-    callback(null, request.headers.origin === env.FRONTEND_ORIGIN)
+    const origin = request.headers.origin
+    callback(null, typeof origin === 'string' && allowedFrontendOrigins.has(origin))
   },
 })
 
