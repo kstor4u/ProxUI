@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from '../i18n'
 import { api, apiError } from '../services/api'
 import { confirmAction } from '../services/confirm'
@@ -12,6 +12,9 @@ const loading = ref(true)
 const saving = ref(false)
 const revoking = ref('')
 const downloading = ref('')
+const qrLoading = ref('')
+const qrName = ref('')
+const qrUrl = ref('')
 const error = ref('')
 const message = ref('')
 const createdConfig = ref('')
@@ -72,6 +75,29 @@ async function exportConfig(device: Device) {
   }
 }
 
+async function showQr(device: Device) {
+  qrLoading.value = device.name
+  error.value = ''
+  try {
+    const response = await api.get<Blob>('/wireguard/devices/' + encodeURIComponent(device.name) + '/qr', { responseType: 'blob' })
+    if (qrUrl.value) URL.revokeObjectURL(qrUrl.value)
+    qrUrl.value = URL.createObjectURL(response.data)
+    qrName.value = device.name
+  } catch (reason) {
+    error.value = apiError(reason, t('Impossible de générer le QR code WireGuard.'))
+  } finally {
+    qrLoading.value = ''
+  }
+}
+
+function hideQr() {
+  if (qrUrl.value) URL.revokeObjectURL(qrUrl.value)
+  qrUrl.value = ''
+  qrName.value = ''
+}
+
+onBeforeUnmount(hideQr)
+
 function downloadConfig() {
   if (!createdConfig.value || !createdName.value) return
   const blob = new Blob([createdConfig.value], { type: 'text/plain;charset=utf-8' })
@@ -96,6 +122,7 @@ async function revoke(device: Device) {
   message.value = ''
   try {
     await api.delete('/wireguard/devices/' + encodeURIComponent(device.name))
+    if (qrName.value === device.name) hideQr()
     if (createdName.value === device.name) {
       createdConfig.value = ''
       createdName.value = ''
@@ -153,6 +180,12 @@ onMounted(load)
       </details>
     </section>
 
+    <section v-if="qrUrl" class="qr-view" aria-live="polite">
+      <div><h3>{{ t('QR WireGuard —') }} {{ qrName }}</h3><p class="muted">{{ t('Scanne ce code depuis l’application WireGuard du téléphone. Traite le QR comme un secret : il contient la clé privée du client.') }}</p></div>
+      <img :src="qrUrl" :alt="t('QR code de configuration WireGuard pour ') + qrName">
+      <button type="button" class="secondary-button" @click="hideQr">{{ t('Masquer le QR') }}</button>
+    </section>
+
     <div class="table-wrap">
       <p v-if="loading" class="muted">{{ t('Chargement des appareils…') }}</p>
       <p v-else-if="!devices.length" class="muted">{{ t('Aucun appareil WireGuard configuré.') }}</p>
@@ -161,7 +194,7 @@ onMounted(load)
         <tbody>
           <tr v-for="device in devices" :key="device.name">
             <td>{{ device.name }}</td><td>{{ device.profile }}</td><td>{{ device.address }}</td><td>{{ device.exit }}</td>
-            <td class="actions"><button type="button" class="secondary-button" :disabled="Boolean(downloading)" @click="exportConfig(device)">{{ downloading === device.name ? t('Export…') : t('Télécharger') }}</button><button type="button" class="danger-button" :disabled="Boolean(revoking)" @click="revoke(device)">{{ revoking === device.name ? t('Révocation…') : t('Révoquer') }}</button></td>
+            <td class="actions"><button type="button" class="secondary-button" :disabled="Boolean(downloading)" @click="exportConfig(device)">{{ downloading === device.name ? t('Export…') : t('Télécharger') }}</button><button type="button" class="secondary-button" :disabled="Boolean(qrLoading)" @click="showQr(device)">{{ qrLoading === device.name ? t('QR…') : t('QR') }}</button><button type="button" class="danger-button" :disabled="Boolean(revoking)" @click="revoke(device)">{{ revoking === device.name ? t('Révocation…') : t('Révoquer') }}</button></td>
           </tr>
         </tbody>
       </table>
@@ -174,7 +207,7 @@ onMounted(load)
 .device-form{display:grid;grid-template-columns:minmax(160px,1fr) minmax(200px,1fr) auto;gap:12px;align-items:end;margin:18px 0}
 .device-form label{display:grid;gap:6px;color:var(--text-secondary,#94a3b8);font-size:.85rem}
 .device-form input,.device-form select,.created-config textarea{width:100%;padding:10px 12px;border:1px solid var(--border,#334155);border-radius:8px;background:var(--surface,#0f172a);color:var(--text,#e2e8f0)}
-.created-config{margin:18px 0;padding:14px;border:1px solid var(--border,#334155);border-radius:10px}
+.created-config{margin:18px 0;padding:14px;border:1px solid var(--border,#334155);border-radius:10px}.qr-view{display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin:18px 0;padding:14px;border:1px solid var(--border,#334155);border-radius:10px}.qr-view img{width:220px;height:220px;object-fit:contain;background:white;padding:8px;border-radius:8px}
 .created-config textarea{display:block;margin-top:10px;font-family:monospace;font-size:.78rem}
 .created-config details{margin-top:12px}
 .created-config summary{cursor:pointer;color:var(--text-secondary,#94a3b8)}
