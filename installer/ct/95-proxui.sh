@@ -92,7 +92,7 @@ EOF_INSTALL
     info "Le premier compte administrateur doit être créé pendant que BOOTSTRAP_ADMIN_ENABLED=true."
     info "Après création, désactive le bootstrap : ./install.sh --run proxui_bootstrap_disable"
     if [[ "$ENABLE_SWAG" == "true" ]]; then
-        repair_swag_subdomains || warn "ProxUI installé, mais la configuration HTTPS SWAG reste à vérifier."
+        repair_swag_subdomains || die "ProxUI installé, mais le coupe-circuit SWAG n’a pas pu être provisionné. Accès distant non considéré comme sécurisé."
     fi
     verify_proxui
 }
