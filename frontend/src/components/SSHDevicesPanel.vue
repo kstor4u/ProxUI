@@ -29,6 +29,13 @@ async function load() {
 
 async function addDevice() {
   if (saving.value) return
+  const accepted = await confirmAction({
+    title: t('Autoriser cet appareil en SSH ?'),
+    message: t('La clé publique sera ajoutée au compte administrateur de l’hôte Proxmox. L’appareil pourra ouvrir une session SSH avec les droits de ce compte ; vérifie que tu as collé la clé publique du bon appareil.'),
+    confirmLabel: t('Autoriser cet appareil'),
+    danger: true,
+  })
+  if (!accepted) return
   saving.value = true
   error.value = ''
   message.value = ''
