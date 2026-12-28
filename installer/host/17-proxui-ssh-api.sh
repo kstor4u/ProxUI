@@ -183,6 +183,8 @@ def parse_public_key(value: object) -> tuple[str, str, str]:
     fields = result.stdout.decode("utf-8", errors="strict").split()
     if len(fields) < 2 or not re.fullmatch(r"SHA256:[A-Za-z0-9+/]+", fields[1]):
         raise ValueError("invalid_public_key")
+    if parts[0] == "ssh-rsa" and (not fields[0].isdigit() or int(fields[0]) < 2048):
+        raise ValueError("rsa_key_too_small")
     return normalized, fields[1], parts[0]
 
 
