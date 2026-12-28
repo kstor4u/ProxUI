@@ -42,10 +42,15 @@ jobs:
       - name: Validate installer shell syntax and secret logging
         run: |
           bash -n installer/host/15-admin-user.sh
+          bash -n installer/host/17-proxui-ssh-api.sh
+          bash -n installer/ct/20-swag.sh
+          bash -n installer/ct/50-wireguard.sh
+          bash -n installer/ct/95-proxui.sh
           bash -n installer/host/58-actions.sh
           bash -n installer/verify/20-summary.sh
           bash -n scripts/check-installer-secret-logging.sh
           bash scripts/check-installer-secret-logging.sh
+          bash installer/tests/test-proxui-remote-access.sh
       - name: Validate Compose smoke script syntax
         run: bash -n scripts/compose-smoke.sh
 
