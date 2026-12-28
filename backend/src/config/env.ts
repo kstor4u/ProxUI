@@ -146,7 +146,7 @@ const envSchema = z.object({
     try {
       const url = new URL(value)
       const octets = url.hostname.split('.').map(Number)
-      if (url.protocol !== 'https:' || url.port !== '8765' || url.pathname !== '/' || url.search || url.hash || url.username || url.password || octets.length !== 4 || octets.some(part => !Number.isInteger(part) || part < 0 || part > 255)) return false
+      if (value !== url.origin || url.protocol !== 'https:' || url.port !== '8765' || url.pathname !== '/' || url.search || url.hash || url.username || url.password || octets.length !== 4 || octets.some(part => !Number.isInteger(part) || part < 0 || part > 255)) return false
       const [a, b] = octets
       return a === 10 || (a === 172 && b! >= 16 && b! <= 31) || (a === 192 && b === 168)
     } catch { return false }
@@ -154,7 +154,7 @@ const envSchema = z.object({
   WG_MANAGER_TOKEN: z.string().regex(/^(?:[a-f0-9]{64})?$/, 'WG_MANAGER_TOKEN must be 64 lowercase hexadecimal characters when configured.').default(''),
   SSH_MANAGER_URL: z.string().default('').refine((value) => {
     if (!value) return true
-    try { const url = new URL(value); const octets = url.hostname.split('.').map(Number); if (url.protocol !== 'https:' || url.port !== '8766' || url.pathname !== '/' || url.search || url.hash || url.username || url.password || octets.length !== 4 || octets.some(part => !Number.isInteger(part) || part < 0 || part > 255)) return false; const [a, b] = octets; return a === 10 || (a === 172 && b! >= 16 && b! <= 31) || (a === 192 && b === 168) } catch { return false }
+    try { const url = new URL(value); const octets = url.hostname.split('.').map(Number); if (value !== url.origin || url.protocol !== 'https:' || url.port !== '8766' || url.pathname !== '/' || url.search || url.hash || url.username || url.password || octets.length !== 4 || octets.some(part => !Number.isInteger(part) || part < 0 || part > 255)) return false; const [a, b] = octets; return a === 10 || (a === 172 && b! >= 16 && b! <= 31) || (a === 192 && b === 168) } catch { return false }
   }, 'SSH_MANAGER_URL must be an HTTPS private IPv4 address on port 8766.'),
   SSH_MANAGER_TOKEN: z.string().regex(/^(?:[a-f0-9]{64})?$/, 'SSH_MANAGER_TOKEN must be 64 lowercase hexadecimal characters when configured.').default(''),
 }).superRefine((value, context) => {
