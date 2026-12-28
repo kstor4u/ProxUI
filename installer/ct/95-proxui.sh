@@ -35,6 +35,7 @@ create_proxui_ct() {
     session_secret="$(openssl rand -base64 48)"
     encryption_key="$(openssl rand -base64 32)"
     gateway_token="$(openssl rand -hex 32)"
+    PROXUI_GATEWAY_TOKEN="$gateway_token"
     wg_api_token=""
     wg_manager_url=""
     wg_ca_file=""
@@ -160,6 +161,8 @@ reconfigure_proxui() {
         gateway_token="$(openssl rand -hex 32)"
         pct exec "$PROXUI_ID" -- bash -lc "printf '\\nPROXUI_GATEWAY_TOKEN=%s\\n' '$gateway_token' >> /opt/proxui/source/backend/.env"
     fi
+    # Le générateur SWAG lit cette variable globale lors de repair_swag_subdomains.
+    PROXUI_GATEWAY_TOKEN="$gateway_token"
     info "ProxUI : synchronisation des origines navigateur, du jeton SWAG et du reverse proxy."
     pct exec "$PROXUI_ID" -- env "FRONTEND_ORIGIN=$origin" "PUBLIC_ORIGIN=$public_origin" "REMOTE_DEFAULT=${PROXUI_REMOTE_ACCESS:-false}" "WG_MANAGER_URL=$wg_manager_url" "WG_MANAGER_TOKEN=$wg_api_token" "SSH_MANAGER_URL=$ssh_manager_url" "SSH_MANAGER_TOKEN=$ssh_api_token" "NODE_EXTRA_CA_CERTS=/run/secrets/manager-ca.pem" bash -lc '
         set -e
