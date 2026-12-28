@@ -6,7 +6,7 @@ const encodedBlob = Buffer.alloc(32, 7).toString('base64')
 describe('isSshPublicKey', () => {
   it('accepts supported OpenSSH key types with an optional comment', () => {
     expect(isSshPublicKey('ssh-ed25519 ' + encodedBlob)).toBe(true)
-    expect(isSshPublicKey('ecdsa-sha2-nistp256 ' + encodedBlob + ' workstation')).toBe(true)
+    expect(isSshPublicKey('ecdsa-sha2-nistp256 ' + encodedBlob + ' office laptop key')).toBe(true)
   })
 
   it('rejects unsupported types, malformed base64 and authorized_keys options', () => {
