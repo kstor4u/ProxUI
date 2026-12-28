@@ -752,12 +752,15 @@ exposes fixed peer operations; it never accepts commands, paths or shell text.
 """
 from __future__ import annotations
 
+import hashlib
 import hmac
 import ipaddress
 import json
 import os
 import re
 import subprocess
+import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
@@ -772,6 +775,8 @@ PEERS = Path("/etc/wireguard/peers.list")
 NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
 PROFILES = {"lan", "backup", "internet", "tor"}
 MAX_BODY = 4096
+NONCES: dict[str, float] = {}
+NONCE_LOCK = threading.Lock()
 
 
 def configured() -> bool:
@@ -783,26 +788,52 @@ def configured() -> bool:
     return address.version == 4 and any(address in network for network in allowed_networks) and bool(re.fullmatch(r"[a-f0-9]{64}", TOKEN))
 
 
-def authorized(handler: BaseHTTPRequestHandler) -> bool:
-    supplied = handler.headers.get("X-WG-Management-Token", "")
-    try:
-        peer = str(ipaddress.ip_address(handler.client_address[0]))
-    except ValueError:
-        return False
-    return peer == ALLOWED_IP and len(supplied) == len(TOKEN) and hmac.compare_digest(supplied, TOKEN)
-
-
-def read_json(handler: BaseHTTPRequestHandler) -> dict:
-    length = handler.headers.get("Content-Length", "")
+def read_body(handler: BaseHTTPRequestHandler) -> bytes:
+    length = handler.headers.get("Content-Length", "0")
+    if length == "0":
+        return b""
     if not re.fullmatch(r"[1-9][0-9]{0,3}", length) or int(length) > MAX_BODY:
         raise ValueError("invalid_body_size")
     raw = handler.rfile.read(int(length))
     if len(raw) != int(length):
         raise ValueError("invalid_body_size")
+    return raw
+
+
+def parse_json(raw: bytes) -> dict:
     value = json.loads(raw.decode("utf-8", errors="strict"))
     if not isinstance(value, dict):
         raise ValueError("invalid_body")
     return value
+
+
+def authorized(handler: BaseHTTPRequestHandler, raw_body: bytes) -> bool:
+    try:
+        peer = str(ipaddress.ip_address(handler.client_address[0]))
+        timestamp = handler.headers.get("X-WG-Timestamp", "")
+        nonce = handler.headers.get("X-WG-Nonce", "")
+        signature = handler.headers.get("X-WG-Signature", "")
+        if peer != ALLOWED_IP or not re.fullmatch(r"[0-9]{13}", timestamp):
+            return False
+        if abs(time.time() * 1000 - int(timestamp)) > 30_000:
+            return False
+        if not re.fullmatch(r"[a-f0-9]{32}", nonce) or not re.fullmatch(r"[a-f0-9]{64}", signature):
+            return False
+        canonical = "\n".join((handler.command, urlsplit(handler.path).path, timestamp, nonce, hashlib.sha256(raw_body).hexdigest()))
+        expected = hmac.new(bytes.fromhex(TOKEN), canonical.encode("utf-8"), hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(signature, expected):
+            return False
+        now = time.time()
+        with NONCE_LOCK:
+            for old_nonce, expires in list(NONCES.items()):
+                if expires < now:
+                    NONCES.pop(old_nonce, None)
+            if nonce in NONCES:
+                return False
+            NONCES[nonce] = now + 60
+        return True
+    except (ValueError, TypeError):
+        return False
 
 
 def run_cli(*args: str) -> None:
@@ -859,7 +890,12 @@ class Handler(BaseHTTPRequestHandler):
         if not configured():
             self.send_json(503, {"error": "manager_not_configured"})
             return
-        if not authorized(self):
+        try:
+            raw_body = read_body(self)
+        except ValueError:
+            self.send_json(400, {"error": "invalid_body"})
+            return
+        if raw_body or not authorized(self, raw_body):
             self.send_json(403, {"error": "forbidden"})
             return
         path = urlsplit(self.path).path
@@ -881,14 +917,19 @@ class Handler(BaseHTTPRequestHandler):
         if not configured():
             self.send_json(503, {"error": "manager_not_configured"})
             return
-        if not authorized(self):
+        try:
+            raw_body = read_body(self)
+        except ValueError:
+            self.send_json(400, {"error": "invalid_body"})
+            return
+        if not authorized(self, raw_body):
             self.send_json(403, {"error": "forbidden"})
             return
         if urlsplit(self.path).path != "/v1/peers":
             self.send_json(404, {"error": "not_found"})
             return
         try:
-            body = read_json(self)
+            body = parse_json(raw_body)
             if set(body) != {"name", "profile"}:
                 raise ValueError("invalid_fields")
             name, profile = body["name"], body["profile"]
@@ -916,7 +957,12 @@ class Handler(BaseHTTPRequestHandler):
         if not configured():
             self.send_json(503, {"error": "manager_not_configured"})
             return
-        if not authorized(self):
+        try:
+            raw_body = read_body(self)
+        except ValueError:
+            self.send_json(400, {"error": "invalid_body"})
+            return
+        if raw_body or not authorized(self, raw_body):
             self.send_json(403, {"error": "forbidden"})
             return
         path = urlsplit(self.path).path
