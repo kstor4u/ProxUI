@@ -30,6 +30,10 @@ const addSchema = z.object({
 }).strict()
 
 function managerError(res: Response, error: unknown): void {
+  if (error instanceof SshManagerError && error.status === 400) {
+    res.status(400).json({ error: 'La clé publique SSH a été refusée. Vérifie son format et la taille de la clé RSA.' })
+    return
+  }
   if (error instanceof SshManagerError && error.status === 404) {
     res.status(404).json({ error: 'Appareil SSH introuvable.' })
     return
