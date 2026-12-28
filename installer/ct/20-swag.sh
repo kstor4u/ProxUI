@@ -186,24 +186,61 @@ server {
 CONF
 }
 
+# Reverse proxy ProxUI : le vhost reste présent pour permettre le contrôle à chaud.
+# SWAG demande au backend ProxUI si l'accès distant est autorisé à chaque requête.
+swag_proxui_conf() {
+    [[ "${PROXUI_GATEWAY_TOKEN:-}" =~ ^[a-f0-9]{64}$ ]] || { echo "SWAG ProxUI : jeton de passerelle absent ou invalide." >&2; return 1; }
+    cat <<CONF
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+
+    server_name $(sd_fqdns PROXUI_SUBDOMAIN);
+    include /config/nginx/ssl.conf;
+    client_max_body_size 50M;
+
+    auth_request /_proxui_remote_gate;
+    location = /_proxui_remote_gate {
+        internal;
+        proxy_pass http://${PROXUI_IP%%/*}:${PROXUI_PORT}/api/remote-access/gateway-check;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        proxy_set_header X-ProxUI-Gateway-Token ${PROXUI_GATEWAY_TOKEN};
+    }
+
+    location / {
+        include /config/nginx/proxy.conf;
+        include /config/nginx/resolver.conf;
+        proxy_pass http://${PROXUI_IP%%/*}:${PROXUI_PORT};
+        proxy_buffering off;
+    }
+}
+CONF
+}
+
 # Confs des services LAN par défaut (Home Assistant, Uptime Kuma, Open WebUI) : écrites seulement si leur
 # sous-domaine est rempli ET le service actif ; sinon la conf (nom de fichier stable) est SUPPRIMÉE, pour qu'un
 # nom retiré du fichier de réponses cesse d'être servi.
 swag_lan_services_conf_blocks() {
 
-    local out="" spec var file active ip port size auth
+    local out="" spec var file active ip port size auth conf
 
-    for spec in \
-        "HOMEASSISTANT_SUBDOMAIN|homeassistant|$([[ "${ENABLE_DOCKER:-false}" == "true" && "${ENABLE_HOMEASSISTANT:-false}" == "true" ]] && echo 1)|${DOCKER_IP%%/*}|${HOMEASSISTANT_HTTP_PORT}|50M" \
-        "KUMA_SUBDOMAIN|kuma|$([[ "${ENABLE_MONITOR:-false}" == "true" && "${MONITOR_KUMA:-false}" == "true" ]] && echo 1)|${MONITOR_IP%%/*}|${KUMA_PORT}|10M" \
-        "AI_SUBDOMAIN|ai|$([[ "${ENABLE_AI:-false}" == "true" ]] && echo 1)|${AI_IP%%/*}|${AI_WEB_PORT}|100M" \
-        "PROXUI_SUBDOMAIN|proxui|$([[ "${ENABLE_PROXUI:-false}" == "true" && "${PROXUI_REMOTE_ACCESS:-false}" == "true" ]] && echo 1)|${PROXUI_IP%%/*}|${PROXUI_PORT}|50M"; do
+    for spec in \\
+        "HOMEASSISTANT_SUBDOMAIN|homeassistant|$([[ "${ENABLE_DOCKER:-false}" == "true" && "${ENABLE_HOMEASSISTANT:-false}" == "true" ]] && echo 1)|${DOCKER_IP%%/*}|${HOMEASSISTANT_HTTP_PORT}|50M" \\
+        "KUMA_SUBDOMAIN|kuma|$([[ "${ENABLE_MONITOR:-false}" == "true" && "${MONITOR_KUMA:-false}" == "true" ]] && echo 1)|${MONITOR_IP%%/*}|${KUMA_PORT}|10M" \\
+        "AI_SUBDOMAIN|ai|$([[ "${ENABLE_AI:-false}" == "true" ]] && echo 1)|${AI_IP%%/*}|${AI_WEB_PORT}|100M" \\
+        "PROXUI_SUBDOMAIN|proxui|$([[ "${ENABLE_PROXUI:-false}" == "true" ]] && echo 1)|${PROXUI_IP%%/*}|${PROXUI_PORT}|50M"; do
         IFS='|' read -r var file active ip port size <<< "$spec"
         if [[ -n "$active" && -n "${SUBDOMAIN_ALL[$var]:-}" ]]; then
-            auth=""
-            auth_protects "$file" && auth="authelia"
+            if [[ "$file" == "proxui" ]]; then
+                conf="$(swag_proxui_conf)" || return 1
+            else
+                auth=""
+                auth_protects "$file" && auth="authelia"
+                conf="$(swag_proxy_conf "$var" "$ip" "$port" "$size" "$auth")"
+            fi
             out+="cat > /opt/swag/config/nginx/site-confs/${file}.conf <<'CONF_EOF'
-$(swag_proxy_conf "$var" "$ip" "$port" "$size" "$auth")
+${conf}
 CONF_EOF
 "
         else
