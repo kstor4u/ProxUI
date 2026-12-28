@@ -5,7 +5,7 @@ import { asyncHandler } from '../middleware/async-handler.js'
 import { noStore } from '../middleware/no-store.js'
 import { requireAdmin } from '../middleware/require-admin.js'
 import { recordAuditEvent } from '../services/audit/record.js'
-import { createWireGuardPeer, getWireGuardPeerConfig, listWireGuardPeers, revokeWireGuardPeer, WireGuardManagerError } from '../services/wireguard-manager.js'
+import { createWireGuardPeer, getWireGuardPeerConfig, getWireGuardPeerQr, listWireGuardPeers, revokeWireGuardPeer, WireGuardManagerError } from '../services/wireguard-manager.js'
 
 export const wireGuardDevicesRouter = Router()
 wireGuardDevicesRouter.use(noStore)
@@ -62,6 +62,27 @@ wireGuardDevicesRouter.post('/devices', wireGuardDevicesLimiter, asyncHandler(as
     })
     res.setHeader('Cache-Control', 'no-store')
     res.status(201).json({ name: parsed.data.name, config })
+  } catch (error) {
+    managerError(res, error)
+  }
+}))
+
+wireGuardDevicesRouter.get('/devices/:name/qr', wireGuardDevicesLimiter, asyncHandler(async (req, res) => {
+  if (!nameSchema.safeParse(req.params.name).success) {
+    res.status(400).json({ error: 'Nom d’appareil WireGuard invalide.' })
+    return
+  }
+  try {
+    const image = await getWireGuardPeerQr(req.params.name)
+    await recordAuditEvent(req, {
+      action: 'wireguard.device.config.export',
+      targetType: 'service',
+      targetId: req.params.name,
+      targetLabel: req.params.name,
+      details: { format: 'qr' },
+    })
+    res.setHeader('Cache-Control', 'no-store')
+    res.type('png').send(image)
   } catch (error) {
     managerError(res, error)
   }
