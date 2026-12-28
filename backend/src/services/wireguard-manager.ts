@@ -42,7 +42,7 @@ async function managerRequest(path: string, method = 'GET', body?: Record<string
       },
       ...(body ? { body: rawBody } : {}),
       redirect: 'error',
-      signal: AbortSignal.timeout(10_000),
+      signal: AbortSignal.timeout(40_000),
     })
   } catch {
     throw new WireGuardManagerError(503)
