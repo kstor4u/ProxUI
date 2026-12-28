@@ -121,6 +121,19 @@ describe('HIS operator change plan drafts', () => {
       .rejects.toMatchObject({ code: 'expired' })
   })
 
+  it('accepts a well-formed SWAG route proposal', async () => {
+    findReview.mockReturnValue({ lean: () => Promise.resolve({ ...acceptedReview, kind: 'route-owner-review' }) })
+    findLatestSwagObservation.mockReturnValue(latestSwagObservation({ jobId: acceptedReview.sourceJobId, observedAt: acceptedReview.reviewedAt, routeSnapshotDigest: acceptedReview.routeSnapshotDigest }))
+    findOneAndUpdate.mockImplementation((_filter: unknown, update: { $setOnInsert: object }) => queryResult({ ...update.$setOnInsert, _id: '507f1f77bcf86cd799439013' }))
+    const result = createHisOperatorChangePlanDraft({
+      ownerId, actorId, previewId,
+      request: { idempotencyKey: 'route-review-ok', proposal: {
+        routeFile: 'app.subdomain.conf', serviceId: 'docker', upstreamHost: '192.0.2.20', upstreamPort: 8080,
+      } },
+    })
+    await expect(result).resolves.toBeDefined()
+  })
+
   it('validates TLS SAN and safe SWAG route filenames', async () => {
     findReview.mockReturnValue({ lean: () => Promise.resolve({ ...acceptedReview, kind: 'tls-san-review' }) })
     await expect(createHisOperatorChangePlanDraft({

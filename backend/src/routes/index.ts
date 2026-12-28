@@ -11,16 +11,20 @@ import { auditRouter } from './audit.js'
 import { hostNetworkRouter } from './host-network.js'
 import { hisRouter } from './his.js'
 import { hisCatalogComparisonRouter } from './his-catalog-comparison.js'
+import { hisMaintenanceRouter } from './his-maintenance.js'
+import { hisDossierRouter } from './his-dossier.js'
 import { notificationsRouter } from './notifications.js'
 import { hisAttentionRouter } from './his-attention.js'
 import { applicationCatalogRouter } from './application-catalog.js'
 import { applicationTemplateRouter } from './application-templates.js'
 import { applicationSecretsRouter } from './application-secrets.js'
 import { applicationDeploymentsRouter } from './application-deployments.js'
+import { remoteAccessRouter } from './remote-access.js'
 
 export const apiRouter = Router()
 apiRouter.use(noStore)
 apiRouter.use('/health', healthRouter)
+apiRouter.use('/remote-access', remoteAccessRouter)
 apiRouter.use('/auth', authRouter)
 apiRouter.use('/proxmox', proxmoxRouter)
 apiRouter.use('/proxmox', proxmoxSnapshotsRouter)
@@ -33,6 +37,8 @@ apiRouter.use('/his', hisRouter)
 apiRouter.use('/his/catalog', hisCatalogComparisonRouter)
 apiRouter.use('/notifications', notificationsRouter)
 apiRouter.use('/his/attention', hisAttentionRouter)
+apiRouter.use('/his/operations-dossier', hisDossierRouter)
+apiRouter.use('/his/maintenance-plans', hisMaintenanceRouter)
 apiRouter.use('/catalog/applications', applicationCatalogRouter)
 apiRouter.use('/catalog/templates', applicationTemplateRouter)
 apiRouter.use('/catalog/secrets', applicationSecretsRouter)

@@ -23,6 +23,7 @@ import { acknowledgeHisOperatorFinding, hisOperatorReviewInputSchema, listHisOpe
 import { hisOperatorChangeReviewInputSchema, listHisOperatorChangeReviews, saveHisOperatorChangeReview } from '../services/his/operator-change-reviews.js'
 import { createHisOperatorChangePlanDraft, decideHisOperatorChangePlanDraft, HisOperatorChangePlanDraftError, listHisOperatorChangePlanDrafts } from '../services/his/operator-change-plan-drafts.js'
 import { listHisStatusObservations, recordHisStatusObservation } from '../services/his/status-history.js'
+import { buildServerInventorySignals, buildStatusObservationSignals, feedHisAttention } from '../services/his/attention-feed.js'
 import { hisBackupPolicyInputSchema, listHisBackupPolicies, saveHisBackupPolicy } from '../services/his/backup-policies.js'
 import { approveHisOperationPlan, cancelHisOperationPlan, createHisOperationPlan, getHisOperationPlan, HisOrchestrationError, rejectHisOperationPlan, requestHisPlanExecution } from '../services/his/orchestration.js'
 import {
@@ -351,6 +352,7 @@ hisRouter.get('/runtime', asyncHandler(async (req, res) => {
   const entries = await listHisRuntimeEntries(ownerId)
   const servers = await fetchHisProxmoxServerInventories(ownerId)
   const observedEntries = applyProxmoxGuestObservations(entries, servers)
+  feedHisAttention(ownerId, buildServerInventorySignals(servers))
   const duplicateInstanceIds = findDuplicateHisRuntimeInstances(entries)
   res.setHeader('Cache-Control', 'no-store')
   res.json({
@@ -388,6 +390,7 @@ hisRouter.get('/runtime', asyncHandler(async (req, res) => {
 hisRouter.get('/inventory', asyncHandler(async (req, res) => {
   const servers = await fetchHisProxmoxServerInventories(req.session.userId ?? '')
 
+  feedHisAttention(req.session.userId, buildServerInventorySignals(servers))
   const inventory = reconcileHisInventory(hisServices, servers)
   res.setHeader('Cache-Control', 'no-store')
   res.json(inventory)
@@ -449,7 +452,8 @@ hisRouter.get('/jobs/:jobId', requireAdmin, asyncHandler(async (req, res) => {
     const job = await getHisStatusJob(req.params.jobId, query.data.serviceId)
     if (job.status === 'succeeded' && job.result && req.session.userId) {
       try {
-        await recordHisStatusObservation(req.session.userId, job)
+        const observation = await recordHisStatusObservation(req.session.userId, job)
+        if (observation) feedHisAttention(req.session.userId, buildStatusObservationSignals(observation as unknown as Parameters<typeof buildStatusObservationSignals>[0]))
       } catch {
         console.error('Unable to persist HIS status observation.')
       }

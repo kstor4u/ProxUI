@@ -370,6 +370,7 @@ configure_actions() {
         printf 'TELEGRAM_CHAT_ID=%q\n' "$TELEGRAM_CHAT_ID"
         printf 'TELEGRAM_ADMIN_ID=%q\n' "${TELEGRAM_ADMIN_ID:-}"
         printf 'TELEGRAM_ACTIONS=%q\n' "${TELEGRAM_ACTIONS:-}"
+        printf 'SERVER_ROLE=%q\n' "${SERVER_ROLE:-prod}"
     } > /etc/homelab/telegram.conf
     chown root:homelab-bot /etc/homelab/telegram.conf
     chmod 0640 /etc/homelab/telegram.conf

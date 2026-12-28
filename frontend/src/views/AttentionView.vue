@@ -1,10 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { api, apiError } from '../services/api'
 import { useI18n } from '../i18n'
-import LocaleSwitcher from '../components/LocaleSwitcher.vue'
 
 type AttentionState = 'active' | 'acknowledged' | 'resolved' | 'unknown'
 type AttentionSeverity = 'critical' | 'high' | 'medium' | 'low' | 'info'
@@ -27,7 +25,6 @@ type AttentionEvent = {
 type AttentionResponse = { events: AttentionEvent[]; total: number; limit: number; offset: number }
 
 const { t, locale } = useI18n()
-const router = useRouter()
 const auth = useAuthStore()
 const events = ref<AttentionEvent[]>([])
 const total = ref(0)
@@ -89,9 +86,6 @@ function resetFilters() {
   offset.value = 0
   void load()
 }
-async function logout() {
-  try { await auth.logout() } finally { await router.replace('/login') }
-}
 onMounted(load)
 </script>
 
@@ -103,12 +97,7 @@ onMounted(load)
         <h1>{{ t('Centre d’attention opérateur') }}</h1>
         <p class="muted">{{ t('Événements consolidés, fraîcheur des preuves et décisions de revue.') }}</p>
       </div>
-      <div class="topbar-actions">
-        <LocaleSwitcher />
-        <button class="text-button" type="button" @click="router.push('/')">{{ t('Tableau de bord') }}</button>
-        <button class="text-button" type="button" @click="router.push('/his')">{{ t('Services HIS') }}</button>
-        <button class="text-button" type="button" @click="logout">{{ t('Déconnexion') }}</button>
-      </div>
+      
     </header>
 
     <p v-if="error" class="notice error-notice" role="alert">{{ error }}</p>

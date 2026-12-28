@@ -27,6 +27,7 @@ G^xmrig^XMRIG (si ENABLE_XMRIG)
 G^avance^AVANCÉ (rarement utile) : identifiants, adresses, ressources, montages, ports
 V^obligatoire^DOMAIN^str^1^exemple.fr^ipassed.fr^Ton nom de domaine, servi par SWAG (enregistrements DNS A vers ton IP publique). Peut être un sous-domaine (ex. machin.ipassed.fr : cloud.machin.ipassed.fr, mail.machin.ipassed.fr...) ; voir DNS_ZONE_*. À CHANGER : tous les sous-domaines en dépendent. Défaut du script : ipassed.fr.
 V^obligatoire^LE_EMAIL^str^1^toi@exemple.fr^^E-mail de contact Let's Encrypt (alertes d'expiration). Défaut : vide.
+V^obligatoire^SERVER_ROLE^str^1^prod^prod^Rôle du serveur : "prod" ou "preprod". En preprod : certificat auto-signé au lieu de Let's Encrypt (le relais de production l'accepte), pas de copie hors site, pas de zone DNS, messages Telegram préfixés [PREPROD] ; laisser PREPROD_SUBDOMAIN et PREPROD_IP vides et utiliser un bot Telegram dédié. Défaut : prod.
 V^obligatoire^ROOT_PASSWORD^str^1^^^Mot de passe root des VM/CT. Vide = demandé au lancement.
 V^obligatoire^SAMBA_PASSWORD^str^1^^^Mot de passe de l'utilisateur Samba « fileshare ». Vide = demandé.
 V^obligatoire^DATA_DISK^str^1^/dev/sdb^/dev/sdb^Disque ou grappe RAID (/dev/mdX, formatée en entier) à formater pour les données. Formaté QUE s'il ne porte pas déjà le label DATA. En interactif (sans fichier de réponses), l'installateur LISTE les disques et grappes détectés (disque système exclu, contenu affiché) et tu choisis ; ce fichier sert en mode automatique. Défaut : /dev/sdb.
@@ -57,6 +58,9 @@ V^sous_domaines^PORTAL_SUBDOMAIN^str^0^^home^Sous-domaine(s) du portail. Un ou p
 V^sous_domaines^COLLABORA_SUBDOMAIN^str^0^^office^Sous-domaine(s) de Collabora : https://<nom>.<domaine>. Un ou plusieurs noms séparés par des espaces. Défaut : office.
 V^sous_domaines^ONLYOFFICE_SUBDOMAIN^str^0^^onlyoffice^Sous-domaine(s) d'OnlyOffice (un ou plusieurs noms). Défaut : onlyoffice.
 V^sous_domaines^NODE_SUBDOMAIN^str^0^^web^NODE : <nom>.<domaine> via SWAG (HTTPS) ; un ou plusieurs noms. Vide = pas de proxy SWAG. Défaut : web.
+V^sous_domaines^NODE_ROOT_DOMAIN^bool^0^^false^NODE : true = l'application répond aussi sur le domaine sans sous-domaine (https://<domaine>), en plus de NODE_SUBDOMAIN. Le domaine doit avoir un enregistrement A. Défaut : false.
+V^sous_domaines^PREPROD_SUBDOMAIN^str^0^^^Sous-domaine relayé vers le serveur de préproduction (ex. "preprod") : DNS et certificat sur CE serveur, puis renvoi en HTTPS vers PREPROD_IP. À remplir sur le serveur de production seulement, avec PREPROD_IP. Défaut : vide.
+V^sous_domaines^PREPROD_IP^str^0^^^IP LAN de l'hôte Proxmox de préproduction (ex. 192.168.1.4). Il redirige déjà le port 443 vers son SWAG, qui doit répondre au nom <PREPROD_SUBDOMAIN>.<domaine>. Défaut : vide.
 V^sous_domaines^NTFY_SUBDOMAIN^str^0^^ntfy^MONITOR : ntfy.<domaine> via SWAG pour les alertes hors du LAN ; un ou plusieurs noms. Vide = LAN/VPN seulement.
 V^sous_domaines^HOMEPAGE_SUBDOMAIN^str^0^^^MONITOR : déconseillé, Homepage n'a pas d'authentification. Un ou plusieurs noms.
 V^sous_domaines^AUTH_SUBDOMAIN^str^0^^auth^AUTH : portail de connexion <nom>.<domaine>. Défaut : auth.
@@ -64,7 +68,8 @@ V^sous_domaines^MAPS_SUBDOMAIN^str^0^^maps^MAPS : <nom>.<domaine> via SWAG. Déf
 V^sous_domaines^MAIL_SUBDOMAIN^str^0^^mail^MAIL : nom du serveur <nom>.<domaine> (MX, certificat, DNS inverse) ; plusieurs noms possibles (le premier sert de MX). Défaut : mail.
 V^sous_domaines^HOMEASSISTANT_SUBDOMAIN^str^0^^^Sous-domaine(s) de Home Assistant. VIDE (défaut) = non exposé sur Internet (accès LAN/VPN : http://<IP>:8123). Rempli (ex. "ha") = https://<nom>.<domaine> via SWAG, DNS et certificat Let's Encrypt ; le script autorise SWAG dans la section http de configuration.yaml (trusted_proxies) et redémarre Home Assistant. Home Assistant a sa propre connexion : active l'authentification à deux facteurs. Défaut : vide.
 V^sous_domaines^KUMA_SUBDOMAIN^str^0^^^Sous-domaine(s) d'Uptime Kuma (actif si ENABLE_MONITOR et MONITOR_KUMA). VIDE (défaut) = non exposé. Rempli = https://<nom>.<domaine> via SWAG (WebSocket compris), DNS et certificat. Kuma a sa propre connexion. Défaut : vide.
-V^sous_domaines^PROXUI_SUBDOMAIN^str^0^^proxui^ProxUI : https://<nom>.<domaine> via SWAG (accès HTTPS à l’interface). Défaut : proxui.
+V^sous_domaines^PROXUI_SUBDOMAIN^str^0^^proxui^Nom HTTPS de ProxUI via SWAG. Le coupe-circuit reste fermé tant que l’accès distant est désactivé. Défaut : proxui.
+V^sous_domaines^PROXUI_REMOTE_ACCESS^bool^0^^false^État initial du coupe-circuit HTTPS SWAG. false (défaut) = requêtes externes refusées ; true = requêtes autorisées. L’administrateur peut ensuite activer/désactiver l’accès à chaud dans le tableau de bord. N’altère pas les règles NAT du routeur. Défaut : false.
 V^sous_domaines^AI_SUBDOMAIN^str^0^^^Sous-domaine(s) d'Open WebUI (IA locale, actif si ENABLE_AI). VIDE (défaut) = non exposé. Rempli = https://<nom>.<domaine> via SWAG, DNS et certificat. Open WebUI a sa propre connexion : désactive l'inscription ouverte avant de l'exposer. Défaut : vide.
 V^docker_apps^ENABLE_NEXTCLOUD^bool^0^^true^Nextcloud. Valeurs : true | false. Défaut : true.
 V^docker_apps^ENABLE_SYNCIN^bool^0^^true^Sync-in. Valeurs : true | false. Défaut : true.
@@ -156,6 +161,7 @@ V^services_optionnels^WEBAPP_DNS_CHECK^bool^0^^true^APPLIS WEB : --webapp-add re
 V^services_optionnels^AUTH_USER^str^0^^^AUTH : premier compte Authelia. Vide = ADMIN_USER.
 V^services_optionnels^AUTH_EMAIL^str^0^^^AUTH : e-mail du premier compte. Vide = LE_EMAIL.
 V^services_optionnels^AUTH_PASSWORD^str^0^^^AUTH : vide = généré, gardé dans le fichier des secrets et affiché. Changer ensuite : ./install.sh --run auth_user_reset.
+V^services_optionnels^AUTH_PROTECT^str^0^^^AUTH : services exposés à placer derrière Authelia, en plus de leur propre connexion : homeassistant, kuma, ai (séparés par des espaces ou des virgules). Exige ENABLE_AUTH et le sous-domaine du service. Attention : les applications mobiles et les appels API (application Home Assistant, API d'Open WebUI, URL « push » de Kuma) ne passent pas Authelia par l'adresse publique. Appliquer : ./install.sh --run repair_swag_subdomains. Défaut : vide (aucun).
 V^services_optionnels^AUTH_POLICY^str^0^^one_factor^AUTH : one_factor (mot de passe) | two_factor (mot de passe + code TOTP ; codes d'inscription : ./install.sh --run auth_notifications). Défaut : one_factor.
 V^services_optionnels^AUTH_SESSION_INACTIVITY^str^0^^1d^AUTH : déconnexion après cette inactivité. Défaut : 1d.
 V^services_optionnels^AUTH_SESSION_EXPIRATION^str^0^^7d^AUTH : durée maximale d'une session. Défaut : 7d.

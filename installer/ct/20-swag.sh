@@ -24,6 +24,14 @@ server {
 CONF
 }
 
+# Noms servis par l'application Node : sous-domaines NODE_SUBDOMAIN, plus le domaine nu si NODE_ROOT_DOMAIN.
+swag_node_server_names() {
+    local names
+    names="$(sd_fqdns NODE_SUBDOMAIN)"
+    [[ "${NODE_ROOT_DOMAIN:-false}" == "true" ]] && names+="${names:+ }${DOMAIN}"
+    printf '%s' "$names"
+}
+
 # Conf nginx SWAG du sous-domaine NODE_SUBDOMAIN -> application Node (CT NODE).
 swag_node_conf() {
     cat <<CONF
@@ -31,7 +39,7 @@ server {
     listen 443 ssl;
     listen [::]:443 ssl;
 
-    server_name $(sd_fqdns NODE_SUBDOMAIN);
+    server_name $(swag_node_server_names);
 
     include /config/nginx/ssl.conf;
 
@@ -151,7 +159,12 @@ CONF
 }
 
 # Conf nginx générique : sous-domaine(s) d'une variable -> http://IP:PORT (WebSocket via proxy.conf de SWAG).
-swag_proxy_conf() {   # $1 = variable de sous-domaine, $2 = IP, $3 = port, $4 = taille max du corps
+swag_proxy_conf() {   # $1 = variable de sous-domaine, $2 = IP, $3 = port, $4 = taille max du corps, $5 = "authelia" (facultatif)
+    local auth_srv="" auth_loc=""
+    if [[ "${5:-}" == "authelia" ]]; then
+        auth_srv=$'\n'"    include /config/nginx/homelab-authelia-server.conf;"
+        auth_loc=$'\n'"        include /config/nginx/homelab-authelia-location.conf;"
+    fi
     cat <<CONF
 server {
     listen 443 ssl;
@@ -161,12 +174,48 @@ server {
 
     include /config/nginx/ssl.conf;
 
-    client_max_body_size ${4:-50M};
+    client_max_body_size ${4:-50M};${auth_srv}
+
+    location / {${auth_loc}
+        include /config/nginx/proxy.conf;
+        include /config/nginx/resolver.conf;
+        proxy_pass http://$2:$3;
+        proxy_buffering off;
+    }
+}
+CONF
+}
+
+# Reverse proxy ProxUI : le vhost reste présent pour permettre le contrôle à chaud.
+# SWAG demande au backend ProxUI si l'accès distant est autorisé à chaque requête.
+swag_proxui_conf() {
+    [[ "${PROXUI_GATEWAY_TOKEN:-}" =~ ^[a-f0-9]{64}$ ]] || { echo "SWAG ProxUI : jeton de passerelle absent ou invalide." >&2; return 1; }
+    cat <<CONF
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+
+    server_name $(sd_fqdns PROXUI_SUBDOMAIN);
+    include /config/nginx/ssl.conf;
+    client_max_body_size 50M;
+
+    auth_request /_proxui_remote_gate;
+    location = /_proxui_remote_gate {
+        internal;
+        auth_request off;
+        proxy_pass http://${PROXUI_IP%%/*}:${PROXUI_PORT}/api/remote-access/gateway-check;
+        proxy_pass_request_body off;
+        proxy_connect_timeout 3s;
+        proxy_read_timeout 3s;
+        proxy_send_timeout 3s;
+        proxy_set_header Content-Length "";
+        proxy_set_header X-ProxUI-Gateway-Token ${PROXUI_GATEWAY_TOKEN};
+    }
 
     location / {
         include /config/nginx/proxy.conf;
         include /config/nginx/resolver.conf;
-        proxy_pass http://$2:$3;
+        proxy_pass http://${PROXUI_IP%%/*}:${PROXUI_PORT};
         proxy_buffering off;
     }
 }
@@ -178,19 +227,30 @@ CONF
 # nom retiré du fichier de réponses cesse d'être servi.
 swag_lan_services_conf_blocks() {
 
-    local out="" spec var file active ip port size
+    local out="" spec var file active ip port size auth conf
 
     for spec in \
         "HOMEASSISTANT_SUBDOMAIN|homeassistant|$([[ "${ENABLE_DOCKER:-false}" == "true" && "${ENABLE_HOMEASSISTANT:-false}" == "true" ]] && echo 1)|${DOCKER_IP%%/*}|${HOMEASSISTANT_HTTP_PORT}|50M" \
         "KUMA_SUBDOMAIN|kuma|$([[ "${ENABLE_MONITOR:-false}" == "true" && "${MONITOR_KUMA:-false}" == "true" ]] && echo 1)|${MONITOR_IP%%/*}|${KUMA_PORT}|10M" \
         "AI_SUBDOMAIN|ai|$([[ "${ENABLE_AI:-false}" == "true" ]] && echo 1)|${AI_IP%%/*}|${AI_WEB_PORT}|100M" \
-        "PROXUI_SUBDOMAIN|proxui|$([[ "${ENABLE_PROXUI:-false}" == "true" ]] && echo 1)|${PROXUI_IP%%/*}|${PROXUI_PORT}|50M"; do
+        "PROXUI_SUBDOMAIN|proxui|$([[ "${ENABLE_PROXUI:-false}" == "true" && "${PROXUI_GATEWAY_TOKEN:-}" =~ ^[a-f0-9]{64}$ ]] && echo 1)|${PROXUI_IP%%/*}|${PROXUI_PORT}|50M"; do
         IFS='|' read -r var file active ip port size <<< "$spec"
         if [[ -n "$active" && -n "${SUBDOMAIN_ALL[$var]:-}" ]]; then
+            if [[ "$file" == "proxui" ]]; then
+                conf="$(swag_proxui_conf)" || return 1
+            else
+                auth=""
+                auth_protects "$file" && auth="authelia"
+                conf="$(swag_proxy_conf "$var" "$ip" "$port" "$size" "$auth")"
+            fi
             out+="cat > /opt/swag/config/nginx/site-confs/${file}.conf <<'CONF_EOF'
-$(swag_proxy_conf "$var" "$ip" "$port" "$size")
+${conf}
 CONF_EOF
 "
+            if [[ "$file" == "proxui" ]]; then
+                out+="chmod 600 /opt/swag/config/nginx/site-confs/proxui.conf
+"
+            fi
         else
             out+="rm -f /opt/swag/config/nginx/site-confs/${file}.conf
 "
@@ -284,8 +344,8 @@ CONF_EOF
 "
     fi
 
-    if [[ "$ENABLE_NODE" == "true" && -n "$NODE_SUBDOMAIN" ]]; then
-        out+="cat > /opt/swag/config/nginx/site-confs/${NODE_SUBDOMAIN}.conf <<'CONF_EOF'
+    if [[ "$ENABLE_NODE" == "true" && -n "$(swag_node_server_names)" ]]; then
+        out+="cat > /opt/swag/config/nginx/site-confs/${NODE_SUBDOMAIN:-node-root}.conf <<'CONF_EOF'
 $(swag_node_conf)
 CONF_EOF
 "
@@ -302,18 +362,123 @@ CONF_EOF
     out+="$(swag_webapps_conf_blocks)"
     out+="$(swag_auth_conf_blocks)"
     out+="$(swag_maps_conf_blocks)"
+    out+=$'\n'"$(swag_preprod_conf_blocks)"
 
     printf '%s' "$out"
+}
+
+# Renvoi HTTPS d'un sous-domaine vers le serveur de préproduction. Le certificat vu par le navigateur est
+# celui de CE serveur ; nginx ne vérifie pas celui de la préproduction (réseau local).
+swag_preprod_conf() {
+    cat <<CONF
+# Renvoi vers la préproduction : généré par l'installateur homelab.
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+
+    server_name $(sd_fqdns PREPROD_SUBDOMAIN);
+
+    include /config/nginx/ssl.conf;
+
+    client_max_body_size 0;
+
+    location / {
+        include /config/nginx/proxy.conf;
+        include /config/nginx/resolver.conf;
+        proxy_ssl_server_name on;
+        proxy_ssl_name \$host;
+        proxy_pass https://${PREPROD_IP}:443;
+    }
+}
+CONF
+}
+
+# Écrit la conf de renvoi, ou la supprime si le renvoi n'est plus demandé (nom de fichier stable).
+# Un ancien preprod.conf posé à la main vers la même IP est retiré (nom servi en double sinon).
+swag_preprod_conf_blocks() {
+    local dir=/opt/swag/config/nginx/site-confs
+    if [[ -n "${PREPROD_IP:-}" && -n "${SUBDOMAIN_ALL[PREPROD_SUBDOMAIN]:-}" ]]; then
+        cat <<BLOCK
+if grep -qF 'proxy_pass https://${PREPROD_IP}:443;' ${dir}/preprod.conf 2> /dev/null; then rm -f ${dir}/preprod.conf; fi
+cat > ${dir}/homelab-preprod.conf <<'CONF_EOF'
+$(swag_preprod_conf)
+CONF_EOF
+BLOCK
+    else
+        echo "rm -f ${dir}/homelab-preprod.conf"
+    fi
 }
 
 # Vérifie que Let's Encrypt a bien émis le certificat. Si l'émission échoue,
 # SWAG démarre quand même avec un certificat AUTO-SIGNÉ (Firefox affiche
 # MOZILLA_PKIX_ERROR_SELF_SIGNED_CERT) : sans cette vérification l'échec
 # reste silencieux. N'interrompt jamais l'installation (simple avertissement).
+# Script (exécuté dans le CT SWAG, AVANT tout démarrage du conteneur) qui prépare le certificat.
+# preprod : certificat auto-signé placé là où SWAG attend celui de Let's Encrypt ; SWAG le trouve et
+# n'appelle pas certbot. L'image supprime le certificat si ses paramètres ont changé depuis le dernier
+# démarrage : .donoteditthisfile.conf est donc écrit d'après le docker-compose.yml.
+# prod : retire un certificat auto-signé resté d'un passage en preprod (sinon certbot ne serait jamais appelé).
+swag_cert_prepare_script() {
+
+    printf 'SERVER_ROLE=%q\n' "${SERVER_ROLE:-prod}"
+    cat <<'CERT_EOF'
+SWAG_DIR="${SWAG_DIR:-/opt/swag}"
+env_of() { sed -nE "s/^[[:space:]]*- $1=(.*)\$/\1/p" "$SWAG_DIR/docker-compose.yml" | head -n 1 | tr -d '"' | tr '[:upper:]' '[:lower:]'; }
+URL="$(env_of URL)"
+[[ -n "$URL" ]] || { echo "ERREUR: URL absente du docker-compose.yml de SWAG." >&2; exit 1; }
+CFG="$SWAG_DIR/config"
+LE="$CFG/etc/letsencrypt"
+LIVE="$LE/live/$URL"
+ours() { [[ -f "$LIVE/fullchain.pem" ]] && openssl x509 -in "$LIVE/fullchain.pem" -noout -subject | grep -q 'homelab-preprod'; }
+
+if [[ "$SERVER_ROLE" != "preprod" ]]; then
+    if ours; then rm -rf "$LIVE"; echo "SWAG : ancien certificat auto-signé de préproduction retiré."; fi
+    exit 0
+fi
+
+SUBS="$(env_of SUBDOMAINS)"
+EXTRA="$(env_of EXTRA_DOMAINS)"
+mkdir -p "$LIVE"
+
+# Un vrai certificat déjà présent est conservé (jamais écrasé).
+if [[ ! -f "$LIVE/fullchain.pem" ]] || ours; then
+    san="DNS:$URL"
+    for h in ${SUBS//,/ }; do san+=",DNS:$h.$URL"; done
+    for h in ${EXTRA//,/ }; do san+=",DNS:$h"; done
+    if ! ours || [[ "$(cat "$LIVE/.san" 2>/dev/null)" != "$san" ]]; then
+        openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj "/O=homelab-preprod/CN=preprod" \
+            -addext "subjectAltName=$san" -keyout "$LIVE/privkey.pem" -out "$LIVE/fullchain.pem" 2>/dev/null \
+            || { echo "ERREUR: certificat auto-signé impossible à créer." >&2; exit 1; }
+        chmod 600 "$LIVE/privkey.pem"
+        printf '%s' "$san" > "$LIVE/.san"
+        echo "SWAG : certificat auto-signé de préproduction créé."
+    fi
+fi
+
+echo "ORIGURL=\"$URL\" ORIGSUBDOMAINS=\"$SUBS\" ORIGONLY_SUBDOMAINS=\"false\" ORIGEXTRA_DOMAINS=\"$EXTRA\" ORIGVALIDATION=\"http\" ORIGDNSPLUGIN=\"\" ORIGPROPAGATION=\"\" ORIGSTAGING=\"false\" ORIGCERTPROVIDER=\"\" ORIGEMAIL=\"$(env_of EMAIL)\" ORIGCERT_PROFILE=\"\"" > "$CFG/.donoteditthisfile.conf"
+CERT_EOF
+}
+
+# Prépare le certificat dans un SWAG existant (CT démarré).
+swag_cert_prepare() {
+
+    local script
+    script="$(mktemp)"
+    { echo '#!/usr/bin/env bash'; echo 'set -Eeuo pipefail'; swag_cert_prepare_script; } > "$script"
+    pct_push_script "$SWAG_ID" "$script" /root/swag-cert.sh
+    rm -f "$script"
+    pct exec "$SWAG_ID" -- bash /root/swag-cert.sh || die "Préparation du certificat SWAG échouée."
+}
+
 # Utilisable seule : ./install.sh --run verify_swag_certificate
 verify_swag_certificate() {
 
     local attempt
+
+    if is_preprod; then
+        info "SWAG : préproduction, certificat auto-signé (pas de Let's Encrypt)."
+        return 0
+    fi
 
     info "SWAG : attente de l'émission du certificat Let's Encrypt (jusqu'à 3 min)..."
 
@@ -350,6 +515,8 @@ verify_swag_certificate() {
 
 create_swag_ct() {
 
+    check_auth_protect
+
     if pct status "$SWAG_ID" >/dev/null 2>&1; then
 
         warn "CT ${SWAG_ID} existe déjà. Création SWAG ignorée."
@@ -384,10 +551,11 @@ create_swag_ct() {
     SCRIPT="$(mktemp)"
 
     # Sous-domaines du certificat et confs nginx : voir core/35-subdomains.sh
-    local SWAG_SUBDOMAINS SWAG_CONF_BLOCKS SWAG_EXTRA_DOMAINS
+    local SWAG_SUBDOMAINS SWAG_CONF_BLOCKS SWAG_EXTRA_DOMAINS SWAG_CERT_SCRIPT
     SWAG_SUBDOMAINS="$(subdomain_hosts_csv)"
     SWAG_EXTRA_DOMAINS="$(webapps_extra_domains_csv)"
     SWAG_CONF_BLOCKS="$(swag_conf_blocks)"
+    SWAG_CERT_SCRIPT="$(swag_cert_prepare_script)"
 
     cat > "$SCRIPT" <<EOF
 #!/usr/bin/env bash
@@ -458,6 +626,14 @@ COMPOSE_EOF
 cd /opt/swag
 
 docker compose pull
+
+cat > /root/swag-cert.sh <<'SWAGCERT_EOF'
+#!/usr/bin/env bash
+set -Eeuo pipefail
+${SWAG_CERT_SCRIPT}
+SWAGCERT_EOF
+bash /root/swag-cert.sh
+
 docker compose up -d
 
 for attempt in \$(seq 1 30); do

@@ -120,7 +120,7 @@ La définition détaillée, les critères de sortie et l'ordre de livraison sont
 L'audit comparatif des projets ArgoBox, PegaProx, Proxmox Datacenter Manager, Runtipi, umbrelOS, Cosmos et Portainer est consigné dans [`docs/COMPETITIVE_AUDIT.md`](COMPETITIVE_AUDIT.md).
 
 La V0.7 reprend les meilleures idées de ces projets sans dupliquer leurs périmètres :
-- [ ] **V0.7-A — Catalogue HIS :** recherche, catégories, fiches détaillées, compatibilité, dépendances, paramètres typés et permissions/impacts visibles avant approbation.
+- [x] **V0.7-A — Catalogue HIS :** recherche, catégories, fiches détaillées, compatibilité, dépendances, paramètres typés et permissions/impacts visibles avant approbation.
   - [x] A1 — Recherche, filtres par catégorie/runtime et fiches enrichies (prérequis, ressources, exposition, accès et sauvegarde).
   - [x] A2 — Graphe de dépendances, simulation déterministe et aperçu des risques/impacts avant approbation.
   - [x] A3 — Profil déclaratif des clés de configuration d'accès, sans prétendre exposer les valeurs ou routes réellement actives.
@@ -165,7 +165,7 @@ La V0.7 reprend les meilleures idées de ces projets sans dupliquer leurs périm
   - [x] D3a — Expose les noms DNS SAN des certificats SWAG et leur expiration, avec listes bornées ; aucune correspondance n'est déclarée certaine sans association explicite.
   - [x] D3b — Signale la couverture SAN d'une route uniquement si le fichier de site inclut la configuration TLS SWAG et qu'un seul certificat allowlisté est identifié ; sinon état inconnu.
   - [ ] D4 — Mutations réseau séparées, prévisualisées et soumises à approbation explicite.
-- [ ] **V0.7-E — Assistant opérateur :** diagnostic read-only et propositions de plans, approbation humaine obligatoire via le workflow existant.
+- [x] **V0.7-E — Assistant opérateur :** diagnostic read-only et propositions de plans, approbation humaine obligatoire via le workflow existant.
   - [x] E1 — Agrégation locale des dernières sondes, certificats, routes et archives avec recommandations non mutatrices ; supervision continue et plans d'action restent à construire.
   - [x] E2 — Génération locale de propositions de vérification bornées, classées par priorité et rattachées aux constats ; elles restent sans exécution et exigent une validation humaine.
   - [x] E3 — Détecte les observations périmées avec un seuil renforcé pour SWAG ; une donnée ancienne déclenche une nouvelle vérification et ne vaut jamais état actuel.
@@ -177,7 +177,7 @@ La V0.7 reprend les meilleures idées de ces projets sans dupliquer leurs périm
 
 - [x] Prévisualisations non exécutables DNS/TLS/route, preuves manquantes et garde-fous explicites.
 - [x] Décisions administrateur owner-scoped sur les prévisualisations (besoin de preuves / accepté pour planification / rejeté), avec audit et sans exécution.
-- [ ] Plans de correction déterministes soumis à approbation humaine.
+- [x] Plans de correction déterministes soumis à approbation humaine. _(Brouillons digestés et décision administrateur, sans exécution.)_
 
 - [x] Brouillons de plans de correction DNS/TLS/routes, typés, digestés, idempotents, expirables et strictement non exécutables.
 
@@ -198,11 +198,11 @@ La V0.8 transforme les inventaires et diagnostics déjà disponibles en un socle
 Le plan détaillé et les critères de sortie sont décrits dans [`docs/ROADMAP_V08.md`](ROADMAP_V08.md).
 
 **Axes V0.8 :**
-- [ ] **V0.8-A — Centre d'attention opérateur :** regrouper les alertes actionnables, leur sévérité, leur fraîcheur, leur provenance et leur acquittement ; dédupliquer les événements et conserver un historique auditable.
-- [ ] **V0.8-B — Sauvegardes vérifiables :** distinguer visibilité, intégrité, cohérence applicative et restaurabilité ; produire des preuves explicites et une prévisualisation de restauration sans lancer de restauration.
-- [ ] **V0.8-C — Versions et maintenance :** collecter des versions disponibles depuis des sources explicitement autorisées, comparer avec les versions installées, exposer les écarts et préparer des plans d'update digestés sans exécution automatique.
-- [ ] **V0.8-D — Durcissement de l'agent et du cycle de vie :** compléter les gates de préproduction, la révocation, la concurrence et la réconciliation ; conserver l'exécution distante fermée tant que les validations ne sont pas signées.
-- [ ] **V0.8-E — Exploitabilité et reprise :** améliorer l'export des preuves, les diagnostics de dépendances, les contrôles de santé applicatifs et les procédures de reprise documentées.
+- [x] **V0.8-A — Centre d'attention opérateur :** regrouper les alertes actionnables, leur sévérité, leur fraîcheur, leur provenance et leur acquittement ; dédupliquer les événements et conserver un historique auditable.
+- [x] **V0.8-B — Sauvegardes vérifiables :** distinguer visibilité, intégrité, cohérence applicative et restaurabilité ; produire des preuves explicites et une prévisualisation de restauration sans lancer de restauration. _(Preuves et prévisualisation ; la sonde PBS reste à essayer sur un serveur réel.)_
+- [x] **V0.8-C — Versions et maintenance :** collecter des versions disponibles depuis des sources explicitement autorisées, comparer avec les versions installées, exposer les écarts et préparer des plans d'update digestés sans exécution automatique. _(Versions installées déclarées à la main par un administrateur, marquées comme telles ; pas de découverte automatique.)_
+- [x] **V0.8-D — Durcissement de l'agent et du cycle de vie :** compléter les gates de préproduction, la révocation, la concurrence et la réconciliation ; conserver l'exécution distante fermée tant que les validations ne sont pas signées. _(Gates logicielles ; la préproduction jetable reste à faire.)_
+- [x] **V0.8-E — Exploitabilité et reprise :** améliorer l'export des preuves, les diagnostics de dépendances, les contrôles de santé applicatifs et les procédures de reprise documentées. _(Diagnostic et dossier disponibles par API.)_
 
 ## V0.9 — Catalogue et déploiement déclaratif
 

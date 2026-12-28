@@ -39,7 +39,11 @@ API="https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}"
 
 # Appel d'API : le jeton passe par stdin (-K -), jamais dans la liste des processus.
 tg() { local method="$1"; shift; printf 'url = "%s/%s"\n' "$API" "$method" | curl -sS --max-time "${TG_TIMEOUT:-20}" -K - "$@"; }
-send() { tg sendMessage --data-urlencode "chat_id=$1" --data-urlencode "text=$2" -o /dev/null || true; }
+send() {
+    local text="$2"
+    [[ "${SERVER_ROLE:-prod}" != "preprod" ]] || text="[PREPROD] ${text}"
+    tg sendMessage --data-urlencode "chat_id=$1" --data-urlencode "text=${text}" -o /dev/null || true
+}
 # Efface le message contenant un code (sans effet si Telegram refuse : le code est de toute façon à usage unique)
 wipe() { tg deleteMessage -d "chat_id=$1" -d "message_id=$2" -o /dev/null 2>&1 || true; }
 

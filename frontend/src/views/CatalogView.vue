@@ -1,14 +1,11 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { api, apiError } from '../services/api'
 import { addApplicationCatalogFavorite, listApplicationCatalogEntries, listApplicationCatalogFavorites, removeApplicationCatalogFavorite, type ApplicationCatalogEntry, type ApplicationCatalogTrust } from '../services/applicationCatalog'
 import { useI18n } from '../i18n'
-import LocaleSwitcher from '../components/LocaleSwitcher.vue'
 
 const { t } = useI18n()
-const router = useRouter()
 const auth = useAuthStore()
 const entries = ref<ApplicationCatalogEntry[]>([])
 const templates = ref<Array<{ templateId: string; appId: string; appVersion: string; specDigest: string; trustState: 'unverified' | 'trusted' | 'rejected' }>>([])
@@ -80,9 +77,6 @@ function reset() {
 function memoryLabel(value: number) {
   return value >= 1024 ? (value / 1024).toFixed(value % 1024 ? 1 : 0) + ' Gio' : value + ' Mio'
 }
-async function logout() {
-  try { await auth.logout() } finally { await router.replace('/login') }
-}
 onMounted(load)
 </script>
 
@@ -94,13 +88,7 @@ onMounted(load)
         <h1>{{ t('Catalogue applicatif') }}</h1>
         <p class="muted">{{ t('Découvre les applications, leurs besoins et leur provenance avant toute planification.') }}</p>
       </div>
-      <div class="topbar-actions">
-        <LocaleSwitcher />
-        <button class="text-button" type="button" @click="router.push('/')">{{ t('Tableau de bord') }}</button>
-        <button class="text-button" type="button" @click="router.push('/catalog/deployments')">{{ t('Déploiements') }}</button>
-        <button class="text-button" type="button" @click="router.push('/his')">{{ t('Services HIS') }}</button>
-        <button class="text-button" type="button" @click="logout">{{ t('Déconnexion') }}</button>
-      </div>
+      
     </header>
 
     <p v-if="error" class="notice error-notice" role="alert">{{ error }}</p>

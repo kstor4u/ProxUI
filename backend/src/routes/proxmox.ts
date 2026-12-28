@@ -1,4 +1,5 @@
 import { Router } from 'express'
+import { buildProxmoxTaskSignals, feedHisAttention } from '../services/his/attention-feed.js'
 import { isValidObjectId } from 'mongoose'
 import { z } from 'zod'
 import { env } from '../config/env.js'
@@ -414,6 +415,11 @@ proxmoxRouter.get('/servers/:id/tasks/:taskId/status', asyncHandler(async (req, 
     task.lastCheckedAt = new Date()
     if (status.status === 'stopped' && !task.finishedAt) task.finishedAt = new Date()
     await task.save()
+    feedHisAttention(req.session.userId, buildProxmoxTaskSignals({
+      taskId: task.taskId, serverId: String(task.serverId), guestType: task.guestType as 'qemu' | 'lxc', vmid: Number(task.vmid),
+      action: String(task.action), status: String(task.status), exitStatus: task.exitStatus,
+      observedAt: new Date(task.finishedAt ?? Date.now()).toISOString(),
+    }))
     res.setHeader('Cache-Control', 'no-store')
     res.json({ task: { taskId: task.taskId, node: task.node, guestType: task.guestType, vmid: task.vmid, action: task.action, ...status, startedAt: task.startedAt, finishedAt: task.finishedAt } })
   } catch (error) {

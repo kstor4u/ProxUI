@@ -1,4 +1,4 @@
-# Variables du fichier de réponses (installateur v2.65.2)
+# Variables du fichier de réponses (installateur v2.69.0)
 
 Fichier généré par `./install.sh --init-answers` / `--update-answers` : ne pas l'éditer, il est régénéré.
 Une variable en particulier : `./install.sh --describe NOM` (ou le début d'un nom, ex. `NEXTCLOUD_`).
@@ -82,6 +82,7 @@ Dans le CT : `/opt/webapp/app` (`server.js` + `package.json`, écoute sur `PORT`
 
 - **DOMAIN** (texte, à renseigner) : Ton nom de domaine, servi par SWAG (enregistrements DNS A vers ton IP publique). Peut être un sous-domaine (ex. machin.ipassed.fr : cloud.machin.ipassed.fr, mail.machin.ipassed.fr...) ; voir DNS_ZONE_*. À CHANGER : tous les sous-domaines en dépendent. Défaut du script : ipassed.fr.
 - **LE_EMAIL** (texte, à renseigner) : E-mail de contact Let's Encrypt (alertes d'expiration). Défaut : vide.
+- **SERVER_ROLE** (texte, à renseigner) : Rôle du serveur : "prod" ou "preprod". En preprod : certificat auto-signé au lieu de Let's Encrypt (le relais de production l'accepte), pas de copie hors site, pas de zone DNS, messages Telegram préfixés [PREPROD] ; laisser PREPROD_SUBDOMAIN et PREPROD_IP vides et utiliser un bot Telegram dédié. Défaut : prod.
 - **ROOT_PASSWORD** (texte, à renseigner) : Mot de passe root des VM/CT. Vide = demandé au lancement.
 - **SAMBA_PASSWORD** (texte, à renseigner) : Mot de passe de l'utilisateur Samba « fileshare ». Vide = demandé.
 - **DATA_DISK** (texte, à renseigner) : Disque ou grappe RAID (/dev/mdX, formatée en entier) à formater pour les données. Formaté QUE s'il ne porte pas déjà le label DATA. En interactif (sans fichier de réponses), l'installateur LISTE les disques et grappes détectés (disque système exclu, contenu affiché) et tu choisis ; ce fichier sert en mode automatique. Défaut : /dev/sdb.
@@ -103,6 +104,7 @@ Dans le CT : `/opt/webapp/app` (`server.js` + `package.json`, écoute sur `PORT`
 - **ENABLE_MAIL** (texte, à renseigner) : CT 108 : serveur mail autonome (voir §6). Mêmes états. Défaut : skip.
 - **ENABLE_DNS** (texte, à renseigner) : CT 109 : AdGuard Home, DNS filtrant (voir §6). Mêmes états. Défaut : skip.
 - **ENABLE_MONITOR** (texte, à renseigner) : CT 110 : Uptime Kuma + ntfy + Homepage (voir §6). Mêmes états. Défaut : skip.
+- **ENABLE_PROXUI** (texte, à renseigner) : CT 114 : ProxUI (interface centrale de gestion). Mêmes états que les autres services ; installation Docker Compose isolée. Défaut : `skip`.
 - **ENABLE_AI** (texte, à renseigner) : CT 111 : IA locale (Ollama + Open WebUI + OCR des PDF, sur le GPU NVIDIA de l'hôte). Mêmes états. Activation intelligente : RAM vérifiée, XMRig et machine-learning d'Immich bridés, modèles choisis selon la VRAM. Demande une carte NVIDIA (sinon CPU, très lent) et ≥ 8 Go de RAM libres. Défaut : skip.
 - **ENABLE_AUTH** (texte, à renseigner) : CT 112 : Authelia, connexion unique (SSO) devant SWAG ; protège les cartes. Mêmes états. Défaut : skip.
 - **ENABLE_MAPS** (texte, à renseigner) : VM 113 : Headway, cartes OpenStreetMap (recherche, itinéraires) sur https://maps.<domaine>. Construction de plusieurs heures. Mêmes états. Défaut : skip.
@@ -117,6 +119,9 @@ Dans le CT : `/opt/webapp/app` (`server.js` + `package.json`, écoute sur `PORT`
 - **COLLABORA_SUBDOMAIN** (texte) : Sous-domaine(s) de Collabora : https://<nom>.<domaine>. Un ou plusieurs noms séparés par des espaces. Défaut : office.
 - **ONLYOFFICE_SUBDOMAIN** (texte) : Sous-domaine(s) d'OnlyOffice (un ou plusieurs noms). Défaut : onlyoffice.
 - **NODE_SUBDOMAIN** (texte) : NODE : <nom>.<domaine> via SWAG (HTTPS) ; un ou plusieurs noms. Vide = pas de proxy SWAG. Défaut : web.
+- **NODE_ROOT_DOMAIN** (true/false) : NODE : true = l'application répond aussi sur le domaine sans sous-domaine (https://<domaine>), en plus de NODE_SUBDOMAIN. Le domaine doit avoir un enregistrement A. Défaut : false.
+- **PREPROD_SUBDOMAIN** (texte) : Sous-domaine relayé vers le serveur de préproduction (ex. "preprod") : DNS et certificat sur CE serveur, puis renvoi en HTTPS vers PREPROD_IP. À remplir sur le serveur de production seulement, avec PREPROD_IP. Défaut : vide.
+- **PREPROD_IP** (texte) : IP LAN de l'hôte Proxmox de préproduction (ex. 192.168.1.4). Il redirige déjà le port 443 vers son SWAG, qui doit répondre au nom <PREPROD_SUBDOMAIN>.<domaine>. Défaut : vide.
 - **NTFY_SUBDOMAIN** (texte) : MONITOR : ntfy.<domaine> via SWAG pour les alertes hors du LAN ; un ou plusieurs noms. Vide = LAN/VPN seulement. Défaut : `ntfy`.
 - **HOMEPAGE_SUBDOMAIN** (texte) : MONITOR : déconseillé, Homepage n'a pas d'authentification. Un ou plusieurs noms.
 - **AUTH_SUBDOMAIN** (texte) : AUTH : portail de connexion <nom>.<domaine>. Défaut : auth.
@@ -124,6 +129,8 @@ Dans le CT : `/opt/webapp/app` (`server.js` + `package.json`, écoute sur `PORT`
 - **MAIL_SUBDOMAIN** (texte) : MAIL : nom du serveur <nom>.<domaine> (MX, certificat, DNS inverse) ; plusieurs noms possibles (le premier sert de MX). Défaut : mail.
 - **HOMEASSISTANT_SUBDOMAIN** (texte) : Sous-domaine(s) de Home Assistant. VIDE (défaut) = non exposé sur Internet (accès LAN/VPN : http://<IP>:8123). Rempli (ex. "ha") = https://<nom>.<domaine> via SWAG, DNS et certificat Let's Encrypt ; le script autorise SWAG dans la section http de configuration.yaml (trusted_proxies) et redémarre Home Assistant. Home Assistant a sa propre connexion : active l'authentification à deux facteurs. Défaut : vide.
 - **KUMA_SUBDOMAIN** (texte) : Sous-domaine(s) d'Uptime Kuma (actif si ENABLE_MONITOR et MONITOR_KUMA). VIDE (défaut) = non exposé. Rempli = https://<nom>.<domaine> via SWAG (WebSocket compris), DNS et certificat. Kuma a sa propre connexion. Défaut : vide.
+- **PROXUI_SUBDOMAIN** (texte) : Nom de l’interface ProxUI, utilisé par SWAG uniquement si PROXUI_REMOTE_ACCESS=true. Sinon l’interface reste accessible sur l’IP privée du CT et son port. Défaut : proxui.
+- **PROXUI_REMOTE_ACCESS** (booléen) : Autoriser l’accès HTTPS extérieur à ProxUI via SWAG. false (défaut) = SWAG conserve le vhost ProxUI mais refuse toutes les requêtes externes ; l’accès local sur l’IP privée reste disponible. true = autorise le vhost HTTPS PROXUI_SUBDOMAIN.<domaine>. Un interrupteur administrateur dans le tableau de bord permet ensuite de couper/rétablir l’accès à chaud ; le contrôle est appliqué par auth_request SWAG et journalisé. Le certificat inclut ce nom dès que ProxUI est installé. Ne modifie pas les règles NAT du routeur. Défaut : false.
 - **AI_SUBDOMAIN** (texte) : Sous-domaine(s) d'Open WebUI (IA locale, actif si ENABLE_AI). VIDE (défaut) = non exposé. Rempli = https://<nom>.<domaine> via SWAG, DNS et certificat. Open WebUI a sa propre connexion : désactive l'inscription ouverte avant de l'exposer. Défaut : vide.
 
 ## docker_apps : APPLICATIONS DE LA VM DOCKER
@@ -233,6 +240,7 @@ Dans le CT : `/opt/webapp/app` (`server.js` + `package.json`, écoute sur `PORT`
 - **AUTH_USER** (texte) : AUTH : premier compte Authelia. Vide = ADMIN_USER.
 - **AUTH_EMAIL** (texte) : AUTH : e-mail du premier compte. Vide = LE_EMAIL.
 - **AUTH_PASSWORD** (texte) : AUTH : vide = généré, gardé dans le fichier des secrets et affiché. Changer ensuite : ./install.sh --run auth_user_reset.
+- **AUTH_PROTECT** (texte) : AUTH : services exposés à placer derrière Authelia, en plus de leur propre connexion : homeassistant, kuma, ai (séparés par des espaces ou des virgules). Exige ENABLE_AUTH et le sous-domaine du service. Attention : les applications mobiles et les appels API (application Home Assistant, API d'Open WebUI, URL « push » de Kuma) ne passent pas Authelia par l'adresse publique. Appliquer : ./install.sh --run repair_swag_subdomains. Défaut : vide (aucun).
 - **AUTH_POLICY** (texte) : AUTH : one_factor (mot de passe) | two_factor (mot de passe + code TOTP ; codes d'inscription : ./install.sh --run auth_notifications). Défaut : one_factor.
 - **AUTH_SESSION_INACTIVITY** (texte) : AUTH : déconnexion après cette inactivité. Défaut : 1d.
 - **AUTH_SESSION_EXPIRATION** (texte) : AUTH : durée maximale d'une session. Défaut : 7d.

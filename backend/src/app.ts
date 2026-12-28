@@ -17,7 +17,11 @@ app.use(helmet())
 // Apply no-store before CORS, body parsing, session and CSRF middleware. This
 // also covers preflight responses and parser errors on malformed API requests.
 app.use('/api', noStore)
-app.use(cors({ origin: env.FRONTEND_ORIGIN, credentials: true }))
+const allowedFrontendOrigins = new Set([env.FRONTEND_ORIGIN, ...(env.FRONTEND_ORIGINS ?? [])])
+app.use(cors({
+  origin: (origin, callback) => callback(null, !origin || allowedFrontendOrigins.has(origin)),
+  credentials: true,
+}))
 app.use(express.json({ limit: '1mb' }))
 
 // Keep MongoDB's TTL cleanup aligned with the rolling browser-cookie lifetime.
@@ -46,7 +50,7 @@ export const sessionMiddleware = session({
 app.use(sessionMiddleware)
 
 // Cookie-authenticated mutations require strict Origin + custom-header CSRF signals.
-app.use(csrfProtection(env.FRONTEND_ORIGIN))
+app.use(csrfProtection([...allowedFrontendOrigins]))
 
 app.use('/api', apiRouter)
 app.use(errorHandler)

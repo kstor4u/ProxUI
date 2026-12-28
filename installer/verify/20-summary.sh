@@ -279,6 +279,9 @@ show_summary() {
         echo "  CTID      : ${NODE_ID}"
         echo "  IP        : ${NODE_IP}"
         echo "  Application: http://${NODE_IP%%/*}:${NODE_HTTP_PORT}  (LAN : http://${LAN_IP}:${NODE_HTTP_PORT})"
+        if [[ "${NODE_ROOT_DOMAIN:-false}" == "true" && "$ENABLE_SWAG" == "true" ]]; then
+            echo "  Via SWAG  : https://${DOMAIN}  (domaine nu)"
+        fi
         if [[ -n "$NODE_SUBDOMAIN" && "$ENABLE_SWAG" == "true" ]]; then
             echo "  Via SWAG  : https://${NODE_SUBDOMAIN}.${DOMAIN}  (enregistrement DNS A requis)"
         fi

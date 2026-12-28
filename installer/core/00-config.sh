@@ -54,7 +54,7 @@ export DEBIAN_FRONTEND=noninteractive
 export LC_ALL=C.UTF-8 LANG=C.UTF-8
 unset LANGUAGE LC_CTYPE LC_MESSAGES LC_COLLATE LC_TIME LC_NUMERIC LC_MONETARY 2>/dev/null || true
 
-SCRIPT_VERSION="2.66.0"
+SCRIPT_VERSION="2.69.0"
 
 # ---------------------------------------------------------------------------
 # Modules
@@ -443,6 +443,10 @@ MONGO_ADMIN_USER="admin"
 MONGO_ADMIN_PASSWORD=""     # vide = généré et affiché dans le résumé final
 MONGO_DB="app"              # base utilisée par l'application d'exemple
 NODE_SUBDOMAIN="web"       # <sous-domaine>.${DOMAIN} -> application via SWAG (HTTPS) ; vide = pas de proxy SWAG
+NODE_ROOT_DOMAIN=false      # true = l'application répond aussi sur ${DOMAIN} (sans sous-domaine)
+SERVER_ROLE="prod"          # prod | preprod (voir core/36-server-role.sh)
+PREPROD_SUBDOMAIN=""        # nom relayé par SWAG vers le serveur de préproduction (ex. "preprod")
+PREPROD_IP=""               # IP LAN du serveur de préproduction (hôte Proxmox, qui redirige 443 vers son SWAG)
 NODE_MONGO_EXPOSE=false     # true = MongoDB joignable sur le réseau privé (10.10.10.107:27017)
 
 # ---------------------------------------------------------------------------
@@ -460,6 +464,7 @@ AUTH_IMAGE="authelia/authelia:4.39"
 AUTH_SUBDOMAIN="auth"       # portail de connexion : <nom>.${DOMAIN}
 AUTH_USER=""                # premier compte ; vide = ADMIN_USER
 AUTH_EMAIL=""               # vide = LE_EMAIL
+AUTH_PROTECT=""             # services exposés à mettre derrière Authelia : homeassistant kuma ai (vide = aucun)
 AUTH_PASSWORD=""            # vide = généré (fichier des secrets, résumé)
 AUTH_POLICY="one_factor"    # one_factor (mot de passe) | two_factor (+ code TOTP)
 AUTH_SESSION_INACTIVITY="1d"
@@ -592,6 +597,7 @@ PROXUI_MEMORY="4096"
 PROXUI_DISK="24G"
 PROXUI_PORT="8080"
 PROXUI_SUBDOMAIN="proxui"
+PROXUI_REMOTE_ACCESS=false  # état initial du coupe-circuit SWAG ; l’administrateur peut ensuite l’actionner dans ProxUI.
 PROXUI_REPO="https://github.com/kstor4u/ProxUI.git"
 
 MONITOR_ID="110"

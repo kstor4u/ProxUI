@@ -101,6 +101,10 @@ dns_zone_generate() {
     local old new added removed
 
     [[ "${ENABLE_DNS_ZONE:-true}" == "true" ]] || return 0
+    if is_preprod; then
+        info "Zone DNS : préproduction, aucune zone générée (la zone publiée est celle de la production)."
+        return 0
+    fi
     [[ -n "${DOMAIN:-}" ]] || return 0
 
     info "Zone DNS : génération (IP publique, DKIM)..."

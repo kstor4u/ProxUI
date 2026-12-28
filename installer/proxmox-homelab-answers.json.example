@@ -1,11 +1,12 @@
 {
-  "_version": "2.65.2",
+  "_version": "2.69.0",
   "_note": "null = valeur par défaut du script. Documentation des variables : proxmox-homelab-variables.md ou ./install.sh --describe [VARIABLE]. Peut contenir des mots de passe : droits 600, jamais dans git.",
   "sites": {},
   "webapps": {},
   "obligatoire": {
     "DOMAIN": "exemple.fr",
     "LE_EMAIL": "toi@exemple.fr",
+    "SERVER_ROLE": "prod",
     "ROOT_PASSWORD": "",
     "SAMBA_PASSWORD": "",
     "DATA_DISK": "/dev/sdb",
@@ -26,6 +27,7 @@
     "ENABLE_MAIL": "skip",
     "ENABLE_DNS": "skip",
     "ENABLE_MONITOR": "skip",
+    "ENABLE_PROXUI": "skip",
     "ENABLE_AI": "skip",
     "ENABLE_AUTH": "skip",
     "ENABLE_MAPS": "skip"
@@ -39,6 +41,9 @@
     "COLLABORA_SUBDOMAIN": null,
     "ONLYOFFICE_SUBDOMAIN": null,
     "NODE_SUBDOMAIN": null,
+    "NODE_ROOT_DOMAIN": null,
+    "PREPROD_SUBDOMAIN": null,
+    "PREPROD_IP": null,
     "NTFY_SUBDOMAIN": null,
     "HOMEPAGE_SUBDOMAIN": null,
     "AUTH_SUBDOMAIN": null,
@@ -46,6 +51,8 @@
     "MAIL_SUBDOMAIN": null,
     "HOMEASSISTANT_SUBDOMAIN": null,
     "KUMA_SUBDOMAIN": null,
+    "PROXUI_SUBDOMAIN": null,
+    "PROXUI_REMOTE_ACCESS": null,
     "AI_SUBDOMAIN": null
   },
   "docker_apps": {
@@ -149,6 +156,7 @@
     "AUTH_USER": null,
     "AUTH_EMAIL": null,
     "AUTH_PASSWORD": null,
+    "AUTH_PROTECT": null,
     "AUTH_POLICY": null,
     "AUTH_SESSION_INACTIVITY": null,
     "AUTH_SESSION_EXPIRATION": null,

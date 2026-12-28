@@ -540,6 +540,11 @@ repair_nextcloud_data_mount() {
 # Validation "http" = Let's Encrypt doit joindre le port 80 depuis Internet.
 check_letsencrypt() {
 
+    if is_preprod; then
+        info "SWAG : préproduction, certificat auto-signé : aucun contrôle Let's Encrypt."
+        return 0
+    fi
+
     local pub_ip name v4 v6 code
     local -a names=("${DOMAIN}") web_names=()
     local h
@@ -624,6 +629,7 @@ repair_swag_add_media() {
     info "SWAG : media.conf écrit."
 
     info "SWAG : redémarrage et émission du certificat (jusqu'à ~2 min)..."
+    swag_cert_prepare
     pct exec "$SWAG_ID" -- bash -c "cd /opt/swag && docker compose up -d --force-recreate" | tail -n 5
 
     sleep 60
@@ -649,6 +655,13 @@ repair_swag_subdomains() {
     local csv compose new_compose tmp script fq i=10
 
     pct status "$SWAG_ID" >/dev/null 2>&1 || die "CT SWAG ${SWAG_ID} introuvable."
+    check_auth_protect
+
+    # Le jeton de passerelle est créé dans le CT ProxUI et reste hors du fichier de réponses.
+    PROXUI_GATEWAY_TOKEN=""
+    if [[ "${ENABLE_PROXUI:-false}" == "true" ]] && pct status "$PROXUI_ID" >/dev/null 2>&1; then
+        PROXUI_GATEWAY_TOKEN="$(pct exec "$PROXUI_ID" -- bash -lc "sed -n 's/^PROXUI_GATEWAY_TOKEN=//p' /opt/proxui/source/backend/.env" 2>/dev/null | tr -d '\r\n')"
+    fi
 
     csv="$(subdomain_hosts_csv)"
     info "SWAG : sous-domaines du certificat : ${csv}"
@@ -686,6 +699,8 @@ repair_swag_subdomains() {
         info "SWAG : SUBDOMAINS / EXTRA_DOMAINS déjà à jour."
     fi
 
+    swag_cert_prepare
+
     script="$(mktemp)"
     {
         echo '#!/usr/bin/env bash'
@@ -710,6 +725,9 @@ repair_swag_subdomains() {
 
     homeassistant_proxy_trust || true
 
+    # Services protégés : Authelia doit aussi connaître leurs noms (sinon accès refusé).
+    if [[ -n "${AUTH_PROTECT:-}" ]]; then auth_apply; fi
+
     info "SWAG : mise à jour de la zone DNS et d'AdGuard..."
     dns_zone_generate || true
     [[ "${ENABLE_DNS:-false}" == "true" ]] && { dns_configure || warn "DNS : réécritures non mises à jour (./install.sh --run dns_configure)."; }
@@ -721,6 +739,12 @@ repair_swag_subdomains() {
 swag_backup_certs() {
 
     local tmp="/root/swag-letsencrypt.tgz"
+
+    # Ne jamais écraser une vraie sauvegarde par le certificat auto-signé.
+    if is_preprod; then
+        info "SWAG : préproduction, pas de sauvegarde de certificat."
+        return 0
+    fi
 
     if ! pct exec "$SWAG_ID" -- test -d /opt/swag/config/etc/letsencrypt/live; then
         warn "SWAG : aucun certificat Let's Encrypt à sauvegarder (SWAG sert un certificat auto-signé)."
@@ -741,6 +765,8 @@ swag_backup_certs() {
 # Restaure les certificats sauvegardés dans un SWAG fraîchement réinstallé, puis
 # redémarre SWAG : il détecte un certificat valide et n'en redemande pas.
 swag_restore_certs() {
+
+    ! is_preprod || die "Préproduction : SWAG utilise un certificat auto-signé, ne restaure pas celui de la production ici."
 
     [[ -f "$SWAG_CERT_BACKUP" ]] \
         || die "Aucune sauvegarde de certificats : ${SWAG_CERT_BACKUP} (voir swag_backup_certs)."
@@ -818,6 +844,7 @@ swag_regenerate_certs() {
     fi
 
     info "SWAG : redémarrage et émission du certificat (jusqu'à ~2 min)..."
+    swag_cert_prepare
     pct exec "$SWAG_ID" -- bash -c "cd /opt/swag && docker compose up -d --force-recreate" | tail -n 5
 
     sleep 60

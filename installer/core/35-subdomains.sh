@@ -10,7 +10,7 @@
 # Après normalisation, la variable d'origine ne contient plus que le nom principal (le reste du code
 # n'a donc pas changé) ; la liste complète est dans SUBDOMAIN_ALL[<variable>].
 
-SUBDOMAIN_VARS="NEXTCLOUD_SUBDOMAIN SYNCIN_SUBDOMAIN IMMICH_SUBDOMAIN JELLYFIN_SUBDOMAIN COLLABORA_SUBDOMAIN ONLYOFFICE_SUBDOMAIN MAIL_SUBDOMAIN NODE_SUBDOMAIN NTFY_SUBDOMAIN HOMEPAGE_SUBDOMAIN PORTAL_SUBDOMAIN AUTH_SUBDOMAIN MAPS_SUBDOMAIN HOMEASSISTANT_SUBDOMAIN KUMA_SUBDOMAIN AI_SUBDOMAIN PROXUI_SUBDOMAIN"
+SUBDOMAIN_VARS="NEXTCLOUD_SUBDOMAIN SYNCIN_SUBDOMAIN IMMICH_SUBDOMAIN JELLYFIN_SUBDOMAIN COLLABORA_SUBDOMAIN ONLYOFFICE_SUBDOMAIN MAIL_SUBDOMAIN NODE_SUBDOMAIN NTFY_SUBDOMAIN HOMEPAGE_SUBDOMAIN PORTAL_SUBDOMAIN AUTH_SUBDOMAIN MAPS_SUBDOMAIN HOMEASSISTANT_SUBDOMAIN KUMA_SUBDOMAIN AI_SUBDOMAIN PROXUI_SUBDOMAIN PREPROD_SUBDOMAIN"
 declare -gA SUBDOMAIN_ALL=()      # variable -> "nom1 nom2 ..."
 declare -gA SUBDOMAIN_RAW=()      # variable -> valeur saisie (pour le fichier de réponses généré)
 SUBDOMAINS_NORMALIZED=false
@@ -69,7 +69,10 @@ subdomain_hosts() {
     [[ "${ENABLE_DOCKER:-false}" == "true" && "${ENABLE_HOMEASSISTANT:-false}" == "true" ]] && sd_all HOMEASSISTANT_SUBDOMAIN
     [[ "${ENABLE_MONITOR:-false}" == "true" && "${MONITOR_KUMA:-false}" == "true" ]] && sd_all KUMA_SUBDOMAIN
     [[ "${ENABLE_AI:-false}" == "true" ]]         && sd_all AI_SUBDOMAIN
-    [[ "${ENABLE_PROXUI:-false}" == "true" ]]     && sd_all PROXUI_SUBDOMAIN
+    # Le nom ProxUI n’entre dans le DNS/certificat que si la publication distante est explicitement activée.
+    [[ "${ENABLE_PROXUI:-false}" == "true" && "${PROXUI_GATEWAY_TOKEN:-}" =~ ^[a-f0-9]{64}$ ]] && sd_all PROXUI_SUBDOMAIN
+    # Renvoi vers la préproduction : actif seulement si son IP est connue.
+    [[ -n "${PREPROD_IP:-}" ]]                    && sd_all PREPROD_SUBDOMAIN
     if [[ "$mode" == "zone" && "${ENABLE_MONITOR:-false}" == "true" ]]; then
         sd_all HOMEPAGE_SUBDOMAIN
     fi
@@ -115,6 +118,24 @@ validate_subdomains() {
 
     [[ -n "${SUBDOMAIN_ALL[NEXTCLOUD_SUBDOMAIN]:-}" && -n "${SUBDOMAIN_ALL[SYNCIN_SUBDOMAIN]:-}" && -n "${SUBDOMAIN_ALL[IMMICH_SUBDOMAIN]:-}" ]] \
         || die "NEXTCLOUD_SUBDOMAIN, SYNCIN_SUBDOMAIN et IMMICH_SUBDOMAIN ne peuvent pas être vides."
+
+    local preprod="${SUBDOMAIN_ALL[PREPROD_SUBDOMAIN]:-}"
+    if [[ -n "$preprod" || -n "${PREPROD_IP:-}" ]]; then
+        [[ -n "$preprod" && -n "${PREPROD_IP:-}" ]] \
+            || die "PREPROD_SUBDOMAIN et PREPROD_IP vont ensemble : remplis les deux, ou aucun."
+        [[ "$PREPROD_IP" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] \
+            || die "PREPROD_IP : « ${PREPROD_IP} » n'est pas une adresse IPv4."
+        [[ "$PREPROD_IP" != "${LAN_IP:-}" ]] \
+            || die "PREPROD_IP est l'IP de ce serveur : le renvoi bouclerait sur lui-même (à remplir sur la production seulement)."
+    fi
+
+    if [[ "${NODE_ROOT_DOMAIN:-false}" == "true" ]]; then
+        [[ "${ENABLE_NODE:-false}" == "true" ]] \
+            || die "NODE_ROOT_DOMAIN=true exige le CT NODE (ENABLE_NODE)."
+        if declare -F webapps_extra_domains > /dev/null && grep -qxF "${DOMAIN:-}" <<< "$(webapps_extra_domains)"; then
+            die "NODE_ROOT_DOMAIN=true : une appli web (section « webapps ») utilise déjà ${DOMAIN}."
+        fi
+    fi
     return 0
 }
 
@@ -142,6 +163,11 @@ subdomains_status() {
         for n in ${SUBDOMAIN_ALL[$v]}; do [[ -n "${active[$n]+x}" ]] || state="service désactivé : ignoré"; done
         printf '  %-24s %-30s %s\n' "$v" "${SUBDOMAIN_ALL[$v]}" "$state"
     done
+
+    if is_preprod; then
+        info "Préproduction : certificat auto-signé, pas de contrôle DNS ni Let's Encrypt."
+        return 0
+    fi
 
     wanted=("$DOMAIN" "${all_fq[@]}")
 

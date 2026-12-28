@@ -1,8 +1,7 @@
 <script setup lang="ts">
+import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from '../i18n'
-import LocaleSwitcher from '../components/LocaleSwitcher.vue'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
 import VChart from 'vue-echarts'
 import { use } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
@@ -50,7 +49,6 @@ type HisService = {
   accessConfigKeys: string[]
   accessNotes: string[]
 }
-const router = useRouter()
 const auth = useAuthStore()
 const services = ref<HisService[]>([])
 const catalogSearch = ref('')
@@ -187,7 +185,7 @@ type HisInventory = {
 type HisRuntimeState = {
   guest: { state: 'running' | 'stopped' | 'unknown'; freshness: 'fresh' | 'stale' | 'unknown' }
   service: { state: 'healthy' | 'degraded' | 'stopped' | 'unknown' | 'not-installed'; freshness: 'fresh' | 'stale' | 'unknown' }
-  version: { value?: string; source?: 'his-installer' | 'package-manager' | 'container-image' | 'service-probe'; freshness: 'fresh' | 'stale' | 'unknown' }
+  version: { value?: string; source?: 'his-installer' | 'package-manager' | 'container-image' | 'service-probe' | 'operator-declared'; freshness: 'fresh' | 'stale' | 'unknown' }
 }
 type HisRuntimeEntry = {
   serviceId: string
@@ -195,7 +193,7 @@ type HisRuntimeEntry = {
   relation: 'standalone' | 'embedded'
   parentInstanceId?: string
   guest: { serverId: string; type: 'ct' | 'vm'; id: number; node?: string }
-  source: 'his-installer' | 'his-agent'
+  source: 'his-installer' | 'his-agent' | 'operator-declared'
   discoveredAt: string
   lastSeenAt: string
   state: HisRuntimeState
@@ -1284,6 +1282,19 @@ async function pollStatus(serviceId: string, jobId: string, attempt = 0) {
     statusLoading.value[serviceId] = false
   }
 }
+type HisTab = 'catalog' | 'state' | 'versions' | 'operations'
+const tabs: { id: HisTab; label: string }[] = [
+  { id: 'catalog', label: 'Catalogue' },
+  { id: 'state', label: 'État et diagnostic' },
+  { id: 'versions', label: 'Versions' },
+  { id: 'operations', label: 'Opérations' },
+]
+const route = useRoute()
+const router = useRouter()
+const tab = computed<HisTab>(() => tabs.find((item) => item.id === route.query.tab)?.id ?? 'catalog')
+function selectTab(id: HisTab) {
+  void router.replace({ query: { ...route.query, tab: id } })
+}
 onMounted(() => void loadPageData())
 onUnmounted(() => {
   viewActive = false
@@ -1302,15 +1313,18 @@ onUnmounted(() => {
       <p class="muted">{{ t("Services et composants gérés par l’installateur HIS sur ton infrastructure.") }}</p>
     </div>
     <div class="topbar-actions">
-      <button class="text-button" @click="router.push('/')">{{ t("Vue d’ensemble") }}</button>
-      <button v-if="auth.user?.role === 'admin'" class="text-button" @click="router.push('/audit')">{{ t("Journal d’audit") }}</button>
-      <button class="text-button" @click="router.push('/notifications')">{{ t("Notifications") }}</button>
-      <LocaleSwitcher />
-      <button class="text-button" @click="loadPageData" :disabled="loading || inventoryLoading">{{ t(loading || inventoryLoading ? 'Chargement…' : 'Actualiser') }}</button>
-    </div>
+      
+      
+      
+      
+      <button class="text-button" @click="loadPageData" :disabled="loading || inventoryLoading">{{ t(loading || inventoryLoading ? 'Chargement…' : 'Actualiser') }}</button></div>
   </header>
 
-  <section class="welcome-card">
+  <div class="his-tabs" role="tablist">
+    <button v-for="item in tabs" :key="item.id" type="button" role="tab" :aria-selected="tab === item.id" :class="{ active: tab === item.id }" @click="selectTab(item.id)">{{ t(item.label) }}</button>
+  </div>
+
+  <section v-show="tab === 'catalog'" class="welcome-card">
     <div>
       <p class="eyebrow">{{ t("INTÉGRATION HIS") }}</p>
       <h2>{{ services.length }} composants référencés</h2>
@@ -1324,10 +1338,9 @@ onUnmounted(() => {
     {{ executionMessage }}
   </p>
   <p v-else class="notice" role="status">{{ statusMessage }} Les opérations d’installation, reconfiguration et suppression restent désactivées.</p>
-  <HisVersionSourcesPanel />
-  <HisCatalogComparisonPanel />
+  <div v-show="tab === 'versions'"><HisVersionSourcesPanel /><HisCatalogComparisonPanel /></div>
   <p v-if="error" class="notice error-notice" role="alert">{{ error }}</p>
-  <section v-if="auth.user?.role === 'admin'" class="panel his-preprod-panel">
+  <section v-show="tab === 'operations'" v-if="auth.user?.role === 'admin'" class="panel his-preprod-panel">
     <div class="section-heading">
       <div><p class="eyebrow">{{ t('SÉCURITÉ DES AGENTS HIS') }}</p><h2>{{ t('Attestations de préproduction') }}</h2></div>
       <div class="operator-diagnostic-counts">
@@ -1377,7 +1390,7 @@ onUnmounted(() => {
       </div>
     </article>
   </section>
-  <section class="panel his-status-history">
+  <section v-show="tab === 'state'" class="panel his-status-history">
     <div class="section-heading">
       <div><p class="eyebrow">{{ t('SUPERVISION HIS') }}</p><h2>{{ t('Historique des sondes') }}</h2></div>
       <span class="role-label">{{ statusHistory.length }} {{ t('observations') }}</span>
@@ -1413,7 +1426,7 @@ onUnmounted(() => {
       </li>
     </ul>
   </section>
-  <section v-if="hasOperatorObservations" class="panel his-operator-diagnostics">
+  <section v-show="tab === 'state'" v-if="hasOperatorObservations" class="panel his-operator-diagnostics">
     <div class="section-heading">
       <div><p class="eyebrow">{{ t('AIDE À L’EXPLOITATION') }}</p><h2>{{ t('Diagnostic opérateur') }}</h2></div>
       <div class="operator-diagnostic-counts">
@@ -1515,7 +1528,7 @@ onUnmounted(() => {
     </div>
   </section>
   <p v-if="loading && !services.length" class="muted">{{ t("Chargement du catalogue…") }}</p>
-  <section class="panel his-dependency-graph">
+  <section v-show="tab === 'catalog'" class="panel his-dependency-graph">
     <div class="section-heading">
       <div><p class="eyebrow">{{ t("CARTOGRAPHIE HIS") }}</p><h2>{{ t("Graphe des dépendances") }}</h2></div>
       <span class="role-label">{{ t("Lecture seule") }}</span>
@@ -1531,7 +1544,7 @@ onUnmounted(() => {
     <p class="muted dependency-note">{{ t("Le socle Proxmox, réseau et stockage est commun à l’infrastructure et n’est pas représenté comme une dépendance entre services. Ce graphe ne déclenche aucune action.") }}</p>
   </section>
 
-  <section class="panel his-inventory-overview">
+  <section v-show="tab === 'state'" class="panel his-inventory-overview">
     <div class="section-heading">
       <div><p class="eyebrow">{{ t("RAPPROCHEMENT PROXMOX") }}</p><h2>{{ t("Présence des machines") }}</h2></div>
       <span class="role-label">{{ t(inventory ? inventoryCoverageLabels[inventory.coverage] : inventoryLoading ? 'Interrogation…' : 'Indisponible') }}</span>
@@ -1545,7 +1558,7 @@ onUnmounted(() => {
     </div>
     <p v-else-if="!inventoryLoading && !inventoryError" class="muted">{{ t("Aucun inventaire disponible.") }}</p>
   </section>
-  <section class="panel his-runtime-overview">
+  <section v-show="tab === 'state'" class="panel his-runtime-overview">
     <div class="section-heading">
       <div><p class="eyebrow">{{ t("REGISTRE RUNTIME") }}</p><h2>{{ t("État réel des instances HIS") }}</h2></div>
       <span class="role-label">{{ runtime ? runtime.entries.length + ' ' + t('instance(s)') : runtimeLoading ? t('Actualisation…') : t('Indisponible') }}</span>
@@ -1577,7 +1590,7 @@ onUnmounted(() => {
     </div>
     <p v-else-if="runtime && !runtimeLoading" class="muted">{{ t("Aucune instance runtime déclarée par HIS.") }}</p>
   </section>
-  <section class="resource-inventory">
+  <section v-show="tab === 'catalog'" class="resource-inventory">
     <div class="section-heading">
       <div><p class="eyebrow">{{ t("INVENTAIRE LOGICIEL") }}</p><h2>{{ t("Services HIS") }}</h2></div>
       <small class="muted">{{ services.length }} entrées</small>
@@ -1772,7 +1785,7 @@ onUnmounted(() => {
     </div>
     <p v-else class="muted">{{ t('Aucun service ne correspond à cette recherche.') }}</p>
   </section>
-  <section class="panel his-simulation">
+  <section v-show="tab === 'operations'" class="panel his-simulation">
     <div class="section-heading">
       <div><p class="eyebrow">PLANIFICATION SANS EXÉCUTION</p><h2>Simuler une sélection</h2></div>
       <span class="role-label">Simulation uniquement</span>
@@ -1810,7 +1823,7 @@ onUnmounted(() => {
     </div>
   </section>
 
-  <section class="panel his-lifecycle-planner">
+  <section v-show="tab === 'operations'" class="panel his-lifecycle-planner">
     <div class="section-heading">
       <div><p class="eyebrow">V0.4 · CYCLE DE VIE CONTRÔLÉ</p><h2>Préparer une opération HIS</h2></div>
       <span class="role-label">Exécution verrouillée</span>
@@ -2074,4 +2087,10 @@ onUnmounted(() => {
 .his-preprod-decision { display:grid; gap:.45rem; border-top:1px solid var(--surface-border); padding-top:.7rem; }
 .his-preprod-decision input { width:100%; min-width:0; }
 @media(max-width:600px) { .his-service-heading,.his-service-footer { align-items:flex-start; flex-direction:column; } }
+</style>
+
+<style scoped>
+.his-tabs{display:flex;flex-wrap:wrap;gap:.25rem;margin:0 0 1.25rem;border-bottom:1px solid #1e293b}
+.his-tabs button{border:0;border-bottom:2px solid transparent;background:transparent;color:#93c5fd;padding:.6rem .9rem;cursor:pointer}
+.his-tabs button.active{color:#fff;border-bottom-color:#3b82f6}
 </style>

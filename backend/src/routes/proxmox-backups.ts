@@ -9,6 +9,9 @@ import { ServerConnection } from '../models/ServerConnection.js'
 import { ProxmoxTask } from '../models/ProxmoxTask.js'
 import { HisBackupVerification } from '../models/HisBackupVerification.js'
 import { buildHisBackupEvidenceExport } from '../services/his/backup-evidence-export.js'
+import { buildHisBackupVerificationReceipt } from '../services/his/backup-verification.js'
+import { buildBackupProbeArchive, buildBackupProbeSignals, evaluateBackupProbe, findExactBackupListing } from '../services/his/backup-probe.js'
+import { feedHisAttention } from '../services/his/attention-feed.js'
 import { decryptSecret } from '../services/security/crypto.js'
 import { ProxmoxApiError, ProxmoxClient, type ProxmoxGuestType } from '../services/proxmox/client.js'
 import { isProxmoxOverload, proxmoxRouteErrorStatus } from '../services/proxmox/http-error.js'
@@ -28,6 +31,14 @@ const evidenceExportSchema = z.object({
   storage: storageSchema,
   volid: z.string().min(1).max(512),
   format: z.enum(['json', 'markdown']).default('json'),
+}).strict()
+
+const evidenceProbeSchema = z.object({
+  node: z.string().regex(/^[A-Za-z0-9._-]{1,64}$/),
+  type: guestTypeSchema,
+  vmid: z.number().int().min(100).max(999999999),
+  storage: storageSchema,
+  volid: z.string().min(1).max(512).regex(/^[^\u0000-\u001f]+$/),
 }).strict()
 
 const restoreSchema = z.object({
@@ -123,6 +134,44 @@ proxmoxBackupsRouter.get('/servers/:id/backup-evidence/export', asyncHandler(asy
     return
   }
   res.json(dossier.json)
+}))
+
+/** Read the verification already recorded by Proxmox for one exact archive; nothing is started remotely. */
+proxmoxBackupsRouter.post('/servers/:id/backup-evidence/probe', requireAdmin, asyncHandler(async (req, res) => {
+  const parsed = evidenceProbeSchema.safeParse(req.body)
+  if (!parsed.success) { res.status(400).json({ error: 'Périmètre de vérification invalide.' }); return }
+  const { node, type, vmid, storage, volid } = parsed.data
+  try {
+    const target = await loadTarget(req.params.id, req.session.userId!, node, type, String(vmid))
+    const listing = findExactBackupListing(await target.client.getGuestBackups(node, target.guestType, target.vmid, storage), volid)
+    if (listing === 'absent') { res.status(404).json({ error: 'Archive introuvable sur ce stockage.' }); return }
+    if (listing === 'ambiguous') { res.status(409).json({ error: 'Archive listée plusieurs fois : aucune preuve enregistrée.' }); return }
+    const archive = buildBackupProbeArchive({ serverId: String(target.connection._id), node, storage }, listing)
+    const result = evaluateBackupProbe(listing)
+    const receipt = buildHisBackupVerificationReceipt({
+      ownerId: String(req.session.userId), archive, method: 'proxmox-verify', ...result,
+    })
+    await HisBackupVerification.updateOne(
+      { ownerId: receipt.ownerId, snapshotDigest: receipt.snapshotDigest, method: receipt.method, evidenceDigest: receipt.evidenceDigest },
+      { $setOnInsert: receipt },
+      { upsert: true, runValidators: true },
+    )
+    feedHisAttention(req.session.userId, buildBackupProbeSignals(archive, result))
+    await recordAuditEvent(req, {
+      action: 'his.backup.probe', targetType: 'backup', targetId: receipt.snapshotDigest,
+      targetLabel: node + '/' + storage, details: { serverId: archive.serverId, status: receipt.status },
+    })
+    res.setHeader('Cache-Control', 'no-store')
+    res.json({
+      verification: {
+        snapshotDigest: receipt.snapshotDigest, method: receipt.method, status: receipt.status,
+        evidenceLevel: receipt.evidenceLevel, observedAt: receipt.observedAt.toISOString(),
+        evidenceDigest: receipt.evidenceDigest, checks: receipt.checks,
+      },
+    })
+  } catch (error) {
+    res.status(proxmoxRouteErrorStatus(error)).json({ error: error instanceof ProxmoxApiError ? error.message : 'Vérification de sauvegarde indisponible.' })
+  }
 }))
 
 async function registerBackupTask(

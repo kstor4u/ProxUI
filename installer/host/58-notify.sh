@@ -91,7 +91,8 @@ write_homelab_runtime_conf() {
         printf 'PROXMOX_DATA_DIR=%q\n' "$PROXMOX_DATA_DIR"
         printf 'BACKUP_STORAGE=%q\n' "$BACKUP_STORAGE"
         printf 'ENABLE_BACKUP=%q\n' "$ENABLE_BACKUP"
-        printf 'BACKUP_RESTIC_REPO=%q\n' "$BACKUP_RESTIC_REPO"
+        printf 'SERVER_ROLE=%q\n' "${SERVER_ROLE:-prod}"
+        printf 'BACKUP_RESTIC_REPO=%q\n' "$(is_preprod || printf '%s' "$BACKUP_RESTIC_REPO")"
         printf 'SWAG_ID=%q\nDOCKER_ID=%q\nFILES_ID=%q\nWG_ID=%q\nNODE_ID=%q\nMAIL_ID=%q\nDNS_ID=%q\nMONITOR_ID=%q\nXMRIG_ID=%q\n' \
             "$SWAG_ID" "$DOCKER_ID" "$FILES_ID" "$WG_ID" "$NODE_ID" "$MAIL_ID" "$DNS_ID" "$MONITOR_ID" "$XMRIG_ID"
         printf 'ENABLE_SWAG=%q\nENABLE_DOCKER=%q\nENABLE_FILES=%q\nENABLE_NODE=%q\nENABLE_MAIL=%q\nENABLE_DNS=%q\nENABLE_MONITOR=%q\nENABLE_ARR=%q\nENABLE_CROWDSEC=%q\n' \
@@ -146,6 +147,7 @@ shift $((OPTIND - 1))
 
 title="${1:-homelab}"
 msg="${2:-}"
+[[ "${SERVER_ROLE:-prod}" != "preprod" ]] || title="[PREPROD] ${title}"
 
 logger -t homelab-notify "[${prio}] ${title} : ${msg}" 2>/dev/null || true
 printf '%s [%s] %s : %s\n' "$(date '+%F %T')" "$prio" "$title" "$msg" >> /var/log/homelab-notify.log 2>/dev/null || true

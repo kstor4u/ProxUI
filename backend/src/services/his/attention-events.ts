@@ -19,23 +19,39 @@ export class HisAttentionDecisionError extends Error {
   }
 }
 
-export function buildHisAttentionEventQuery(ownerId: string, filters: Partial<HisAttentionListFilters>) {
+/** An observation older than this is never presented as current. */
+export const HIS_ATTENTION_FRESH_MS = 15 * 60 * 1000
+
+export function presentHisAttentionFreshness(
+  event: { freshness: string; lastObservedAt: Date },
+  now = new Date(),
+) {
+  if (event.freshness !== 'fresh') return event.freshness
+  return now.getTime() - new Date(event.lastObservedAt).getTime() > HIS_ATTENTION_FRESH_MS ? 'stale' : 'fresh'
+}
+
+export function buildHisAttentionEventQuery(ownerId: string, filters: Partial<HisAttentionListFilters>, now = new Date()) {
   const query: Record<string, unknown> = { ownerId }
   if (filters.state) query.state = filters.state
   if (filters.severity) query.severity = filters.severity
   if (filters.source) query.source = filters.source
-  if (filters.freshness) query.freshness = filters.freshness
+  const cutoff = new Date(now.getTime() - HIS_ATTENTION_FRESH_MS)
+  if (filters.freshness === 'fresh') Object.assign(query, { freshness: 'fresh', lastObservedAt: { $gte: cutoff } })
+  else if (filters.freshness === 'stale') query.$or = [{ freshness: 'stale' }, { freshness: 'fresh', lastObservedAt: { $lt: cutoff } }]
+  else if (filters.freshness) query.freshness = filters.freshness
   return query
 }
 
 export async function listHisAttentionEvents(ownerId: string, filters: HisAttentionListFilters) {
-  const query = buildHisAttentionEventQuery(ownerId, filters)
+  const now = new Date()
+  const query = buildHisAttentionEventQuery(ownerId, filters, now)
   const [events, total] = await Promise.all([
     HisAttentionEvent.find(query).sort({ severityRank: -1, lastObservedAt: -1, _id: 1 })
       .skip(filters.offset).limit(filters.limit).lean().exec(),
     HisAttentionEvent.countDocuments(query).exec(),
   ])
-  return { events, total, limit: filters.limit, offset: filters.offset }
+  const presented = events.map((event: any) => ({ ...event, freshness: presentHisAttentionFreshness(event, now) }))
+  return { events: presented, total, limit: filters.limit, offset: filters.offset }
 }
 
 export function buildHisAttentionDecisionFilter(

@@ -35,8 +35,40 @@ generate_auth_secrets() {
 auth_user_name() { printf '%s' "${AUTH_USER:-${ADMIN_USER:-admin}}"; }
 auth_user_email() { printf '%s' "${AUTH_EMAIL:-${LE_EMAIL:-admin@${DOMAIN}}}"; }
 
+# Services de AUTH_PROTECT, un par ligne (séparateurs : espaces ou virgules).
+auth_protect_list() {
+    local list="${AUTH_PROTECT:-}" s
+    for s in ${list//,/ }; do printf '%s\n' "$s"; done
+}
+
+auth_protects() {   # $1 = homeassistant | kuma | ai
+    auth_protect_list | grep -qx "$1"
+}
+
+# Refuse de publier sans protection un service que l'on a demandé de protéger.
+check_auth_protect() {
+    local s
+    for s in $(auth_protect_list); do
+        case "$s" in
+            homeassistant | kuma | ai) ;;
+            *) die "AUTH_PROTECT : « ${s} » inconnu (valeurs : homeassistant, kuma, ai)." ;;
+        esac
+    done
+    [[ -z "$(auth_protect_list)" ]] && return 0
+    [[ "${ENABLE_AUTH:-false}" == "true" && -n "${AUTH_SUBDOMAIN:-}" ]] \
+        || die "AUTH_PROTECT exige ENABLE_AUTH (Authelia) et AUTH_SUBDOMAIN ; sinon vide AUTH_PROTECT."
+    return 0
+}
+
 # Noms complets protégés par Authelia (un par ligne).
 auth_protected_fqdns() {
+    local s var
+    for s in homeassistant kuma ai; do
+        auth_protects "$s" || continue
+        var="${s^^}_SUBDOMAIN"
+        sd_fqdns "$var" | tr ' ' '\n'
+        echo
+    done
     if declare -F maps_auth_mode > /dev/null && [[ "${ENABLE_MAPS:-false}" == "true" && "$(maps_auth_mode)" == "authelia" ]]; then
         sd_fqdns MAPS_SUBDOMAIN | tr ' ' '\n'
     fi

@@ -27,17 +27,25 @@ create_proxui_ct() {
     pct start "$PROXUI_ID"
     pct_wait_for_network "$PROXUI_ID"
 
-    local work env_file session_secret encryption_key origin
+    local work env_file session_secret encryption_key gateway_token origin
     work="$(mktemp -d)"
     env_file="${work}/proxui.env"
     session_secret="$(openssl rand -base64 48)"
     encryption_key="$(openssl rand -base64 32)"
-    origin="https://${PROXUI_SUBDOMAIN}.${DOMAIN}"
+    gateway_token="$(openssl rand -hex 32)"
+    if [[ "${PROXUI_REMOTE_ACCESS:-false}" == "true" ]]; then
+        origin="https://${PROXUI_SUBDOMAIN}.${DOMAIN}"
+    else
+        origin="http://${PROXUI_IP%%/*}:${PROXUI_PORT}"
+    fi
     cat > "$env_file" <<EOF_ENV
 NODE_ENV=production
 PORT=3000
 MONGODB_URI=mongodb://mongodb:27017/proxos
 FRONTEND_ORIGIN=${origin}
+FRONTEND_ORIGINS=https://${PROXUI_SUBDOMAIN}.${DOMAIN}
+PROXUI_GATEWAY_TOKEN=${gateway_token}
+PROXUI_REMOTE_ACCESS_DEFAULT=${PROXUI_REMOTE_ACCESS:-false}
 SESSION_SECRET=${session_secret}
 SESSION_MAX_AGE_MS=86400000
 BOOTSTRAP_ADMIN_ENABLED=true
@@ -84,7 +92,7 @@ EOF_INSTALL
     info "Le premier compte administrateur doit être créé pendant que BOOTSTRAP_ADMIN_ENABLED=true."
     info "Après création, désactive le bootstrap : ./install.sh --run proxui_bootstrap_disable"
     if [[ "$ENABLE_SWAG" == "true" ]]; then
-        repair_swag_subdomains || warn "ProxUI installé, mais la configuration HTTPS SWAG reste à vérifier."
+        repair_swag_subdomains || die "ProxUI installé, mais le coupe-circuit SWAG n’a pas pu être provisionné. Accès distant non considéré comme sécurisé."
     fi
     verify_proxui
 }
@@ -92,8 +100,17 @@ EOF_INSTALL
 reconfigure_proxui() {
     pct status "$PROXUI_ID" >/dev/null 2>&1 || die "CT ProxUI ${PROXUI_ID} absent."
     pct status "$PROXUI_ID" | grep -q running || pct start "$PROXUI_ID"
-    info "ProxUI : mise à jour des fichiers de proxy SWAG et contrôle de la stack."
-    repair_swag_subdomains || true
+    local origin gateway_token public_origin
+    public_origin="https://${PROXUI_SUBDOMAIN}.${DOMAIN}"
+    if [[ "${PROXUI_REMOTE_ACCESS:-false}" == "true" ]]; then origin="$public_origin"; else origin="http://${PROXUI_IP%%/*}:${PROXUI_PORT}"; fi
+    gateway_token="$(pct exec "$PROXUI_ID" -- bash -lc "sed -n 's/^PROXUI_GATEWAY_TOKEN=//p' /opt/proxui/source/backend/.env" 2>/dev/null | tr -d '\r\n')"
+    if [[ ! "$gateway_token" =~ ^[a-f0-9]{64}$ ]]; then
+        gateway_token="$(openssl rand -hex 32)"
+        pct exec "$PROXUI_ID" -- bash -lc "printf '\\nPROXUI_GATEWAY_TOKEN=%s\\n' '$gateway_token' >> /opt/proxui/source/backend/.env"
+    fi
+    info "ProxUI : synchronisation des origines navigateur, du jeton SWAG et du reverse proxy."
+    pct exec "$PROXUI_ID" -- bash -lc "set -e; f=/opt/proxui/source/backend/.env; sed -i 's|^FRONTEND_ORIGIN=.*|FRONTEND_ORIGIN=${origin}|' \"\$f\"; grep -q '^PROXUI_REMOTE_ACCESS_DEFAULT=' \"\$f\" && sed -i 's|^PROXUI_REMOTE_ACCESS_DEFAULT=.*|PROXUI_REMOTE_ACCESS_DEFAULT=${PROXUI_REMOTE_ACCESS:-false}|' \"\$f\" || printf '\\nPROXUI_REMOTE_ACCESS_DEFAULT=${PROXUI_REMOTE_ACCESS:-false}\\n' >> \"\$f\"; grep -q '^FRONTEND_ORIGINS=' \"\$f\" && sed -i 's|^FRONTEND_ORIGINS=.*|FRONTEND_ORIGINS=${public_origin}|' \"\$f\" || printf '\\nFRONTEND_ORIGINS=${public_origin}\\n' >> \"\$f\"; cd /opt/proxui/source/deployment; docker compose up -d --force-recreate backend"
+    repair_swag_subdomains || die "ProxUI : mise à jour SWAG échouée ; accès distant non confirmé."
     verify_proxui
 }
 
@@ -121,16 +138,21 @@ proxui_status() {
 }
 
 verify_proxui() {
-    local code=""
+    local code="" url
+    if [[ "${PROXUI_REMOTE_ACCESS:-false}" == "true" ]]; then
+        url="https://${PROXUI_SUBDOMAIN}.${DOMAIN}/"
+    else
+        url="http://${PROXUI_IP%%/*}:${PROXUI_PORT}/"
+    fi
     for _ in {1..18}; do
-        code="$(curl -ksS -o /dev/null -w '%{http_code}' --max-time 5 "https://${PROXUI_SUBDOMAIN}.${DOMAIN}/" 2>/dev/null || true)"
+        code="$(curl -ksS -o /dev/null -w '%{http_code}' --max-time 5 "$url" 2>/dev/null || true)"
         [[ "$code" =~ ^(200|301|302|307)$ ]] && break
         sleep 5
     done
     if [[ "$code" =~ ^(200|301|302|307)$ ]]; then
-        info "ProxUI : interface HTTPS joignable (HTTP ${code})."
+        info "ProxUI : interface joignable sur ${url} (HTTP ${code})."
     else
-        warn "ProxUI : interface HTTPS non vérifiée (dernier code : ${code:-aucun}). Vérifie DNS, certificat SWAG et ./install.sh --run proxui_status."
+        warn "ProxUI : interface non vérifiée sur ${url} (dernier code : ${code:-aucun}). Vérifie le CT, le pare-feu et ./install.sh --run proxui_status."
     fi
     return 0
 }

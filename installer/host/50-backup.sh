@@ -80,6 +80,12 @@ configure_vzdump_job() {
 # script et cron. Sans BACKUP_RESTIC_REPO, ne fait rien.
 configure_offsite_backup() {
 
+    if is_preprod; then
+        rm -f /etc/cron.d/homelab-offsite-backup /usr/local/sbin/homelab-offsite-backup.sh
+        info "Sauvegardes hors site : désactivées en préproduction."
+        return 0
+    fi
+
     [[ -n "$BACKUP_RESTIC_REPO" ]] || {
         info "Sauvegardes hors site : BACKUP_RESTIC_REPO vide, non configurées."
         return 0
@@ -166,6 +172,8 @@ backup_run_now() {
 }
 
 backup_offsite_run() {
+
+    ! is_preprod || die "Préproduction : la copie hors site est désactivée."
 
     [[ -x /usr/local/sbin/homelab-offsite-backup.sh ]] \
         || die "Copie hors site non configurée : renseigne BACKUP_RESTIC_REPO puis ./install.sh --run configure_offsite_backup"

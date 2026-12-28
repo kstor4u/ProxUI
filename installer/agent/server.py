@@ -166,7 +166,7 @@ def build_tls_context(ca_file: str, cert_file: str, key_file: str) -> ssl.SSLCon
     return context
 
 
-def validate_runtime_paths(db_path: str, cert_file: str, key_file: str, ca_file: str) -> None:
+def validate_runtime_paths(db_path: str, cert_file: str, key_file: str, ca_file: str, *, create: bool = True) -> None:
     """Fail closed unless privileged runtime material is root-owned and private."""
     if os.geteuid() != 0:
         raise RuntimeError("agent_must_run_as_root")
@@ -185,7 +185,10 @@ def validate_runtime_paths(db_path: str, cert_file: str, key_file: str, ca_file:
     if key_mode & 0o077:
         raise RuntimeError("server_private_key_permissions_invalid")
     db_parent = Path(db_path).parent
-    db_parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if create:
+        db_parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if not db_parent.is_dir():
+        raise RuntimeError("database_directory_missing")
     info = db_parent.stat()
     if info.st_uid != 0 or info.st_mode & 0o077:
         raise RuntimeError("database_directory_permissions_invalid")
@@ -604,7 +607,8 @@ class JobWorker(threading.Thread):
         self.stopping.set()
 
 
-def serve() -> int:
+def load_config(*, create: bool = True) -> dict[str, Any]:
+    """Validate the whole configuration without opening any socket or starting anything."""
     bind = os.environ.get("HIS_AGENT_BIND", "127.0.0.1")
     port_text = os.environ.get("HIS_AGENT_PORT", "9443")
     allowed = {
@@ -664,9 +668,31 @@ def serve() -> int:
     cert = os.environ.get("HIS_AGENT_CERT", DEFAULT_CERT)
     key = os.environ.get("HIS_AGENT_KEY", DEFAULT_KEY)
     ca = os.environ.get("HIS_AGENT_CLIENT_CA", DEFAULT_CA)
-    validate_runtime_paths(db_path, cert, key, ca)
-    os.umask(0o077)
+    validate_runtime_paths(db_path, cert, key, ca, create=create)
     context = build_tls_context(ca, cert, key)
+    return {
+        "bind": bind, "port": port, "clients": clients, "worker_count": worker_count,
+        "rate_limit": rate_limit, "v2_enabled": v2_enabled, "preflight_enabled": preflight_enabled,
+        "preflight_target": preflight_target, "v2_instance_id": v2_instance_id,
+        "v2_key_directory": v2_key_directory, "db_path": db_path, "context": context,
+    }
+
+
+def check_config() -> int:
+    """Dry run: no port, no certificate generation, no file or service change."""
+    load_config(create=False)
+    sys.stdout.write("his-agent: configuration_ok\n")
+    return 0
+
+
+def serve() -> int:
+    config = load_config()
+    bind, port, clients = config["bind"], config["port"], config["clients"]
+    worker_count, rate_limit, context = config["worker_count"], config["rate_limit"], config["context"]
+    v2_enabled, preflight_enabled = config["v2_enabled"], config["preflight_enabled"]
+    preflight_target, v2_instance_id = config["preflight_target"], config["v2_instance_id"]
+    v2_key_directory, db_path = config["v2_key_directory"], config["db_path"]
+    os.umask(0o077)
 
     from dispatch import dispatch
     store = JobStore(db_path)
@@ -702,7 +728,9 @@ def serve() -> int:
 
 if __name__ == "__main__":
     try:
-        raise SystemExit(serve())
+        if sys.argv[1:] not in ([], ["--check-config"]):
+            raise RuntimeError("arguments_invalid")
+        raise SystemExit(check_config() if sys.argv[1:] else serve())
     except (OSError, RuntimeError, ssl.SSLError) as exc:
         sys.stderr.write("his-agent: startup_failed:" + (str(exc) if str(exc).isidentifier() else "configuration_invalid") + "\n")
         raise SystemExit(1)

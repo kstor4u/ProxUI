@@ -1,8 +1,6 @@
 <script setup lang="ts">
 import { useI18n } from '../i18n'
-import LocaleSwitcher from '../components/LocaleSwitcher.vue'
 import { onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { api, apiError } from '../services/api'
 import ProxmoxMutationReconciliation from '../components/ProxmoxMutationReconciliation.vue'
@@ -15,7 +13,6 @@ interface NodeInventory { node: string; status: string; storage: Storage[]; netw
 interface InfrastructureResponse { server: Server; nodes: NodeInventory[]; partial: boolean; fetchedAt: string; readOnly: boolean }
 
 const auth = useAuthStore()
-const router = useRouter()
 const servers = ref<Server[]>([])
 const selectedServer = ref('')
 const inventory = ref<InfrastructureResponse | null>(null)
@@ -48,9 +45,6 @@ async function loadInventory() {
     error.value = apiError(cause, t('Impossible de charger l’inventaire stockage et réseau.'))
   } finally { loading.value = false }
 }
-async function logout() {
-  try { await auth.logout() } finally { await router.replace('/login') }
-}
 onMounted(async () => {
   try { await loadServers(); await loadInventory() }
   catch (cause) { error.value = apiError(cause, t('Impossible de charger les serveurs Proxmox.')) }
@@ -65,11 +59,7 @@ onMounted(async () => {
         <h1>{{ t("Stockage & réseau") }}</h1>
         <p class="muted">{{ t("Inventaire des stockages et des interfaces réseau Proxmox, sans modification de configuration.") }}</p>
       </div>
-      <div class="topbar-actions">
-        <button class="text-button" type="button" @click="router.push('/')">{{ t("Tableau de bord") }}</button>
-        <button v-if="auth.user?.role === 'admin'" class="text-button" type="button" @click="router.push('/his')">{{ t("HIS") }}</button>
-        <LocaleSwitcher /><button class="text-button" type="button" @click="logout">{{ t("Déconnexion") }}</button>
-      </div>
+      
     </header>
     <section class="panel">
       <div class="section-heading">

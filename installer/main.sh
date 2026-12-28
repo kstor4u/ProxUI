@@ -78,6 +78,7 @@ main() {
         check_maps_config
         generate_maps_secrets
     fi
+    check_auth_protect
     [[ "$ENABLE_AUTH" == "true" ]] && generate_auth_secrets
     secrets_persist
 
