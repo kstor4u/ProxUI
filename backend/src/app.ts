@@ -17,7 +17,7 @@ app.use(helmet())
 // Apply no-store before CORS, body parsing, session and CSRF middleware. This
 // also covers preflight responses and parser errors on malformed API requests.
 app.use('/api', noStore)
-const allowedFrontendOrigins = new Set([env.FRONTEND_ORIGIN, ...env.FRONTEND_ORIGINS])
+const allowedFrontendOrigins = new Set([env.FRONTEND_ORIGIN, ...(env.FRONTEND_ORIGINS ?? [])])
 app.use(cors({
   origin: (origin, callback) => callback(null, !origin || allowedFrontendOrigins.has(origin)),
   credentials: true,
