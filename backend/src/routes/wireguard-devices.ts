@@ -1,4 +1,4 @@
-import { Router } from 'express'
+import { Router, type Response } from 'express'
 import { rateLimit } from 'express-rate-limit'
 import { z } from 'zod'
 import { asyncHandler } from '../middleware/async-handler.js'
@@ -25,7 +25,7 @@ const createSchema = z.object({
   profile: z.enum(['lan', 'backup', 'internet', 'tor']),
 }).strict()
 
-function managerError(res: Parameters<Parameters<typeof asyncHandler>[0]>[1], error: unknown): void {
+function managerError(res: Response, error: unknown): void {
   if (error instanceof WireGuardManagerError && error.status === 404) {
     res.status(404).json({ error: 'Appareil WireGuard introuvable.' })
     return
