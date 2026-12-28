@@ -27,12 +27,18 @@ create_proxui_ct() {
     pct start "$PROXUI_ID"
     pct_wait_for_network "$PROXUI_ID"
 
-    local work env_file session_secret encryption_key gateway_token origin
+    local work env_file session_secret encryption_key gateway_token origin wg_api_token wg_manager_url
     work="$(mktemp -d)"
     env_file="${work}/proxui.env"
     session_secret="$(openssl rand -base64 48)"
     encryption_key="$(openssl rand -base64 32)"
     gateway_token="$(openssl rand -hex 32)"
+    wg_api_token=""
+    wg_manager_url=""
+    if [[ "${ENABLE_WIREGUARD:-false}" == "true" ]] && pct status "${WG_ID}" >/dev/null 2>&1; then
+        wg_api_token="$(pct exec "${WG_ID}" -- bash -lc "sed -n 's/^WG_API_TOKEN=//p' /etc/wireguard/proxui-api.env" 2>/dev/null | tr -d '\r\n')"
+        if [[ "$wg_api_token" =~ ^[a-f0-9]{64}$ ]]; then wg_manager_url="http://${WG_IP%%/*}:8765"; else warn "WireGuard : jeton de gestion absent ; gestion des appareils indisponible."; fi
+    fi
     if [[ "${PROXUI_REMOTE_ACCESS:-false}" == "true" ]]; then
         origin="https://${PROXUI_SUBDOMAIN}.${DOMAIN}"
     else
@@ -46,6 +52,8 @@ FRONTEND_ORIGIN=${origin}
 FRONTEND_ORIGINS=https://${PROXUI_SUBDOMAIN}.${DOMAIN}
 PROXUI_GATEWAY_TOKEN=${gateway_token}
 PROXUI_REMOTE_ACCESS_DEFAULT=${PROXUI_REMOTE_ACCESS:-false}
+WG_MANAGER_URL=${wg_manager_url}
+WG_MANAGER_TOKEN=${wg_api_token}
 SESSION_SECRET=${session_secret}
 SESSION_MAX_AGE_MS=86400000
 BOOTSTRAP_ADMIN_ENABLED=true
@@ -100,7 +108,13 @@ EOF_INSTALL
 reconfigure_proxui() {
     pct status "$PROXUI_ID" >/dev/null 2>&1 || die "CT ProxUI ${PROXUI_ID} absent."
     pct status "$PROXUI_ID" | grep -q running || pct start "$PROXUI_ID"
-    local origin gateway_token public_origin
+    local origin gateway_token public_origin wg_api_token wg_manager_url
+    wg_api_token=""
+    wg_manager_url=""
+    if [[ "${ENABLE_WIREGUARD:-false}" == "true" ]] && pct status "${WG_ID}" >/dev/null 2>&1; then
+        wg_api_token="$(pct exec "${WG_ID}" -- bash -lc "sed -n 's/^WG_API_TOKEN=//p' /etc/wireguard/proxui-api.env" 2>/dev/null | tr -d '\r\n')"
+        if [[ "$wg_api_token" =~ ^[a-f0-9]{64}$ ]]; then wg_manager_url="http://${WG_IP%%/*}:8765"; else die "WireGuard : jeton de gestion absent ; gestion des appareils non configurée."; fi
+    fi
     public_origin="https://${PROXUI_SUBDOMAIN}.${DOMAIN}"
     if [[ "${PROXUI_REMOTE_ACCESS:-false}" == "true" ]]; then origin="$public_origin"; else origin="http://${PROXUI_IP%%/*}:${PROXUI_PORT}"; fi
     gateway_token="$(pct exec "$PROXUI_ID" -- bash -lc "sed -n 's/^PROXUI_GATEWAY_TOKEN=//p' /opt/proxui/source/backend/.env" 2>/dev/null | tr -d '\r\n')"
@@ -109,7 +123,7 @@ reconfigure_proxui() {
         pct exec "$PROXUI_ID" -- bash -lc "printf '\\nPROXUI_GATEWAY_TOKEN=%s\\n' '$gateway_token' >> /opt/proxui/source/backend/.env"
     fi
     info "ProxUI : synchronisation des origines navigateur, du jeton SWAG et du reverse proxy."
-    pct exec "$PROXUI_ID" -- bash -lc "set -e; f=/opt/proxui/source/backend/.env; sed -i 's|^FRONTEND_ORIGIN=.*|FRONTEND_ORIGIN=${origin}|' \"\$f\"; grep -q '^PROXUI_REMOTE_ACCESS_DEFAULT=' \"\$f\" && sed -i 's|^PROXUI_REMOTE_ACCESS_DEFAULT=.*|PROXUI_REMOTE_ACCESS_DEFAULT=${PROXUI_REMOTE_ACCESS:-false}|' \"\$f\" || printf '\\nPROXUI_REMOTE_ACCESS_DEFAULT=${PROXUI_REMOTE_ACCESS:-false}\\n' >> \"\$f\"; grep -q '^FRONTEND_ORIGINS=' \"\$f\" && sed -i 's|^FRONTEND_ORIGINS=.*|FRONTEND_ORIGINS=${public_origin}|' \"\$f\" || printf '\\nFRONTEND_ORIGINS=${public_origin}\\n' >> \"\$f\"; cd /opt/proxui/source/deployment; docker compose up -d --force-recreate backend"
+    pct exec "$PROXUI_ID" -- bash -lc "set -e; f=/opt/proxui/source/backend/.env; sed -i 's|^FRONTEND_ORIGIN=.*|FRONTEND_ORIGIN=${origin}|' \"\$f\"; grep -q '^PROXUI_REMOTE_ACCESS_DEFAULT=' \"\$f\" && sed -i 's|^PROXUI_REMOTE_ACCESS_DEFAULT=.*|PROXUI_REMOTE_ACCESS_DEFAULT=${PROXUI_REMOTE_ACCESS:-false}|' \"\$f\" || printf '\\nPROXUI_REMOTE_ACCESS_DEFAULT=${PROXUI_REMOTE_ACCESS:-false}\\n' >> \"\$f\"; grep -q '^FRONTEND_ORIGINS=' \"\$f\" && sed -i 's|^FRONTEND_ORIGINS=.*|FRONTEND_ORIGINS=${public_origin}|' \"\$f\" || printf '\\nFRONTEND_ORIGINS=${public_origin}\\n' >> \"\$f\"; grep -q '^WG_MANAGER_URL=' "$f" && sed -i 's|^WG_MANAGER_URL=.*|WG_MANAGER_URL=${wg_manager_url}|' "$f" || printf '\nWG_MANAGER_URL=${wg_manager_url}\n' >> "$f"; grep -q '^WG_MANAGER_TOKEN=' "$f" && sed -i 's|^WG_MANAGER_TOKEN=.*|WG_MANAGER_TOKEN=${wg_api_token}|' "$f" || printf '\nWG_MANAGER_TOKEN=${wg_api_token}\n' >> "$f"; cd /opt/proxui/source/deployment; docker compose up -d --force-recreate backend"
     repair_swag_subdomains || die "ProxUI : mise à jour SWAG échouée ; accès distant non confirmé."
     verify_proxui
 }
