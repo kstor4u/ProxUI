@@ -69,6 +69,7 @@ export async function listSshDevices(): Promise<SshDevice[]> {
 
 export async function addSshDevice(input: { id: string; label: string; publicKey: string }): Promise<SshDevice> {
   const response = await request('/v1/devices', 'POST', input)
+  if (response.status === 400) throw new SshManagerError(400)
   if (response.status === 409) throw new SshManagerError(409)
   if (!response.ok) throw new SshManagerError(503)
   try {
