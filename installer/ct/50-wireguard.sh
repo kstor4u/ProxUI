@@ -776,10 +776,11 @@ MAX_BODY = 4096
 
 def configured() -> bool:
     try:
-        ipaddress.ip_address(ALLOWED_IP)
+        address = ipaddress.ip_address(ALLOWED_IP)
     except ValueError:
         return False
-    return bool(re.fullmatch(r"[a-f0-9]{64}", TOKEN))
+    allowed_networks = (ipaddress.ip_network("10.0.0.0/8"), ipaddress.ip_network("172.16.0.0/12"), ipaddress.ip_network("192.168.0.0/16"))
+    return address.version == 4 and any(address in network for network in allowed_networks) and bool(re.fullmatch(r"[a-f0-9]{64}", TOKEN))
 
 
 def authorized(handler: BaseHTTPRequestHandler) -> bool:
