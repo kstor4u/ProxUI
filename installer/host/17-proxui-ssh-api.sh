@@ -340,7 +340,7 @@ deploy_proxui_ssh_api() {
     local token env_tmp cert_tmp unit_tmp home bind_ip allowed_ip
     [[ -n "${ADMIN_USER:-}" && "$ADMIN_USER" != "root" ]] || die "La gestion SSH ProxUI nécessite un ADMIN_USER non-root."
     id "$ADMIN_USER" >/dev/null 2>&1 || die "Le compte ADMIN_USER doit exister avant la gestion SSH ProxUI."
-    [[ "${PRIVATE_GW:-}" =~ ^[0-9.]+$ && "${PROXUI_IP:-}" =~ ^[0-9.]+$ ]] || die "Adresses privées ProxUI/Proxmox invalides pour l'API SSH."
+    [[ "${PRIVATE_GW:-}" =~ ^[0-9.]+$ && "${PROXUI_IP:-}" =~ ^[0-9.]+(/[0-9]{1,2})?$ ]] || die "Adresses privées ProxUI/Proxmox invalides pour l'API SSH."
     home="$(getent passwd "$ADMIN_USER" | cut -d: -f6)"
     [[ "$home" =~ ^/[A-Za-z0-9/._-]+$ && "$home" != *"/../"* && -d "$home" && ! -L "$home" ]] || die "Répertoire personnel de ADMIN_USER invalide."
     [[ ! -L "$home/.ssh" ]] || die "Le répertoire .ssh de ADMIN_USER ne doit pas être un lien symbolique."
