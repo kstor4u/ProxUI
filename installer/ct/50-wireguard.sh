@@ -889,6 +889,15 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(raw)
 
+    def send_png(self, value: bytes) -> None:
+        self.send_response(200)
+        self.send_header("Content-Type", "image/png")
+        self.send_header("Content-Length", str(len(value)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Pragma", "no-cache")
+        self.end_headers()
+        self.wfile.write(value)
+
     def do_GET(self) -> None:
         if not configured():
             self.send_json(503, {"error": "manager_not_configured"})
@@ -904,6 +913,25 @@ class Handler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         if path == "/v1/peers":
             self.send_json(200, {"peers": peer_list()})
+            return
+        qr_match = re.fullmatch(r"/v1/peers/([a-z0-9][a-z0-9_-]{0,31})/qr", path)
+        if qr_match:
+            config = CLIENTS / (qr_match.group(1) + ".conf")
+            if not config.is_file() or config.is_symlink():
+                self.send_json(404, {"error": "peer_not_found"})
+                return
+            try:
+                result = subprocess.run(
+                    ["/usr/bin/qrencode", "-t", "PNG", "-o", "-"],
+                    input=config.read_bytes(), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                    shell=False, timeout=5, check=False,
+                    env={"PATH": "/usr/bin:/bin", "LANG": "C"},
+                )
+                if result.returncode != 0 or not result.stdout.startswith(b"\\x89PNG\\r\\n\\x1a\\n") or len(result.stdout) > 262144:
+                    raise RuntimeError("qr_generation_failed")
+                self.send_png(result.stdout)
+            except (OSError, RuntimeError, subprocess.TimeoutExpired):
+                self.send_json(503, {"error": "qr_generation_failed"})
             return
         match = re.fullmatch(r"/v1/peers/([a-z0-9][a-z0-9_-]{0,31})/config", path)
         if match:
