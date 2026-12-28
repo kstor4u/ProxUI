@@ -40,6 +40,17 @@ describe('WireGuard manager response validation', () => {
       .rejects.toThrow('WireGuard manager unavailable')
   })
 
+  it('revokes a peer when its newly generated client secret is malformed', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(new Response('[Interface]\\nPrivateKey = invalid\\n[Peer]\\nPublicKey = invalid', { status: 201 }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+    await expect(createWireGuardPeer({ name: 'phone', profile: 'lan' }))
+      .rejects.toThrow('WireGuard manager unavailable')
+    expect(vi.mocked(fetch)).toHaveBeenCalledTimes(2)
+    expect(vi.mocked(fetch).mock.calls[1][0]).toContain('/v1/peers/phone')
+    expect(vi.mocked(fetch).mock.calls[1][1]?.method).toBe('DELETE')
+  })
+
   it('rejects oversized re-exported configurations and QR images', async () => {
     vi.mocked(fetch)
       .mockResolvedValueOnce(new Response('x'.repeat(17_000), {
