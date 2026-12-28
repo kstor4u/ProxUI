@@ -36,6 +36,13 @@ async function load() {
 
 async function createDevice() {
   if (saving.value) return
+  const accepted = await confirmAction({
+    title: t('Créer un accès VPN pour cet appareil ?'),
+    message: t('ProxUI va générer une clé privée WireGuard et une configuration VPN pour cet appareil. Le profil choisi détermine les réseaux et services accessibles. Télécharge la configuration et conserve-la uniquement sur l’appareil concerné.'),
+    confirmLabel: t('Créer l’accès VPN'),
+    danger: form.value.profile === 'lan',
+  })
+  if (!accepted) return
   saving.value = true
   error.value = ''
   message.value = ''
