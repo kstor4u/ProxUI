@@ -27,7 +27,7 @@ create_proxui_ct() {
     pct start "$PROXUI_ID"
     pct_wait_for_network "$PROXUI_ID"
 
-    local work env_file session_secret encryption_key gateway_token origin wg_api_token wg_manager_url
+    local work env_file session_secret encryption_key gateway_token origin wg_api_token wg_manager_url wg_ca_file
     work="$(mktemp -d)"
     env_file="${work}/proxui.env"
     session_secret="$(openssl rand -base64 48)"
@@ -37,7 +37,17 @@ create_proxui_ct() {
     wg_manager_url=""
     if [[ "${ENABLE_WIREGUARD:-false}" == "true" ]] && pct status "${WG_ID}" >/dev/null 2>&1; then
         wg_api_token="$(pct exec "${WG_ID}" -- bash -lc "sed -n 's/^WG_API_TOKEN=//p' /etc/wireguard/proxui-api.env" 2>/dev/null | tr -d '\r\n')"
-        if [[ "$wg_api_token" =~ ^[a-f0-9]{64}$ ]]; then wg_manager_url="http://${WG_IP%%/*}:8765"; else warn "WireGuard : jeton de gestion absent ; gestion des appareils indisponible."; fi
+        [[ "$wg_api_token" =~ ^[a-f0-9]{64}$ ]] || die "WireGuard : jeton de gestion absent ; gestion des appareils non configurée."
+        wg_manager_url="https://${WG_IP%%/*}:8765"
+        wg_ca_tmp="$(mktemp)"
+        pct pull "${WG_ID}" /etc/wireguard/proxui-api.crt "$wg_ca_tmp" || die "WireGuard : certificat TLS du gestionnaire introuvable."
+        pct exec "$PROXUI_ID" -- mkdir -p /opt/proxui/source/deployment/secrets
+        pct push "$PROXUI_ID" "$wg_ca_tmp" /opt/proxui/source/deployment/secrets/wg-manager-ca.pem --perms 0644
+        rm -f "$wg_ca_tmp"
+    else
+        pct exec "$PROXUI_ID" -- mkdir -p /opt/proxui/source/deployment/secrets
+        pct exec "$PROXUI_ID" -- bash -lc ': > /opt/proxui/source/deployment/secrets/wg-manager-ca.pem'
+    fi
     fi
     if [[ "${PROXUI_REMOTE_ACCESS:-false}" == "true" ]]; then
         origin="https://${PROXUI_SUBDOMAIN}.${DOMAIN}"
@@ -54,6 +64,7 @@ PROXUI_GATEWAY_TOKEN=${gateway_token}
 PROXUI_REMOTE_ACCESS_DEFAULT=${PROXUI_REMOTE_ACCESS:-false}
 WG_MANAGER_URL=${wg_manager_url}
 WG_MANAGER_TOKEN=${wg_api_token}
+NODE_EXTRA_CA_CERTS=$([[ -n "${wg_manager_url}" ]] && printf '%s' '/run/secrets/wg-manager-ca.pem')
 SESSION_SECRET=${session_secret}
 SESSION_MAX_AGE_MS=86400000
 BOOTSTRAP_ADMIN_ENABLED=true
@@ -82,6 +93,10 @@ mkdir -p /opt/proxui/backend
 git clone --depth 1 https://github.com/kstor4u/ProxUI.git /opt/proxui/source
 cp /root/proxui.env /opt/proxui/source/backend/.env
 chmod 600 /opt/proxui/source/backend/.env
+mkdir -p /opt/proxui/source/deployment/secrets
+: > /opt/proxui/source/deployment/secrets/wg-manager-ca.pem
+if [[ -s /root/wg-manager-ca.pem ]]; then cp /root/wg-manager-ca.pem /opt/proxui/source/deployment/secrets/wg-manager-ca.pem; fi
+chmod 644 /opt/proxui/source/deployment/secrets/wg-manager-ca.pem
 # SWAG atteint l'interface via le réseau privé du CT ; aucun port n'est publié sur Internet directement.
 printf 'PROXUI_BIND_ADDRESS=0.0.0.0\n' > /opt/proxui/source/deployment/.env
 chmod 600 /opt/proxui/source/deployment/.env
@@ -90,6 +105,7 @@ docker compose up -d --build
 docker compose ps
 EOF_INSTALL
     pct push "$PROXUI_ID" "$env_file" /root/proxui.env --perms 0600
+    if [[ -n "$wg_ca_file" ]]; then pct push "$PROXUI_ID" "$wg_ca_file" /root/wg-manager-ca.pem --perms 0644; fi
     pct push "$PROXUI_ID" "${work}/install-proxui.sh" /root/install-proxui.sh
     pct exec "$PROXUI_ID" -- chmod 700 /root/install-proxui.sh
     rm -rf "$work"
@@ -108,7 +124,7 @@ EOF_INSTALL
 reconfigure_proxui() {
     pct status "$PROXUI_ID" >/dev/null 2>&1 || die "CT ProxUI ${PROXUI_ID} absent."
     pct status "$PROXUI_ID" | grep -q running || pct start "$PROXUI_ID"
-    local origin gateway_token public_origin wg_api_token wg_manager_url
+    local origin gateway_token public_origin wg_api_token wg_manager_url wg_ca_tmp
     wg_api_token=""
     wg_manager_url=""
     if [[ "${ENABLE_WIREGUARD:-false}" == "true" ]] && pct status "${WG_ID}" >/dev/null 2>&1; then
@@ -123,7 +139,19 @@ reconfigure_proxui() {
         pct exec "$PROXUI_ID" -- bash -lc "printf '\\nPROXUI_GATEWAY_TOKEN=%s\\n' '$gateway_token' >> /opt/proxui/source/backend/.env"
     fi
     info "ProxUI : synchronisation des origines navigateur, du jeton SWAG et du reverse proxy."
-    pct exec "$PROXUI_ID" -- bash -lc "set -e; f=/opt/proxui/source/backend/.env; sed -i 's|^FRONTEND_ORIGIN=.*|FRONTEND_ORIGIN=${origin}|' \"\$f\"; grep -q '^PROXUI_REMOTE_ACCESS_DEFAULT=' \"\$f\" && sed -i 's|^PROXUI_REMOTE_ACCESS_DEFAULT=.*|PROXUI_REMOTE_ACCESS_DEFAULT=${PROXUI_REMOTE_ACCESS:-false}|' \"\$f\" || printf '\\nPROXUI_REMOTE_ACCESS_DEFAULT=${PROXUI_REMOTE_ACCESS:-false}\\n' >> \"\$f\"; grep -q '^FRONTEND_ORIGINS=' \"\$f\" && sed -i 's|^FRONTEND_ORIGINS=.*|FRONTEND_ORIGINS=${public_origin}|' \"\$f\" || printf '\\nFRONTEND_ORIGINS=${public_origin}\\n' >> \"\$f\"; grep -q '^WG_MANAGER_URL=' "$f" && sed -i 's|^WG_MANAGER_URL=.*|WG_MANAGER_URL=${wg_manager_url}|' "$f" || printf '\nWG_MANAGER_URL=${wg_manager_url}\n' >> "$f"; grep -q '^WG_MANAGER_TOKEN=' "$f" && sed -i 's|^WG_MANAGER_TOKEN=.*|WG_MANAGER_TOKEN=${wg_api_token}|' "$f" || printf '\nWG_MANAGER_TOKEN=${wg_api_token}\n' >> "$f"; cd /opt/proxui/source/deployment; docker compose up -d --force-recreate backend"
+    pct exec "$PROXUI_ID" -- env "FRONTEND_ORIGIN=$origin" "PUBLIC_ORIGIN=$public_origin" "REMOTE_DEFAULT=${PROXUI_REMOTE_ACCESS:-false}" "WG_MANAGER_URL=$wg_manager_url" "WG_MANAGER_TOKEN=$wg_api_token" "NODE_EXTRA_CA_CERTS=/run/secrets/wg-manager-ca.pem" bash -lc '
+        set -e
+        f=/opt/proxui/source/backend/.env
+        set_env() { key="$1"; value="$2"; if grep -q "^${key}=" "$f"; then sed -i "s|^${key}=.*|${key}=${value}|" "$f"; else printf "\n%s=%s\n" "$key" "$value" >> "$f"; fi; }
+        set_env FRONTEND_ORIGIN "$FRONTEND_ORIGIN"
+        set_env FRONTEND_ORIGINS "$PUBLIC_ORIGIN"
+        set_env PROXUI_REMOTE_ACCESS_DEFAULT "$REMOTE_DEFAULT"
+        set_env WG_MANAGER_URL "$WG_MANAGER_URL"
+        set_env WG_MANAGER_TOKEN "$WG_MANAGER_TOKEN"
+        set_env NODE_EXTRA_CA_CERTS "$NODE_EXTRA_CA_CERTS"
+        cd /opt/proxui/source/deployment
+        docker compose up -d --force-recreate backend
+    '
     repair_swag_subdomains || die "ProxUI : mise à jour SWAG échouée ; accès distant non confirmé."
     verify_proxui
 }
