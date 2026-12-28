@@ -71,7 +71,7 @@ describe('WireGuard manager response validation', () => {
       '[Peer]',
       'PublicKey = ' + key,
       'AllowedIPs = 10.10.10.0/24',
-    ].join('\\n')
+    ].join('\n')
     vi.mocked(fetch).mockResolvedValueOnce(new Response(config, { status: 200 }))
     await expect(getWireGuardPeerConfig('phone')).resolves.toContain('[Interface]')
   })
