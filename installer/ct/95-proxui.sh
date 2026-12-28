@@ -103,7 +103,7 @@ reconfigure_proxui() {
     local origin gateway_token public_origin
     public_origin="https://${PROXUI_SUBDOMAIN}.${DOMAIN}"
     if [[ "${PROXUI_REMOTE_ACCESS:-false}" == "true" ]]; then origin="$public_origin"; else origin="http://${PROXUI_IP%%/*}:${PROXUI_PORT}"; fi
-    gateway_token="$(pct exec "$PROXUI_ID" -- bash -lc "sed -n 's/^PROXUI_GATEWAY_TOKEN=//p' /opt/proxui/source/backend/.env" 2>/dev/null | tr -d '\r')"
+    gateway_token="$(pct exec "$PROXUI_ID" -- bash -lc "sed -n 's/^PROXUI_GATEWAY_TOKEN=//p' /opt/proxui/source/backend/.env" 2>/dev/null | tr -d '\r\n')"
     if [[ ! "$gateway_token" =~ ^[a-f0-9]{64}$ ]]; then
         gateway_token="$(openssl rand -hex 32)"
         pct exec "$PROXUI_ID" -- bash -lc "printf '\\nPROXUI_GATEWAY_TOKEN=%s\\n' '$gateway_token' >> /opt/proxui/source/backend/.env"
