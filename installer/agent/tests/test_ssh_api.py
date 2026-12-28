@@ -54,7 +54,8 @@ class SshApiTests(unittest.TestCase):
 
     def test_api_is_embedded_in_monolithic_installer(self) -> None:
         self.assertIn("proxui_ssh_api_script > \"$cert_tmp\"", SHELL)
-        self.assertIn("systemctl enable --now proxui-ssh-api.service", SHELL)
+        self.assertIn("systemctl enable proxui-ssh-api.service", SHELL)
+        self.assertIn("systemctl restart proxui-ssh-api.service", SHELL)
 
     def test_configuration_is_private_and_fixed_to_admin_account(self) -> None:
         self.assertTrue(api.configured())
