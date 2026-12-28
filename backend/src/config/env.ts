@@ -141,7 +141,16 @@ const envSchema = z.object({
   HOST_NETWORK_SOCKET_PATH: z.string().max(100).default('').refine((value) => !value || value.startsWith('/') && !value.includes('\0'), 'HOST_NETWORK_SOCKET_PATH must be an absolute Unix socket path.'),
   PROXUI_GATEWAY_TOKEN: z.string().regex(/^(?:[a-f0-9]{64})?$/, 'PROXUI_GATEWAY_TOKEN must be 64 lowercase hexadecimal characters when configured.').default(''),
   PROXUI_REMOTE_ACCESS_DEFAULT: z.string().default('false').transform((value) => value === 'true'),
-  WG_MANAGER_URL: z.string().default('').refine((value) => !value || /^http:\/\/(?:10(?:\\.[0-9]{1,3}){3}|172\\.(?:1[6-9]|2[0-9]|3[01])(?:\\.[0-9]{1,3}){2}|192\\.168(?:\\.[0-9]{1,3}){2}):8765$/.test(value), 'WG_MANAGER_URL must be an HTTP private IPv4 address on port 8765.'),
+  WG_MANAGER_URL: z.string().default('').refine((value) => {
+    if (!value) return true
+    try {
+      const url = new URL(value)
+      const octets = url.hostname.split('.').map(Number)
+      if (url.protocol !== 'http:' || url.port !== '8765' || url.pathname !== '/' || url.search || url.hash || url.username || url.password || octets.length !== 4 || octets.some(part => !Number.isInteger(part) || part < 0 || part > 255)) return false
+      const [a, b] = octets
+      return a === 10 || (a === 172 && b! >= 16 && b! <= 31) || (a === 192 && b === 168)
+    } catch { return false }
+  }, 'WG_MANAGER_URL must be an HTTP private IPv4 address on port 8765.'),
   WG_MANAGER_TOKEN: z.string().regex(/^(?:[a-f0-9]{64})?$/, 'WG_MANAGER_TOKEN must be 64 lowercase hexadecimal characters when configured.').default(''),
 }).superRefine((value, context) => {
   const configuredKeys = { ...value.PROXOS_ENCRYPTION_KEYRING_JSON }
