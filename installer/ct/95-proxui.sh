@@ -8,7 +8,8 @@
 
 create_proxui_ct() {
     if pct status "$PROXUI_ID" >/dev/null 2>&1; then
-        warn "CT ProxUI ${PROXUI_ID} existe déjà. Création ignorée ; utilise ./install.sh --run proxui_update."
+        warn "CT ProxUI ${PROXUI_ID} existe déjà : synchronisation des gestionnaires privés et des certificats."
+        reconfigure_proxui
         return 0
     fi
 
@@ -132,7 +133,7 @@ reconfigure_proxui() {
     pct status "$PROXUI_ID" >/dev/null 2>&1 || die "CT ProxUI ${PROXUI_ID} absent."
     pct status "$PROXUI_ID" | grep -q running || pct start "$PROXUI_ID"
     deploy_proxui_ssh_api
-    local origin gateway_token public_origin wg_api_token wg_manager_url wg_ca_tmp ca_env ssh_api_token ssh_manager_url manager_ca_tmp
+    local origin gateway_token public_origin wg_api_token wg_manager_url wg_ca_tmp ssh_api_token ssh_manager_url manager_ca_tmp
     wg_api_token=""
     wg_manager_url=""
     ssh_api_token="$(sed -n 's/^SSH_API_TOKEN=//p' /etc/proxui/ssh-api.env | tr -d '\r\n')"
