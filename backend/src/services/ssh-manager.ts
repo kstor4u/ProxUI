@@ -15,6 +15,32 @@ export class SshManagerError extends Error {
   }
 }
 
+async function readBoundedBody(response: Response, maxBytes: number): Promise<Buffer> {
+  const declaredLength = response.headers.get('content-length')
+  if (declaredLength && /^\\d+$/.test(declaredLength) && Number(declaredLength) > maxBytes) {
+    throw new SshManagerError(503)
+  }
+  if (!response.body) throw new SshManagerError(503)
+  const reader = response.body.getReader()
+  const chunks: Uint8Array[] = []
+  let total = 0
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      total += value.byteLength
+      if (total > maxBytes) {
+        await reader.cancel()
+        throw new SshManagerError(503)
+      }
+      chunks.push(value)
+    }
+  } finally {
+    reader.releaseLock()
+  }
+  return Buffer.concat(chunks, total)
+}
+
 function configuration(): { url: string; token: string } {
   if (!env.SSH_MANAGER_URL || !env.SSH_MANAGER_TOKEN) throw new SshManagerError(503)
   return { url: env.SSH_MANAGER_URL, token: env.SSH_MANAGER_TOKEN }
@@ -51,7 +77,7 @@ export async function listSshDevices(): Promise<SshDevice[]> {
   const response = await request('/v1/devices')
   if (!response.ok) throw new SshManagerError(503)
   try {
-    const payload = await response.json() as { devices?: unknown }
+    const payload = JSON.parse((await readBoundedBody(response, 64 * 1024)).toString('utf8')) as { devices?: unknown }
     if (!Array.isArray(payload.devices) || payload.devices.length > 256) throw new Error('invalid')
     return payload.devices.map((item): SshDevice => {
       if (!item || typeof item !== 'object') throw new Error('invalid')
@@ -73,7 +99,7 @@ export async function addSshDevice(input: { id: string; label: string; publicKey
   if (response.status === 409) throw new SshManagerError(409)
   if (!response.ok) throw new SshManagerError(503)
   try {
-    const value = await response.json() as Record<string, unknown>
+    const value = JSON.parse((await readBoundedBody(response, 16 * 1024)).toString('utf8')) as Record<string, unknown>
     if (value.id !== input.id || value.label !== input.label || typeof value.fingerprint !== 'string'
       || !/^SHA256:[A-Za-z0-9+/]+$/.test(value.fingerprint) || typeof value.createdAt !== 'string') throw new Error('invalid')
     return { id: input.id, label: input.label, fingerprint: value.fingerprint, createdAt: value.createdAt }
