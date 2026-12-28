@@ -100,14 +100,16 @@ EOF_INSTALL
 reconfigure_proxui() {
     pct status "$PROXUI_ID" >/dev/null 2>&1 || die "CT ProxUI ${PROXUI_ID} absent."
     pct status "$PROXUI_ID" | grep -q running || pct start "$PROXUI_ID"
-    local origin
-    if [[ "${PROXUI_REMOTE_ACCESS:-false}" == "true" ]]; then
-        origin="https://${PROXUI_SUBDOMAIN}.${DOMAIN}"
-    else
-        origin="http://${PROXUI_IP%%/*}:${PROXUI_PORT}"
+    local origin gateway_token public_origin
+    public_origin="https://${PROXUI_SUBDOMAIN}.${DOMAIN}"
+    if [[ "${PROXUI_REMOTE_ACCESS:-false}" == "true" ]]; then origin="$public_origin"; else origin="http://${PROXUI_IP%%/*}:${PROXUI_PORT}"; fi
+    gateway_token="$(pct exec "$PROXUI_ID" -- bash -lc "sed -n 's/^PROXUI_GATEWAY_TOKEN=//p' /opt/proxui/source/backend/.env" 2>/dev/null | tr -d '\r')"
+    if [[ ! "$gateway_token" =~ ^[a-f0-9]{64}$ ]]; then
+        gateway_token="$(openssl rand -hex 32)"
+        pct exec "$PROXUI_ID" -- bash -lc "printf '\\nPROXUI_GATEWAY_TOKEN=%s\\n' '$gateway_token' >> /opt/proxui/source/backend/.env"
     fi
-    info "ProxUI : synchronisation de l’origine autorisée et des fichiers SWAG."
-    pct exec "$PROXUI_ID" -- bash -lc "set -e; f=/opt/proxui/source/backend/.env; sed -i 's|^FRONTEND_ORIGIN=.*|FRONTEND_ORIGIN=${origin}|' \"\$f\"; cd /opt/proxui/source/deployment; docker compose up -d --force-recreate backend"
+    info "ProxUI : synchronisation des origines navigateur, du jeton SWAG et du reverse proxy."
+    pct exec "$PROXUI_ID" -- bash -lc "set -e; f=/opt/proxui/source/backend/.env; sed -i 's|^FRONTEND_ORIGIN=.*|FRONTEND_ORIGIN=${origin}|; s|^PROXUI_REMOTE_ACCESS_DEFAULT=.*|PROXUI_REMOTE_ACCESS_DEFAULT=${PROXUI_REMOTE_ACCESS:-false}|' \"\$f\"; grep -q '^FRONTEND_ORIGINS=' \"\$f\" && sed -i 's|^FRONTEND_ORIGINS=.*|FRONTEND_ORIGINS=${public_origin}|' \"\$f\" || printf '\\nFRONTEND_ORIGINS=${public_origin}\\n' >> \"\$f\"; cd /opt/proxui/source/deployment; docker compose up -d --force-recreate backend"
     repair_swag_subdomains || die "ProxUI : mise à jour SWAG échouée ; accès distant non confirmé."
     verify_proxui
 }
