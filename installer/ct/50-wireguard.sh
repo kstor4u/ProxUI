@@ -820,8 +820,6 @@ wg_push_files() {
     pct push "$WG_ID" "$tmp" "$WG_CLI" --perms 0700
     rm -f "$tmp"
 
-    wg_proxui_api_install
-
     pct exec "$WG_ID" -- test -x "$WG_CLI" \
         || die "Le CLI ${WG_CLI} est absent ou non exécutable dans le CT ${WG_ID}."
 }
@@ -853,6 +851,7 @@ create_wireguard_ct() {
             rm -f "$SCRIPT"
         fi
 
+        wg_proxui_api_install
         return 0
     fi
 
@@ -892,6 +891,7 @@ create_wireguard_ct() {
     pct exec "$WG_ID" -- rm -f /root/install-wireguard.sh || true
     rm -f "$SCRIPT"
 
+    wg_proxui_api_install
     info "WireGuard installé dans le CT ${WG_ID}."
 }
 
