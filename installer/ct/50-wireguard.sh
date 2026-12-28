@@ -927,7 +927,7 @@ class Handler(BaseHTTPRequestHandler):
                     shell=False, timeout=5, check=False,
                     env={"PATH": "/usr/bin:/bin", "LANG": "C"},
                 )
-                if result.returncode != 0 or not result.stdout.startswith(b"\\x89PNG\\r\\n\\x1a\\n") or len(result.stdout) > 262144:
+                if result.returncode != 0 or not result.stdout.startswith(b"\x89PNG\r\n\x1a\n") or len(result.stdout) > 262144:
                     raise RuntimeError("qr_generation_failed")
                 self.send_png(result.stdout)
             except (OSError, RuntimeError, subprocess.TimeoutExpired):
