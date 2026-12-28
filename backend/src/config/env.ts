@@ -139,8 +139,29 @@ const envSchema = z.object({
   HIS_AGENT_V2_KEY_ID: z.string().max(64).default(''),
   HIS_AGENT_V2_SIGNING_KEY_FILE: z.string().max(512).default('').refine((value) => !value || value.startsWith('/') && !value.includes(String.fromCharCode(0)), 'HIS_AGENT_V2_SIGNING_KEY_FILE must be an absolute path.'),
   HOST_NETWORK_SOCKET_PATH: z.string().max(100).default('').refine((value) => !value || value.startsWith('/') && !value.includes('\0'), 'HOST_NETWORK_SOCKET_PATH must be an absolute Unix socket path.'),
+<<<<<<< main
   PROXUI_GATEWAY_TOKEN: z.string().regex(/^(?:[a-f0-9]{64})?$/, 'PROXUI_GATEWAY_TOKEN must be 64 lowercase hexadecimal characters when configured.').default(''),
   PROXUI_REMOTE_ACCESS_DEFAULT: z.string().default('false').transform((value) => value === 'true'),
+  WG_MANAGER_URL: z.string().default('').refine((value) => {
+    if (!value) return true
+    try {
+      const url = new URL(value)
+      const octets = url.hostname.split('.').map(Number)
+      if (value !== url.origin || url.protocol !== 'https:' || url.port !== '8765' || url.pathname !== '/' || url.search || url.hash || url.username || url.password || octets.length !== 4 || octets.some(part => !Number.isInteger(part) || part < 0 || part > 255)) return false
+      const [a, b] = octets
+      return a === 10 || (a === 172 && b! >= 16 && b! <= 31) || (a === 192 && b === 168)
+    } catch { return false }
+  }, 'WG_MANAGER_URL must be an HTTPS private IPv4 address on port 8765.'),
+  WG_MANAGER_TOKEN: z.string().regex(/^(?:[a-f0-9]{64})?$/, 'WG_MANAGER_TOKEN must be 64 lowercase hexadecimal characters when configured.').default(''),
+  SSH_MANAGER_URL: z.string().default('').refine((value) => {
+    if (!value) return true
+    try { const url = new URL(value); const octets = url.hostname.split('.').map(Number); if (value !== url.origin || url.protocol !== 'https:' || url.port !== '8766' || url.pathname !== '/' || url.search || url.hash || url.username || url.password || octets.length !== 4 || octets.some(part => !Number.isInteger(part) || part < 0 || part > 255)) return false; const [a, b] = octets; return a === 10 || (a === 172 && b! >= 16 && b! <= 31) || (a === 192 && b === 168) } catch { return false }
+  }, 'SSH_MANAGER_URL must be an HTTPS private IPv4 address on port 8766.'),
+  SSH_MANAGER_TOKEN: z.string().regex(/^(?:[a-f0-9]{64})?$/, 'SSH_MANAGER_TOKEN must be 64 lowercase hexadecimal characters when configured.').default(''),
+=======
+  PROXUI_GATEWAY_TOKEN: z.string().regex(/^(?:[a-f0-9]{64})?$/, 'PROXUI_GATEWAY_TOKEN must be 64 lowercase hexadecimal characters when configured.').default(''),
+  PROXUI_REMOTE_ACCESS_DEFAULT: z.string().default('false').transform((value) => value === 'true'),
+>>>>>>> preprod
 }).superRefine((value, context) => {
   const configuredKeys = { ...value.PROXOS_ENCRYPTION_KEYRING_JSON }
   if (value.PROXOS_ENCRYPTION_KEY) {
@@ -173,6 +194,9 @@ const envSchema = z.object({
       context.addIssue({ code: z.ZodIssueCode.custom, path: ['HIS_AGENT_V2_KEY_ID'], message: 'HIS_AGENT_V2_KEY_ID invalide.' })
     }
   }
+
+  if (Boolean(value.WG_MANAGER_URL) !== Boolean(value.WG_MANAGER_TOKEN)) context.addIssue({ code: z.ZodIssueCode.custom, path: ['WG_MANAGER_URL'], message: 'WG_MANAGER_URL and WG_MANAGER_TOKEN must be configured together.' })
+  if (Boolean(value.SSH_MANAGER_URL) !== Boolean(value.SSH_MANAGER_TOKEN)) context.addIssue({ code: z.ZodIssueCode.custom, path: ['SSH_MANAGER_URL'], message: 'SSH_MANAGER_URL and SSH_MANAGER_TOKEN must be configured together.' })
 
   const hasToken = value.TELEGRAM_BOT_TOKEN.length > 0
   const hasUsers = Object.keys(value.TELEGRAM_USER_MAP).length > 0
