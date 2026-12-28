@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 import { useI18n } from '../i18n'
 import { api, apiError } from '../services/api'
+import { parseWireGuardClientConfig } from '../services/wireguard-config.js'
 
 const { t } = useI18n()
 const interfaceName = ref('wg0')
@@ -14,6 +15,32 @@ const keepalive = ref('25')
 const loading = ref(false)
 const error = ref('')
 const result = ref<{ success: true } | { success: false; errors: Array<{ field: string; code: string }> } | null>(null)
+const importMessage = ref('')
+const importError = ref('')
+
+async function importConfig(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  importMessage.value = ''
+  importError.value = ''
+  result.value = null
+  if (!file) return
+  try {
+    if (file.size > 16 * 1024) throw new Error('wireguard-config-invalid')
+    const parsed = parseWireGuardClientConfig(await file.text())
+    addresses.value = parsed.addresses.join(', ')
+    peerPublicKey.value = parsed.peerPublicKey
+    endpointHost.value = parsed.endpointHost
+    endpointPort.value = parsed.endpointPort
+    allowedIps.value = parsed.allowedIps.join(', ')
+    keepalive.value = parsed.keepalive
+    importMessage.value = t('Configuration importée localement. Les clés privées et prépartagées restent dans le navigateur et ne sont pas envoyées.')
+  } catch {
+    importError.value = t('Fichier WireGuard invalide ou contenant des directives non prises en charge.')
+  } finally {
+    input.value = ''
+  }
+}
 
 function splitCidrs(value: string): string[] {
   return value.split(',').map(item => item.trim()).filter(Boolean)
@@ -56,6 +83,15 @@ async function preflight() {
         <h3 id="wireguard-preflight-heading">{{ t('Prévalidation WireGuard') }}</h3>
         <p class="muted">{{ t('Vérifie les routes de gestion et l’adresse du serveur avant toute configuration.') }}</p>
       </div>
+    </div>
+    <div class="wireguard-import">
+      <label>
+        <span>{{ t('Importer un fichier client WireGuard (.conf)') }}</span>
+        <input type="file" accept=".conf,text/plain" @change="importConfig">
+      </label>
+      <p class="muted">{{ t('Le fichier est lu localement. PrivateKey et PresharedKey ne quittent jamais le navigateur ; seul le profil public est envoyé pour prévalidation.') }}</p>
+      <p v-if="importError" class="form-error" role="alert">{{ importError }}</p>
+      <p v-else-if="importMessage" class="form-success" role="status">{{ importMessage }}</p>
     </div>
     <form class="wireguard-preflight-form" @submit.prevent="preflight">
       <label>
@@ -100,6 +136,9 @@ async function preflight() {
 
 <style scoped>
 .wireguard-preflight{margin-top:20px;padding-top:16px;border-top:1px solid var(--border-color,#263449)}
+.wireguard-import{display:grid;gap:8px;margin:12px 0 16px;padding:12px;border:1px solid var(--border-color,#263449);border-radius:8px}
+.wireguard-import label{display:flex;flex-direction:column;gap:6px;color:var(--text-secondary,#94a3b8);font-size:.85rem}
+.wireguard-import input{max-width:100%;color:var(--text-primary,#e2e8f0)}
 .wireguard-preflight-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
 .wireguard-preflight-form label{display:flex;flex-direction:column;gap:6px;color:var(--text-secondary,#94a3b8);font-size:.85rem}
 .wireguard-preflight-form input{width:100%;min-width:0;padding:9px 10px;border:1px solid var(--border-color,#334155);border-radius:8px;background:var(--surface-raised,#111827);color:var(--text-primary,#e2e8f0)}
