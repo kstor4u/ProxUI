@@ -152,6 +152,11 @@ const envSchema = z.object({
     } catch { return false }
   }, 'WG_MANAGER_URL must be an HTTPS private IPv4 address on port 8765.'),
   WG_MANAGER_TOKEN: z.string().regex(/^(?:[a-f0-9]{64})?$/, 'WG_MANAGER_TOKEN must be 64 lowercase hexadecimal characters when configured.').default(''),
+  SSH_MANAGER_URL: z.string().default('').refine((value) => {
+    if (!value) return true
+    try { const url = new URL(value); const octets = url.hostname.split('.').map(Number); if (url.protocol !== 'https:' || url.port !== '8766' || url.pathname !== '/' || url.search || url.hash || url.username || url.password || octets.length !== 4 || octets.some(part => !Number.isInteger(part) || part < 0 || part > 255)) return false; const [a, b] = octets; return a === 10 || (a === 172 && b! >= 16 && b! <= 31) || (a === 192 && b === 168) } catch { return false }
+  }, 'SSH_MANAGER_URL must be an HTTPS private IPv4 address on port 8766.'),
+  SSH_MANAGER_TOKEN: z.string().regex(/^(?:[a-f0-9]{64})?$/, 'SSH_MANAGER_TOKEN must be 64 lowercase hexadecimal characters when configured.').default(''),
 }).superRefine((value, context) => {
   const configuredKeys = { ...value.PROXOS_ENCRYPTION_KEYRING_JSON }
   if (value.PROXOS_ENCRYPTION_KEY) {
@@ -186,6 +191,7 @@ const envSchema = z.object({
   }
 
   if (Boolean(value.WG_MANAGER_URL) !== Boolean(value.WG_MANAGER_TOKEN)) context.addIssue({ code: z.ZodIssueCode.custom, path: ['WG_MANAGER_URL'], message: 'WG_MANAGER_URL and WG_MANAGER_TOKEN must be configured together.' })
+  if (Boolean(value.SSH_MANAGER_URL) !== Boolean(value.SSH_MANAGER_TOKEN)) context.addIssue({ code: z.ZodIssueCode.custom, path: ['SSH_MANAGER_URL'], message: 'SSH_MANAGER_URL and SSH_MANAGER_TOKEN must be configured together.' })
 
   const hasToken = value.TELEGRAM_BOT_TOKEN.length > 0
   const hasUsers = Object.keys(value.TELEGRAM_USER_MAP).length > 0
