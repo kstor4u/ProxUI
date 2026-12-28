@@ -19,12 +19,24 @@ import { applicationCatalogRouter } from './application-catalog.js'
 import { applicationTemplateRouter } from './application-templates.js'
 import { applicationSecretsRouter } from './application-secrets.js'
 import { applicationDeploymentsRouter } from './application-deployments.js'
+<<<<<<< main
 import { remoteAccessRouter } from './remote-access.js'
+import { wireGuardDevicesRouter } from './wireguard-devices.js'
+import { sshDevicesRouter } from './ssh-devices.js'
+=======
+import { remoteAccessRouter } from './remote-access.js'
+>>>>>>> preprod
 
 export const apiRouter = Router()
 apiRouter.use(noStore)
 apiRouter.use('/health', healthRouter)
+<<<<<<< main
 apiRouter.use('/remote-access', remoteAccessRouter)
+apiRouter.use('/wireguard', wireGuardDevicesRouter)
+apiRouter.use('/ssh', sshDevicesRouter)
+=======
+apiRouter.use('/remote-access', remoteAccessRouter)
+>>>>>>> preprod
 apiRouter.use('/auth', authRouter)
 apiRouter.use('/proxmox', proxmoxRouter)
 apiRouter.use('/proxmox', proxmoxSnapshotsRouter)
