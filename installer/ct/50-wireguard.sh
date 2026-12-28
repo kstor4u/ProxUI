@@ -758,6 +758,7 @@ import ipaddress
 import json
 import os
 import re
+import ssl
 import subprocess
 import threading
 import time
@@ -772,6 +773,8 @@ ALLOWED_IP = os.environ.get("WG_API_ALLOWED_IP", "")
 CLI = "/usr/local/sbin/wg-homelab"
 CLIENTS = Path("/etc/wireguard/clients")
 PEERS = Path("/etc/wireguard/peers.list")
+CERT_PATH = Path("/etc/wireguard/proxui-api.crt")
+KEY_PATH = Path("/etc/wireguard/proxui-api.key")
 NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
 PROFILES = {"lan", "backup", "internet", "tor"}
 MAX_BODY = 4096
@@ -992,7 +995,12 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     if not configured():
         raise SystemExit("WG API configuration is invalid")
-    ThreadingHTTPServer((BIND, PORT), Handler).serve_forever()
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    context.load_cert_chain(certfile=str(CERT_PATH), keyfile=str(KEY_PATH))
+    server = ThreadingHTTPServer((BIND, PORT), Handler)
+    server.socket = context.wrap_socket(server.socket, server_side=True)
+    server.serve_forever()
 
 PYAPI
 }
