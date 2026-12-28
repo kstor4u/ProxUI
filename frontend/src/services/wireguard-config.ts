@@ -10,6 +10,11 @@ export interface ImportedWireGuardPreflight {
 const MAX_CONFIG_BYTES = 16 * 1024
 const KEY_PATTERN = /^[A-Za-z0-9+/]{43}=$/
 
+function isWireGuardKey(value: string): boolean {
+  if (!KEY_PATTERN.test(value)) return false
+  try { return atob(value).length === 32 && btoa(atob(value)) === value } catch { return false }
+}
+
 function parseList(value: string): string[] {
   const values = value.split(',').map(item => item.trim())
   if (values.length < 1 || values.length > 32 || values.some(item => !item || item.length > 64)) {
@@ -47,7 +52,7 @@ function parseEndpoint(value: string): { host: string; port: string } {
  * directives but are never returned or sent to the backend.
  */
 export function parseWireGuardClientConfig(source: string): ImportedWireGuardPreflight {
-  if (typeof source !== 'string' || Buffer.byteLength(source, 'utf8') > MAX_CONFIG_BYTES) {
+  if (typeof source !== 'string' || new TextEncoder().encode(source).byteLength > MAX_CONFIG_BYTES) {
     throw new Error('wireguard-config-invalid')
   }
   const sections = new Map<string, Map<string, string>>()
@@ -82,8 +87,9 @@ export function parseWireGuardClientConfig(source: string): ImportedWireGuardPre
 
   const privateKey = iface.get('PrivateKey')
   const publicKey = peer.get('PublicKey')
-  if (!privateKey || !KEY_PATTERN.test(privateKey) || Buffer.from(privateKey, 'base64').length !== 32
-    || !publicKey || !KEY_PATTERN.test(publicKey) || Buffer.from(publicKey, 'base64').length !== 32) {
+  if (!privateKey || !isWireGuardKey(privateKey)
+    || !publicKey || !isWireGuardKey(publicKey)
+    || (peer.has('PresharedKey') && !isWireGuardKey(peer.get('PresharedKey')!))) {
     throw new Error('wireguard-config-invalid')
   }
   const addresses = parseList(iface.get('Address') ?? '')
