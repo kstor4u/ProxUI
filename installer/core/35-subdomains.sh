@@ -70,7 +70,7 @@ subdomain_hosts() {
     [[ "${ENABLE_MONITOR:-false}" == "true" && "${MONITOR_KUMA:-false}" == "true" ]] && sd_all KUMA_SUBDOMAIN
     [[ "${ENABLE_AI:-false}" == "true" ]]         && sd_all AI_SUBDOMAIN
     # Le nom ProxUI n’entre dans le DNS/certificat que si la publication distante est explicitement activée.
-    [[ "${ENABLE_PROXUI:-false}" == "true" ]] && sd_all PROXUI_SUBDOMAIN
+    [[ "${ENABLE_PROXUI:-false}" == "true" && "${PROXUI_GATEWAY_TOKEN:-}" =~ ^[a-f0-9]{64}$ ]] && sd_all PROXUI_SUBDOMAIN
     # Renvoi vers la préproduction : actif seulement si son IP est connue.
     [[ -n "${PREPROD_IP:-}" ]]                    && sd_all PREPROD_SUBDOMAIN
     if [[ "$mode" == "zone" && "${ENABLE_MONITOR:-false}" == "true" ]]; then
