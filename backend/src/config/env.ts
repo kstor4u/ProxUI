@@ -138,6 +138,7 @@ const envSchema = z.object({
   HIS_AGENT_V2_KEY_ID: z.string().max(64).default(''),
   HIS_AGENT_V2_SIGNING_KEY_FILE: z.string().max(512).default('').refine((value) => !value || value.startsWith('/') && !value.includes(String.fromCharCode(0)), 'HIS_AGENT_V2_SIGNING_KEY_FILE must be an absolute path.'),
   HOST_NETWORK_SOCKET_PATH: z.string().max(100).default('').refine((value) => !value || value.startsWith('/') && !value.includes('\0'), 'HOST_NETWORK_SOCKET_PATH must be an absolute Unix socket path.'),
+  PROXUI_GATEWAY_TOKEN: z.string().regex(/^(?:[a-f0-9]{64})?$/, 'PROXUI_GATEWAY_TOKEN must be 64 lowercase hexadecimal characters when configured.').default(''),
 }).superRefine((value, context) => {
   const configuredKeys = { ...value.PROXOS_ENCRYPTION_KEYRING_JSON }
   if (value.PROXOS_ENCRYPTION_KEY) {
