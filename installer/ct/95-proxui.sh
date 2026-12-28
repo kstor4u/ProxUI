@@ -27,11 +27,12 @@ create_proxui_ct() {
     pct start "$PROXUI_ID"
     pct_wait_for_network "$PROXUI_ID"
 
-    local work env_file session_secret encryption_key origin
+    local work env_file session_secret encryption_key gateway_token origin
     work="$(mktemp -d)"
     env_file="${work}/proxui.env"
     session_secret="$(openssl rand -base64 48)"
     encryption_key="$(openssl rand -base64 32)"
+    gateway_token="$(openssl rand -hex 32)"
     if [[ "${PROXUI_REMOTE_ACCESS:-false}" == "true" ]]; then
         origin="https://${PROXUI_SUBDOMAIN}.${DOMAIN}"
     else
@@ -42,6 +43,8 @@ NODE_ENV=production
 PORT=3000
 MONGODB_URI=mongodb://mongodb:27017/proxos
 FRONTEND_ORIGIN=${origin}
+PROXUI_GATEWAY_TOKEN=${gateway_token}
+PROXUI_REMOTE_ACCESS_DEFAULT=${PROXUI_REMOTE_ACCESS:-false}
 SESSION_SECRET=${session_secret}
 SESSION_MAX_AGE_MS=86400000
 BOOTSTRAP_ADMIN_ENABLED=true
