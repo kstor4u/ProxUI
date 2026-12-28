@@ -597,6 +597,7 @@ PROXUI_MEMORY="4096"
 PROXUI_DISK="24G"
 PROXUI_PORT="8080"
 PROXUI_SUBDOMAIN="proxui"
+PROXUI_REMOTE_ACCESS=false  # false = accès extérieur bloqué par SWAG ; true = proxy HTTPS proxui.ipassed.fr publié.
 PROXUI_REPO="https://github.com/kstor4u/ProxUI.git"
 
 MONITOR_ID="110"
