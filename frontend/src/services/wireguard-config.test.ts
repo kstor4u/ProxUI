@@ -40,7 +40,7 @@ describe('parseWireGuardClientConfig', () => {
     for (const source of [
       validConfig.replace('Address = 10.8.0.2/32, fd00::2/128', 'Address = 10.8.0.2/32\nAddress = 10.8.0.3/32'),
       validConfig.replace('[Peer]', '[Peer]\n[Peer]'),
-      validConfig.replace('[Peer]', '[Peer]\nAllowedIPs = 0.0.0.0/0'),
+      validConfig + '\n[Peer]\nPublicKey = AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\n',
       validConfig.replace('PersistentKeepalive = 25', 'PostUp = touch /tmp/proxui'),
     ]) expect(() => parseWireGuardClientConfig(source)).toThrow('wireguard-config-invalid')
   })
