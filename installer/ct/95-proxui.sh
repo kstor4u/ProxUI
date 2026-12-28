@@ -111,8 +111,8 @@ docker compose up -d --build
 docker compose ps
 EOF_INSTALL
     pct push "$PROXUI_ID" "$env_file" /root/proxui.env --perms 0600
-    pct push "$PROXUI_ID" "$manager_ca_file" /root/manager-ca.pem --perms 0644
     if [[ -n "$wg_ca_file" ]]; then cat "$wg_ca_file" >> "$manager_ca_file"; fi
+    pct push "$PROXUI_ID" "$manager_ca_file" /root/manager-ca.pem --perms 0644
     pct push "$PROXUI_ID" "${work}/install-proxui.sh" /root/install-proxui.sh
     pct exec "$PROXUI_ID" -- chmod 700 /root/install-proxui.sh
     rm -rf "$work"
@@ -159,8 +159,6 @@ reconfigure_proxui() {
         gateway_token="$(openssl rand -hex 32)"
         pct exec "$PROXUI_ID" -- bash -lc "printf '\\nPROXUI_GATEWAY_TOKEN=%s\\n' '$gateway_token' >> /opt/proxui/source/backend/.env"
     fi
-    ca_env=""
-    if [[ -n "$wg_manager_url" ]]; then ca_env="/run/secrets/wg-manager-ca.pem"; fi
     info "ProxUI : synchronisation des origines navigateur, du jeton SWAG et du reverse proxy."
     pct exec "$PROXUI_ID" -- env "FRONTEND_ORIGIN=$origin" "PUBLIC_ORIGIN=$public_origin" "REMOTE_DEFAULT=${PROXUI_REMOTE_ACCESS:-false}" "WG_MANAGER_URL=$wg_manager_url" "WG_MANAGER_TOKEN=$wg_api_token" "SSH_MANAGER_URL=$ssh_manager_url" "SSH_MANAGER_TOKEN=$ssh_api_token" "NODE_EXTRA_CA_CERTS=/run/secrets/manager-ca.pem" bash -lc '
         set -e
@@ -183,7 +181,7 @@ reconfigure_proxui() {
 
 proxui_update() {
     pct status "$PROXUI_ID" >/dev/null 2>&1 || die "CT ProxUI ${PROXUI_ID} absent."
-    pct exec "$PROXUI_ID" -- bash -lc 'cd /opt/proxui/source && git pull --ff-only && cd deployment && docker compose up -d --build'
+    pct exec "$PROXUI_ID" -- bash -lc 'mkdir -p /opt/proxui/source/deployment/secrets; [[ -f /opt/proxui/source/deployment/secrets/manager-ca.pem ]] || : > /opt/proxui/source/deployment/secrets/manager-ca.pem; chmod 644 /opt/proxui/source/deployment/secrets/manager-ca.pem; cd /opt/proxui/source && git pull --ff-only && cd deployment && docker compose up -d --build'
     verify_proxui
 }
 
