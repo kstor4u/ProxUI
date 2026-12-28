@@ -338,11 +338,13 @@ PYSSH
 
 deploy_proxui_ssh_api() {
     local token env_tmp cert_tmp unit_tmp home bind_ip allowed_ip
-    [[ -n "${ADMIN_USER:-}" ]] || die "ADMIN_USER est requis pour la gestion SSH ProxUI."
+    [[ -n "${ADMIN_USER:-}" && "$ADMIN_USER" != "root" ]] || die "La gestion SSH ProxUI nécessite un ADMIN_USER non-root."
     id "$ADMIN_USER" >/dev/null 2>&1 || die "Le compte ADMIN_USER doit exister avant la gestion SSH ProxUI."
     [[ "${PRIVATE_GW:-}" =~ ^[0-9.]+$ && "${PROXUI_IP:-}" =~ ^[0-9.]+$ ]] || die "Adresses privées ProxUI/Proxmox invalides pour l'API SSH."
     home="$(getent passwd "$ADMIN_USER" | cut -d: -f6)"
-    [[ "$home" == /* ]] || die "Répertoire personnel de ADMIN_USER invalide."
+    [[ "$home" =~ ^/[A-Za-z0-9/_-]+$ ]] || die "Répertoire personnel de ADMIN_USER invalide."
+    install -d -m 0700 "$home/.ssh"
+    chown "$ADMIN_USER:$(id -gn "$ADMIN_USER")" "$home/.ssh"
     bind_ip="$PRIVATE_GW"
     allowed_ip="${PROXUI_IP%%/*}"
     install -d -m 0700 /etc/proxui
