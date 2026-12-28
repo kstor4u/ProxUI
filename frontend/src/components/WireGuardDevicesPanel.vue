@@ -44,6 +44,7 @@ async function createDevice() {
   })
   if (!accepted) return
   saving.value = true
+  hideQr()
   error.value = ''
   message.value = ''
   createdConfig.value = ''
@@ -83,6 +84,7 @@ async function exportConfig(device: Device) {
 }
 
 async function showQr(device: Device) {
+  clearCreatedConfig()
   qrLoading.value = device.name
   error.value = ''
   try {
