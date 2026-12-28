@@ -29,6 +29,8 @@ services:
       mongodb:
         condition: service_healthy
     read_only: true
+    volumes:
+      - ./secrets/manager-ca.pem:/run/secrets/manager-ca.pem:ro
     expose:
       - "3000"
     healthcheck:
