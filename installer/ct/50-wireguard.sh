@@ -1114,7 +1114,8 @@ EOF_WGUNIT
     pct push "$WG_ID" "$unit_tmp" /etc/systemd/system/wg-proxui-api.service --perms 0644
     rm -f "$unit_tmp"
     pct exec "$WG_ID" -- systemctl daemon-reload
-    pct exec "$WG_ID" -- systemctl enable --now wg-proxui-api.service
+    pct exec "$WG_ID" -- systemctl enable wg-proxui-api.service
+    pct exec "$WG_ID" -- systemctl restart wg-proxui-api.service
     WG_API_TOKEN="$token"
 }
 
