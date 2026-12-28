@@ -7,6 +7,7 @@ try { if (typeof localStorage !== 'undefined') storedLocale = localStorage.getIt
 const locale = ref<AppLocale>(storedLocale === 'en' ? 'en' : 'fr')
 
 const english: Record<string, string> = {
+  'Effacer la configuration de l’écran': 'Clear the configuration from the screen',
   'Importer un fichier client WireGuard (.conf)': 'Import a WireGuard client config (.conf)',
   'Le fichier est lu localement. PrivateKey et PresharedKey ne quittent jamais le navigateur ; seul le profil public est envoyé pour prévalidation.': 'The file is read locally. PrivateKey and PresharedKey never leave the browser; only the public profile is sent for preflight.',
   'Configuration importée localement. Les clés privées et prépartagées restent dans le navigateur et ne sont pas envoyées.': 'Configuration imported locally. Private and preshared keys stay in the browser and are not sent.',
