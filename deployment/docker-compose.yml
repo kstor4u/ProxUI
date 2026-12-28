@@ -30,7 +30,7 @@ services:
         condition: service_healthy
     read_only: true
     volumes:
-      - ./secrets/wg-manager-ca.pem:/run/secrets/wg-manager-ca.pem:ro
+      - ./secrets/manager-ca.pem:/run/secrets/manager-ca.pem:ro
     expose:
       - "3000"
     healthcheck:
