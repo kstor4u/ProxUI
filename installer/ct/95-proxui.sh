@@ -35,18 +35,18 @@ create_proxui_ct() {
     gateway_token="$(openssl rand -hex 32)"
     wg_api_token=""
     wg_manager_url=""
+    wg_api_token=""
+    wg_manager_url=""
+    wg_ca_file=""
     if [[ "${ENABLE_WIREGUARD:-false}" == "true" ]] && pct status "${WG_ID}" >/dev/null 2>&1; then
         wg_api_token="$(pct exec "${WG_ID}" -- bash -lc "sed -n 's/^WG_API_TOKEN=//p' /etc/wireguard/proxui-api.env" 2>/dev/null | tr -d '\r\n')"
-        [[ "$wg_api_token" =~ ^[a-f0-9]{64}$ ]] || die "WireGuard : jeton de gestion absent ; gestion des appareils non configurée."
-        wg_manager_url="https://${WG_IP%%/*}:8765"
-        wg_ca_tmp="$(mktemp)"
-        pct pull "${WG_ID}" /etc/wireguard/proxui-api.crt "$wg_ca_tmp" || die "WireGuard : certificat TLS du gestionnaire introuvable."
-        pct exec "$PROXUI_ID" -- mkdir -p /opt/proxui/source/deployment/secrets
-        pct push "$PROXUI_ID" "$wg_ca_tmp" /opt/proxui/source/deployment/secrets/wg-manager-ca.pem --perms 0644
-        rm -f "$wg_ca_tmp"
-    else
-        pct exec "$PROXUI_ID" -- mkdir -p /opt/proxui/source/deployment/secrets
-        pct exec "$PROXUI_ID" -- bash -lc ': > /opt/proxui/source/deployment/secrets/wg-manager-ca.pem'
+        if [[ "$wg_api_token" =~ ^[a-f0-9]{64}$ ]]; then
+            wg_manager_url="https://${WG_IP%%/*}:8765"
+            wg_ca_file="${work}/wg-manager-ca.pem"
+            pct pull "${WG_ID}" /etc/wireguard/proxui-api.crt "$wg_ca_file" || die "WireGuard : certificat TLS du gestionnaire introuvable."
+        else
+            warn "WireGuard : jeton de gestion absent ; gestion des appareils indisponible."
+        fi
     fi
     fi
     if [[ "${PROXUI_REMOTE_ACCESS:-false}" == "true" ]]; then
@@ -129,7 +129,16 @@ reconfigure_proxui() {
     wg_manager_url=""
     if [[ "${ENABLE_WIREGUARD:-false}" == "true" ]] && pct status "${WG_ID}" >/dev/null 2>&1; then
         wg_api_token="$(pct exec "${WG_ID}" -- bash -lc "sed -n 's/^WG_API_TOKEN=//p' /etc/wireguard/proxui-api.env" 2>/dev/null | tr -d '\r\n')"
-        if [[ "$wg_api_token" =~ ^[a-f0-9]{64}$ ]]; then wg_manager_url="http://${WG_IP%%/*}:8765"; else die "WireGuard : jeton de gestion absent ; gestion des appareils non configurée."; fi
+        [[ "$wg_api_token" =~ ^[a-f0-9]{64}$ ]] || die "WireGuard : jeton de gestion absent ; gestion des appareils non configurée."
+        wg_manager_url="https://${WG_IP%%/*}:8765"
+        wg_ca_tmp="$(mktemp)"
+        pct pull "${WG_ID}" /etc/wireguard/proxui-api.crt "$wg_ca_tmp" || die "WireGuard : certificat TLS du gestionnaire introuvable."
+        pct exec "$PROXUI_ID" -- mkdir -p /opt/proxui/source/deployment/secrets
+        pct push "$PROXUI_ID" "$wg_ca_tmp" /opt/proxui/source/deployment/secrets/wg-manager-ca.pem --perms 0644
+        rm -f "$wg_ca_tmp"
+    else
+        pct exec "$PROXUI_ID" -- mkdir -p /opt/proxui/source/deployment/secrets
+        pct exec "$PROXUI_ID" -- bash -lc ': > /opt/proxui/source/deployment/secrets/wg-manager-ca.pem'
     fi
     public_origin="https://${PROXUI_SUBDOMAIN}.${DOMAIN}"
     if [[ "${PROXUI_REMOTE_ACCESS:-false}" == "true" ]]; then origin="$public_origin"; else origin="http://${PROXUI_IP%%/*}:${PROXUI_PORT}"; fi
