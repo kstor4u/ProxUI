@@ -29,16 +29,11 @@ create_proxui_ct() {
     pct_wait_for_network "$PROXUI_ID"
     deploy_proxui_ssh_api
 
-<<<<<<< main
     local work env_file session_secret encryption_key gateway_token origin wg_api_token wg_manager_url wg_ca_file ssh_api_token ssh_manager_url manager_ca_file
-=======
-    local work env_file session_secret encryption_key gateway_token origin
->>>>>>> preprod
     work="$(mktemp -d)"
     env_file="${work}/proxui.env"
     session_secret="$(openssl rand -base64 48)"
     encryption_key="$(openssl rand -base64 32)"
-<<<<<<< main
     gateway_token="$(openssl rand -hex 32)"
     wg_api_token=""
     wg_manager_url=""
@@ -64,20 +59,11 @@ create_proxui_ct() {
     else
         origin="http://${PROXUI_IP%%/*}:${PROXUI_PORT}"
     fi
-=======
-    gateway_token="$(openssl rand -hex 32)"
-    if [[ "${PROXUI_REMOTE_ACCESS:-false}" == "true" ]]; then
-        origin="https://${PROXUI_SUBDOMAIN}.${DOMAIN}"
-    else
-        origin="http://${PROXUI_IP%%/*}:${PROXUI_PORT}"
-    fi
->>>>>>> preprod
     cat > "$env_file" <<EOF_ENV
 NODE_ENV=production
 PORT=3000
 MONGODB_URI=mongodb://mongodb:27017/proxos
 FRONTEND_ORIGIN=${origin}
-<<<<<<< main
 FRONTEND_ORIGINS=https://${PROXUI_SUBDOMAIN}.${DOMAIN}
 PROXUI_GATEWAY_TOKEN=${gateway_token}
 PROXUI_REMOTE_ACCESS_DEFAULT=${PROXUI_REMOTE_ACCESS:-false}
@@ -86,11 +72,6 @@ WG_MANAGER_TOKEN=${wg_api_token}
 SSH_MANAGER_URL=${ssh_manager_url}
 SSH_MANAGER_TOKEN=${ssh_api_token}
 NODE_EXTRA_CA_CERTS=/run/secrets/manager-ca.pem
-=======
-FRONTEND_ORIGINS=https://${PROXUI_SUBDOMAIN}.${DOMAIN}
-PROXUI_GATEWAY_TOKEN=${gateway_token}
-PROXUI_REMOTE_ACCESS_DEFAULT=${PROXUI_REMOTE_ACCESS:-false}
->>>>>>> preprod
 SESSION_SECRET=${session_secret}
 SESSION_MAX_AGE_MS=86400000
 BOOTSTRAP_ADMIN_ENABLED=true
@@ -151,7 +132,6 @@ EOF_INSTALL
 reconfigure_proxui() {
     pct status "$PROXUI_ID" >/dev/null 2>&1 || die "CT ProxUI ${PROXUI_ID} absent."
     pct status "$PROXUI_ID" | grep -q running || pct start "$PROXUI_ID"
-<<<<<<< main
     deploy_proxui_ssh_api
     local origin gateway_token public_origin wg_api_token wg_manager_url wg_ca_tmp ssh_api_token ssh_manager_url manager_ca_tmp
     wg_api_token=""
@@ -197,19 +177,6 @@ reconfigure_proxui() {
         docker compose up -d --force-recreate backend
     '
     repair_swag_subdomains || die "ProxUI : mise à jour SWAG échouée ; accès distant non confirmé."
-=======
-    local origin gateway_token public_origin
-    public_origin="https://${PROXUI_SUBDOMAIN}.${DOMAIN}"
-    if [[ "${PROXUI_REMOTE_ACCESS:-false}" == "true" ]]; then origin="$public_origin"; else origin="http://${PROXUI_IP%%/*}:${PROXUI_PORT}"; fi
-    gateway_token="$(pct exec "$PROXUI_ID" -- bash -lc "sed -n 's/^PROXUI_GATEWAY_TOKEN=//p' /opt/proxui/source/backend/.env" 2>/dev/null | tr -d '\r\n')"
-    if [[ ! "$gateway_token" =~ ^[a-f0-9]{64}$ ]]; then
-        gateway_token="$(openssl rand -hex 32)"
-        pct exec "$PROXUI_ID" -- bash -lc "printf '\\nPROXUI_GATEWAY_TOKEN=%s\\n' '$gateway_token' >> /opt/proxui/source/backend/.env"
-    fi
-    info "ProxUI : synchronisation des origines navigateur, du jeton SWAG et du reverse proxy."
-    pct exec "$PROXUI_ID" -- bash -lc "set -e; f=/opt/proxui/source/backend/.env; sed -i 's|^FRONTEND_ORIGIN=.*|FRONTEND_ORIGIN=${origin}|' \"\$f\"; grep -q '^PROXUI_REMOTE_ACCESS_DEFAULT=' \"\$f\" && sed -i 's|^PROXUI_REMOTE_ACCESS_DEFAULT=.*|PROXUI_REMOTE_ACCESS_DEFAULT=${PROXUI_REMOTE_ACCESS:-false}|' \"\$f\" || printf '\\nPROXUI_REMOTE_ACCESS_DEFAULT=${PROXUI_REMOTE_ACCESS:-false}\\n' >> \"\$f\"; grep -q '^FRONTEND_ORIGINS=' \"\$f\" && sed -i 's|^FRONTEND_ORIGINS=.*|FRONTEND_ORIGINS=${public_origin}|' \"\$f\" || printf '\\nFRONTEND_ORIGINS=${public_origin}\\n' >> \"\$f\"; cd /opt/proxui/source/deployment; docker compose up -d --force-recreate backend"
-    repair_swag_subdomains || die "ProxUI : mise à jour SWAG échouée ; accès distant non confirmé."
->>>>>>> preprod
     verify_proxui
 }
 
