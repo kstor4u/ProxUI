@@ -205,6 +205,9 @@ server {
         auth_request off;
         proxy_pass http://${PROXUI_IP%%/*}:${PROXUI_PORT}/api/remote-access/gateway-check;
         proxy_pass_request_body off;
+        proxy_connect_timeout 3s;
+        proxy_read_timeout 3s;
+        proxy_send_timeout 3s;
         proxy_set_header Content-Length "";
         proxy_set_header X-ProxUI-Gateway-Token ${PROXUI_GATEWAY_TOKEN};
     }
