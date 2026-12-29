@@ -20,6 +20,7 @@ import { buildHisRouteDiagnosticJson, buildHisRouteDiagnosticMarkdown, buildHisR
 import { useAuthStore } from '../stores/auth'
 import HisVersionSourcesPanel from '../components/HisVersionSourcesPanel.vue'
 import HisCatalogComparisonPanel from '../components/HisCatalogComparisonPanel.vue'
+import HisTopologyPanel from '../components/HisTopologyPanel.vue'
 
 const { t, locale } = useI18n()
 type HisMode = 'prompt' | 'keep' | 'run' | 'cleanup' | 'remove' | 'skip'
@@ -1543,6 +1544,8 @@ onUnmounted(() => {
     <VChart class="dependency-chart" :option="dependencyGraphOption" autoresize />
     <p class="muted dependency-note">{{ t("Le socle Proxmox, réseau et stockage est commun à l’infrastructure et n’est pas représenté comme une dépendance entre services. Ce graphe ne déclenche aucune action.") }}</p>
   </section>
+
+  <HisTopologyPanel v-show="tab === 'state'" v-if="inventory" :services="inventory.services" :entries="runtime?.entries ?? []" :servers="inventory.servers" :coverage="inventory.coverage" :names="Object.fromEntries(services.map((service) => [service.id, service.name]))" />
 
   <section v-show="tab === 'state'" class="panel his-inventory-overview">
     <div class="section-heading">

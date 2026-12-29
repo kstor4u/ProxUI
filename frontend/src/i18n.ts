@@ -7,6 +7,13 @@ try { if (typeof localStorage !== 'undefined') storedLocale = localStorage.getIt
 const locale = ref<AppLocale>(storedLocale === 'en' ? 'en' : 'fr')
 
 const english: Record<string, string> = {
+  'SUPERVISION APPLICATIVE': 'APPLICATION MONITORING',
+  'Nœuds, invités et services': 'Nodes, guests and services',
+  'La présence d’un invité ne prouve pas que ses services fonctionnent : santé, version et fraîcheur sont observées séparément.': 'A running guest does not prove its services work: health, version and freshness are observed separately.',
+  'Inventaire Proxmox incomplet : des invités peuvent manquer.': 'Incomplete Proxmox inventory: some guests may be missing.',
+  'Aucun service HIS rattaché à un invité.': 'No HIS service is linked to a guest.',
+  'Observations sans nœud identifié': 'Observations with no identified node',
+  'Santé': 'Health',
   'Effacer la configuration de l’écran': 'Clear the configuration from the screen',
   'Importer un fichier client WireGuard (.conf)': 'Import a WireGuard client config (.conf)',
   'Le fichier est lu localement. PrivateKey et PresharedKey ne quittent jamais le navigateur ; seul le profil public est envoyé pour prévalidation.': 'The file is read locally. PrivateKey and PresharedKey never leave the browser; only the public profile is sent for preflight.',

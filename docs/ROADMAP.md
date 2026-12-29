@@ -128,6 +128,7 @@ La V0.7 reprend les meilleures idées de ces projets sans dupliquer leurs périm
   - [x] B1 — État runtime, santé/version/fraîcheur par instance et rapprochement avec les invités Proxmox.
   - [x] B2 — Historique persistant des sondes réussies, filtrable par service et borné ; les observations sont dédupliquées par tâche.
   - [x] B3 — Détection des changements d’état service/composants entre observations successives, avec historique borné et sans inférence entre invités.
+  - [x] B4 — Vue en lecture seule nœud → invité → service, santé, version et fraîcheur distinctes ; la présence d'un invité ne vaut pas santé du service.
 - [ ] **V0.7-C — Sauvegarde/restauration par service :** données couvertes, cohérence, rétention, prévisualisation des effets et plan de restauration vérifiable.
   - [x] C1 — Cibles, périmètres et précautions de restauration déclarés par service HIS.
   - [x] C2 — Consultation des archives par service avec résolution exacte de l'invité et du nœud Proxmox.
