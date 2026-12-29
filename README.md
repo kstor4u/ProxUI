@@ -57,6 +57,14 @@ ProxUI is a French-first web application for managing a Proxmox VE homelab throu
 - Agent operations are limited to `status`; install, reconfigure and remove are not remotely exposed
 - Agent installation is disabled by default; certificates, firewall and live-host validation require a separate explicit procedure
 
+### Remote access and device credentials
+
+- Optional HTTPS publication through SWAG, disabled by default and controlled by an administrator from the UI; disabling it blocks the public gateway without removing local access.
+- WireGuard device profiles with server-generated client credentials, downloadable configuration and QR provisioning, plus peer revocation. Profiles are policy-scoped (LAN, backup, Internet or Tor) and depend on the matching HIS/WireGuard installer configuration.
+- WireGuard private client configuration is cleared from the interface after download, when another QR/configuration is opened, and when the device-management panel is left; the server retains the peer configuration until explicit revocation so it can be re-exported.
+- Per-device SSH authorization and revocation. ProxUI accepts public keys only; private SSH keys must be generated and retained on the client device. SSH is intended to remain reachable through the private network/VPN, not through the public HTTPS gateway.
+- The installer provisions the private, authenticated management endpoints used by ProxUI. Device-management controls remain unavailable when their corresponding host-side manager is not configured.
+
 ### Host diagnostics
 
 - Optional read-only Linux host network diagnostics through a dedicated unprivileged agent and Unix socket
@@ -114,7 +122,7 @@ See `deployment/README.md`, `docs/ROADMAP.md`, `docs/ROADMAP_V10_V1.md` and the 
 
 ## Branch policy
 
-`main` is the canonical integration branch. The current `preprod` ref is identical to `main`; it is not evidence of a separate deployed pre-production environment. Do not treat either branch as proof that a live installation has been validated.
+`main` is the canonical integration branch. The `preprod` ref is currently divergent from `main` and must not be assumed to be synchronized or deployed. Reconcile it through an audited integration and CI run before using it as a release candidate. Do not treat either branch as proof that a live installation has been validated.
 
 ## License
 

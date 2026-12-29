@@ -742,6 +742,383 @@ WG_PRIVATE_NET="${PRIVATE_NET}"
 EOF
 }
 
+wireguard_api_server_script() {
+    cat <<'PYAPI'
+#!/usr/bin/env python3
+"""Narrow ProxUI control API for the homelab WireGuard server.
+
+Only the ProxUI CT address and a 256-bit bearer token are accepted. The API
+exposes fixed peer operations; it never accepts commands, paths or shell text.
+"""
+from __future__ import annotations
+
+import hashlib
+import hmac
+import ipaddress
+import json
+import os
+import re
+import ssl
+import subprocess
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
+
+BIND = os.environ.get("WG_API_BIND", "0.0.0.0")
+PORT = int(os.environ.get("WG_API_PORT", "8765"))
+TOKEN = os.environ.get("WG_API_TOKEN", "")
+ALLOWED_IP = os.environ.get("WG_API_ALLOWED_IP", "")
+CLI = "/usr/local/sbin/wg-homelab"
+CLIENTS = Path("/etc/wireguard/clients")
+PEERS = Path("/etc/wireguard/peers.list")
+CERT_PATH = Path("/etc/wireguard/proxui-api.crt")
+KEY_PATH = Path("/etc/wireguard/proxui-api.key")
+NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
+PROFILES = {"lan", "backup", "internet", "tor"}
+MAX_BODY = 4096
+NONCES: dict[str, float] = {}
+NONCE_LOCK = threading.Lock()
+
+
+def configured() -> bool:
+    try:
+        address = ipaddress.ip_address(ALLOWED_IP)
+    except ValueError:
+        return False
+    allowed_networks = (ipaddress.ip_network("10.0.0.0/8"), ipaddress.ip_network("172.16.0.0/12"), ipaddress.ip_network("192.168.0.0/16"))
+    return address.version == 4 and any(address in network for network in allowed_networks) and bool(re.fullmatch(r"[a-f0-9]{64}", TOKEN))
+
+
+def read_body(handler: BaseHTTPRequestHandler) -> bytes:
+    length = handler.headers.get("Content-Length", "0")
+    if length == "0":
+        return b""
+    if not re.fullmatch(r"[1-9][0-9]{0,3}", length) or int(length) > MAX_BODY:
+        raise ValueError("invalid_body_size")
+    raw = handler.rfile.read(int(length))
+    if len(raw) != int(length):
+        raise ValueError("invalid_body_size")
+    return raw
+
+
+def parse_json(raw: bytes) -> dict:
+    value = json.loads(raw.decode("utf-8", errors="strict"))
+    if not isinstance(value, dict):
+        raise ValueError("invalid_body")
+    return value
+
+
+def authorized(handler: BaseHTTPRequestHandler, raw_body: bytes) -> bool:
+    try:
+        peer = str(ipaddress.ip_address(handler.client_address[0]))
+        timestamp = handler.headers.get("X-WG-Timestamp", "")
+        nonce = handler.headers.get("X-WG-Nonce", "")
+        signature = handler.headers.get("X-WG-Signature", "")
+        if peer != ALLOWED_IP or not re.fullmatch(r"[0-9]{13}", timestamp):
+            return False
+        if abs(time.time() * 1000 - int(timestamp)) > 30_000:
+            return False
+        if not re.fullmatch(r"[a-f0-9]{32}", nonce) or not re.fullmatch(r"[a-f0-9]{64}", signature):
+            return False
+        canonical = "\n".join((handler.command, urlsplit(handler.path).path, timestamp, nonce, hashlib.sha256(raw_body).hexdigest()))
+        expected = hmac.new(bytes.fromhex(TOKEN), canonical.encode("utf-8"), hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(signature, expected):
+            return False
+        now = time.time()
+        with NONCE_LOCK:
+            for old_nonce, expires in list(NONCES.items()):
+                if expires < now:
+                    NONCES.pop(old_nonce, None)
+            if nonce in NONCES:
+                return False
+            NONCES[nonce] = now + 60
+        return True
+    except (ValueError, TypeError):
+        return False
+
+
+def run_cli(*args: str) -> None:
+    result = subprocess.run(
+        [CLI, *args], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL, shell=False, timeout=30, check=False,
+        env={"PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "LANG": "C"},
+    )
+    if result.returncode != 0:
+        raise RuntimeError("wireguard_operation_failed")
+
+
+def peer_list() -> list[dict[str, str]]:
+    result: list[dict[str, str]] = []
+    if not PEERS.exists():
+        return result
+    for line in PEERS.read_text(encoding="utf-8").splitlines():
+        parts = line.split()
+        if len(parts) != 5 or not NAME.fullmatch(parts[0]) or parts[1] not in PROFILES:
+            continue
+        result.append({"name": parts[0], "profile": parts[1], "address": parts[2], "exit": parts[4]})
+    return result
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "ProxUI-WireGuard/1"
+    sys_version = ""
+
+    def log_message(self, _format: str, *args: object) -> None:
+        # Never log headers, bodies, keys or config material.
+        return
+
+    def send_json(self, status: int, value: object) -> None:
+        raw = json.dumps(value, separators=(",", ":"), ensure_ascii=True).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(raw)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Pragma", "no-cache")
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def send_text(self, status: int, value: str) -> None:
+        raw = value.encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.send_header("Content-Length", str(len(raw)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Pragma", "no-cache")
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def send_png(self, value: bytes) -> None:
+        self.send_response(200)
+        self.send_header("Content-Type", "image/png")
+        self.send_header("Content-Length", str(len(value)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Pragma", "no-cache")
+        self.end_headers()
+        self.wfile.write(value)
+
+    def do_GET(self) -> None:
+        if not configured():
+            self.send_json(503, {"error": "manager_not_configured"})
+            return
+        try:
+            raw_body = read_body(self)
+        except ValueError:
+            self.send_json(400, {"error": "invalid_body"})
+            return
+        if raw_body or not authorized(self, raw_body):
+            self.send_json(403, {"error": "forbidden"})
+            return
+        path = urlsplit(self.path).path
+        if path == "/v1/peers":
+            self.send_json(200, {"peers": peer_list()})
+            return
+        qr_match = re.fullmatch(r"/v1/peers/([a-z0-9][a-z0-9_-]{0,31})/qr", path)
+        if qr_match:
+            config = CLIENTS / (qr_match.group(1) + ".conf")
+            if not config.is_file() or config.is_symlink():
+                self.send_json(404, {"error": "peer_not_found"})
+                return
+            try:
+                result = subprocess.run(
+                    ["/usr/bin/qrencode", "-t", "PNG", "-o", "-"],
+                    input=config.read_bytes(), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                    shell=False, timeout=5, check=False,
+                    env={"PATH": "/usr/bin:/bin", "LANG": "C"},
+                )
+                if result.returncode != 0 or not result.stdout.startswith(b"\x89PNG\r\n\x1a\n") or len(result.stdout) > 262144:
+                    raise RuntimeError("qr_generation_failed")
+                self.send_png(result.stdout)
+            except (OSError, RuntimeError, subprocess.TimeoutExpired):
+                self.send_json(503, {"error": "qr_generation_failed"})
+            return
+        match = re.fullmatch(r"/v1/peers/([a-z0-9][a-z0-9_-]{0,31})/config", path)
+        if match:
+            name = match.group(1)
+            config = CLIENTS / (name + ".conf")
+            if not config.is_file() or config.is_symlink():
+                self.send_json(404, {"error": "peer_not_found"})
+                return
+            self.send_text(200, config.read_text(encoding="utf-8"))
+            return
+        self.send_json(404, {"error": "not_found"})
+
+    def do_POST(self) -> None:
+        if not configured():
+            self.send_json(503, {"error": "manager_not_configured"})
+            return
+        try:
+            raw_body = read_body(self)
+        except ValueError:
+            self.send_json(400, {"error": "invalid_body"})
+            return
+        if not authorized(self, raw_body):
+            self.send_json(403, {"error": "forbidden"})
+            return
+        if urlsplit(self.path).path != "/v1/peers":
+            self.send_json(404, {"error": "not_found"})
+            return
+        try:
+            body = parse_json(raw_body)
+            if set(body) != {"name", "profile"}:
+                raise ValueError("invalid_fields")
+            name, profile = body["name"], body["profile"]
+            if not isinstance(name, str) or not NAME.fullmatch(name):
+                raise ValueError("invalid_name")
+            if not isinstance(profile, str) or profile not in PROFILES:
+                raise ValueError("invalid_profile")
+            if any(peer["name"] == name for peer in peer_list()):
+                self.send_json(409, {"error": "peer_exists"})
+                return
+            run_cli("add", name, profile)
+            config = CLIENTS / (name + ".conf")
+            if not config.is_file() or config.is_symlink():
+                run_cli("remove", name)
+                raise RuntimeError("peer_config_unavailable")
+            # This is the only response that contains the client private key.
+            # It is never persisted by ProxUI and is marked non-cacheable.
+            self.send_text(201, config.read_text(encoding="utf-8"))
+        except (ValueError, UnicodeDecodeError, json.JSONDecodeError):
+            self.send_json(400, {"error": "invalid_request"})
+        except (OSError, RuntimeError, subprocess.TimeoutExpired):
+            self.send_json(503, {"error": "wireguard_operation_failed"})
+
+    def do_DELETE(self) -> None:
+        if not configured():
+            self.send_json(503, {"error": "manager_not_configured"})
+            return
+        try:
+            raw_body = read_body(self)
+        except ValueError:
+            self.send_json(400, {"error": "invalid_body"})
+            return
+        if raw_body or not authorized(self, raw_body):
+            self.send_json(403, {"error": "forbidden"})
+            return
+        path = urlsplit(self.path).path
+        match = re.fullmatch(r"/v1/peers/([a-z0-9][a-z0-9_-]{0,31})", path)
+        if not match:
+            self.send_json(404, {"error": "not_found"})
+            return
+        name = match.group(1)
+        if not any(peer["name"] == name for peer in peer_list()):
+            self.send_json(404, {"error": "peer_not_found"})
+            return
+        try:
+            run_cli("remove", name)
+            self.send_response(204)
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+        except (OSError, RuntimeError, subprocess.TimeoutExpired):
+            self.send_json(503, {"error": "wireguard_operation_failed"})
+
+    def do_PUT(self) -> None:
+        self.send_json(405, {"error": "method_not_allowed"})
+
+    def do_PATCH(self) -> None:
+        self.send_json(405, {"error": "method_not_allowed"})
+
+
+if __name__ == "__main__":
+    if not configured():
+        raise SystemExit("WG API configuration is invalid")
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    context.load_cert_chain(certfile=str(CERT_PATH), keyfile=str(KEY_PATH))
+    server = ThreadingHTTPServer((BIND, PORT), Handler)
+    server.socket = context.wrap_socket(server.socket, server_side=True)
+    server.serve_forever()
+
+PYAPI
+}
+# Installe le control-plane HTTP privé du CT WireGuard. Le secret reste dans
+# un fichier root-only du CT et dans le .env root-only de ProxUI.
+wg_proxui_api_install() {
+    local token env_tmp unit_tmp api_tmp cert_tmp server_ip
+    token="$(pct exec "$WG_ID" -- bash -lc "sed -n 's/^WG_API_TOKEN=//p' /etc/wireguard/proxui-api.env" 2>/dev/null | tr -d '\r\n')"
+    if [[ ! "$token" =~ ^[a-f0-9]{64}$ ]]; then token="$(openssl rand -hex 32)"; fi
+    [[ "${PROXUI_IP:-}" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}(/([0-9]|[12][0-9]|3[0-2]))?$ ]] || die "PROXUI_IP doit être une adresse IPv4 valide pour sécuriser l'API WireGuard."
+    env_tmp="$(mktemp)"
+    cat > "$env_tmp" <<EOF_WGAPI
+WG_API_BIND=0.0.0.0
+WG_API_PORT=8765
+WG_API_TOKEN=$token
+WG_API_ALLOWED_IP=${PROXUI_IP%%/*}
+EOF_WGAPI
+    pct push "$WG_ID" "$env_tmp" /etc/wireguard/proxui-api.env --perms 0600
+    rm -f "$env_tmp"
+    server_ip="${WG_IP%%/*}"
+    [[ "$server_ip" =~ ^[0-9.]+$ ]] || die "WG_IP doit être une IPv4 valide pour le certificat TLS de gestion."
+    cert_tmp="$(mktemp)"
+    cat > "$cert_tmp" <<EOF_WGCERT
+#!/usr/bin/env bash
+set -Eeuo pipefail
+if [[ ! -s /etc/wireguard/proxui-api.crt || ! -s /etc/wireguard/proxui-api.key ]] || ! openssl x509 -in /etc/wireguard/proxui-api.crt -noout -ext subjectAltName 2>/dev/null | grep -Fq "IP Address:$server_ip"; then
+    openssl req -x509 -newkey rsa:3072 -sha256 -nodes -days 3650 \
+        -keyout /etc/wireguard/proxui-api.key -out /etc/wireguard/proxui-api.crt \
+        -subj "/CN=wireguard-manager" \
+        -addext "subjectAltName=IP:$server_ip" \
+        -addext "basicConstraints=critical,CA:TRUE" \
+        -addext "keyUsage=critical,digitalSignature,keyEncipherment,keyCertSign" \
+        -addext "extendedKeyUsage=serverAuth"
+fi
+chmod 0600 /etc/wireguard/proxui-api.key
+chmod 0644 /etc/wireguard/proxui-api.crt
+EOF_WGCERT
+    pct push "$WG_ID" "$cert_tmp" /root/wg-api-cert.sh --perms 0700
+    rm -f "$cert_tmp"
+    pct exec "$WG_ID" -- /root/wg-api-cert.sh
+    pct exec "$WG_ID" -- rm -f /root/wg-api-cert.sh
+    api_tmp="$(mktemp)"
+    wireguard_api_server_script > "$api_tmp"
+    pct push "$WG_ID" "$api_tmp" /usr/local/sbin/wg-proxui-api.py --perms 0700
+    rm -f "$api_tmp"
+    unit_tmp="$(mktemp)"
+    cat > "$unit_tmp" <<'EOF_WGUNIT'
+[Unit]
+Description=ProxUI restricted WireGuard peer management API
+After=network-online.target wg-quick@wg0.service
+Wants=network-online.target
+Requires=wg-quick@wg0.service
+
+[Service]
+Type=simple
+User=root
+Group=root
+EnvironmentFile=/etc/wireguard/proxui-api.env
+ExecStartPre=/bin/sh -c '/usr/sbin/iptables -C INPUT -p tcp -s "$WG_API_ALLOWED_IP" --dport 8765 -j ACCEPT || /usr/sbin/iptables -I INPUT 1 -p tcp -s "$WG_API_ALLOWED_IP" --dport 8765 -j ACCEPT'
+ExecStartPre=/bin/sh -c '/usr/sbin/iptables -C INPUT -p tcp --dport 8765 -j DROP || /usr/sbin/iptables -I INPUT 2 -p tcp --dport 8765 -j DROP'
+ExecStart=/usr/bin/python3 /usr/local/sbin/wg-proxui-api.py
+ExecStopPost=/bin/sh -c '/usr/sbin/iptables -D INPUT -p tcp -s "$WG_API_ALLOWED_IP" --dport 8765 -j ACCEPT 2>/dev/null || true; /usr/sbin/iptables -D INPUT -p tcp --dport 8765 -j DROP 2>/dev/null || true'
+Restart=on-failure
+RestartSec=3
+TimeoutStartSec=10
+TimeoutStopSec=5
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/etc/wireguard
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW
+AmbientCapabilities=CAP_NET_ADMIN CAP_NET_RAW
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=true
+MemoryMax=128M
+TasksMax=16
+
+[Install]
+WantedBy=multi-user.target
+EOF_WGUNIT
+    pct push "$WG_ID" "$unit_tmp" /etc/systemd/system/wg-proxui-api.service --perms 0644
+    rm -f "$unit_tmp"
+    pct exec "$WG_ID" -- systemctl daemon-reload
+    pct exec "$WG_ID" -- systemctl enable wg-proxui-api.service
+    pct exec "$WG_ID" -- systemctl restart wg-proxui-api.service
+    WG_API_TOKEN="$token"
+}
+
 # Pousse (ou met à jour) le CLI et l'environnement dans le CT.
 wg_push_files() {
 
@@ -789,6 +1166,7 @@ create_wireguard_ct() {
             rm -f "$SCRIPT"
         fi
 
+        wg_proxui_api_install
         return 0
     fi
 
@@ -828,6 +1206,7 @@ create_wireguard_ct() {
     pct exec "$WG_ID" -- rm -f /root/install-wireguard.sh || true
     rm -f "$SCRIPT"
 
+    wg_proxui_api_install
     info "WireGuard installé dans le CT ${WG_ID}."
 }
 
