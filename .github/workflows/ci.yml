@@ -31,6 +31,8 @@ jobs:
         run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
       - name: Validate release verifier shell syntax
         run: |
+          bash -n scripts/backup-mongodb-offsite.sh
+          bash -n scripts/backup-mongodb-offsite.test.sh
           bash -n scripts/verify-release.sh
           bash -n scripts/check-v1-release-gates.sh
           bash -n scripts/check-v1-release-gates.test.sh
@@ -54,6 +56,8 @@ jobs:
           bash installer/tests/test-proxui-remote-access.sh
       - name: Validate Compose smoke script syntax
         run: bash -n scripts/compose-smoke.sh
+      - name: Test off-site backup safety and evidence
+        run: bash scripts/backup-mongodb-offsite.test.sh
 
   frontend:
     name: Frontend - install, build and test
