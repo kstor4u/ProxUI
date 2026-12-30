@@ -24,7 +24,7 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 1 \
   -keyout "$tmp/ca.key" -out "$tmp/ca.pem" >/dev/null 2>&1
 
 make_server_cert() {
-  local name="$1" san="$2"
+  local name="$1" san="$2" ca_prefix="${3:-ca}"
   openssl req -new -newkey rsa:2048 -nodes -subj "/CN=$name" \
     -keyout "$tmp/$name.key" -out "$tmp/$name.csr" >/dev/null 2>&1
   cat > "$tmp/$name.ext" <<EOF
@@ -33,7 +33,7 @@ keyUsage=digitalSignature,keyEncipherment
 extendedKeyUsage=serverAuth
 subjectAltName=$san
 EOF
-  openssl x509 -req -in "$tmp/$name.csr" -CA "$tmp/ca.pem" -CAkey "$tmp/ca.key" \
+  openssl x509 -req -in "$tmp/$name.csr" -CA "$tmp/$ca_prefix.pem" -CAkey "$tmp/$ca_prefix.key" \
     -CAcreateserial -days 1 -sha256 -extfile "$tmp/$name.ext" \
     -out "$tmp/$name.pem" >/dev/null 2>&1
 }
@@ -72,4 +72,15 @@ if bash "$checker" "$ip" "$tmp/ca.pem" >/dev/null 2>&1; then
 fi
 stop_server
 
-echo "PASS: TLS preproduction probe verifies a trusted chain and exact IP SAN over a real local TLS handshake."
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 \
+  -subj "/CN=Untrusted disposable test CA" \
+  -keyout "$tmp/other-ca.key" -out "$tmp/other-ca.pem" >/dev/null 2>&1
+make_server_cert wrong-ca "IP:$ip" other-ca
+start_server wrong-ca
+if bash "$checker" "$ip" "$tmp/ca.pem" >/dev/null 2>&1; then
+  echo "TLS preflight accepted a certificate issued by an untrusted CA." >&2
+  exit 1
+fi
+stop_server
+
+echo "PASS: TLS preproduction probe verifies trusted chains and exact IP SANs over real local TLS handshakes."
