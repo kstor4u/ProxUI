@@ -20,13 +20,42 @@ def execution_boundary_violations(source: str) -> list[str]:
     tree = ast.parse(source)
     parents = {child: parent for parent in ast.walk(tree) for child in ast.iter_child_nodes(parent)}
 
-    def enclosing_function(node: ast.AST) -> str | None:
+    def enclosing_function_node(node: ast.AST) -> ast.AST | None:
         parent = parents.get(node)
         while parent is not None:
             if isinstance(parent, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                return parent.name
+                return parent
             parent = parents.get(parent)
         return None
+
+    def enclosing_function(node: ast.AST) -> str | None:
+        function_node = enclosing_function_node(node)
+        return function_node.name if function_node is not None else None
+
+    def assigned_argv_list(node: ast.AST, name: str) -> ast.List | ast.Tuple | None:
+        function_node = enclosing_function_node(node)
+        if function_node is None:
+            return None
+        matches = []
+        for candidate in ast.walk(function_node):
+            if enclosing_function_node(candidate) is not function_node:
+                continue
+            if isinstance(candidate, ast.Assign):
+                target_names = {target.id for target in candidate.targets if isinstance(target, ast.Name)}
+                if name in target_names:
+                    matches.append(candidate.value)
+            elif isinstance(candidate, ast.AnnAssign) and isinstance(candidate.target, ast.Name):
+                if candidate.target.id == name:
+                    matches.append(candidate.value)
+        if len(matches) == 1 and isinstance(matches[0], (ast.List, ast.Tuple)):
+            return matches[0]
+        return None
+
+    def check_argv(node: ast.AST, argv: ast.List | ast.Tuple, label: str) -> None:
+        literals = [item.value.lower() for item in argv.elts if isinstance(item, ast.Constant) and isinstance(item.value, str)]
+        executable = argv.elts[0].value if argv.elts and isinstance(argv.elts[0], ast.Constant) and isinstance(argv.elts[0].value, str) else ""
+        if Path(executable).name.lower() in SHELL_EXECUTABLES or any(item in INLINE_CODE_FLAGS for item in literals):
+            violations.append(f"line {node.lineno}: {label} shell, remote-shell and inline-code commands are forbidden")
 
     os_modules = {"os"}
     subprocess_modules = {"subprocess"}
@@ -73,31 +102,28 @@ def execution_boundary_violations(source: str) -> list[str]:
         if function_name in blocked_names:
             violations.append(f"line {node.lineno}: forbidden dynamic-code or shell helper call {function_name}()")
             continue
-
         if attribute_name in OS_SHELL_HELPERS and base_name in os_modules:
             violations.append(f"line {node.lineno}: forbidden os.{attribute_name}() shell/process helper")
             continue
-
         if attribute_name in DYNAMIC_CODE_CALLS and base_name in builtins_modules:
             violations.append(f"line {node.lineno}: forbidden builtins.{attribute_name}() dynamic-code call")
             continue
-
         if attribute_name in SUBPROCESS_SHELL_HELPERS and base_name in subprocess_modules:
             violations.append(f"line {node.lineno}: forbidden subprocess shell helper {attribute_name}()")
             continue
-
         if attribute_name == "create_subprocess_shell" and base_name in asyncio_modules:
             violations.append(f"line {node.lineno}: forbidden asyncio.create_subprocess_shell()")
             continue
 
         if function_name == "run_fixed":
-            if not node.args or not isinstance(node.args[0], (ast.List, ast.Tuple)):
+            argv_node = node.args[0] if node.args else None
+            argv_list = argv_node if isinstance(argv_node, (ast.List, ast.Tuple)) else (
+                assigned_argv_list(node, argv_node.id) if isinstance(argv_node, ast.Name) else None
+            )
+            if argv_list is None:
                 violations.append(f"line {node.lineno}: run_fixed must receive an explicit argv list/tuple")
             else:
-                fixed_literals = [item.value.lower() for item in node.args[0].elts if isinstance(item, ast.Constant) and isinstance(item.value, str)]
-                fixed_executable = node.args[0].elts[0].value if node.args[0].elts and isinstance(node.args[0].elts[0], ast.Constant) and isinstance(node.args[0].elts[0].value, str) else ""
-                if Path(fixed_executable).name.lower() in SHELL_EXECUTABLES or any(item in INLINE_CODE_FLAGS for item in fixed_literals):
-                    violations.append(f"line {node.lineno}: run_fixed shell, remote-shell and inline-code commands are forbidden")
+                check_argv(node, argv_list, "run_fixed")
 
         is_subprocess_call = (
             (attribute_name in SUBPROCESS_COMMANDS and base_name in subprocess_modules)
@@ -112,18 +138,19 @@ def execution_boundary_violations(source: str) -> list[str]:
         ):
             violations.append(f"line {node.lineno}: subprocess shell must be absent or literal False")
 
-        if not node.args or not isinstance(node.args[0], (ast.List, ast.Tuple)):
-            wrapper_parameter = (
-                bool(node.args) and isinstance(node.args[0], ast.Name)
-                and node.args[0].id == "argv" and enclosing_function(node) == "run_fixed"
-            )
-            if not wrapper_parameter:
-                violations.append(f"line {node.lineno}: subprocess command must be an explicit argv list/tuple")
-        else:
-            argv_literals = [item.value.lower() for item in node.args[0].elts if isinstance(item, ast.Constant) and isinstance(item.value, str)]
-            executable = node.args[0].elts[0].value if node.args[0].elts and isinstance(node.args[0].elts[0], ast.Constant) and isinstance(node.args[0].elts[0].value, str) else ""
-            if Path(executable).name.lower() in SHELL_EXECUTABLES or any(item in INLINE_CODE_FLAGS for item in argv_literals):
-                violations.append(f"line {node.lineno}: shell, remote-shell and inline-code executables are forbidden")
+        argv_node = node.args[0] if node.args else None
+        argv_list = argv_node if isinstance(argv_node, (ast.List, ast.Tuple)) else (
+            assigned_argv_list(node, argv_node.id) if isinstance(argv_node, ast.Name) else None
+        )
+        wrapper_parameter = (
+            isinstance(argv_node, ast.Name) and argv_node.id == "argv"
+            and enclosing_function(node) == "run_fixed"
+        )
+        if argv_list is None and not wrapper_parameter:
+            violations.append(f"line {node.lineno}: subprocess command must be an explicit argv list/tuple")
+        elif argv_list is not None:
+            check_argv(node, argv_list, "subprocess")
+
         if any(keyword.arg in {"executable", "preexec_fn"} for keyword in node.keywords):
             violations.append(f"line {node.lineno}: subprocess executable override and preexec_fn are forbidden")
 
@@ -155,6 +182,7 @@ class InstallerAgentExecutionBoundaryTests(unittest.TestCase):
             "import subprocess\nsubprocess.run(['/usr/bin/python3', '-c', source])",
             "import subprocess\nsubprocess.Popen(['ssh', 'host', 'command'])",
             "import subprocess\ndef run_fixed(argv):\n    subprocess.Popen(argv, shell=False)\nrun_fixed(command)",
+            "import subprocess\ndef run_fixed(argv):\n    subprocess.Popen(argv, shell=False)\ndef probe():\n    command = ['/usr/sbin/pct', 'status', '101']\n    run_fixed(command)\nprobe()",
             "import subprocess\nsubprocess.run(['tool'], shell=True)",
             "import asyncio\nasyncio.create_subprocess_shell(command)",
             "import builtins\nbuiltins.eval(source)",
@@ -170,7 +198,8 @@ class InstallerAgentExecutionBoundaryTests(unittest.TestCase):
             "subprocess.run(['/usr/bin/openssl', 'version'], shell=False, check=True)\n"
             "subprocess.Popen(['/usr/bin/python3', '/opt/proxui/status.py'])\n"
             "def run_fixed(argv):\n    subprocess.Popen(argv, shell=False)\n"
-            "run_fixed(['/usr/sbin/pct', 'status', '101'])\n"
+            "def probe():\n    command = ['/usr/sbin/pct', 'status', '101']\n    run_fixed(command)\n"
+            "probe()\n"
         )
         self.assertEqual(execution_boundary_violations(source), [])
 
