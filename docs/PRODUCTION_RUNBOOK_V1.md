@@ -79,6 +79,8 @@ Do not assume database schema changes are reversible. If a release introduces a 
 
 ## 4. MongoDB backup and restore
 
+For scheduled encrypted off-host backups, install the Restic runner and systemd timer using [the dedicated off-site backup guide](OFFSITE_BACKUP.md). The local logical dump/restore smoke in CI does not replace a remote restore drill.
+
 MongoDB is private to the Compose network and persists in the mongodb_data volume. Use database-aware backups; copying a live volume directory is not a substitute.
 
 Create a compressed logical backup:
@@ -114,7 +116,7 @@ A backup is not considered operationally valid until a restore drill succeeds an
 
 ### Off-host backup acceptance and restore evidence
 
-A local archive or a successful CI restore is not an off-host recovery strategy. Before production acceptance, configure an encrypted destination outside the ProxUI host and its failure domain (for example, a separately administered backup server or object-storage account with immutable retention). Use a dedicated backup identity with write-only upload permissions where supported; keep restore credentials separately controlled.
+A local archive or a successful CI restore is not an off-host recovery strategy. Before production acceptance, configure an encrypted destination outside the ProxUI host and its failure domain (for example, a separately administered backup server or object-storage account with immutable retention). Use a dedicated backup identity restricted to this repository; the current Restic runner needs read and delete permissions for snapshot discovery and retention pruning. Keep restore credentials separately controlled. If provider-side immutable retention or write-only upload permissions are required, use a separately managed retention/restore workflow and verify that it is compatible with Restic pruning before enabling it.
 
 For each scheduled backup, record the UTC completion time, database name, archive byte size, SHA-256, destination object/version identifier, encryption/retention policy and job result. Alert on missed schedules, upload failures, checksum mismatches and backups older than the agreed recovery-point objective. Never put credentials, encryption keys or unredacted connection strings in the evidence record.
 
