@@ -3,6 +3,7 @@ set -Eeuo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 script="$root/scripts/backup-mongodb-offsite.sh"
+command -v sudo >/dev/null 2>&1 || { echo "sudo is required for root-permission checks." >&2; exit 1; }
 tmp="$(mktemp -d)"
 tmp_runtime="/run/proxui-backup-test"
 sudo install -d -o root -g root -m 0700 "$tmp_runtime"
@@ -11,7 +12,6 @@ cleanup() {
 }
 trap cleanup EXIT
 
-command -v sudo >/dev/null 2>&1 || { echo "sudo is required for root-permission checks." >&2; exit 1; }
 mkdir -p "$tmp/bin" "$tmp/compose"
 : > "$tmp/compose/docker-compose.yml"
 sudo install -o root -g root -m 0600 /dev/null "$tmp/restic-password"
