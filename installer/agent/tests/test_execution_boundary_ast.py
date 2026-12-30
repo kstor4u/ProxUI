@@ -70,6 +70,10 @@ def execution_boundary_violations(source: str) -> list[str]:
             violations.append(f"line {node.lineno}: forbidden builtins.{attribute_name}() dynamic-code call")
             continue
 
+        if attribute_name in SUBPROCESS_SHELL_HELPERS and base_name in subprocess_modules:
+            violations.append(f"line {node.lineno}: forbidden subprocess shell helper {attribute_name}()")
+            continue
+
         if attribute_name == "create_subprocess_shell" and base_name in asyncio_modules:
             violations.append(f"line {node.lineno}: forbidden asyncio.create_subprocess_shell()")
             continue
@@ -115,6 +119,7 @@ class InstallerAgentExecutionBoundaryTests(unittest.TestCase):
             "import os\nos.system(command)",
             "from os import popen as run_command\nrun_command(command)",
             "import subprocess\nsubprocess.run(command)",
+            "import subprocess\nsubprocess.getoutput(command)",
             "import subprocess\nsubprocess.run(['tool'], shell=True)",
             "import asyncio\nasyncio.create_subprocess_shell(command)",
             "import builtins\nbuiltins.eval(source)",
