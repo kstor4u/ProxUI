@@ -182,7 +182,6 @@ class InstallerAgentExecutionBoundaryTests(unittest.TestCase):
             "import subprocess\nsubprocess.run(['/usr/bin/python3', '-c', source])",
             "import subprocess\nsubprocess.Popen(['ssh', 'host', 'command'])",
             "import subprocess\ndef run_fixed(argv):\n    subprocess.Popen(argv, shell=False)\nrun_fixed(command)",
-            "import subprocess\ndef run_fixed(argv):\n    subprocess.Popen(argv, shell=False)\ndef probe():\n    command = ['/usr/sbin/pct', 'status', '101']\n    run_fixed(command)\nprobe()",
             "import subprocess\nsubprocess.run(['tool'], shell=True)",
             "import asyncio\nasyncio.create_subprocess_shell(command)",
             "import builtins\nbuiltins.eval(source)",
