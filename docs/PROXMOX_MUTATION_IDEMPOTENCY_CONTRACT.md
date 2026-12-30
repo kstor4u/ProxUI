@@ -26,7 +26,7 @@ Required states:
 - `rejected`: Proxmox returned a definitive non-success response.
 - `unknown`: transport failure or process interruption means the external effect cannot be established.
 
-A process restart must never turn `dispatching` or `unknown` into permission to send the same mutation again. These states require reconciliation or explicit operator handling.
+A process restart must never turn `dispatching` or `unknown` into permission to send the same mutation again. These states require reconciliation or explicit operator handling. If Proxmox returned a valid UPID but persisting the success receipt failed, the `unknown` receipt now retains that UPID for read-only task reconciliation; an invalid or absent UPID is never stored, and this never authorizes redispatch.
 
 ## Replay behavior
 
