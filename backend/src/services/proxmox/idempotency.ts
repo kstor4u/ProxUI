@@ -215,11 +215,14 @@ export async function rejectProxmoxMutation(
   if (updated.modifiedCount !== 1) throw new Error('Mutation rejection state transition was not applied.')
 }
 
-export async function markProxmoxMutationUnknown(operationId: string, errorCode: string): Promise<void> {
+export async function markProxmoxMutationUnknown(operationId: string, errorCode: string, taskId?: string): Promise<void> {
   if (!/^[a-z0-9_.-]{1,80}$/i.test(errorCode)) throw new ProxmoxIdempotencyError('Code d’incertitude invalide.', 400)
+  if (taskId !== undefined && !/^UPID:[A-Za-z0-9._:@-]{1,240}$/.test(taskId)) {
+    throw new ProxmoxIdempotencyError('Identifiant de tâche de reçu invalide.', 400)
+  }
   await ProxmoxMutation.updateOne(
     { operationId, state: 'dispatching' },
-    { $set: { state: 'unknown', errorCode, completedAt: new Date() } },
+    { $set: { state: 'unknown', errorCode, completedAt: new Date(), ...(taskId ? { taskId } : {}) } },
   )
 }
 
@@ -260,19 +263,9 @@ export async function executeProxmoxMutation<T extends { responseStatus: number;
     throw new ProxmoxIdempotencyError('La trace de sécurité n’a pas pu être enregistrée ; aucune mutation n’a été envoyée.', 503)
   }
 
+  let result: T
   try {
-    const result = await dispatch()
-    await completeProxmoxMutation(reservation.receipt.operationId, result)
-    return {
-      kind: 'completed',
-      receipt: {
-        ...reservation.receipt,
-        state: 'succeeded',
-        responseStatus: result.responseStatus,
-        taskId: result.taskId ?? null,
-      },
-      result,
-    }
+    result = await dispatch()
   } catch (error) {
     const status = error && typeof error === 'object' && 'status' in error ? Number(error.status) : 0
     if (status >= 400 && status < 500) {
@@ -284,6 +277,29 @@ export async function executeProxmoxMutation<T extends { responseStatus: number;
       await markProxmoxMutationUnknown(reservation.receipt.operationId, 'upstream_outcome_unknown')
     }
     throw error
+  }
+
+  try {
+    await completeProxmoxMutation(reservation.receipt.operationId, result)
+  } catch (error) {
+    // The upstream may already have accepted the request. Preserve a valid UPID
+    // so an operator can reconcile the task without ever redispatching it.
+    const taskId = result.taskId && /^UPID:[A-Za-z0-9._:@-]{1,240}$/.test(result.taskId)
+      ? result.taskId
+      : undefined
+    await markProxmoxMutationUnknown(reservation.receipt.operationId, 'upstream_outcome_unknown', taskId)
+    throw error
+  }
+
+  return {
+    kind: 'completed',
+    receipt: {
+      ...reservation.receipt,
+      state: 'succeeded',
+      responseStatus: result.responseStatus,
+      taskId: result.taskId ?? null,
+    },
+    result,
   }
 }
 
