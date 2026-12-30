@@ -19,13 +19,18 @@ def execution_boundary_violations(source: str) -> list[str]:
     os_modules = {"os"}
     subprocess_modules = {"subprocess"}
     asyncio_modules = {"asyncio"}
+    builtins_modules = {"builtins"}
     blocked_names = set(DYNAMIC_CODE_CALLS)
     subprocess_names = set(SUBPROCESS_COMMANDS)
 
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
-                if alias.name == "os":
+                if alias.name == "os" or alias.name.startswith("os."):
+                    os_modules.add(alias.asname or alias.name.split(".")[0])
+                elif alias.name == "builtins":
+                    builtins_modules.add(alias.asname or alias.name)
+                elif alias.name == "subprocess":
                     os_modules.add(alias.asname or alias.name)
                 elif alias.name == "subprocess":
                     subprocess_modules.add(alias.asname or alias.name)
@@ -63,6 +68,10 @@ def execution_boundary_violations(source: str) -> list[str]:
             violations.append(f"line {node.lineno}: forbidden os.{attribute_name}() shell/process helper")
             continue
 
+        if attribute_name in DYNAMIC_CODE_CALLS and base_name in builtins_modules:
+            violations.append(f"line {node.lineno}: forbidden builtins.{attribute_name}() dynamic-code call")
+            continue
+
         if attribute_name == "create_subprocess_shell" and base_name in asyncio_modules:
             violations.append(f"line {node.lineno}: forbidden asyncio.create_subprocess_shell()")
             continue
@@ -82,6 +91,8 @@ def execution_boundary_violations(source: str) -> list[str]:
 
         if not node.args or not isinstance(node.args[0], (ast.List, ast.Tuple)):
             violations.append(f"line {node.lineno}: subprocess command must be an explicit argv list/tuple")
+        if any(keyword.arg in {"executable", "preexec_fn"} for keyword in node.keywords):
+            violations.append(f"line {node.lineno}: subprocess executable override and preexec_fn are forbidden")
 
     return violations
 
@@ -108,6 +119,8 @@ class InstallerAgentExecutionBoundaryTests(unittest.TestCase):
             "import subprocess\nsubprocess.run(command)",
             "import subprocess\nsubprocess.run(['tool'], shell=True)",
             "import asyncio\nasyncio.create_subprocess_shell(command)",
+            "import builtins\nbuiltins.eval(source)",
+            "import os.path\nos.system(command)",
         )
         for source in forbidden_examples:
             with self.subTest(source=source):
