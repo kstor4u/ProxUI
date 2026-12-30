@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+script="$root/scripts/backup-mongodb-offsite.sh"
+tmp="$(mktemp -d)"
+tmp_runtime="/run/proxui-backup-test"
+sudo install -d -o root -g root -m 0700 "$tmp_runtime"
+cleanup() {
+  sudo rm -rf "$tmp" "$tmp_runtime"
+}
+trap cleanup EXIT
+
+command -v sudo >/dev/null 2>&1 || { echo "sudo is required for root-permission checks." >&2; exit 1; }
+mkdir -p "$tmp/bin" "$tmp/compose"
+: > "$tmp/compose/docker-compose.yml"
+sudo install -o root -g root -m 0600 /dev/null "$tmp/restic-password"
+printf 'test-only-password\n' | sudo tee "$tmp/restic-password" >/dev/null
+
+cat > "$tmp/bin/docker" <<'STUB'
+#!/usr/bin/env bash
+set -Eeuo pipefail
+[[ "$*" == "compose exec -T mongodb mongodump --db proxos --archive --gzip" ]] || exit 2
+printf 'disposable-test-mongodb-archive'
+STUB
+
+cat > "$tmp/bin/restic" <<'STUB'
+#!/usr/bin/env bash
+set -Eeuo pipefail
+case "$1" in
+  snapshots) printf '[]\n' ;;
+  backup)
+    cat >/dev/null
+    printf '{"message_type":"summary","snapshot_id":"0123456789abcdef"}\n'
+    ;;
+  forget) ;;
+  *) exit 2 ;;
+esac
+STUB
+chmod +x "$tmp/bin/docker" "$tmp/bin/restic"
+
+run_backup() {
+  sudo env \
+    PATH="$tmp/bin:$PATH" \
+    RESTIC_REPOSITORY="sftp:backup@example.test:/srv/restic/proxui" \
+    RESTIC_PASSWORD_FILE="$tmp/restic-password" \
+    PROXUI_COMPOSE_DIR="$tmp/compose" \
+    PROXUI_BACKUP_DATABASE=proxos \
+    PROXUI_BACKUP_HOST=proxui-ci \
+    PROXUI_BACKUP_STATE_DIR="$tmp/state" \
+    PROXUI_BACKUP_TMP_DIR="$tmp_runtime" \
+    PROXUI_BACKUP_KEEP_DAILY=14 \
+    PROXUI_BACKUP_KEEP_WEEKLY=8 \
+    PROXUI_BACKUP_KEEP_MONTHLY=12 \
+    PROXUI_BACKUP_ALLOW_LOCAL_REPOSITORY=false \
+    bash "$script"
+}
+
+run_backup
+sudo jq -e '.database == "proxos" and .encrypted_by_restic == true and .snapshot_id == "0123456789abcdef" and .bytes > 0 and (.sha256 | test("^[0-9a-f]{64}$"))' "$tmp/state/last-success.json" >/dev/null
+[[ "$(sudo stat -c '%a' "$tmp/state/last-success.json")" == "600" ]] || { echo "Backup evidence permissions are not 0600." >&2; exit 1; }
+
+if sudo env \
+  PATH="$tmp/bin:$PATH" \
+  RESTIC_REPOSITORY="local:$tmp/local-repo" \
+  RESTIC_PASSWORD_FILE="$tmp/restic-password" \
+  PROXUI_COMPOSE_DIR="$tmp/compose" \
+  PROXUI_BACKUP_DATABASE=proxos \
+  PROXUI_BACKUP_HOST=proxui-ci \
+  PROXUI_BACKUP_STATE_DIR="$tmp/state" \
+  PROXUI_BACKUP_TMP_DIR="$tmp_runtime" \
+  PROXUI_BACKUP_KEEP_DAILY=14 \
+  PROXUI_BACKUP_KEEP_WEEKLY=8 \
+  PROXUI_BACKUP_KEEP_MONTHLY=12 \
+  PROXUI_BACKUP_ALLOW_LOCAL_REPOSITORY=false \
+  bash "$script" >/dev/null 2>&1; then
+  echo "Local repository was accepted without explicit opt-in." >&2
+  exit 1
+fi
+
+sudo chmod 0644 "$tmp/restic-password"
+if run_backup >/dev/null 2>&1; then
+  echo "World-readable restic password file was accepted." >&2
+  exit 1
+fi
+
+echo "PASS: off-site backup runner enforces remote storage, protected credentials and private evidence."
