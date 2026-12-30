@@ -33,7 +33,7 @@ This document defines the remaining integration and release work after the V0.9 
 
 ### Security
 - [ ] Independent security review of authentication, session/CSRF/Origin controls, role boundaries and owner isolation.
-- [ ] Verify all secret-bearing fields are encrypted at rest, never logged, never exported and never returned by APIs. The production-like Compose smoke checks application-secret plaintext/ciphertext/IV/authentication-tag non-disclosure in API responses, encrypted-field persistence, and plaintext absence from backend logs; broader secret-bearing fields and export paths still require independent review.
+- [ ] Verify all secret-bearing fields are encrypted at rest, never logged, never exported and never returned by APIs. The production-like Compose smoke verifies application-secret POST/GET responses omit plaintext, ciphertext, IV and authentication tags, checks no-store on secret creation, confirms encrypted persistence and scans backend logs; broader secret-bearing fields and export paths still require independent review.
 - [x] Add schema-level regression tests that keep application-secret ciphertext/IV/authentication tags, HIS trust-key PEM material and user password hashes out of default Mongoose projections.
 - [x] Redact exception messages, stacks and attached data from API and database-startup logs; only fixed error categories are emitted.
 - [x] Apply the API `no-store` policy before CORS, JSON body parsing, session and CSRF middleware; integration tests cover preflight and malformed-JSON error responses.
