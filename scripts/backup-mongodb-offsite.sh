@@ -69,7 +69,7 @@ state_mode="$(stat -c '%a' "$state_dir")"
 exec 9>"$state_dir/backup.lock"
 flock -n 9 || fail "another backup run is already active."
 
-tmp_dir="$(mktemp -d "$tmp_root/run.XXXXXX")
+tmp_dir="$(mktemp -d "$tmp_root"/run.XXXXXX)"
 cleanup() { rm -rf "$tmp_dir"; }
 trap cleanup EXIT
 archive="$tmp_dir/proxui-$db_name-$(date -u +%Y%m%dT%H%M%SZ).archive.gz"
