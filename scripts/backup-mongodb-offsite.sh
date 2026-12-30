@@ -14,6 +14,7 @@ fail() {
 [[ -n "$PROXUI_BACKUP_HOST" ]] || fail "PROXUI_BACKUP_HOST is required."
 [[ -n "$PROXUI_BACKUP_STATE_DIR" ]] || fail "PROXUI_BACKUP_STATE_DIR is required."
 [[ -n "$PROXUI_BACKUP_KEEP_DAILY" && -n "$PROXUI_BACKUP_KEEP_WEEKLY" && -n "$PROXUI_BACKUP_KEEP_MONTHLY" ]] || fail "retention settings are required."
+[[ -n "$PROXUI_BACKUP_ALLOW_LOCAL_REPOSITORY" ]] || fail "PROXUI_BACKUP_ALLOW_LOCAL_REPOSITORY is required."
 
 db_name="$PROXUI_BACKUP_DATABASE"
 backup_host="$PROXUI_BACKUP_HOST"
