@@ -39,6 +39,9 @@ describe('application secret references', () => {
       ownerId, name: 'Database password', ciphertext: 'cipher', iv: 'iv', authTag: 'tag',
     }))
     expect(result).not.toHaveProperty('ciphertext')
+    expect(result).not.toHaveProperty('iv')
+    expect(result).not.toHaveProperty('authTag')
+    expect(result).not.toHaveProperty('value')
     expect(result).not.toHaveProperty('plaintext')
     expect(result.secretRef).toMatch(/^[0-9a-f-]{36}$/)
   })
