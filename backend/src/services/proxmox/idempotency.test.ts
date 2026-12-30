@@ -273,7 +273,7 @@ describe('Proxmox mutation idempotency primitives', () => {
 
   it('turns a lost success receipt into unknown and blocks the same key from dispatching again', async () => {
     const created = record()
-    const unknown = record({ state: 'unknown', errorCode: 'upstream_outcome_unknown' })
+    const unknown = record({ state: 'unknown', errorCode: 'upstream_outcome_unknown', taskId: 'UPID:pve-1:abc' })
     const receiptFailure = new Error('receipt database write failed')
     vi.mocked(ProxmoxMutation.updateOne)
       .mockResolvedValueOnce({ upsertedCount: 1 } as never)
@@ -290,6 +290,11 @@ describe('Proxmox mutation idempotency primitives', () => {
     await expect(reserveProxmoxMutation(scope, key, { action: 'start' }))
       .resolves.toMatchObject({ kind: 'unknown', receipt: { state: 'unknown' } })
     expect(dispatch).toHaveBeenCalledOnce()
+    expect(ProxmoxMutation.updateOne).toHaveBeenNthCalledWith(
+      3,
+      { operationId: created.operationId, state: 'dispatching' },
+      { $set: expect.objectContaining({ state: 'unknown', errorCode: 'upstream_outcome_unknown', taskId: 'UPID:pve-1:abc' }) },
+    )
     expect(ProxmoxMutation.findOneAndUpdate).toHaveBeenCalledOnce()
   })
 
