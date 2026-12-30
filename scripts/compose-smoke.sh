@@ -12,7 +12,7 @@ cleanup() {
     docker compose --env-file "$deployment_env" -f "$compose_file" logs --no-color backend frontend mongodb || true
   fi
   docker compose --env-file "$deployment_env" -f "$compose_file" down -v --remove-orphans || true
-  rm -f "$backend_env" "$deployment_env" "$root_dir/.compose-readiness.json" "$root_dir/.compose-backup.archive.gz" "$root_dir/.compose-admin.cookies" "$root_dir/.compose-user.cookies" "$root_dir/.compose-cleanup.cookies" "$root_dir/.compose-csrf.headers" "$root_dir/.compose-api-response.json" "$root_dir/.catalog-runner.key" "$root_dir/.catalog-runner.pub" "$root_dir/.catalog-signing-payload.json" "$root_dir/.catalog-signature.bin"
+  rm -f "$backend_env" "$deployment_env" "$root_dir/.compose-readiness.json" "$root_dir/.compose-backup.archive.gz" "$root_dir/.compose-admin.cookies" "$root_dir/.compose-user.cookies" "$root_dir/.compose-cleanup.cookies" "$root_dir/.compose-csrf.headers" "$root_dir/.compose-api-response.json" "$root_dir/.compose-secret.headers" "$root_dir/.catalog-runner.key" "$root_dir/.catalog-runner.pub" "$root_dir/.catalog-signing-payload.json" "$root_dir/.catalog-signature.bin"
   exit "$status"
 }
 trap cleanup EXIT
@@ -292,13 +292,15 @@ jq -e '.verification.trustState == "trusted" and .entry.trustState == "trusted" 
 
 # Verify application secret creation returns metadata only and persists authenticated ciphertext.
 application_secret_value="$(openssl rand -hex 24)"
-status="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' \
+status="$(curl --silent --show-error --dump-header "$root_dir/.compose-secret.headers" --output "$response_file" --write-out '%{http_code}' \
   --cookie-jar "$admin_cookie" --cookie "$admin_cookie" -H "$origin_header" -H "$csrf_header" \
   -H 'Content-Type: application/json' --data "$(jq -cn --arg value "$application_secret_value" '{name:"CI secret",value:$value}')" \
   "$api/catalog/secrets")"
 [[ "$status" == "201" ]] || { echo "Application secret creation failed: HTTP $status" >&2; cat "$response_file"; exit 1; }
 secret_ref="$(jq -r '.secret.secretRef' "$response_file")"
+jq -e '.secret | has("secretRef") and has("name") and (has("ciphertext") | not) and (has("iv") | not) and (has("authTag") | not) and (has("value") | not) and (has("plaintext") | not)' "$response_file" >/dev/null
 if grep -q "$application_secret_value" "$response_file"; then echo "Application secret plaintext was returned by the API." >&2; exit 1; fi
+grep -Eiq '^Cache-Control:[[:space:]]*no-store' "$root_dir/.compose-secret.headers" || { echo "Application secret creation response was cacheable." >&2; exit 1; }
 docker compose --env-file "$deployment_env" -f "$compose_file" exec -T mongodb mongosh --quiet --eval "const s = db.getSiblingDB('proxos').applicationsecrets.findOne({secretRef:'$secret_ref'}); if (!s || !s.ciphertext || !s.iv || !s.authTag || s.value || s.plaintext) quit(1)"
 curl --fail --silent --show-error --cookie "$admin_cookie" "$api/catalog/secrets" > "$response_file"
 jq -e --arg ref "$secret_ref" '.secrets | length == 1 and .[0].secretRef == $ref and all(.[]; (has("ciphertext") | not) and (has("iv") | not) and (has("authTag") | not) and (has("value") | not))' "$response_file" >/dev/null
