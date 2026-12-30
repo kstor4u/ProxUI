@@ -1,0 +1,126 @@
+"""AST regression guard for the HIS agent's runtime execution boundary."""
+import ast
+import unittest
+from pathlib import Path
+
+AGENT_ROOT = Path(__file__).resolve().parents[1]
+DYNAMIC_CODE_CALLS = {"eval", "exec", "compile"}
+OS_SHELL_HELPERS = {
+    "system", "popen", "spawnl", "spawnle", "spawnlp", "spawnlpe",
+    "spawnv", "spawnve", "spawnvp", "spawnvpe",
+    "execl", "execle", "execlp", "execv", "execve", "execvp", "execvpe",
+}
+SUBPROCESS_COMMANDS = {"run", "Popen", "call", "check_call", "check_output"}
+SUBPROCESS_SHELL_HELPERS = {"getoutput", "getstatusoutput"}
+
+
+def execution_boundary_violations(source: str) -> list[str]:
+    tree = ast.parse(source)
+    os_modules = {"os"}
+    subprocess_modules = {"subprocess"}
+    asyncio_modules = {"asyncio"}
+    blocked_names = set(DYNAMIC_CODE_CALLS)
+    subprocess_names = set(SUBPROCESS_COMMANDS)
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name == "os":
+                    os_modules.add(alias.asname or alias.name)
+                elif alias.name == "subprocess":
+                    subprocess_modules.add(alias.asname or alias.name)
+                elif alias.name == "asyncio":
+                    asyncio_modules.add(alias.asname or alias.name)
+        elif isinstance(node, ast.ImportFrom):
+            for alias in node.names:
+                local_name = alias.asname or alias.name
+                if node.module == "os" and alias.name in OS_SHELL_HELPERS:
+                    blocked_names.add(local_name)
+                elif node.module == "subprocess" and alias.name in SUBPROCESS_SHELL_HELPERS:
+                    blocked_names.add(local_name)
+                elif node.module == "subprocess" and alias.name in SUBPROCESS_COMMANDS:
+                    subprocess_names.add(local_name)
+                elif node.module == "builtins" and alias.name in DYNAMIC_CODE_CALLS:
+                    blocked_names.add(local_name)
+                elif node.module == "asyncio" and alias.name == "create_subprocess_shell":
+                    blocked_names.add(local_name)
+
+    violations: list[str] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+
+        function = node.func
+        function_name = function.id if isinstance(function, ast.Name) else None
+        attribute_name = function.attr if isinstance(function, ast.Attribute) else None
+        base_name = function.value.id if isinstance(function, ast.Attribute) and isinstance(function.value, ast.Name) else None
+
+        if function_name in blocked_names:
+            violations.append(f"line {node.lineno}: forbidden dynamic-code or shell helper call {function_name}()")
+            continue
+
+        if attribute_name in OS_SHELL_HELPERS and base_name in os_modules:
+            violations.append(f"line {node.lineno}: forbidden os.{attribute_name}() shell/process helper")
+            continue
+
+        if attribute_name == "create_subprocess_shell" and base_name in asyncio_modules:
+            violations.append(f"line {node.lineno}: forbidden asyncio.create_subprocess_shell()")
+            continue
+
+        is_subprocess_call = (
+            (attribute_name in SUBPROCESS_COMMANDS and base_name in subprocess_modules)
+            or function_name in subprocess_names
+        )
+        if not is_subprocess_call:
+            continue
+
+        shell_keyword = next((keyword.value for keyword in node.keywords if keyword.arg == "shell"), None)
+        if shell_keyword is not None and not (
+            isinstance(shell_keyword, ast.Constant) and shell_keyword.value is False
+        ):
+            violations.append(f"line {node.lineno}: subprocess shell must be absent or literal False")
+
+        if not node.args or not isinstance(node.args[0], (ast.List, ast.Tuple)):
+            violations.append(f"line {node.lineno}: subprocess command must be an explicit argv list/tuple")
+
+    return violations
+
+
+class InstallerAgentExecutionBoundaryTests(unittest.TestCase):
+    def test_every_runtime_module_has_a_bounded_execution_boundary(self):
+        runtime_modules = sorted(
+            path for path in AGENT_ROOT.rglob("*.py")
+            if "tests" not in path.relative_to(AGENT_ROOT).parts
+        )
+        self.assertTrue(runtime_modules, "No HIS agent runtime modules were discovered.")
+        failures = []
+        for path in runtime_modules:
+            violations = execution_boundary_violations(path.read_text(encoding="utf-8"))
+            failures.extend(f"{path.relative_to(AGENT_ROOT)}: {item}" for item in violations)
+        self.assertEqual(failures, [], "\n".join(failures))
+
+    def test_guard_rejects_dynamic_code_shell_helpers_and_unbounded_commands(self):
+        forbidden_examples = (
+            "eval(user_input)",
+            "exec(source)",
+            "import os\nos.system(command)",
+            "from os import popen as run_command\nrun_command(command)",
+            "import subprocess\nsubprocess.run(command)",
+            "import subprocess\nsubprocess.run(['tool'], shell=True)",
+            "import asyncio\nasyncio.create_subprocess_shell(command)",
+        )
+        for source in forbidden_examples:
+            with self.subTest(source=source):
+                self.assertTrue(execution_boundary_violations(source))
+
+    def test_guard_allows_explicit_argv_and_shell_false(self):
+        source = (
+            "import subprocess\n"
+            "subprocess.run(['/usr/bin/openssl', 'version'], shell=False, check=True)\n"
+            "subprocess.Popen(['/usr/bin/python3', '/opt/proxui/status.py'])\n"
+        )
+        self.assertEqual(execution_boundary_violations(source), [])
+
+
+if __name__ == "__main__":
+    unittest.main()
