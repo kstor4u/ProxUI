@@ -12,6 +12,8 @@ OS_SHELL_HELPERS = {
 }
 SUBPROCESS_COMMANDS = {"run", "Popen", "call", "check_call", "check_output"}
 SUBPROCESS_SHELL_HELPERS = {"getoutput", "getstatusoutput"}
+SHELL_EXECUTABLES = {"bash", "sh", "dash", "zsh", "fish", "powershell", "pwsh", "cmd", "ssh", "telnet", "nc", "ncat", "socat"}
+INLINE_CODE_FLAGS = {"-c", "-lc", "-e", "-command", "/c"}
 
 
 def execution_boundary_violations(source: str) -> list[str]:
@@ -93,6 +95,11 @@ def execution_boundary_violations(source: str) -> list[str]:
 
         if not node.args or not isinstance(node.args[0], (ast.List, ast.Tuple)):
             violations.append(f"line {node.lineno}: subprocess command must be an explicit argv list/tuple")
+        else:
+            argv_literals = [item.value.lower() for item in node.args[0].elts if isinstance(item, ast.Constant) and isinstance(item.value, str)]
+            executable = node.args[0].elts[0].value if node.args[0].elts and isinstance(node.args[0].elts[0], ast.Constant) and isinstance(node.args[0].elts[0].value, str) else ""
+            if Path(executable).name.lower() in SHELL_EXECUTABLES or any(item in INLINE_CODE_FLAGS for item in argv_literals):
+                violations.append(f"line {node.lineno}: shell, remote-shell and inline-code executables are forbidden")
         if any(keyword.arg in {"executable", "preexec_fn"} for keyword in node.keywords):
             violations.append(f"line {node.lineno}: subprocess executable override and preexec_fn are forbidden")
 
@@ -120,6 +127,9 @@ class InstallerAgentExecutionBoundaryTests(unittest.TestCase):
             "from os import popen as run_command\nrun_command(command)",
             "import subprocess\nsubprocess.run(command)",
             "import subprocess\nsubprocess.getoutput(command)",
+            "import subprocess\nsubprocess.run(['bash', '-c', command])",
+            "import subprocess\nsubprocess.run(['/usr/bin/python3', '-c', source])",
+            "import subprocess\nsubprocess.Popen(['ssh', 'host', 'command'])",
             "import subprocess\nsubprocess.run(['tool'], shell=True)",
             "import asyncio\nasyncio.create_subprocess_shell(command)",
             "import builtins\nbuiltins.eval(source)",
