@@ -51,12 +51,16 @@ command -v docker >/dev/null 2>&1 || fail "Docker CLI is unavailable."
 command -v restic >/dev/null 2>&1 || fail "restic is unavailable."
 command -v jq >/dev/null 2>&1 || fail "jq is unavailable."
 command -v sha256sum >/dev/null 2>&1 || fail "sha256sum is unavailable."
+command -v flock >/dev/null 2>&1 || fail "flock is unavailable."
 
 install -d -o root -g root -m 0700 "$state_dir"
 [[ ! -L "$state_dir" ]] || fail "backup state directory must not be a symlink."
 [[ "$(stat -c '%u' "$state_dir")" == "0" ]] || fail "backup state directory must be owned by root."
 state_mode="$(stat -c '%a' "$state_dir")"
 (( (8#$state_mode & 077) == 0 )) || fail "backup state directory must not be accessible by group or other users."
+
+exec 9>"$state_dir/backup.lock"
+flock -n 9 || fail "another backup run is already active."
 
 tmp_dir="$(mktemp -d /var/tmp/proxui-backup.XXXXXX)"
 cleanup() { rm -rf "$tmp_dir"; }
