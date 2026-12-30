@@ -4,8 +4,10 @@ set -Eeuo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 script="$root/scripts/backup-mongodb-offsite.sh"
 tmp="$(mktemp -d)"
+tmp_runtime="/run/proxui-backup-test-$"
+sudo install -d -o root -g root -m 0700 "$tmp_runtime"
 cleanup() {
-  sudo rm -rf "$tmp"
+  sudo rm -rf "$tmp" "$tmp_runtime"
 }
 trap cleanup EXIT
 
@@ -45,7 +47,8 @@ run_backup() {
     PROXUI_COMPOSE_DIR="$tmp/compose" \
     PROXUI_BACKUP_DATABASE=proxos \
     PROXUI_BACKUP_HOST=proxui-ci \
-    PROXUI_BACKUP_STATE_DIR="$tmp/state" \
+    PROXUI_BACKUP_STATE_DIR="$tmp/state" \\
+    PROXUI_BACKUP_TMP_DIR="$tmp_runtime" \
     PROXUI_BACKUP_KEEP_DAILY=14 \
     PROXUI_BACKUP_KEEP_WEEKLY=8 \
     PROXUI_BACKUP_KEEP_MONTHLY=12 \
