@@ -20,7 +20,7 @@ ProxUI provides a Restic-backed runner and a systemd timer. The runner creates a
    sudo install -d -o root -g root -m 0700 /root/.ssh
    ~~~
 2. Edit /etc/proxui/offsite-backup.env. Set the actual remote repository, absolute Compose directory, stable host label and retention policy. Keep PROXUI_BACKUP_ALLOW_LOCAL_REPOSITORY=false.
-3. For SFTP, install the dedicated private key as /root/.ssh/id_ed25519 (0600) and a separately verified known_hosts file as /root/.ssh/known_hosts (0644). Confirm that the remote account cannot read unrelated backups or delete protected copies.
+3. For SFTP, install the dedicated private key as /root/.ssh/id_ed25519 (0600) and a separately verified known_hosts file as /root/.ssh/known_hosts (0644). Restrict the remote account to this repository. Restic retention pruning requires delete permission within this repository; use provider-side immutable retention or a separately administered retention control if protection against deletion by the backup identity is required.
 4. Initialize the encrypted repository once:
    ~~~bash
    sudo bash -c 'set -a; . /etc/proxui/offsite-backup.env; set +a; restic init'
@@ -43,7 +43,7 @@ systemctl list-timers proxui-backup.timer
 
 The timer runs daily at 02:15 UTC/local system time with a randomized delay and persistent catch-up after downtime. A failed service must be investigated; do not infer success from a running timer. Alert on service failures and when last-success.json becomes older than the agreed RPO.
 
-The temporary plaintext archive is created under /var/tmp with restrictive permissions and deleted on exit. Restic encrypts data before upload. The evidence record is root-only and contains no credentials or repository URL.
+The temporary plaintext archive is created under the systemd-managed /run/proxui-backup directory (tmpfs) with mode 0600 and deleted on exit; it is not staged on persistent disk. Restic encrypts data before upload. The evidence record is root-only and contains no credentials or repository URL.
 
 ## Restore validation
 
