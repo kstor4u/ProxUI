@@ -52,14 +52,14 @@ archive_name="$(sudo jq -r '.archive' "$tmp/state/last-success.json")"
 expected_sha256="$(sudo jq -r '.sha256' "$tmp/state/last-success.json")"
 sudo env RESTIC_REPOSITORY="$repo" RESTIC_PASSWORD_FILE="$tmp/restic-password" \
   RESTIC_CACHE_DIR="$tmp/cache" restic restore latest --host proxui-ci --tag proxui --target "$tmp/restore" >/dev/null
-restored_archive="$(find "$tmp/restore" -type f -name "$archive_name" -print -quit)"
+restored_archive="$(sudo find "$tmp/restore" -type f -name "$archive_name" -print -quit)"
 [[ -n "$restored_archive" ]] || { echo "Restic did not restore the expected MongoDB archive." >&2; exit 1; }
-actual_sha256="$(sha256sum "$restored_archive" | awk '{print $1}')"
+actual_sha256="$(sudo sha256sum "$restored_archive" | awk '{print $1}')"
 [[ "$actual_sha256" == "$expected_sha256" ]] || { echo "Restored MongoDB archive checksum mismatch." >&2; exit 1; }
 
 sudo env RESTIC_REPOSITORY="$repo" RESTIC_PASSWORD_FILE="$tmp/restic-password" \
   RESTIC_CACHE_DIR="$tmp/cache" restic check >/dev/null
-if grep -R -a -q 'disposable-test-mongodb-archive-payload' "$tmp/restic-repository"; then
+if sudo grep -R -a -q 'disposable-test-mongodb-archive-payload' "$tmp/restic-repository"; then
   echo "Plaintext MongoDB archive payload was found in the Restic repository." >&2
   exit 1
 fi
