@@ -2,7 +2,7 @@
 set -Eeuo pipefail
 
 usage() {
-  printf 'Usage: %s <proxmox-ipv4> <trusted-ca-file> [port]\n' "${0##*/}" >&2
+  printf 'Usage: %s <proxmox-ipv4> <trusted-ca-file> [port: 8006]\n' "${0##*/}" >&2
 }
 
 fail() {
@@ -31,8 +31,8 @@ then
   fail "une adresse IPv4 littérale est obligatoire (pas de nom DNS)."
 fi
 
-if [[ ! "$port" =~ ^[0-9]{1,5}$ ]] || (( 10#$port < 1 || 10#$port > 65535 )); then
-  fail "port TCP invalide."
+if [[ "$port" != "8006" ]]; then
+  fail "le port API Proxmox doit être 8006."
 fi
 
 if [[ ! -f "$ca_file" || ! -r "$ca_file" ]]; then

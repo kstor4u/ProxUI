@@ -33,7 +33,7 @@ This document defines the remaining integration and release work after the V0.9 
 
 ### Security
 - [ ] Independent security review of authentication, session/CSRF/Origin controls, role boundaries and owner isolation.
-- [ ] Verify all secret-bearing fields are encrypted at rest, never logged, never exported and never returned by APIs.
+- [ ] Verify all secret-bearing fields are encrypted at rest, never logged, never exported and never returned by APIs. The production-like Compose smoke checks application-secret plaintext/ciphertext/IV/authentication-tag non-disclosure in API responses, encrypted-field persistence, and plaintext absence from backend logs; broader secret-bearing fields and export paths still require independent review.
 - [x] Add schema-level regression tests that keep application-secret ciphertext/IV/authentication tags, HIS trust-key PEM material and user password hashes out of default Mongoose projections.
 - [x] Redact exception messages, stacks and attached data from API and database-startup logs; only fixed error categories are emitted.
 - [x] Apply the API `no-store` policy before CORS, JSON body parsing, session and CSRF middleware; integration tests cover preflight and malformed-JSON error responses.
@@ -42,7 +42,7 @@ This document defines the remaining integration and release work after the V0.9 
 - [x] Add regression coverage for HTTPS-only Proxmox URL parsing, literal IPv4, port 8006, explicit CIDR allowlists and reserved-range denylisting.
 - [x] Verify HIS mTLS client identity binding, URI SAN validation and hot certificate revocation through protocol tests.
 - [x] Add fail-closed authentication regression tests proving that database lookup failures are forwarded to error handling and never grant user or administrator access.
-- [ ] Validate Proxmox TLS certificate-chain and IP-SAN behavior against the exact release configuration during disposable preproduction certification.
+- [ ] Validate Proxmox TLS certificate-chain and IP-SAN behavior against the exact release configuration during disposable preproduction certification. CI also exercises disposable local TLS handshakes with a trusted CA and matching/mismatched IP-SAN certificates; this fixture does not replace release-specific preproduction certification.
 - [ ] Verify there is no remote shell, arbitrary command, arbitrary path or unbounded URL execution surface. CI now runs an AST regression guard over every runtime Python module under `installer/agent/` (including the HTTP server and manifest verifier), rejecting dynamic `eval`/`exec`, shell helpers and `shell=True`; this static guard is evidence, not a substitute for independent security review of all execution and path boundaries.
 - [ ] Keep remote mutating execution disabled until disposable preproduction, independent review and explicit human GO are recorded.
 
