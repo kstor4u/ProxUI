@@ -18,6 +18,16 @@ INLINE_CODE_FLAGS = {"-c", "-lc", "-e", "-command", "/c"}
 
 def execution_boundary_violations(source: str) -> list[str]:
     tree = ast.parse(source)
+    parents = {child: parent for parent in ast.walk(tree) for child in ast.iter_child_nodes(parent)}
+
+    def enclosing_function(node: ast.AST) -> str | None:
+        parent = parents.get(node)
+        while parent is not None:
+            if isinstance(parent, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                return parent.name
+            parent = parents.get(parent)
+        return None
+
     os_modules = {"os"}
     subprocess_modules = {"subprocess"}
     asyncio_modules = {"asyncio"}
@@ -80,6 +90,15 @@ def execution_boundary_violations(source: str) -> list[str]:
             violations.append(f"line {node.lineno}: forbidden asyncio.create_subprocess_shell()")
             continue
 
+        if function_name == "run_fixed":
+            if not node.args or not isinstance(node.args[0], (ast.List, ast.Tuple)):
+                violations.append(f"line {node.lineno}: run_fixed must receive an explicit argv list/tuple")
+            else:
+                fixed_literals = [item.value.lower() for item in node.args[0].elts if isinstance(item, ast.Constant) and isinstance(item.value, str)]
+                fixed_executable = node.args[0].elts[0].value if node.args[0].elts and isinstance(node.args[0].elts[0], ast.Constant) and isinstance(node.args[0].elts[0].value, str) else ""
+                if Path(fixed_executable).name.lower() in SHELL_EXECUTABLES or any(item in INLINE_CODE_FLAGS for item in fixed_literals):
+                    violations.append(f"line {node.lineno}: run_fixed shell, remote-shell and inline-code commands are forbidden")
+
         is_subprocess_call = (
             (attribute_name in SUBPROCESS_COMMANDS and base_name in subprocess_modules)
             or function_name in subprocess_names
@@ -94,7 +113,12 @@ def execution_boundary_violations(source: str) -> list[str]:
             violations.append(f"line {node.lineno}: subprocess shell must be absent or literal False")
 
         if not node.args or not isinstance(node.args[0], (ast.List, ast.Tuple)):
-            violations.append(f"line {node.lineno}: subprocess command must be an explicit argv list/tuple")
+            wrapper_parameter = (
+                bool(node.args) and isinstance(node.args[0], ast.Name)
+                and node.args[0].id == "argv" and enclosing_function(node) == "run_fixed"
+            )
+            if not wrapper_parameter:
+                violations.append(f"line {node.lineno}: subprocess command must be an explicit argv list/tuple")
         else:
             argv_literals = [item.value.lower() for item in node.args[0].elts if isinstance(item, ast.Constant) and isinstance(item.value, str)]
             executable = node.args[0].elts[0].value if node.args[0].elts and isinstance(node.args[0].elts[0], ast.Constant) and isinstance(node.args[0].elts[0].value, str) else ""
@@ -130,6 +154,7 @@ class InstallerAgentExecutionBoundaryTests(unittest.TestCase):
             "import subprocess\nsubprocess.run(['bash', '-c', command])",
             "import subprocess\nsubprocess.run(['/usr/bin/python3', '-c', source])",
             "import subprocess\nsubprocess.Popen(['ssh', 'host', 'command'])",
+            "import subprocess\ndef run_fixed(argv):\n    subprocess.Popen(argv, shell=False)\nrun_fixed(command)",
             "import subprocess\nsubprocess.run(['tool'], shell=True)",
             "import asyncio\nasyncio.create_subprocess_shell(command)",
             "import builtins\nbuiltins.eval(source)",
@@ -144,6 +169,8 @@ class InstallerAgentExecutionBoundaryTests(unittest.TestCase):
             "import subprocess\n"
             "subprocess.run(['/usr/bin/openssl', 'version'], shell=False, check=True)\n"
             "subprocess.Popen(['/usr/bin/python3', '/opt/proxui/status.py'])\n"
+            "def run_fixed(argv):\n    subprocess.Popen(argv, shell=False)\n"
+            "run_fixed(['/usr/sbin/pct', 'status', '101'])\n"
         )
         self.assertEqual(execution_boundary_violations(source), [])
 
