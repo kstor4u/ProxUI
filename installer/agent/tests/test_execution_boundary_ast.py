@@ -31,8 +31,6 @@ def execution_boundary_violations(source: str) -> list[str]:
                 elif alias.name == "builtins":
                     builtins_modules.add(alias.asname or alias.name)
                 elif alias.name == "subprocess":
-                    os_modules.add(alias.asname or alias.name)
-                elif alias.name == "subprocess":
                     subprocess_modules.add(alias.asname or alias.name)
                 elif alias.name == "asyncio":
                     asyncio_modules.add(alias.asname or alias.name)
