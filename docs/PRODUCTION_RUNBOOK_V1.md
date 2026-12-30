@@ -79,6 +79,8 @@ Do not assume database schema changes are reversible. If a release introduces a 
 
 ## 4. MongoDB backup and restore
 
+For scheduled encrypted off-host backups, install the Restic runner and systemd timer using [the dedicated off-site backup guide](OFFSITE_BACKUP.md). The local logical dump/restore smoke in CI does not replace a remote restore drill.
+
 MongoDB is private to the Compose network and persists in the mongodb_data volume. Use database-aware backups; copying a live volume directory is not a substitute.
 
 Create a compressed logical backup:
