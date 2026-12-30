@@ -20,6 +20,7 @@ import {
   reserveProxmoxMutation,
   recordProxmoxMutationReconciliation,
   listUnknownProxmoxMutationReceipts,
+  markProxmoxMutationUnknown,
   validateIdempotencyKey,
 } from './idempotency.js'
 
@@ -202,6 +203,12 @@ describe('Proxmox mutation idempotency primitives', () => {
       { operationId: created.operationId, state: 'dispatching' },
       { $set: expect.objectContaining({ state: 'succeeded', responseStatus: 202, taskId: 'UPID:pve-1:abc' }) },
     )
+  })
+
+  it('rejects invalid UPIDs when recording an unknown receipt', async () => {
+    await expect(markProxmoxMutationUnknown('operation-1', 'upstream_outcome_unknown', 'not-a-upid'))
+      .rejects.toMatchObject({ status: 400 })
+    expect(ProxmoxMutation.updateOne).not.toHaveBeenCalled()
   })
 
   it('marks an ambiguous upstream failure unknown and never retries it', async () => {
