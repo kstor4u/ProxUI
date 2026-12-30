@@ -13,12 +13,14 @@ fail() {
 [[ -n "$PROXUI_BACKUP_DATABASE" ]] || fail "PROXUI_BACKUP_DATABASE is required."
 [[ -n "$PROXUI_BACKUP_HOST" ]] || fail "PROXUI_BACKUP_HOST is required."
 [[ -n "$PROXUI_BACKUP_STATE_DIR" ]] || fail "PROXUI_BACKUP_STATE_DIR is required."
+[[ -n "$PROXUI_BACKUP_TMP_DIR" ]] || fail "PROXUI_BACKUP_TMP_DIR is required."
 [[ -n "$PROXUI_BACKUP_KEEP_DAILY" && -n "$PROXUI_BACKUP_KEEP_WEEKLY" && -n "$PROXUI_BACKUP_KEEP_MONTHLY" ]] || fail "retention settings are required."
 [[ -n "$PROXUI_BACKUP_ALLOW_LOCAL_REPOSITORY" ]] || fail "PROXUI_BACKUP_ALLOW_LOCAL_REPOSITORY is required."
 
 db_name="$PROXUI_BACKUP_DATABASE"
 backup_host="$PROXUI_BACKUP_HOST"
 state_dir="$PROXUI_BACKUP_STATE_DIR"
+tmp_root="$PROXUI_BACKUP_TMP_DIR"
 keep_daily="$PROXUI_BACKUP_KEEP_DAILY"
 keep_weekly="$PROXUI_BACKUP_KEEP_WEEKLY"
 keep_monthly="$PROXUI_BACKUP_KEEP_MONTHLY"
@@ -53,6 +55,11 @@ command -v jq >/dev/null 2>&1 || fail "jq is unavailable."
 command -v sha256sum >/dev/null 2>&1 || fail "sha256sum is unavailable."
 command -v flock >/dev/null 2>&1 || fail "flock is unavailable."
 
+[[ "$tmp_root" == /run/* && -d "$tmp_root" && ! -L "$tmp_root" ]] || fail "temporary archive directory must be a dedicated directory under /run."
+[[ "$(stat -c %u "$tmp_root")" == "0" ]] || fail "temporary archive directory must be owned by root."
+tmp_root_mode="$(stat -c %a "$tmp_root")"
+(( (8#$tmp_root_mode & 077) == 0 )) || fail "temporary archive directory must not be accessible by group or other users."
+
 install -d -o root -g root -m 0700 "$state_dir"
 [[ ! -L "$state_dir" ]] || fail "backup state directory must not be a symlink."
 [[ "$(stat -c '%u' "$state_dir")" == "0" ]] || fail "backup state directory must be owned by root."
@@ -62,7 +69,7 @@ state_mode="$(stat -c '%a' "$state_dir")"
 exec 9>"$state_dir/backup.lock"
 flock -n 9 || fail "another backup run is already active."
 
-tmp_dir="$(mktemp -d /var/tmp/proxui-backup.XXXXXX)"
+tmp_dir="$(mktemp -d "$tmp_root/run.XXXXXX")
 cleanup() { rm -rf "$tmp_dir"; }
 trap cleanup EXIT
 archive="$tmp_dir/proxui-$db_name-$(date -u +%Y%m%dT%H%M%SZ).archive.gz"
