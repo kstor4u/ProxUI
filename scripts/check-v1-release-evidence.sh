@@ -42,6 +42,7 @@ required_fields=(
   "Review date:"
   "Review scope / commit range:"
   "Report reference (store the report in the approved restricted location; do not paste secrets here):"
+  "Findings summary and disposition:"
   "Environment:"
   "Proxmox VE exact version/build:"
   "Node versions:"
@@ -56,6 +57,7 @@ required_fields=(
   "Decision timestamp (UTC):"
   "Evidence bundle location:"
   "Evidence bundle SHA-256:"
+  "Conditions / accepted risks:"
 )
 for field in "${required_fields[@]}"; do
   value="$(sed -n "s|^$field[[:space:]]*||p" "$evidence" | head -n 1)"
