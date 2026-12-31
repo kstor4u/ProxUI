@@ -65,7 +65,7 @@ jobs:
           # Evidence is approved after the candidate SHA is frozen, so it must
           # come from main rather than the immutable tagged candidate tree.
           git fetch origin main
-          git show origin/main:docs/V1_RELEASE_CANDIDATE_EVIDENCE.md > "$RUNNER_TEMP/proxui-v1-evidence.md"
+          git show FETCH_HEAD:docs/V1_RELEASE_CANDIDATE_EVIDENCE.md > "$RUNNER_TEMP/proxui-v1-evidence.md"
           bash scripts/check-v1-release-evidence.sh "$RUNNER_TEMP/proxui-v1-evidence.md" "$GITHUB_SHA"
 
       - name: Verify annotated tag points to the exact release commit
