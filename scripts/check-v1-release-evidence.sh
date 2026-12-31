@@ -25,7 +25,32 @@ if ! grep -Fxq -- '- [x] **APPROVED FOR RELEASE** — release artifacts may be p
   exit 1
 fi
 
-for field in "Decision owner:" "Decision timestamp (UTC):" "Evidence bundle location:"; do
+required_fields=(
+  "Candidate version:"
+  "Source repository:"
+  "Candidate date (UTC):"
+  "Release owner:"
+  "Previous supported version:"
+  "Proposed deployment environment identifier (non-secret):"
+  "Reviewer identity and organization:"
+  "Review date:"
+  "Review scope / commit range:"
+  "Report reference (store the report in the approved restricted location; do not paste secrets here):"
+  "Environment:"
+  "Proxmox VE exact version/build:"
+  "Node versions:"
+  "Guest types and IDs used:"
+  "TLS certificate issuer / SAN profile:"
+  "Proxmox CA fingerprint (never include private keys):"
+  "Validation date and operator:"
+  "Disposable environment identifier:"
+  "Operator:"
+  "Date:"
+  "Decision owner:"
+  "Decision timestamp (UTC):"
+  "Evidence bundle location:"
+)
+for field in "${required_fields[@]}"; do
   value="$(sed -n "s/^$field[[:space:]]*//p" "$evidence" | head -n 1)"
   if [[ -z "$value" || "$value" == "Pending" || "$value" == "TBD" ]]; then
     echo "V1 release blocked: missing evidence field: $field" >&2
