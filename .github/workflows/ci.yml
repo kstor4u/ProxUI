@@ -35,6 +35,7 @@ jobs:
           bash -n scripts/backup-mongodb-offsite.test.sh
           bash -n scripts/backup-mongodb-offsite.integration.test.sh
           bash -n scripts/verify-release.sh
+          bash -n scripts/verify-release.test.sh
           bash -n scripts/check-v1-release-gates.sh
           bash -n scripts/check-v1-release-gates.test.sh
           bash -n scripts/check-v1-release-evidence.sh
@@ -42,6 +43,8 @@ jobs:
           bash -n scripts/check-proxmox-tls-preprod.sh
           bash -n scripts/check-proxmox-tls-preprod.test.sh
           bash -n scripts/check-proxmox-tls-preprod.integration.test.sh
+      - name: Test release artifact verifier manifest validation
+        run: bash scripts/verify-release.test.sh
       - name: Test V1.0 release-gate checker
         run: bash scripts/check-v1-release-gates.test.sh
       - name: Test exact-commit V1.0 release evidence gate
