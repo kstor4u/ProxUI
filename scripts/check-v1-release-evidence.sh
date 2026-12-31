@@ -51,7 +51,7 @@ required_fields=(
   "Evidence bundle location:"
 )
 for field in "${required_fields[@]}"; do
-  value="$(sed -n "s/^$field[[:space:]]*//p" "$evidence" | head -n 1)"
+  value="$(sed -n "s|^$field[[:space:]]*||p" "$evidence" | head -n 1)"
   if [[ -z "$value" || "$value" == "Pending" || "$value" == "TBD" ]]; then
     echo "V1 release blocked: missing evidence field: $field" >&2
     exit 1
