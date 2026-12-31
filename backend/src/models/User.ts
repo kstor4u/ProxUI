@@ -21,6 +21,15 @@ const userSchema = new mongoose.Schema<UserRecord>({
   deletionPendingAt: { type: Date, default: null },
 }, { timestamps: true, versionKey: false })
 
+function redactUserCredentialFields(_document: unknown, value: Record<string, unknown>) {
+  Reflect.deleteProperty(value, 'passwordHash')
+  Reflect.deleteProperty(value, 'isInitialAdmin')
+  return value
+}
+
+userSchema.set('toJSON', { transform: redactUserCredentialFields })
+userSchema.set('toObject', { transform: redactUserCredentialFields })
+
 userSchema.index(
   { isInitialAdmin: 1 },
   {
