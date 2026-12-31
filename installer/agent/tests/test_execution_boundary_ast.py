@@ -9,6 +9,7 @@ OS_SHELL_HELPERS = {
     "system", "popen", "spawnl", "spawnle", "spawnlp", "spawnlpe",
     "spawnv", "spawnve", "spawnvp", "spawnvpe",
     "execl", "execle", "execlp", "execv", "execve", "execvp", "execvpe",
+    "posix_spawn", "posix_spawnp", "startfile",
 }
 SUBPROCESS_COMMANDS = {"run", "Popen", "call", "check_call", "check_output"}
 SUBPROCESS_SHELL_HELPERS = {"getoutput", "getstatusoutput"}
@@ -60,6 +61,7 @@ def execution_boundary_violations(source: str) -> list[str]:
     os_modules = {"os"}
     subprocess_modules = {"subprocess"}
     asyncio_modules = {"asyncio"}
+    pty_modules = {"pty"}
     builtins_modules = {"builtins"}
     blocked_names = set(DYNAMIC_CODE_CALLS)
     subprocess_names = set(SUBPROCESS_COMMANDS)
@@ -75,6 +77,8 @@ def execution_boundary_violations(source: str) -> list[str]:
                     subprocess_modules.add(alias.asname or alias.name)
                 elif alias.name == "asyncio":
                     asyncio_modules.add(alias.asname or alias.name)
+                elif alias.name == "pty":
+                    pty_modules.add(alias.asname or alias.name)
         elif isinstance(node, ast.ImportFrom):
             for alias in node.names:
                 local_name = alias.asname or alias.name
@@ -86,7 +90,9 @@ def execution_boundary_violations(source: str) -> list[str]:
                     subprocess_names.add(local_name)
                 elif node.module == "builtins" and alias.name in DYNAMIC_CODE_CALLS:
                     blocked_names.add(local_name)
-                elif node.module == "asyncio" and alias.name == "create_subprocess_shell":
+                elif node.module == "asyncio" and alias.name in {"create_subprocess_shell", "create_subprocess_exec"}:
+                    blocked_names.add(local_name)
+                elif node.module == "pty" and alias.name == "spawn":
                     blocked_names.add(local_name)
 
     violations: list[str] = []
@@ -111,8 +117,11 @@ def execution_boundary_violations(source: str) -> list[str]:
         if attribute_name in SUBPROCESS_SHELL_HELPERS and base_name in subprocess_modules:
             violations.append(f"line {node.lineno}: forbidden subprocess shell helper {attribute_name}()")
             continue
-        if attribute_name == "create_subprocess_shell" and base_name in asyncio_modules:
-            violations.append(f"line {node.lineno}: forbidden asyncio.create_subprocess_shell()")
+        if attribute_name in {"create_subprocess_shell", "create_subprocess_exec"} and base_name in asyncio_modules:
+            violations.append(f"line {node.lineno}: forbidden asyncio.{attribute_name}()")
+            continue
+        if attribute_name == "spawn" and base_name in pty_modules:
+            violations.append(f"line {node.lineno}: forbidden pty.spawn()")
             continue
 
         if function_name == "run_fixed":
@@ -184,6 +193,11 @@ class InstallerAgentExecutionBoundaryTests(unittest.TestCase):
             "import subprocess\ndef run_fixed(argv):\n    subprocess.Popen(argv, shell=False)\nrun_fixed(command)",
             "import subprocess\nsubprocess.run(['tool'], shell=True)",
             "import asyncio\nasyncio.create_subprocess_shell(command)",
+            "import asyncio\nasyncio.create_subprocess_exec(command)",
+            "from asyncio import create_subprocess_exec as launch\nlaunch(command)",
+            "import os\nos.posix_spawn(path, argv, env)",
+            "import pty\npty.spawn(\"/bin/sh\")",
+            "from pty import spawn as launch\nlaunch(command)",
             "import builtins\nbuiltins.eval(source)",
             "import os.path\nos.system(command)",
         )
