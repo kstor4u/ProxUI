@@ -22,6 +22,7 @@ Reviewer identity and organization: independent-reviewer / Example Security
 Review date: 2026-12-30
 Review scope / commit range: candidate SHA
 Report reference (store the report in the approved restricted location; do not paste secrets here): vault://proxui/security/review
+Findings summary and disposition: No unresolved findings; accepted risks are documented in the attached report.
 Environment: disposable-proxmox
 Proxmox VE exact version/build: 9.2.0
 Node versions: pve-test-01
@@ -36,6 +37,7 @@ Decision owner: independent-release-owner
 Decision timestamp (UTC): 2026-12-30T12:00:00Z
 Evidence bundle location: vault://proxui/v1/candidate
 Evidence bundle SHA-256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+Conditions / accepted risks: None beyond the items recorded in the attached report.
 EOF
 bash "$checker" "$tmp/approved.md" "$sha" >/dev/null
 
@@ -59,6 +61,12 @@ fi
 sed '/APPROVED FOR RELEASE/a   -   [X]   **REJECTED** — candidate must not be deployed.' "$tmp/approved.md" > "$tmp/conflicting-decision.md"
 if bash "$checker" "$tmp/conflicting-decision.md" "$sha" >/dev/null 2>&1; then
   echo "Expected contradictory final decisions to block release." >&2
+  exit 1
+fi
+
+sed '/^Findings summary and disposition:/d' "$tmp/approved.md" > "$tmp/no-findings-disposition.md"
+if bash "$checker" "$tmp/no-findings-disposition.md" "$sha" >/dev/null 2>&1; then
+  echo "Expected missing findings disposition to block release." >&2
   exit 1
 fi
 
