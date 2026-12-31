@@ -83,6 +83,7 @@ curl --fail --silent --show-error http://127.0.0.1:8080/api/health | jq -e '.sta
 
 # Production must keep every Proxmox guest mutation locked unless an operator explicitly enables it.
 mutation_lock_status="$(curl --silent --show-error --output "$root_dir/.compose-mutation-lock.json" --write-out '%{http_code}' \
+  -H 'Origin: http://127.0.0.1:8080' -H 'X-ProxOS-Request: 1' \
   -H 'Content-Type: application/json' --data '{}' \
   http://127.0.0.1:8080/api/proxmox/servers/ci/guests/pve/qemu/100/actions)"
 [[ "$mutation_lock_status" == "423" ]] || { echo "Production Proxmox mutation gate did not fail closed: HTTP $mutation_lock_status" >&2; cat "$root_dir/.compose-mutation-lock.json"; exit 1; }
