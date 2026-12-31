@@ -39,6 +39,31 @@ HIS_PREPROD_RUNNER_TRUST_KEYS_JSON={}
 EOF
 }
 
+verify_schema_migrations() {
+  docker compose --env-file "$deployment_env" -f "$compose_file" exec -T mongodb mongosh --quiet --eval '
+    const database = db.getSiblingDB("proxos");
+    const expected = {
+      "2026-12-23-001-model-indexes": "5ec31128c7397a5956912ac92a7163ef038f55a05d8665d489a92c45d9b2741e",
+      "2026-12-24-001-proxmox-mutation-ledger-indexes": "98878d3434e51eac2bf3c333f9776e0f05da64cd3b1c71b37984eef92185d966",
+      "2026-12-24-002-proxmox-mutation-reconciliation-index": "f2288c72a7f3f0ca2c2dbe58d00968f6b8465168080c98b875ac36c69c8a8c20"
+    };
+    const ids = Object.keys(expected);
+    const records = database.schema_migrations.find({ id: { $in: ids } }).toArray();
+    if (records.length !== ids.length) quit(1);
+    for (const record of records) {
+      if (expected[record.id] !== record.checksum) quit(1);
+    }
+    const indexNames = database.proxmoxmutations.getIndexes().map(index => index.name);
+    for (const name of [
+      "uniq_proxmox_mutation_scope_key",
+      "proxmox_mutations_owner_server_state",
+      "proxmox_mutations_owner_created"
+    ]) {
+      if (!indexNames.includes(name)) quit(1);
+    }
+  '
+}
+
 cat > "$backend_env" <<EOF
 NODE_ENV=production
 PORT=3000
@@ -85,7 +110,7 @@ curl --fail --silent --show-error http://127.0.0.1:8080/api/health | jq -e '.sta
 docker compose --env-file "$deployment_env" -f "$compose_file" exec -T mongodb mongosh --quiet --eval "const indexes = db.getSiblingDB('proxos').users.getIndexes(); if (!indexes.some((index) => index.name === 'email_1' && index.unique === true)) quit(1)"
 
 # Verify the versioned migration was recorded with its immutable checksum exactly once.
-docker compose --env-file "$deployment_env" -f "$compose_file" exec -T mongodb mongosh --quiet --eval "const records = db.getSiblingDB('proxos').schema_migrations.find({id: '2026-12-23-001-model-indexes'}).toArray(); if (records.length !== 1 || records[0].checksum !== '5ec31128c7397a5956912ac92a7163ef038f55a05d8665d489a92c45d9b2741e') quit(1)"
+verify_schema_migrations
 
 # Restart the backend and verify an already-applied migration is not duplicated.
 docker compose --env-file "$deployment_env" -f "$compose_file" restart backend
@@ -103,7 +128,7 @@ if [[ "$migration_restart_ready" -ne 1 ]]; then
   echo "Backend did not recover readiness after a migration-safe restart." >&2
   exit 1
 fi
-docker compose --env-file "$deployment_env" -f "$compose_file" exec -T mongodb mongosh --quiet --eval "const records = db.getSiblingDB('proxos').schema_migrations.find({id: '2026-12-23-001-model-indexes'}).toArray(); if (records.length !== 1 || records[0].checksum !== '5ec31128c7397a5956912ac92a7163ef038f55a05d8665d489a92c45d9b2741e') quit(1)"
+verify_schema_migrations
 
 # Confirm database writes survive an outage and automatic reconnection.
 docker compose --env-file "$deployment_env" -f "$compose_file" exec -T mongodb mongosh --quiet --eval "db.getSiblingDB('proxos').runtime_smoke.insertOne({_id: 'ci-smoke'}).acknowledged"
@@ -117,7 +142,8 @@ if [[ ! -s "$root_dir/.compose-backup.archive.gz" ]]; then
 fi
 docker compose --env-file "$deployment_env" -f "$compose_file" exec -T mongodb mongosh --quiet --eval "db.getSiblingDB('proxos').runtime_smoke.drop()"
 docker compose --env-file "$deployment_env" -f "$compose_file" exec -T mongodb mongorestore --drop --gzip --archive < "$root_dir/.compose-backup.archive.gz"
-docker compose --env-file "$deployment_env" -f "$compose_file" exec -T mongodb mongosh --quiet --eval "if (!db.getSiblingDB('proxos').runtime_smoke.findOne({_id: 'ci-smoke'})) quit(1); const migration = db.getSiblingDB('proxos').schema_migrations.findOne({id: '2026-12-23-001-model-indexes'}); if (!migration || migration.checksum !== '5ec31128c7397a5956912ac92a7163ef038f55a05d8665d489a92c45d9b2741e') quit(1)"
+docker compose --env-file "$deployment_env" -f "$compose_file" exec -T mongodb mongosh --quiet --eval "if (!db.getSiblingDB('proxos').runtime_smoke.findOne({_id: 'ci-smoke'})) quit(1)"
+verify_schema_migrations
 docker compose --env-file "$deployment_env" -f "$compose_file" stop mongodb
 
 unavailable=0
