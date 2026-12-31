@@ -13,6 +13,8 @@ Version actuelle : voir `SCRIPT_VERSION` dans `core/00-config.sh` (2.69.0).
 sudo ./install.sh                # installe à partir du fichier de réponses
 ./install.sh --help              # options et commandes --run <fonction>
 ./build.sh > proxmox-homelab-install-vX.Y.Z.sh   # script unique équivalent (monolithe)
+
+`build.sh` valide d'abord le `MANIFEST` (chemins relatifs, modules présents, aucune entrée dupliquée) avant d'écrire le monolithe. Le test `tests/test-build-manifest.sh` couvre les cas invalides et la reproductibilité de deux constructions.
 ```
 
 Le fichier de réponses et les secrets générés (`proxmox-homelab-answers.json`, `proxmox-homelab-secrets.json`) contiennent des mots de passe : droits 600, jamais dans git (`.gitignore`).
