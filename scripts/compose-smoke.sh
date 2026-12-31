@@ -34,6 +34,7 @@ PROXOS_ENCRYPTION_KEY=$encryption_key
 PROXOS_ENCRYPTION_KEYRING_JSON={}
 PROXOS_ENCRYPTION_ACTIVE_KEY_ID=legacy
 PROXMOX_ALLOWED_CIDRS=10.254.254.1/32
+PROXMOX_MUTATIONS_DISABLED=true
 PROXUI_CATALOG_TRUST_KEYS_JSON='$catalog_keyring'
 HIS_PREPROD_RUNNER_TRUST_KEYS_JSON={}
 EOF
@@ -217,6 +218,14 @@ status="$(curl --silent --show-error --output "$response_file" --write-out '%{ht
   -H 'Content-Type: application/json' --data "$(jq -cn --arg email "$admin_email" --arg password "$admin_password" '{email:$email,password:$password}')" \
   "$api/auth/bootstrap")"
 [[ "$status" == "201" ]] || { echo "Admin bootstrap failed: HTTP $status" >&2; cat "$response_file"; exit 1; }
+
+# Exercise the mounted mutation gate with an authenticated admin and valid CSRF signals.
+status="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' \
+  --cookie "$admin_cookie" -H "$origin_header" -H "$csrf_header" \
+  -H 'Content-Type: application/json' --data '{}' \
+  "$api/proxmox/servers/ci/guests/pve/qemu/100/actions")"
+[[ "$status" == "423" ]] || { echo "Proxmox mutation gate did not fail closed for an authenticated admin: HTTP $status" >&2; cat "$response_file"; exit 1; }
+jq -e '.code == "proxmox_mutations_disabled"' "$response_file" >/dev/null || { echo "Proxmox mutation gate returned an unexpected response." >&2; exit 1; }
 
 # CSRF rejection must still carry the API no-store policy.
 csrf_headers="$root_dir/.compose-csrf.headers"
