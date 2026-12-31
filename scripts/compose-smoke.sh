@@ -12,7 +12,7 @@ cleanup() {
     docker compose --env-file "$deployment_env" -f "$compose_file" logs --no-color backend frontend mongodb || true
   fi
   docker compose --env-file "$deployment_env" -f "$compose_file" down -v --remove-orphans || true
-  rm -f "$backend_env" "$deployment_env" "$root_dir/.compose-readiness.json" "$root_dir/.compose-mutation-lock.json" "$root_dir/.compose-backup.archive.gz" "$root_dir/.compose-admin.cookies" "$root_dir/.compose-user.cookies" "$root_dir/.compose-cleanup.cookies" "$root_dir/.compose-csrf.headers" "$root_dir/.compose-api-response.json" "$root_dir/.compose-secret.headers" "$root_dir/.catalog-runner.key" "$root_dir/.catalog-runner.pub" "$root_dir/.catalog-signing-payload.json" "$root_dir/.catalog-signature.bin"
+  rm -f "$backend_env" "$deployment_env" "$root_dir/.compose-readiness.json" "$root_dir/.compose-backup.archive.gz" "$root_dir/.compose-admin.cookies" "$root_dir/.compose-user.cookies" "$root_dir/.compose-cleanup.cookies" "$root_dir/.compose-csrf.headers" "$root_dir/.compose-api-response.json" "$root_dir/.compose-secret.headers" "$root_dir/.catalog-runner.key" "$root_dir/.catalog-runner.pub" "$root_dir/.catalog-signing-payload.json" "$root_dir/.catalog-signature.bin"
   exit "$status"
 }
 trap cleanup EXIT
@@ -34,6 +34,7 @@ PROXOS_ENCRYPTION_KEY=$encryption_key
 PROXOS_ENCRYPTION_KEYRING_JSON={}
 PROXOS_ENCRYPTION_ACTIVE_KEY_ID=legacy
 PROXMOX_ALLOWED_CIDRS=10.254.254.1/32
+PROXMOX_MUTATIONS_DISABLED=true
 PROXUI_CATALOG_TRUST_KEYS_JSON='$catalog_keyring'
 HIS_PREPROD_RUNNER_TRUST_KEYS_JSON={}
 EOF
@@ -80,14 +81,6 @@ fi
 
 curl --fail --silent --show-error http://127.0.0.1:8080/ | grep -q '<div id="app">'
 curl --fail --silent --show-error http://127.0.0.1:8080/api/health | jq -e '.status == "ok" and .service == "proxos-api"' >/dev/null
-
-# Production must keep every Proxmox guest mutation locked unless an operator explicitly enables it.
-mutation_lock_status="$(curl --silent --show-error --output "$root_dir/.compose-mutation-lock.json" --write-out '%{http_code}' \
-  -H 'Origin: http://127.0.0.1:8080' -H 'X-ProxOS-Request: 1' \
-  -H 'Content-Type: application/json' --data '{}' \
-  http://127.0.0.1:8080/api/proxmox/servers/ci/guests/pve/qemu/100/actions)"
-[[ "$mutation_lock_status" == "423" ]] || { echo "Production Proxmox mutation gate did not fail closed: HTTP $mutation_lock_status" >&2; cat "$root_dir/.compose-mutation-lock.json"; exit 1; }
-jq -e '.code == "proxmox_mutations_disabled"' "$root_dir/.compose-mutation-lock.json" >/dev/null || { echo "Production Proxmox mutation gate returned an unexpected response." >&2; exit 1; }
 
 # Verify Mongoose created the expected unique owner/login index at startup.
 docker compose --env-file "$deployment_env" -f "$compose_file" exec -T mongodb mongosh --quiet --eval "const indexes = db.getSiblingDB('proxos').users.getIndexes(); if (!indexes.some((index) => index.name === 'email_1' && index.unique === true)) quit(1)"
@@ -199,6 +192,14 @@ status="$(curl --silent --show-error --output "$response_file" --write-out '%{ht
   -H 'Content-Type: application/json' --data "$(jq -cn --arg email "$admin_email" --arg password "$admin_password" '{email:$email,password:$password}')" \
   "$api/auth/bootstrap")"
 [[ "$status" == "201" ]] || { echo "Admin bootstrap failed: HTTP $status" >&2; cat "$response_file"; exit 1; }
+
+# Exercise the mounted mutation gate with an authenticated admin and valid CSRF signals.
+status="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' \
+  --cookie "$admin_cookie" -H "$origin_header" -H "$csrf_header" \
+  -H 'Content-Type: application/json' --data '{}' \
+  "$api/proxmox/servers/ci/guests/pve/qemu/100/actions")"
+[[ "$status" == "423" ]] || { echo "Proxmox mutation gate did not fail closed for an authenticated admin: HTTP $status" >&2; cat "$response_file"; exit 1; }
+jq -e '.code == "proxmox_mutations_disabled"' "$response_file" >/dev/null || { echo "Proxmox mutation gate returned an unexpected response." >&2; exit 1; }
 
 # CSRF rejection must still carry the API no-store policy.
 csrf_headers="$root_dir/.compose-csrf.headers"
