@@ -13,12 +13,15 @@ UMask=0077
 StateDirectory=proxui-backup
 StateDirectoryMode=0700
 StateDirectoryPreserve=yes
+CacheDirectory=proxui-backup
+CacheDirectoryMode=0700
 RuntimeDirectory=proxui-backup
 RuntimeDirectoryMode=0700
 RuntimeDirectoryPreserve=no
 TimeoutStartSec=6h
 TimeoutStopSec=5m
 EnvironmentFile=/etc/proxui/offsite-backup.env
+Environment=RESTIC_CACHE_DIR=/var/cache/proxui-backup
 ExecStart=/usr/local/sbin/proxui-backup-mongodb-offsite
 NoNewPrivileges=true
 PrivateTmp=true
