@@ -74,6 +74,12 @@ if bash "$checker" "$tmp/pending-reviewer.md" "$sha" >/dev/null 2>&1; then
   exit 1
 fi
 
+sed 's/Candidate version: v1.0.0-rc.1/Candidate version: [exact release version]/' "$tmp/approved.md" > "$tmp/bracket-placeholder.md"
+if bash "$checker" "$tmp/bracket-placeholder.md" "$sha" >/dev/null 2>&1; then
+  echo "Expected bracketed template placeholders to block release." >&2
+  exit 1
+fi
+
 sed 's/Evidence bundle SHA-256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/Evidence bundle SHA-256: invalid/' "$tmp/approved.md" > "$tmp/no-digest.md"
 if bash "$checker" "$tmp/no-digest.md" "$sha" >/dev/null 2>&1; then
   echo "Expected invalid evidence bundle digest to block release." >&2
