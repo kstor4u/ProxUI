@@ -101,6 +101,7 @@ Decision owner:
 Decision timestamp (UTC):
 Conditions / accepted risks:
 Evidence bundle location:
+Evidence bundle SHA-256:
 
 ### Explicit execution boundary
 
