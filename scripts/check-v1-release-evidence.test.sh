@@ -56,9 +56,21 @@ if bash "$checker" "$tmp/conditional.md" "$sha" >/dev/null 2>&1; then
   exit 1
 fi
 
+sed '/APPROVED FOR RELEASE/a   -   [X]   **REJECTED** — candidate must not be deployed.' "$tmp/approved.md" > "$tmp/conflicting-decision.md"
+if bash "$checker" "$tmp/conflicting-decision.md" "$sha" >/dev/null 2>&1; then
+  echo "Expected contradictory final decisions to block release." >&2
+  exit 1
+fi
+
 sed 's/Decision owner: independent-release-owner/Decision owner:/' "$tmp/approved.md" > "$tmp/no-owner.md"
 if bash "$checker" "$tmp/no-owner.md" "$sha" >/dev/null 2>&1; then
   echo "Expected missing decision owner to block release." >&2
+  exit 1
+fi
+
+sed 's/Reviewer identity and organization: independent-reviewer \/ Example Security/Reviewer identity and organization: Pending reviewer assignment/' "$tmp/approved.md" > "$tmp/pending-reviewer.md"
+if bash "$checker" "$tmp/pending-reviewer.md" "$sha" >/dev/null 2>&1; then
+  echo "Expected descriptive pending placeholders to block release." >&2
   exit 1
 fi
 

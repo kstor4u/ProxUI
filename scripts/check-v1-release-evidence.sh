@@ -25,6 +25,12 @@ if ! grep -Fxq -- '- [x] **APPROVED FOR RELEASE** — release artifacts may be p
   exit 1
 fi
 
+# A release record cannot approve and reject (or conditionally approve) the same candidate.
+if grep -Eq '^[[:space:]]*-[[:space:]]+\[[xX]\][[:space:]]+\*\*(REJECTED|CONDITIONAL)\*\*' "$evidence"; then
+  echo "V1 release blocked: the final decision contains a rejection or conditional approval." >&2
+  exit 1
+fi
+
 required_fields=(
   "Candidate version:"
   "Source repository:"
@@ -53,7 +59,8 @@ required_fields=(
 )
 for field in "${required_fields[@]}"; do
   value="$(sed -n "s|^$field[[:space:]]*||p" "$evidence" | head -n 1)"
-  if [[ -z "$value" || "$value" == "Pending" || "$value" == "TBD" ]]; then
+  normalized_value="${value,,}"
+  if [[ -z "$value" || "$normalized_value" == pending* || "$normalized_value" == tbd* ]]; then
     echo "V1 release blocked: missing evidence field: $field" >&2
     exit 1
   fi
