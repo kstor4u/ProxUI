@@ -25,6 +25,12 @@ if ! grep -Fxq -- '- [x] **APPROVED FOR RELEASE** — release artifacts may be p
   exit 1
 fi
 
+# A release record cannot approve and reject (or conditionally approve) the same candidate.
+if grep -Eq '^- \[[xX]\] \*\*(REJECTED|CONDITIONAL)\*\*' "$evidence"; then
+  echo "V1 release blocked: the final decision contains a rejection or conditional approval." >&2
+  exit 1
+fi
+
 required_fields=(
   "Candidate version:"
   "Source repository:"
