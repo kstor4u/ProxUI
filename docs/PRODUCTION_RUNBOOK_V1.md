@@ -88,8 +88,9 @@ Create a compressed logical backup:
 ~~~bash
 cd deployment
 umask 077
-docker compose exec -T mongodb mongodump --db proxos --archive --gzip > "proxui-proxos-$(date -u +%Y%m%dT%H%M%SZ).archive.gz"
-sha256sum proxui-proxos-*.archive.gz
+archive="proxui-proxos-$(date -u +%Y%m%dT%H%M%SZ).archive.gz"
+docker compose exec -T mongodb mongodump --db proxos --archive --gzip > "$archive"
+sha256sum "$archive" > "$archive.sha256"
 ~~~
 
 Copy the archive and checksum to encrypted off-host storage. Perform scheduled restore drills on an isolated disposable instance.
@@ -110,7 +111,7 @@ Restore procedure (destructive to the target database):
    docker compose stop backend
    ~~~
 
-4. Preserve a copy of the current backup and confirm the restore archive checksum against the separately stored checksum.
+4. Preserve a copy of the current backup and its checksum sidecar. From the directory containing both files, run `sha256sum --check proxui-proxos-YYYYMMDDTHHMMSSZ.archive.gz.sha256`; do not continue unless it reports `OK`.
 5. Restore into the intended database (replace the archive filename with the verified file):
 
    ~~~bash
