@@ -55,9 +55,8 @@ cosign verify-blob \
 mapfile -t digest_lines < "$release_dir/IMAGE_DIGESTS.txt"
 [[ "${#digest_lines[@]}" -eq 2 ]] || { echo "IMAGE_DIGESTS.txt must contain exactly two records." >&2; exit 1; }
 [[ "${digest_lines[0]}" =~ ^backend=(ghcr\.io/kstor4u/proxui-backend@sha256:[a-f0-9]{64})$ ]] || { echo "Invalid or misplaced backend image digest record." >&2; exit 1; }
-[[ "${digest_lines[1]}" =~ ^frontend=(ghcr\.io/kstor4u/proxui-frontend@sha256:[a-f0-9]{64})$ ]] || { echo "Invalid or misplaced frontend image digest record." >&2; exit 1; }
 backend_ref="${BASH_REMATCH[1]}"
-[[ "${digest_lines[1]}" =~ ^frontend=(ghcr\.io/kstor4u/proxui-frontend@sha256:[a-f0-9]{64})$ ]]
+[[ "${digest_lines[1]}" =~ ^frontend=(ghcr\.io/kstor4u/proxui-frontend@sha256:[a-f0-9]{64})$ ]] || { echo "Invalid or misplaced frontend image digest record." >&2; exit 1; }
 frontend_ref="${BASH_REMATCH[1]}"
 [[ "$backend_ref" =~ ^ghcr\.io/kstor4u/proxui-backend@sha256:[a-f0-9]{64}$ ]] || { echo "Invalid backend image digest reference." >&2; exit 1; }
 [[ "$frontend_ref" =~ ^ghcr\.io/kstor4u/proxui-frontend@sha256:[a-f0-9]{64}$ ]] || { echo "Invalid frontend image digest reference." >&2; exit 1; }
