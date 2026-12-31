@@ -7,6 +7,14 @@ describe('User credential schema security invariants', () => {
     expect(User.schema.path('isInitialAdmin').options.select).toBe(false)
   })
 
+  it('redacts password hashes and bootstrap markers from JSON and object serialization when selected', () => {
+    const user = new User({ email: 'user@example.invalid', passwordHash: 'sensitive-hash', isInitialAdmin: true })
+    for (const serialized of [user.toJSON(), user.toObject()]) {
+      expect(serialized).not.toHaveProperty('passwordHash')
+      expect(serialized).not.toHaveProperty('isInitialAdmin')
+    }
+  })
+
   it('constrains roles and gives session versions a non-negative zero default', () => {
     const role = User.schema.path('role')
     const sessionVersion = User.schema.path('sessionVersion')
