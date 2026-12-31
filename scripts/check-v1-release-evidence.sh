@@ -60,8 +60,8 @@ required_fields=(
 for field in "${required_fields[@]}"; do
   value="$(sed -n "s|^$field[[:space:]]*||p" "$evidence" | head -n 1)"
   normalized_value="${value,,}"
-  if [[ -z "$value" || "$normalized_value" == pending* || "$normalized_value" == tbd* ]]; then
-    echo "V1 release blocked: missing evidence field: $field" >&2
+  if [[ -z "$value" || "$normalized_value" == pending* || "$normalized_value" == tbd* || "$value" == *"["* || "$value" == *"]"* || "$normalized_value" == *"todo"* || "$normalized_value" == *"to be completed"* ]]; then
+    echo "V1 release blocked: missing or placeholder evidence field: $field" >&2
     exit 1
   fi
 done
