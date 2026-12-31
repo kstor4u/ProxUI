@@ -37,11 +37,15 @@ jobs:
           bash -n scripts/verify-release.sh
           bash -n scripts/check-v1-release-gates.sh
           bash -n scripts/check-v1-release-gates.test.sh
+          bash -n scripts/check-v1-release-evidence.sh
+          bash -n scripts/check-v1-release-evidence.test.sh
           bash -n scripts/check-proxmox-tls-preprod.sh
           bash -n scripts/check-proxmox-tls-preprod.test.sh
           bash -n scripts/check-proxmox-tls-preprod.integration.test.sh
       - name: Test V1.0 release-gate checker
         run: bash scripts/check-v1-release-gates.test.sh
+      - name: Test exact-commit V1.0 release evidence gate
+        run: bash scripts/check-v1-release-evidence.test.sh
       - name: Test Proxmox TLS preproduction checker
         run: bash scripts/check-proxmox-tls-preprod.test.sh
       - name: Test Proxmox TLS preproduction handshake
