@@ -146,6 +146,8 @@ All of the following must be true:
 
 ## 11. Evidence index
 
+Package the sanitized evidence artifacts into the approved restricted bundle, compute its SHA-256 after the bundle is finalized, and record both its immutable location and digest in `V1_RELEASE_CANDIDATE_EVIDENCE.md`. The release gate rejects a missing or malformed digest, and the published release includes the approved record in its signed checksum manifest.
+
 | Gate | Artifact path/URL | SHA-256 | Operator | Reviewer | Result |
 |---|---|---|---|---|---|
 | Exact-commit CI | Pending | Pending | Pending | Pending | Pending |
