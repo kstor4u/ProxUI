@@ -59,6 +59,9 @@ jobs:
       - name: Enforce completed V1.0 roadmap gates
         run: bash scripts/check-v1-release-gates.sh "$GITHUB_REF_NAME"
 
+      - name: Enforce exact-commit V1.0 evidence and operator approval
+        run: bash scripts/check-v1-release-evidence.sh docs/V1_RELEASE_CANDIDATE_EVIDENCE.md "$GITHUB_SHA"
+
       - name: Verify annotated tag points to the exact release commit
         run: |
           set -euo pipefail
