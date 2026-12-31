@@ -68,6 +68,12 @@ if bash "$checker" "$tmp/no-owner.md" "$sha" >/dev/null 2>&1; then
   exit 1
 fi
 
+sed 's/Reviewer identity and organization: independent-reviewer \/ Example Security/Reviewer identity and organization: Pending reviewer assignment/' "$tmp/approved.md" > "$tmp/pending-reviewer.md"
+if bash "$checker" "$tmp/pending-reviewer.md" "$sha" >/dev/null 2>&1; then
+  echo "Expected descriptive pending placeholders to block release." >&2
+  exit 1
+fi
+
 sed 's/Evidence bundle SHA-256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/Evidence bundle SHA-256: invalid/' "$tmp/approved.md" > "$tmp/no-digest.md"
 if bash "$checker" "$tmp/no-digest.md" "$sha" >/dev/null 2>&1; then
   echo "Expected invalid evidence bundle digest to block release." >&2
