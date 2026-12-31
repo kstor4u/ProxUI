@@ -12,6 +12,26 @@ cat > "$tmp/approved.md" <<EOF
 - [x] Security review completed
 - [x] Off-host restore completed
 - [x] **APPROVED FOR RELEASE** — release artifacts may be published.
+Candidate version: v1.0.0-rc.1
+Source repository: https://github.com/kstor4u/ProxUI
+Candidate date (UTC): 2026-12-30
+Release owner: release-owner
+Previous supported version: v0.9.0
+Proposed deployment environment identifier (non-secret): disposable-vm-01
+Reviewer identity and organization: independent-reviewer / Example Security
+Review date: 2026-12-30
+Review scope / commit range: candidate SHA
+Report reference (store the report in the approved restricted location; do not paste secrets here): vault://proxui/security/review
+Environment: disposable-proxmox
+Proxmox VE exact version/build: 9.2.0
+Node versions: pve-test-01
+Guest types and IDs used: qemu/9001, lxc/9002
+TLS certificate issuer / SAN profile: Test CA / IP SAN
+Proxmox CA fingerprint (never include private keys): sha256:test-fingerprint
+Validation date and operator: 2026-12-30 / operator-1
+Disposable environment identifier: proxui-v1-rc
+Operator: operator-1
+Date: 2026-12-30
 Decision owner: independent-release-owner
 Decision timestamp (UTC): 2026-12-30T12:00:00Z
 Evidence bundle location: vault://proxui/v1/candidate
