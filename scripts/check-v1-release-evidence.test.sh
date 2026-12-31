@@ -35,6 +35,7 @@ Date: 2026-12-30
 Decision owner: independent-release-owner
 Decision timestamp (UTC): 2026-12-30T12:00:00Z
 Evidence bundle location: vault://proxui/v1/candidate
+Evidence bundle SHA-256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 EOF
 bash "$checker" "$tmp/approved.md" "$sha" >/dev/null
 
@@ -58,6 +59,12 @@ fi
 sed 's/Decision owner: independent-release-owner/Decision owner:/' "$tmp/approved.md" > "$tmp/no-owner.md"
 if bash "$checker" "$tmp/no-owner.md" "$sha" >/dev/null 2>&1; then
   echo "Expected missing decision owner to block release." >&2
+  exit 1
+fi
+
+sed 's/Evidence bundle SHA-256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/Evidence bundle SHA-256: invalid/' "$tmp/approved.md" > "$tmp/no-digest.md"
+if bash "$checker" "$tmp/no-digest.md" "$sha" >/dev/null 2>&1; then
+  echo "Expected invalid evidence bundle digest to block release." >&2
   exit 1
 fi
 
