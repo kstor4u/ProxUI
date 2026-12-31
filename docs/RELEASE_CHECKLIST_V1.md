@@ -36,6 +36,8 @@ Download all release assets into one directory and run `bash scripts/verify-rele
 
 ## 3. Evidence bundle required for the exact candidate
 
+Freeze the code candidate first. Complete and approve the evidence record in a subsequent commit on `main`, naming the frozen candidate's full SHA. The release workflow reads the evidence record from `main` and verifies that it matches the tagged code commit; this avoids the impossible requirement for a commit to contain its own SHA.
+
 Complete one [V1.0 release-candidate evidence record](V1_RELEASE_CANDIDATE_EVIDENCE.md) for the exact full commit SHA. Attach release-specific evidence for all of the following:
 
 - [ ] Proxmox API resilience CI and fault-injection results for timeout, disconnect, malformed response and service unavailability.

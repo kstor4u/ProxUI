@@ -19,7 +19,7 @@ sbom="proxui-source-sbom.cdx.json"
 identity="https://github.com/kstor4u/ProxUI/.github/workflows/release.yml@refs/tags/${tag}"
 issuer="https://token.actions.githubusercontent.com"
 
-for file in "$archive" "$sbom" IMAGE_DIGESTS.txt SHA256SUMS SHA256SUMS.sig SHA256SUMS.pem "$sbom.sig" "$sbom.pem" "$archive.sig" "$archive.pem"; do
+for file in "$archive" "$sbom" IMAGE_DIGESTS.txt V1_RELEASE_CANDIDATE_EVIDENCE.md SHA256SUMS SHA256SUMS.sig SHA256SUMS.pem "$sbom.sig" "$sbom.pem" "$archive.sig" "$archive.pem"; do
   [[ -s "$release_dir/$file" ]] || { echo "Missing release artifact: $file" >&2; exit 1; }
 done
 

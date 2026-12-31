@@ -1,5 +1,7 @@
 # ProxUI V1.0 release-candidate evidence
 
+Complete and approve this record on `main` **after** the candidate code commit is frozen. Set `Full Git commit SHA` to that exact candidate SHA. The release workflow reads this record from `main` and rejects a mismatch, any unchecked evidence item, or the absence of an explicit `APPROVED FOR RELEASE` decision. Do not tag the evidence-record commit as the candidate; tag the frozen code commit.
+
 This record is completed for one exact release-candidate commit. It is not a self-approval: evidence must be attached by the operator/reviewer who performed each activity. A blank, unknown or failed item blocks production release approval.
 
 ## Candidate identity
@@ -99,6 +101,7 @@ Decision owner:
 Decision timestamp (UTC):
 Conditions / accepted risks:
 Evidence bundle location:
+Evidence bundle SHA-256:
 
 ### Explicit execution boundary
 

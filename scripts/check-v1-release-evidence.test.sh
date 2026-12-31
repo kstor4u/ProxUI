@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+checker="$root/scripts/check-v1-release-evidence.sh"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+sha="0123456789abcdef0123456789abcdef01234567"
+
+cat > "$tmp/approved.md" <<EOF
+- Full Git commit SHA: $sha
+- [x] Security review completed
+- [x] Off-host restore completed
+- [x] **APPROVED FOR RELEASE** — release artifacts may be published.
+Candidate version: v1.0.0-rc.1
+Source repository: https://github.com/kstor4u/ProxUI
+Candidate date (UTC): 2026-12-30
+Release owner: release-owner
+Previous supported version: v0.9.0
+Proposed deployment environment identifier (non-secret): disposable-vm-01
+Reviewer identity and organization: independent-reviewer / Example Security
+Review date: 2026-12-30
+Review scope / commit range: candidate SHA
+Report reference (store the report in the approved restricted location; do not paste secrets here): vault://proxui/security/review
+Environment: disposable-proxmox
+Proxmox VE exact version/build: 9.2.0
+Node versions: pve-test-01
+Guest types and IDs used: qemu/9001, lxc/9002
+TLS certificate issuer / SAN profile: Test CA / IP SAN
+Proxmox CA fingerprint (never include private keys): sha256:test-fingerprint
+Validation date and operator: 2026-12-30 / operator-1
+Disposable environment identifier: proxui-v1-rc
+Operator: operator-1
+Date: 2026-12-30
+Decision owner: independent-release-owner
+Decision timestamp (UTC): 2026-12-30T12:00:00Z
+Evidence bundle location: vault://proxui/v1/candidate
+Evidence bundle SHA-256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+EOF
+bash "$checker" "$tmp/approved.md" "$sha" >/dev/null
+
+if bash "$checker" "$tmp/approved.md" "1123456789abcdef0123456789abcdef01234567" >/dev/null 2>&1; then
+  echo "Expected a candidate SHA mismatch to block release." >&2
+  exit 1
+fi
+
+sed 's/\[x\] Off-host restore/\[ \] Off-host restore/' "$tmp/approved.md" > "$tmp/pending.md"
+if bash "$checker" "$tmp/pending.md" "$sha" >/dev/null 2>&1; then
+  echo "Expected pending evidence to block release." >&2
+  exit 1
+fi
+
+sed 's/APPROVED FOR RELEASE/CONDITIONAL/' "$tmp/approved.md" > "$tmp/conditional.md"
+if bash "$checker" "$tmp/conditional.md" "$sha" >/dev/null 2>&1; then
+  echo "Expected conditional approval to block release." >&2
+  exit 1
+fi
+
+sed 's/Decision owner: independent-release-owner/Decision owner:/' "$tmp/approved.md" > "$tmp/no-owner.md"
+if bash "$checker" "$tmp/no-owner.md" "$sha" >/dev/null 2>&1; then
+  echo "Expected missing decision owner to block release." >&2
+  exit 1
+fi
+
+sed 's/Evidence bundle SHA-256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/Evidence bundle SHA-256: invalid/' "$tmp/approved.md" > "$tmp/no-digest.md"
+if bash "$checker" "$tmp/no-digest.md" "$sha" >/dev/null 2>&1; then
+  echo "Expected invalid evidence bundle digest to block release." >&2
+  exit 1
+fi
+
+echo "V1 release evidence checker tests passed."
