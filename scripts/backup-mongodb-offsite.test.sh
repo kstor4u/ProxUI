@@ -3,6 +3,10 @@ set -Eeuo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 script="$root/scripts/backup-mongodb-offsite.sh"
+service="$root/deployment/systemd/proxui-backup.service"
+grep -Fxq "CacheDirectory=proxui-backup" "$service" || { echo "Restic cache directory is not provisioned by systemd." >&2; exit 1; }
+grep -Fxq "CacheDirectoryMode=0700" "$service" || { echo "Restic cache directory is not private." >&2; exit 1; }
+grep -Fxq "Environment=RESTIC_CACHE_DIR=/var/cache/proxui-backup" "$service" || { echo "Restic cache path is not configured for the service." >&2; exit 1; }
 command -v sudo >/dev/null 2>&1 || { echo "sudo is required for root-permission checks." >&2; exit 1; }
 tmp="$(mktemp -d)"
 tmp_runtime="/run/proxui-backup-test"
