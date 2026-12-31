@@ -49,6 +49,7 @@ required_fields=(
   "Decision owner:"
   "Decision timestamp (UTC):"
   "Evidence bundle location:"
+  "Evidence bundle SHA-256:"
 )
 for field in "${required_fields[@]}"; do
   value="$(sed -n "s|^$field[[:space:]]*||p" "$evidence" | head -n 1)"
@@ -57,5 +58,8 @@ for field in "${required_fields[@]}"; do
     exit 1
   fi
 done
+
+bundle_digest="$(sed -n 's|^Evidence bundle SHA-256:[[:space:]]*||p' "$evidence" | head -n 1)"
+[[ "$bundle_digest" =~ ^[0-9a-f]{64}$ ]] || { echo "V1 release blocked: evidence bundle SHA-256 is missing or invalid." >&2; exit 1; }
 
 echo "V1 release evidence is complete and approved for commit $expected_sha."
