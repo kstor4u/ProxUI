@@ -19,12 +19,9 @@ sbom="proxui-source-sbom.cdx.json"
 printf 'archive\n' > "$release/$archive"
 printf '{"bomFormat":"CycloneDX"}\n' > "$release/$sbom"
 printf 'evidence\n' > "$release/V1_RELEASE_CANDIDATE_EVIDENCE.md"
-: > "$release/SHA256SUMS.sig"
-: > "$release/SHA256SUMS.pem"
-: > "$release/$sbom.sig"
-: > "$release/$sbom.pem"
-: > "$release/$archive.sig"
-: > "$release/$archive.pem"
+for artifact in "$release/SHA256SUMS.sig" "$release/SHA256SUMS.pem" "$release/$sbom.sig" "$release/$sbom.pem" "$release/$archive.sig" "$release/$archive.pem"; do
+  printf 'mock signature or certificate\n' > "$artifact"
+done
 backend="ghcr.io/kstor4u/proxui-backend@sha256:$(printf 'a%.0s' {1..64})"
 frontend="ghcr.io/kstor4u/proxui-frontend@sha256:$(printf 'b%.0s' {1..64})"
 
