@@ -40,6 +40,7 @@ Report reference (store the report in the approved restricted location; do not p
 - [ ] No remote shell, arbitrary command, arbitrary path or unbounded URL execution path identified.
 - [ ] Findings classified, assigned and either fixed or explicitly accepted by the release owner.
 
+Write "None" if there are no findings; otherwise summarize severity, remediation owner, disposition and retest evidence.
 Findings summary and disposition:
 
 ## Disposable Proxmox preproduction
@@ -99,6 +100,7 @@ Record measured durations and evidence references:
 
 Decision owner:
 Decision timestamp (UTC):
+Write "None" if there are no outstanding conditions or accepted risks.
 Conditions / accepted risks:
 Evidence bundle location:
 Evidence bundle SHA-256:
