@@ -7,7 +7,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")"
 modules=()
 declare -A seen=()
 while IFS= read -r mod || [[ -n "$mod" ]]; do
-    [[ -z "$mod" || "$mod" == #* ]] && continue
+    [[ -z "$mod" || "${mod:0:1}" == "#" ]] && continue
     if [[ "$mod" == /* || "$mod" == *..* || ! "$mod" =~ ^[A-Za-z0-9._/-]+$ ]]; then
         echo "Chemin de module invalide dans MANIFEST : $mod" >&2
         exit 1
