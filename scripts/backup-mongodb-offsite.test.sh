@@ -5,6 +5,12 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 script="$root/scripts/backup-mongodb-offsite.sh"
 service="$root/deployment/systemd/proxui-backup.service"
 grep -Fxq "CacheDirectory=proxui-backup" "$service" || { echo "Restic cache directory is not provisioned by systemd." >&2; exit 1; }
+grep -Fxq "ProtectClock=true" "$service" || { echo "Backup service may change the system clock." >&2; exit 1; }
+grep -Fxq "ProtectKernelModules=true" "$service" || { echo "Backup service may load or unload kernel modules." >&2; exit 1; }
+grep -Fxq "ProtectKernelLogs=true" "$service" || { echo "Backup service may access kernel logs." >&2; exit 1; }
+grep -Fxq "RestrictNamespaces=true" "$service" || { echo "Backup service may create namespaces." >&2; exit 1; }
+grep -Fxq "RestrictRealtime=true" "$service" || { echo "Backup service may request realtime scheduling." >&2; exit 1; }
+grep -Fxq "SystemCallArchitectures=native" "$service" || { echo "Backup service syscall architecture is not restricted." >&2; exit 1; }
 grep -Fxq "CacheDirectoryMode=0700" "$service" || { echo "Restic cache directory is not private." >&2; exit 1; }
 grep -Fxq "Environment=RESTIC_CACHE_DIR=/var/cache/proxui-backup" "$service" || { echo "Restic cache path is not configured for the service." >&2; exit 1; }
 command -v sudo >/dev/null 2>&1 || { echo "sudo is required for root-permission checks." >&2; exit 1; }
