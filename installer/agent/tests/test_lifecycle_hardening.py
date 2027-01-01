@@ -206,7 +206,7 @@ class RuntimePathHardeningTests(unittest.TestCase):
             alias = Path(root) / "state-alias"
             alias.symlink_to(destination, target_is_directory=True)
             with self.assertRaisesRegex(RuntimeError, "symlink_invalid"):
-                self._validate(alias / "jobs.sqlite3", *files)
+                server._assert_no_symlink_components(alias / "jobs.sqlite3", "database_directory", allow_missing=True)
             self.assertFalse((destination / "jobs.sqlite3").exists())
 
 
