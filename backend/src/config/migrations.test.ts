@@ -142,6 +142,7 @@ describe('versioned database migrations', () => {
   it('refuses startup when a legacy TTL index could expire mutation receipts', async () => {
     const seed = createDatabase()
     await runDatabaseMigrations({ database: seed.database as never, models: [] })
+    seed.mutationCollection.indexes.mockClear()
     seed.mutationCollection.indexes.mockResolvedValue([{ name: 'legacy_receipt_ttl', expireAfterSeconds: 0 }])
 
     await expect(runDatabaseMigrations({ database: seed.database as never, models: [] }))
