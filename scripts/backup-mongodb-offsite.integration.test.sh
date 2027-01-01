@@ -38,7 +38,7 @@ mkdir -p "$tmp/old-snapshot"
 printf 'expired-retention-fixture\n' > "$tmp/old-snapshot/expired.txt"
 sudo env RESTIC_REPOSITORY="$repo" RESTIC_PASSWORD_FILE="$tmp/restic-password" \
   RESTIC_CACHE_DIR="$tmp/cache" restic backup --host proxui-ci --tag proxui \
-  --time "2024-01-01T00:00:00Z" "$tmp/old-snapshot" >/dev/null
+  --time "2024-01-01 00:00:00" "$tmp/old-snapshot" >/dev/null
 old_snapshot_id="$(sudo env RESTIC_REPOSITORY="$repo" RESTIC_PASSWORD_FILE="$tmp/restic-password" \
   RESTIC_CACHE_DIR="$tmp/cache" restic snapshots --json | sudo jq -r '.[0].id')"
 [[ "$old_snapshot_id" =~ ^[0-9a-f]{8,64}$ ]] || { echo "Could not identify the expired retention fixture snapshot." >&2; exit 1; }
