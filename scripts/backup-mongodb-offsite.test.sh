@@ -165,4 +165,21 @@ if sudo env \
   exit 1
 fi
 
+
+# Reject a symlinked Compose file even when its parent directory is trusted.
+sudo install -d -o root -g root -m 0755 "$tmp/compose-file-target"
+sudo install -m 0644 "$tmp/compose/docker-compose.yml" "$tmp/compose-file-target/real-compose.yml"
+sudo ln -s "$tmp/compose-file-target/real-compose.yml" "$tmp/compose-file-target/docker-compose.yml"
+if sudo env \
+  PATH="$tmp/bin:$PATH" \
+  RESTIC_REPOSITORY="sftp:backup@example.test:/srv/restic/proxui" \
+  RESTIC_PASSWORD_FILE="$tmp/restic-password" \
+  PROXUI_COMPOSE_DIR="$tmp/compose-file-target" PROXUI_BACKUP_DATABASE=proxos PROXUI_BACKUP_HOST=proxui-ci \
+  PROXUI_BACKUP_STATE_DIR="$tmp/state-compose-file" PROXUI_BACKUP_TMP_DIR="$tmp_runtime" \
+  PROXUI_BACKUP_KEEP_DAILY=14 PROXUI_BACKUP_KEEP_WEEKLY=8 PROXUI_BACKUP_KEEP_MONTHLY=12 \
+  PROXUI_BACKUP_ALLOW_LOCAL_REPOSITORY=false bash "$script" >/dev/null 2>&1; then
+  echo "Symlinked Compose file was accepted." >&2
+  exit 1
+fi
+
 echo "PASS: off-site backup runner enforces remote storage, protected credentials and private evidence."
