@@ -123,6 +123,13 @@ def _assert_no_symlink_components(path: str | Path, error_code: str) -> Path:
         current = current / component
         try:
             info = current.lstat()
+        except FileNotFoundError as exc:
+            # The final key file may legitimately be absent; let its caller
+            # report the specific unavailable-key error. Missing ancestors
+            # still make the configured path invalid.
+            if current == value:
+                return value
+            raise ManifestVerificationError(error_code) from exc
         except OSError as exc:
             raise ManifestVerificationError(error_code) from exc
         if stat.S_ISLNK(info.st_mode):
