@@ -238,7 +238,7 @@ describe('HIS operator change plan drafts', () => {
       decision: { planDigest: 'a'.repeat(64), decision: 'reject', acknowledgeImpacts: true },
     })).rejects.toMatchObject({ code: 'conflict' })
     findOne.mockReturnValue({ lean: () => Promise.resolve({
-      ownerId, expiresAt: new Date(Date.now() - 1), planDigest: 'a'.repeat(64), status: 'draft',
+      ownerId, expiresAt: new Date(Date.now() - 60_000), planDigest: 'a'.repeat(64), status: 'draft',
     }) })
     await expect(decideHisOperatorChangePlanDraft({
       ownerId, actorId, draftId,
