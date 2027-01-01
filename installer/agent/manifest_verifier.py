@@ -145,13 +145,21 @@ def _validate_key_directory(key_directory: str | Path, required_uid: int) -> Pat
         raise ManifestVerificationError("key_directory_unavailable") from exc
     if not stat.S_ISDIR(info.st_mode) or info.st_uid != required_uid or info.st_mode & 0o022:
         raise ManifestVerificationError("key_directory_permissions_invalid")
-    parent = directory.parent
-    try:
-        parent_info = parent.lstat()
-    except OSError as exc:
-        raise ManifestVerificationError("key_directory_permissions_invalid") from exc
-    if not stat.S_ISDIR(parent_info.st_mode) or parent_info.st_uid != required_uid or parent_info.st_mode & 0o022:
-        raise ManifestVerificationError("key_directory_permissions_invalid")
+    # Validate the complete ancestor chain, not only the immediate parent.
+    # A writable grandparent could otherwise rename the trusted key directory.
+    for parent in directory.parents:
+        try:
+            parent_info = parent.lstat()
+        except OSError as exc:
+            raise ManifestVerificationError("key_directory_permissions_invalid") from exc
+        if not stat.S_ISDIR(parent_info.st_mode) or stat.S_ISLNK(parent_info.st_mode):
+            raise ManifestVerificationError("key_directory_permissions_invalid")
+        if parent_info.st_uid not in {0, required_uid}:
+            raise ManifestVerificationError("key_directory_permissions_invalid")
+        if parent_info.st_mode & 0o022 and not (
+            parent_info.st_uid == 0 and parent_info.st_mode & stat.S_ISVTX
+        ):
+            raise ManifestVerificationError("key_directory_permissions_invalid")
     return directory
 
 

@@ -22,7 +22,7 @@ from manifest_verifier import (
 class SignedManifestVerificationTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.directory = tempfile.TemporaryDirectory()
+        cls.directory = tempfile.TemporaryDirectory(dir="/tmp")
         cls.root = Path(cls.directory.name)
         cls.key_directory = cls.root / "keys"
         cls.key_directory.mkdir(mode=0o700)
@@ -163,6 +163,25 @@ class SignedManifestVerificationTests(unittest.TestCase):
         finally:
             os.chmod(self.key_directory, 0o700)
 
+
+    def test_key_directory_rejects_writable_grandparent(self):
+        unsafe = self.root / "unsafe-ancestor"
+        nested = unsafe / "nested"
+        key_directory = nested / "keys"
+        key_directory.mkdir(parents=True, mode=0o700)
+        os.chmod(unsafe, 0o777)
+        os.chmod(nested, 0o700)
+        shutil.copy2(self.public_key, key_directory / self.public_key.name)
+        os.chmod(key_directory, 0o700)
+        with self.assertRaisesRegex(ManifestVerificationError, "key_directory_permissions_invalid"):
+            verify_signed_manifest(
+                self.manifest,
+                key_directory=key_directory,
+                expected_audience="proxmox-lab-agent",
+                required_uid=os.getuid(),
+                now=self.now,
+            )
+        os.chmod(unsafe, 0o700)
 
     def test_key_directory_rejects_symlinked_ancestor(self):
         alias = self.root / "key-parent-alias"
