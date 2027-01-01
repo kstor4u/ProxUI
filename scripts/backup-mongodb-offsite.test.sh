@@ -44,6 +44,8 @@ STUB
 chmod +x "$tmp/bin/docker" "$tmp/bin/restic"
 
 run_backup() {
+  local state_dir="${1:-$tmp/state}"
+  local tmp_dir="${2:-$tmp_runtime}"
   sudo env \
     PATH="$tmp/bin:$PATH" \
     RESTIC_REPOSITORY="sftp:backup@example.test:/srv/restic/proxui" \
@@ -51,8 +53,8 @@ run_backup() {
     PROXUI_COMPOSE_DIR="$tmp/compose" \
     PROXUI_BACKUP_DATABASE=proxos \
     PROXUI_BACKUP_HOST=proxui-ci \
-    PROXUI_BACKUP_STATE_DIR="$tmp/state" \
-    PROXUI_BACKUP_TMP_DIR="$tmp_runtime" \
+    PROXUI_BACKUP_STATE_DIR="$state_dir" \
+    PROXUI_BACKUP_TMP_DIR="$tmp_dir" \
     PROXUI_BACKUP_KEEP_DAILY=14 \
     PROXUI_BACKUP_KEEP_WEEKLY=8 \
     PROXUI_BACKUP_KEEP_MONTHLY=12 \
@@ -87,5 +89,47 @@ if run_backup >/dev/null 2>&1; then
   echo "World-readable restic password file was accepted." >&2
   exit 1
 fi
+
+sudo chmod 0600 "$tmp/restic-password"
+sudo install -d -o root -g root -m 0755 "$tmp/state-target"
+sudo ln -s "$tmp/state-target" "$tmp/state-link"
+if run_backup "$tmp/state-link" >/dev/null 2>&1; then
+  echo "Symlinked backup state directory was accepted." >&2
+  exit 1
+fi
+[[ "$(sudo stat -c '%a' "$tmp/state-target")" == "755" ]] || {
+  echo "Rejected state-directory symlink still changed the target permissions." >&2
+  exit 1
+}
+if run_backup "$tmp/state-link/" >/dev/null 2>&1; then
+  echo "Trailing-slash state-directory symlink was accepted." >&2
+  exit 1
+fi
+[[ "$(sudo stat -c '%a' "$tmp/state-target")" == "755" ]] || {
+  echo "Trailing-slash symlink rejection changed the target permissions." >&2
+  exit 1
+}
+
+sudo install -d -o root -g root -m 0755 "$tmp/state-parent-target"
+sudo ln -s "$tmp/state-parent-target" "$tmp/state-parent-link"
+if run_backup "$tmp/state-parent-link/child" >/dev/null 2>&1; then
+  echo "Symlinked parent of the backup state directory was accepted." >&2
+  exit 1
+fi
+[[ ! -e "$tmp/state-parent-target/child" ]] || {
+  echo "Rejected symlinked parent still created a child directory." >&2
+  exit 1
+}
+
+sudo install -d -o root -g root -m 0755 "$tmp/runtime-target"
+sudo ln -s "$tmp/runtime-target" "$tmp/runtime-link"
+if run_backup "$tmp/state" "$tmp/runtime-link/" >/dev/null 2>&1; then
+  echo "Trailing-slash temporary-directory symlink was accepted." >&2
+  exit 1
+fi
+[[ "$(sudo stat -c '%a' "$tmp/runtime-target")" == "755" ]] || {
+  echo "Rejected temporary-directory symlink changed the target permissions." >&2
+  exit 1
+}
 
 echo "PASS: off-site backup runner enforces remote storage, protected credentials and private evidence."

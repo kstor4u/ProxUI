@@ -7,6 +7,23 @@ fail() {
   exit 1
 }
 
+assert_no_symlink_components() {
+  local path="$1"
+  local description="$2"
+  local component
+  local resolved=""
+  local -a components=()
+  [[ "$path" == /* ]] || fail "$description must use an absolute path."
+  IFS='/' read -r -a components <<< "$path"
+  for component in "${components[@]}"; do
+    [[ -z "$component" ]] && continue
+    [[ "$component" != "." && "$component" != ".." ]] || fail "$description path must be normalized."
+    resolved="$resolved/$component"
+    [[ ! -L "$resolved" ]] || fail "$description path must not contain symlink components."
+  done
+  [[ -n "$resolved" ]] || fail "$description cannot be the filesystem root."
+}
+
 [[ -n "$RESTIC_REPOSITORY" ]] || fail "RESTIC_REPOSITORY is required."
 [[ -n "$RESTIC_PASSWORD_FILE" ]] || fail "RESTIC_PASSWORD_FILE is required."
 [[ -n "$PROXUI_COMPOSE_DIR" ]] || fail "PROXUI_COMPOSE_DIR is required."
@@ -55,13 +72,15 @@ command -v jq >/dev/null 2>&1 || fail "jq is unavailable."
 command -v sha256sum >/dev/null 2>&1 || fail "sha256sum is unavailable."
 command -v flock >/dev/null 2>&1 || fail "flock is unavailable."
 
-[[ "$tmp_root" == /run/* && -d "$tmp_root" && ! -L "$tmp_root" ]] || fail "temporary archive directory must be a dedicated directory under /run."
+assert_no_symlink_components "$tmp_root" "temporary archive directory"
+[[ "$tmp_root" == /run/* && "$tmp_root" != /run/ && -d "$tmp_root" ]] || fail "temporary archive directory must be a dedicated directory under /run."
 [[ "$(stat -c %u "$tmp_root")" == "0" ]] || fail "temporary archive directory must be owned by root."
 tmp_root_mode="$(stat -c %a "$tmp_root")"
 (( (8#$tmp_root_mode & 077) == 0 )) || fail "temporary archive directory must not be accessible by group or other users."
 
+assert_no_symlink_components "$state_dir" "backup state directory"
 install -d -o root -g root -m 0700 "$state_dir"
-[[ ! -L "$state_dir" ]] || fail "backup state directory must not be a symlink."
+[[ -d "$state_dir" && ! -L "$state_dir" ]] || fail "backup state path must resolve to a real directory."
 [[ "$(stat -c '%u' "$state_dir")" == "0" ]] || fail "backup state directory must be owned by root."
 state_mode="$(stat -c '%a' "$state_dir")"
 (( (8#$state_mode & 077) == 0 )) || fail "backup state directory must not be accessible by group or other users."
