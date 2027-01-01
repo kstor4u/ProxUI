@@ -46,6 +46,16 @@ class PreflightConfigTests(unittest.TestCase):
         with self.assertRaisesRegex(PreflightConfigError, "config_invalid"):
             load_preflight_target(path, required_uid=os.geteuid())
 
+    def test_rejects_group_or_world_writable_parent_directory(self):
+        self.write()
+        parent = Path(self.directory.name)
+        parent.chmod(0o777)
+        try:
+            with self.assertRaisesRegex(PreflightConfigError, "parent_permissions_invalid"):
+                load_preflight_target(str(self.path), required_uid=os.geteuid())
+        finally:
+            parent.chmod(0o700)
+
     def test_rejects_group_or_world_access(self):
         self.write(mode=0o640)
         with self.assertRaisesRegex(PreflightConfigError, "permissions_invalid"):
