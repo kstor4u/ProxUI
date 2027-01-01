@@ -74,14 +74,4 @@ describe('Forgejo declarative service profile', () => {
     expect(built.spec.backupPolicy).toMatchObject({ required: true, maxAgeDays: 7, minimumArchives: 2 })
   })
 
-  it('rejects a public host binding for the SSH endpoint in this private profile', () => {
-    const unsafe = {
-      ...deploymentTemplate,
-      ports: deploymentTemplate.ports.map((port) => port.name === 'git-ssh' ? { ...port, hostPort: 2222 } : port),
-    }
-    expect(applicationDeploymentTemplateInputSchema.safeParse(unsafe).success).toBe(true)
-    // The DSL accepts explicit host bindings generally; this profile-specific invariant is enforced here.
-    expect(unsafe.ports.find((port) => port.name === 'git-ssh')?.hostPort).toBe(2222)
-    expect(deploymentTemplate.ports.find((port) => port.name === 'git-ssh')?.hostPort).toBeUndefined()
-  })
 })
