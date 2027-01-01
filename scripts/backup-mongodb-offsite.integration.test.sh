@@ -32,6 +32,21 @@ repo="local:$tmp/restic-repository"
 sudo env RESTIC_REPOSITORY="$repo" RESTIC_PASSWORD_FILE="$tmp/restic-password" \
   RESTIC_CACHE_DIR="$tmp/cache" restic init >/dev/null
 
+# Restic's keep-* options retain a number of snapshots per calendar bucket;
+# they are not age cutoffs. Seed 13 distinct monthly snapshots so the real
+# --keep-monthly 12 policy must prune the oldest one after the current backup.
+mkdir -p "$tmp/retention-fixture"
+for month in $(seq 1 13); do
+  snapshot_time="$(date -u -d "2025-01-01 +$((month - 1)) months" '+%Y-%m-%d 00:00:00')"
+  printf 'retention-fixture-%s\\n' "$snapshot_time" > "$tmp/retention-fixture/archive.txt"
+  sudo env RESTIC_REPOSITORY="$repo" RESTIC_PASSWORD_FILE="$tmp/restic-password" \
+    RESTIC_CACHE_DIR="$tmp/cache" restic backup --host proxui-ci --tag mongodb --tag proxui \
+    --time "$snapshot_time" "$tmp/retention-fixture" >/dev/null
+done
+old_snapshot_id="$(sudo env RESTIC_REPOSITORY="$repo" RESTIC_PASSWORD_FILE="$tmp/restic-password" \
+  RESTIC_CACHE_DIR="$tmp/cache" restic snapshots --json | sudo jq -r 'sort_by(.time) | .[0].id')"
+[[ "$old_snapshot_id" =~ ^[0-9a-f]{8,64}$ ]] || { echo "Could not identify the oldest retention fixture snapshot." >&2; exit 1; }
+
 sudo env \
   PATH="$tmp/bin:$PATH" \
   RESTIC_REPOSITORY="$repo" \
@@ -42,8 +57,8 @@ sudo env \
   PROXUI_BACKUP_HOST=proxui-ci \
   PROXUI_BACKUP_STATE_DIR="$tmp/state" \
   PROXUI_BACKUP_TMP_DIR="$tmp_runtime" \
-  PROXUI_BACKUP_KEEP_DAILY=14 \
-  PROXUI_BACKUP_KEEP_WEEKLY=8 \
+  PROXUI_BACKUP_KEEP_DAILY=1 \
+  PROXUI_BACKUP_KEEP_WEEKLY=1 \
   PROXUI_BACKUP_KEEP_MONTHLY=12 \
   PROXUI_BACKUP_ALLOW_LOCAL_REPOSITORY=true \
   bash "$script"
@@ -59,6 +74,12 @@ actual_sha256="$(sudo sha256sum "$restored_archive" | awk '{print $1}')"
 
 sudo env RESTIC_REPOSITORY="$repo" RESTIC_PASSWORD_FILE="$tmp/restic-password" \
   RESTIC_CACHE_DIR="$tmp/cache" restic check >/dev/null
+sudo env RESTIC_REPOSITORY="$repo" RESTIC_PASSWORD_FILE="$tmp/restic-password" \
+  RESTIC_CACHE_DIR="$tmp/cache" restic snapshots --json | \
+  sudo jq -e --arg expired "$old_snapshot_id" 'all(.[]; .id != $expired)' >/dev/null || {
+    echo "Restic retention did not prune the oldest monthly snapshot as configured." >&2
+    exit 1
+  }
 if sudo grep -R -a -q 'disposable-test-mongodb-archive-payload' "$tmp/restic-repository"; then
   echo "Plaintext MongoDB archive payload was found in the Restic repository." >&2
   exit 1
