@@ -163,6 +163,20 @@ class SignedManifestVerificationTests(unittest.TestCase):
         finally:
             os.chmod(self.key_directory, 0o700)
 
+
+    def test_key_directory_rejects_symlinked_ancestor(self):
+        alias = self.root / "key-parent-alias"
+        alias.symlink_to(self.root, target_is_directory=True)
+        path_through_alias = alias / "keys"
+        with self.assertRaisesRegex(ManifestVerificationError, "key_directory_permissions_invalid"):
+            verify_signed_manifest(
+                self.manifest,
+                key_directory=path_through_alias,
+                expected_audience="proxmox-lab-agent",
+                required_uid=os.getuid(),
+                now=self.now,
+            )
+
     def test_wrong_key_algorithm_is_rejected(self):
         rsa_private = self.root / "rsa-private.pem"
         rsa_public = self.key_directory / "rsa-key.pub.pem"

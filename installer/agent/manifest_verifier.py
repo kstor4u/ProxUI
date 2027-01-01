@@ -112,8 +112,33 @@ def _validate_shape(manifest: Any) -> dict[str, Any]:
     return manifest
 
 
+
+def _assert_no_symlink_components(path: str | Path, error_code: str) -> Path:
+    """Reject symlinks in every existing component of an absolute key path."""
+    value = Path(path)
+    if not value.is_absolute():
+        raise ManifestVerificationError(error_code)
+    current = Path("/")
+    for component in value.parts[1:]:
+        current = current / component
+        try:
+            info = current.lstat()
+        except FileNotFoundError as exc:
+            # The final key file may legitimately be absent; let its caller
+            # report the specific unavailable-key error. Missing ancestors
+            # still make the configured path invalid.
+            if current == value:
+                return value
+            raise ManifestVerificationError(error_code) from exc
+        except OSError as exc:
+            raise ManifestVerificationError(error_code) from exc
+        if stat.S_ISLNK(info.st_mode):
+            raise ManifestVerificationError(error_code)
+    return value
+
+
 def _validate_key_directory(key_directory: str | Path, required_uid: int) -> Path:
-    directory = Path(key_directory)
+    directory = _assert_no_symlink_components(key_directory, "key_directory_permissions_invalid")
     try:
         info = directory.lstat()
     except OSError as exc:
@@ -131,6 +156,7 @@ def _validate_key_directory(key_directory: str | Path, required_uid: int) -> Pat
 
 
 def _load_ed25519_key(key_path: Path, required_uid: int) -> None:
+    key_path = _assert_no_symlink_components(key_path, "signing_key_permissions_invalid")
     try:
         info = key_path.lstat()
     except OSError as exc:
