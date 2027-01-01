@@ -10,8 +10,9 @@ expected_sha="${2:-${GITHUB_SHA:-}}"
   exit 2
 }
 
-if ! grep -Fxq -- "- Full Git commit SHA: $expected_sha" "$evidence"; then
-  echo "V1 release blocked: evidence record does not identify the exact release commit." >&2
+sha_field_count="$(awk 'index($0, "- Full Git commit SHA:") == 1 { count++ } END { print count + 0 }' "$evidence")"
+if [[ "$sha_field_count" -ne 1 ]] || ! grep -Fxq -- "- Full Git commit SHA: $expected_sha" "$evidence"; then
+  echo "V1 release blocked: evidence record must identify the exact release commit exactly once." >&2
   exit 1
 fi
 
@@ -60,7 +61,12 @@ required_fields=(
   "Conditions / accepted risks:"
 )
 for field in "${required_fields[@]}"; do
-  value="$(sed -n "s|^$field[[:space:]]*||p" "$evidence" | head -n 1)"
+  field_count="$(awk -v prefix="$field" 'index($0, prefix) == 1 { count++ } END { print count + 0 }' "$evidence")"
+  if [[ "$field_count" -ne 1 ]]; then
+    echo "V1 release blocked: required evidence field is missing or duplicated: $field" >&2
+    exit 1
+  fi
+  value="$(awk -v prefix="$field" 'index($0, prefix) == 1 { value = substr($0, length(prefix) + 1); sub(/^[[:space:]]+/, "", value); print value; exit }' "$evidence")"
   normalized_value="${value,,}"
   if [[ -z "$value" || "$normalized_value" == pending* || "$normalized_value" == tbd* || "$value" == *"["* || "$value" == *"]"* || "$normalized_value" == *"todo"* || "$normalized_value" == *"to be completed"* ]]; then
     echo "V1 release blocked: missing or placeholder evidence field: $field" >&2

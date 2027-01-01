@@ -94,4 +94,16 @@ if bash "$checker" "$tmp/no-digest.md" "$sha" >/dev/null 2>&1; then
   exit 1
 fi
 
+sed '/^Candidate version:/a Candidate version: pending' "$tmp/approved.md" > "$tmp/duplicate-field.md"
+if bash "$checker" "$tmp/duplicate-field.md" "$sha" >/dev/null 2>&1; then
+  echo "Expected a duplicated required field to block release." >&2
+  exit 1
+fi
+
+sed '/^- Full Git commit SHA:/a - Full Git commit SHA: 1123456789abcdef0123456789abcdef01234567' "$tmp/approved.md" > "$tmp/duplicate-sha.md"
+if bash "$checker" "$tmp/duplicate-sha.md" "$sha" >/dev/null 2>&1; then
+  echo "Expected duplicated candidate SHA fields to block release." >&2
+  exit 1
+fi
+
 echo "V1 release evidence checker tests passed."
