@@ -22,7 +22,7 @@ from manifest_verifier import (
 class SignedManifestVerificationTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.directory = tempfile.TemporaryDirectory()
+        cls.directory = tempfile.TemporaryDirectory(dir="/tmp")
         cls.root = Path(cls.directory.name)
         cls.key_directory = cls.root / "keys"
         cls.key_directory.mkdir(mode=0o700)
