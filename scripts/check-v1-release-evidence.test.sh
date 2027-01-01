@@ -41,6 +41,12 @@ Conditions / accepted risks: None beyond the items recorded in the attached repo
 EOF
 bash "$checker" "$tmp/approved.md" "$sha" >/dev/null
 
+ln -s "$tmp/approved.md" "$tmp/approved-symlink.md"
+if bash "$checker" "$tmp/approved-symlink.md" "$sha" >/dev/null 2>&1; then
+  echo "Expected a symlinked V1 evidence record to fail closed." >&2
+  exit 1
+fi
+
 if bash "$checker" "$tmp/approved.md" "1123456789abcdef0123456789abcdef01234567" >/dev/null 2>&1; then
   echo "Expected a candidate SHA mismatch to block release." >&2
   exit 1
