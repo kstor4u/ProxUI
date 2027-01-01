@@ -4,6 +4,8 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -63,8 +65,17 @@ class PreflightConfigTests(unittest.TestCase):
 
     def test_rejects_wrong_owner(self):
         self.write()
-        with self.assertRaisesRegex(PreflightConfigError, "owner_invalid"):
-            load_preflight_target(str(self.path), required_uid=os.geteuid() + 1)
+        real_fstat = os.fstat
+
+        def wrong_file_owner(descriptor):
+            metadata = real_fstat(descriptor)
+            if stat.S_ISREG(metadata.st_mode):
+                return SimpleNamespace(st_mode=metadata.st_mode, st_uid=os.geteuid() + 1)
+            return metadata
+
+        with patch("preflight_config.os.fstat", side_effect=wrong_file_owner):
+            with self.assertRaisesRegex(PreflightConfigError, "owner_invalid"):
+                load_preflight_target(str(self.path), required_uid=os.geteuid())
 
     def test_rejects_symbolic_link(self):
         self.write()
