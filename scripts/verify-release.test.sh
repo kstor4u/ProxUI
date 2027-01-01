@@ -58,13 +58,13 @@ write_checksums
 expect_rejected "blank extra record"
 
 # Reject symlinked artifacts even when their targets have valid checksums.
-printf 'outside archive\\n' > "$tmp/outside-archive"
+printf 'outside archive\n' > "$tmp/outside-archive"
 rm "$release/$archive"
 ln -s "$tmp/outside-archive" "$release/$archive"
 write_checksums
 expect_rejected "symlinked release archive"
 rm "$release/$archive"
-printf 'archive\\n' > "$release/$archive"
+printf 'archive\n' > "$release/$archive"
 
 # The release directory itself must be a real directory, not a symlink.
 mv "$release" "$tmp/actual-release"
