@@ -141,7 +141,7 @@ class AllowedClients:
                     self._names = frozenset(names)
                     self._stamp = stamp
                 return self._names
-            except (OSError, UnicodeDecodeError):
+            except (OSError, RuntimeError, UnicodeDecodeError):
                 self._stamp = None
                 self._names = frozenset()
                 return self._names
