@@ -3,6 +3,7 @@
 #   ./build.sh > proxmox-homelab-install-vX.Y.Z.sh && chmod +x proxmox-homelab-install-vX.Y.Z.sh
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
+root_dir="$(pwd -P)"
 
 modules=()
 declare -A seen=()
@@ -20,8 +21,19 @@ while IFS= read -r mod || [[ -n "$mod" ]]; do
         echo "Module absent du MANIFEST : $mod" >&2
         exit 1
     fi
+    resolved="$(realpath -e -- "$mod")" || {
+        echo "Impossible de résoudre le module du MANIFEST : $mod" >&2
+        exit 1
+    }
+    case "$resolved" in
+        "$root_dir"/*) ;;
+        *)
+            echo "Le module du MANIFEST sort du répertoire installer : $mod" >&2
+            exit 1
+            ;;
+    esac
     seen["$mod"]=1
-    modules+=("$mod")
+    modules+=("$resolved")
 done < MANIFEST
 
 [[ "${#modules[@]}" -gt 0 ]] || { echo "MANIFEST ne contient aucun module." >&2; exit 1; }
