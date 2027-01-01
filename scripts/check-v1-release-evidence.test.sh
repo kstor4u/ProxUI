@@ -47,6 +47,19 @@ if bash "$checker" "$tmp/approved-symlink.md" "$sha" >/dev/null 2>&1; then
   exit 1
 fi
 
+# Reject a symlinked ancestor even when the evidence file is regular.
+mkdir -p "$tmp/real-parent"
+cp "$tmp/approved.md" "$tmp/real-parent/evidence.md"
+ln -s "$tmp/real-parent" "$tmp/parent-alias"
+if bash "$checker" "$tmp/parent-alias/evidence.md" "$sha" >/dev/null 2>&1; then
+  echo "Expected a symlinked evidence ancestor to fail closed." >&2
+  exit 1
+fi
+if bash "$checker" "$tmp/real-parent/../real-parent/evidence.md" "$sha" >/dev/null 2>&1; then
+  echo "Expected evidence parent traversal to fail closed." >&2
+  exit 1
+fi
+
 if bash "$checker" "$tmp/approved.md" "1123456789abcdef0123456789abcdef01234567" >/dev/null 2>&1; then
   echo "Expected a candidate SHA mismatch to block release." >&2
   exit 1
