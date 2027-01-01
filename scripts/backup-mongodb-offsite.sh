@@ -58,14 +58,18 @@ case "$RESTIC_REPOSITORY" in
     ;;
 esac
 
-[[ -f "$RESTIC_PASSWORD_FILE" && ! -L "$RESTIC_PASSWORD_FILE" && -r "$RESTIC_PASSWORD_FILE" ]] || fail "restic password file is missing, unsafe or unreadable."
+assert_no_symlink_components "$RESTIC_PASSWORD_FILE" "Restic password file"
+[[ -f "$RESTIC_PASSWORD_FILE" && -r "$RESTIC_PASSWORD_FILE" ]] || fail "restic password file is missing, unsafe or unreadable."
 password_owner="$(stat -c '%u' "$RESTIC_PASSWORD_FILE")"
 password_mode="$(stat -c '%a' "$RESTIC_PASSWORD_FILE")"
 [[ "$password_owner" == "0" ]] || fail "restic password file must be owned by root."
 [[ "$password_mode" =~ ^[0-7]{3,4}$ ]] || fail "cannot validate restic password file permissions."
 (( (8#$password_mode & 077) == 0 )) || fail "restic password file must not be accessible by group or other users."
 
-[[ -d "$PROXUI_COMPOSE_DIR" && -f "$PROXUI_COMPOSE_DIR/docker-compose.yml" ]] || fail "Compose directory or docker-compose.yml is missing."
+assert_no_symlink_components "$PROXUI_COMPOSE_DIR" "Compose directory"
+[[ -d "$PROXUI_COMPOSE_DIR" ]] || fail "Compose directory is missing."
+assert_no_symlink_components "$PROXUI_COMPOSE_DIR/docker-compose.yml" "Compose file"
+[[ -f "$PROXUI_COMPOSE_DIR/docker-compose.yml" ]] || fail "Compose file is missing."
 command -v docker >/dev/null 2>&1 || fail "Docker CLI is unavailable."
 command -v restic >/dev/null 2>&1 || fail "restic is unavailable."
 command -v jq >/dev/null 2>&1 || fail "jq is unavailable."
