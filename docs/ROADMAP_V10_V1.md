@@ -71,6 +71,12 @@ This document defines the remaining integration and release work after the V0.9 
 - [x] Require release-gate roadmap and exact-commit evidence inputs to be regular files, rejecting symlinked ancestors and `..` traversal with CI regression coverage (PR #522).
 - [ ] Perform a release-candidate installation and smoke test before publishing V1.0.
 
+## Post-V1 — installable service catalogue expansion
+
+These are planned catalogue additions, not V1 release gates. Each service must use the declarative catalogue and deployment-preview workflow; no service may bypass compatibility checks, secret references, backup policy or operator approval.
+
+- [ ] Add **Forgejo** as a self-hosted Git forge (GitHub-like) installable service. Initial scope: repository hosting, web UI, Git over SSH/HTTPS, persistent data, reverse-proxy/TLS integration, upgrade and backup/restore runbooks. Keep CI runners and public multi-tenant hosting out of the initial service scope until their isolation and resource controls are designed.
+
 ## Non-negotiable release invariants
 
 1. A preview is not an approval.
