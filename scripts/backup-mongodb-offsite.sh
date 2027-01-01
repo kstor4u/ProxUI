@@ -60,7 +60,16 @@ command -v flock >/dev/null 2>&1 || fail "flock is unavailable."
 tmp_root_mode="$(stat -c %a "$tmp_root")"
 (( (8#$tmp_root_mode & 077) == 0 )) || fail "temporary archive directory must not be accessible by group or other users."
 
-[[ ! -L "$state_dir" ]] || fail "backup state directory must not be a symlink."
+[[ "$state_dir" == /* ]] || fail "backup state directory must use an absolute path."
+state_path=""
+IFS='/' read -r -a state_components <<< "$state_dir"
+for component in "${state_components[@]}"; do
+  [[ -z "$component" ]] && continue
+  [[ "$component" != "." && "$component" != ".." ]] || fail "backup state directory path must be normalized."
+  state_path="$state_path/$component"
+  [[ ! -L "$state_path" ]] || fail "backup state path must not contain symlink components."
+done
+[[ -n "$state_path" ]] || fail "backup state directory cannot be the filesystem root."
 install -d -o root -g root -m 0700 "$state_dir"
 [[ -d "$state_dir" && ! -L "$state_dir" ]] || fail "backup state path must resolve to a real directory."
 [[ "$(stat -c '%u' "$state_dir")" == "0" ]] || fail "backup state directory must be owned by root."
