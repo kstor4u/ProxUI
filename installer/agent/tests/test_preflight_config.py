@@ -41,6 +41,11 @@ class PreflightConfigTests(unittest.TestCase):
         with self.assertRaisesRegex(PreflightConfigError, "config_invalid"):
             load_preflight_target("relative-target.json", required_uid=os.geteuid())
 
+    def test_rejects_parent_traversal_in_absolute_path(self):
+        path = str(Path(self.directory.name) / ".." / "outside" / "target.json")
+        with self.assertRaisesRegex(PreflightConfigError, "config_invalid"):
+            load_preflight_target(path, required_uid=os.geteuid())
+
     def test_rejects_group_or_world_access(self):
         self.write(mode=0o640)
         with self.assertRaisesRegex(PreflightConfigError, "permissions_invalid"):
@@ -57,6 +62,17 @@ class PreflightConfigTests(unittest.TestCase):
         link.symlink_to(self.path)
         with self.assertRaisesRegex(PreflightConfigError, "unavailable"):
             load_preflight_target(str(link), required_uid=os.geteuid())
+
+    def test_rejects_symlinked_parent_directory(self):
+        real_parent = Path(self.directory.name) / "real-parent"
+        real_parent.mkdir()
+        target_path = real_parent / "preflight-target.json"
+        target_path.write_text(json.dumps(self.target), encoding="utf-8")
+        target_path.chmod(0o600)
+        linked_parent = Path(self.directory.name) / "linked-parent"
+        linked_parent.symlink_to(real_parent, target_is_directory=True)
+        with self.assertRaisesRegex(PreflightConfigError, "unavailable"):
+            load_preflight_target(str(linked_parent / "preflight-target.json"), required_uid=os.geteuid())
 
     def test_rejects_non_regular_file(self):
         with self.assertRaisesRegex(PreflightConfigError, "not_regular"):
