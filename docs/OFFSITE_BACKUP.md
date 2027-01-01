@@ -1,6 +1,6 @@
 # Scheduled encrypted off-site MongoDB backups
 
-ProxUI provides a Restic-backed runner and a systemd timer. The runner creates a compressed logical MongoDB archive, streams it into an encrypted Restic repository, applies a bounded retention policy, and records the archive SHA-256, byte count and Restic snapshot ID. A local repository is rejected by default.
+ProxUI provides a Restic-backed runner and a systemd timer. The runner creates a compressed logical MongoDB archive, streams it into an encrypted Restic repository, applies a bounded retention policy grouped by host and tags (not by the changing stdin archive filename), and records the archive SHA-256, byte count and Restic snapshot ID. A local repository is rejected by default.
 
 ## Requirements
 
