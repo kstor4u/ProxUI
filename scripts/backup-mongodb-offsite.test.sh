@@ -100,5 +100,24 @@ fi
   echo "Rejected state-directory symlink still changed the target permissions." >&2
   exit 1
 }
+if run_backup "$tmp/state-link/" >/dev/null 2>&1; then
+  echo "Trailing-slash state-directory symlink was accepted." >&2
+  exit 1
+fi
+[[ "$(sudo stat -c '%a' "$tmp/state-target")" == "755" ]] || {
+  echo "Trailing-slash symlink rejection changed the target permissions." >&2
+  exit 1
+}
+
+sudo install -d -o root -g root -m 0755 "$tmp/state-parent-target"
+sudo ln -s "$tmp/state-parent-target" "$tmp/state-parent-link"
+if run_backup "$tmp/state-parent-link/child" >/dev/null 2>&1; then
+  echo "Symlinked parent of the backup state directory was accepted." >&2
+  exit 1
+fi
+[[ ! -e "$tmp/state-parent-target/child" ]] || {
+  echo "Rejected symlinked parent still created a child directory." >&2
+  exit 1
+}
 
 echo "PASS: off-site backup runner enforces remote storage, protected credentials and private evidence."
