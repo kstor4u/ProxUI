@@ -38,6 +38,8 @@ def load_preflight_target(
     """Read and validate a root-owned, non-writable exact SWAG CT identity."""
     if not isinstance(path, str) or not os.path.isabs(path) or type(required_uid) is not int or required_uid < 0:
         raise PreflightConfigError("preflight_config_invalid")
+    if ".." in path.split(os.sep):
+        raise PreflightConfigError("preflight_config_invalid")
     config_path = os.path.abspath(path)
     components = config_path.split(os.sep)[1:]
     if not components or any(component in {"", ".", ".."} for component in components):
