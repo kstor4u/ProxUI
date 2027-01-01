@@ -113,12 +113,25 @@ class AllowedClients:
             return self._static
         with self._lock:
             try:
+                _assert_no_symlink_components(self._path, "allowed_client_file")
                 info = os.lstat(self._path)
-                if not stat.S_ISREG(info.st_mode) or info.st_uid != self._required_uid or info.st_mode & 0o022:
+                parent_info = Path(self._path).parent.stat()
+                if (
+                    not stat.S_ISREG(info.st_mode) or info.st_uid != self._required_uid or info.st_mode & 0o022
+                    or parent_info.st_uid != self._required_uid or parent_info.st_mode & 0o022
+                ):
                     raise OSError("permissions")
                 stamp = (info.st_mtime_ns, info.st_size, info.st_ino)
                 if stamp != self._stamp:
-                    with open(self._path, "r", encoding="utf-8") as handle:
+                    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+                    descriptor = os.open(self._path, flags)
+                    with os.fdopen(descriptor, "r", encoding="utf-8") as handle:
+                        opened = os.fstat(handle.fileno())
+                        if (
+                            not stat.S_ISREG(opened.st_mode) or opened.st_uid != self._required_uid
+                            or opened.st_mode & 0o022 or (opened.st_dev, opened.st_ino) != (info.st_dev, info.st_ino)
+                        ):
+                            raise OSError("permissions")
                         text = handle.read(16384)
                     names = set()
                     for line in text.splitlines():
