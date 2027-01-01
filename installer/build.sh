@@ -5,6 +5,11 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 root_dir="$(pwd -P)"
 
+if [[ -L MANIFEST || ! -f MANIFEST ]]; then
+    echo "MANIFEST absent ou non régulier (les liens symboliques sont interdits)." >&2
+    exit 1
+fi
+
 modules=()
 declare -A seen=()
 while IFS= read -r mod || [[ -n "$mod" ]]; do
