@@ -41,6 +41,11 @@ class PreflightConfigTests(unittest.TestCase):
         with self.assertRaisesRegex(PreflightConfigError, "config_invalid"):
             load_preflight_target("relative-target.json", required_uid=os.geteuid())
 
+    def test_rejects_parent_traversal_in_absolute_path(self):
+        path = str(Path(self.directory.name) / ".." / "outside" / "target.json")
+        with self.assertRaisesRegex(PreflightConfigError, "config_invalid"):
+            load_preflight_target(path, required_uid=os.geteuid())
+
     def test_rejects_group_or_world_access(self):
         self.write(mode=0o640)
         with self.assertRaisesRegex(PreflightConfigError, "permissions_invalid"):
