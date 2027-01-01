@@ -149,6 +149,14 @@ describe('versioned database migrations', () => {
     expect(seed.mutationCollection.indexes).toHaveBeenCalledOnce()
   })
 
+  it('fails startup when MongoDB cannot verify mutation ledger indexes', async () => {
+    const seed = createDatabase()
+    seed.mutationCollection.indexes.mockRejectedValue(new Error('index metadata unavailable'))
+
+    await expect(runDatabaseMigrations({ database: seed.database as never, models: [] }))
+      .rejects.toThrow('index metadata unavailable')
+  })
+
   it('fails startup when the migration completion record cannot be persisted', async () => {
     const { database, collection, records } = createDatabase()
     collection.insertOne.mockRejectedValue(new Error('migration ledger write unavailable'))
