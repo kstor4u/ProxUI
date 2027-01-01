@@ -4,7 +4,7 @@ set -euo pipefail
 evidence="${1:-docs/V1_RELEASE_CANDIDATE_EVIDENCE.md}"
 expected_sha="${2:-${GITHUB_SHA:-}}"
 
-[[ -f "$evidence" ]] || { echo "V1 evidence record not found: $evidence" >&2; exit 2; }
+[[ ! -L "$evidence" && -f "$evidence" ]] || { echo "V1 evidence record not found or is not a regular non-symlink file: $evidence" >&2; exit 2; }
 [[ "$expected_sha" =~ ^[0-9a-f]{40}$ ]] || {
   echo "Expected release commit SHA must be a full 40-character lowercase SHA." >&2
   exit 2
