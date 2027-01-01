@@ -32,6 +32,17 @@ repo="local:$tmp/restic-repository"
 sudo env RESTIC_REPOSITORY="$repo" RESTIC_PASSWORD_FILE="$tmp/restic-password" \
   RESTIC_CACHE_DIR="$tmp/cache" restic init >/dev/null
 
+# Seed a snapshot older than the configured 12-month retention window. The
+# runner's real Restic forget invocation must remove it after the new backup.
+mkdir -p "$tmp/old-snapshot"
+printf 'expired-retention-fixture\n' > "$tmp/old-snapshot/expired.txt"
+sudo env RESTIC_REPOSITORY="$repo" RESTIC_PASSWORD_FILE="$tmp/restic-password" \
+  RESTIC_CACHE_DIR="$tmp/cache" restic backup --host proxui-ci --tag proxui \
+  --time "2024-01-01T00:00:00Z" "$tmp/old-snapshot" >/dev/null
+old_snapshot_id="$(sudo env RESTIC_REPOSITORY="$repo" RESTIC_PASSWORD_FILE="$tmp/restic-password" \
+  RESTIC_CACHE_DIR="$tmp/cache" restic snapshots --json | sudo jq -r '.[0].id')"
+[[ "$old_snapshot_id" =~ ^[0-9a-f]{8,64}$ ]] || { echo "Could not identify the expired retention fixture snapshot." >&2; exit 1; }
+
 sudo env \
   PATH="$tmp/bin:$PATH" \
   RESTIC_REPOSITORY="$repo" \
@@ -59,6 +70,12 @@ actual_sha256="$(sudo sha256sum "$restored_archive" | awk '{print $1}')"
 
 sudo env RESTIC_REPOSITORY="$repo" RESTIC_PASSWORD_FILE="$tmp/restic-password" \
   RESTIC_CACHE_DIR="$tmp/cache" restic check >/dev/null
+sudo env RESTIC_REPOSITORY="$repo" RESTIC_PASSWORD_FILE="$tmp/restic-password" \
+  RESTIC_CACHE_DIR="$tmp/cache" restic snapshots --json | \
+  sudo jq -e --arg expired "$old_snapshot_id" 'all(.[]; .id != $expired)' >/dev/null || {
+    echo "Restic retention kept a snapshot older than the configured monthly window." >&2
+    exit 1
+  }
 if sudo grep -R -a -q 'disposable-test-mongodb-archive-payload' "$tmp/restic-repository"; then
   echo "Plaintext MongoDB archive payload was found in the Restic repository." >&2
   exit 1
