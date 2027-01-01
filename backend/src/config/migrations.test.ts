@@ -9,6 +9,9 @@ import { runDatabaseMigrations } from './migrations.js'
 
 function createDatabase() {
   const records = new Map<string, { id: string; checksum: string; description: string; appliedAt: Date }>()
+  const mutationCollection = {
+    indexes: vi.fn().mockResolvedValue([]),
+  }
   const collection = {
     createIndex: vi.fn().mockResolvedValue('uniq_schema_migration_id'),
     findOne: vi.fn(async ({ id }: { id: string }) => records.get(id) ?? null),
@@ -18,7 +21,10 @@ function createDatabase() {
       return { acknowledged: true }
     }),
   }
-  return { database: { collection: vi.fn(() => collection) }, collection, records }
+  return {
+    database: { collection: vi.fn((name: string) => name === 'proxmoxmutations' ? mutationCollection : collection) },
+    collection, mutationCollection, records,
+  }
 }
 
 describe('versioned database migrations', () => {
@@ -131,6 +137,16 @@ describe('versioned database migrations', () => {
     expect(createIndexes).not.toHaveBeenCalled()
     expect(collection.findOne).not.toHaveBeenCalled()
     expect(collection.insertOne).not.toHaveBeenCalled()
+  })
+
+  it('refuses startup when a legacy TTL index could expire mutation receipts', async () => {
+    const seed = createDatabase()
+    await runDatabaseMigrations({ database: seed.database as never, models: [] })
+    seed.mutationCollection.indexes.mockResolvedValue([{ name: 'legacy_receipt_ttl', expireAfterSeconds: 0 }])
+
+    await expect(runDatabaseMigrations({ database: seed.database as never, models: [] }))
+      .rejects.toThrow(/mutation ledger contains a TTL index/)
+    expect(seed.mutationCollection.indexes).toHaveBeenCalledOnce()
   })
 
   it('fails startup when the migration completion record cannot be persisted', async () => {
