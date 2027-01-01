@@ -12,7 +12,7 @@ from preflight_config import PreflightConfigError, load_preflight_target
 
 class PreflightConfigTests(unittest.TestCase):
     def setUp(self):
-        self.directory = tempfile.TemporaryDirectory()
+        self.directory = tempfile.TemporaryDirectory(dir="/tmp")
         self.path = Path(self.directory.name) / "preflight-target.json"
         self.target = {
             "serverId": "c" * 24,
