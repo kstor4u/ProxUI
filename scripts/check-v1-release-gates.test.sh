@@ -32,6 +32,19 @@ if bash "$checker" v1.0.0 "$tmp/closed-symlink.md" >/dev/null 2>&1; then
   exit 1
 fi
 
+# Reject a symlinked ancestor even when the roadmap itself is a regular file.
+mkdir -p "$tmp/real-parent"
+cp "$tmp/closed.md" "$tmp/real-parent/roadmap.md"
+ln -s "$tmp/real-parent" "$tmp/parent-alias"
+if bash "$checker" v1.0.0 "$tmp/parent-alias/roadmap.md" >/dev/null 2>&1; then
+  echo "Expected a symlinked roadmap ancestor to fail closed." >&2
+  exit 1
+fi
+if bash "$checker" v1.0.0 "$tmp/real-parent/../real-parent/roadmap.md" >/dev/null 2>&1; then
+  echo "Expected roadmap parent traversal to fail closed." >&2
+  exit 1
+fi
+
 # Earlier release lines must not be blocked by V1.0-only gates.
 bash "$checker" v0.10.0 "$tmp/open.md" >/dev/null
 
