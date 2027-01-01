@@ -37,7 +37,7 @@ sudo env RESTIC_REPOSITORY="$repo" RESTIC_PASSWORD_FILE="$tmp/restic-password" \
 mkdir -p "$tmp/old-snapshot"
 printf 'expired-retention-fixture\n' > "$tmp/old-snapshot/expired.txt"
 sudo env RESTIC_REPOSITORY="$repo" RESTIC_PASSWORD_FILE="$tmp/restic-password" \
-  RESTIC_CACHE_DIR="$tmp/cache" restic backup --host proxui-ci --tag proxui \
+  RESTIC_CACHE_DIR="$tmp/cache" restic backup --host proxui-ci --tag proxui --tag mongodb \
   --time "2024-01-01 00:00:00" "$tmp/old-snapshot" >/dev/null
 old_snapshot_id="$(sudo env RESTIC_REPOSITORY="$repo" RESTIC_PASSWORD_FILE="$tmp/restic-password" \
   RESTIC_CACHE_DIR="$tmp/cache" restic snapshots --json | sudo jq -r '.[0].id')"
