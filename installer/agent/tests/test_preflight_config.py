@@ -58,6 +58,17 @@ class PreflightConfigTests(unittest.TestCase):
         with self.assertRaisesRegex(PreflightConfigError, "unavailable"):
             load_preflight_target(str(link), required_uid=os.geteuid())
 
+    def test_rejects_symlinked_parent_directory(self):
+        real_parent = Path(self.directory.name) / "real-parent"
+        real_parent.mkdir()
+        target_path = real_parent / "preflight-target.json"
+        target_path.write_text(json.dumps(self.target), encoding="utf-8")
+        target_path.chmod(0o600)
+        linked_parent = Path(self.directory.name) / "linked-parent"
+        linked_parent.symlink_to(real_parent, target_is_directory=True)
+        with self.assertRaisesRegex(PreflightConfigError, "unavailable"):
+            load_preflight_target(str(linked_parent / "preflight-target.json"), required_uid=os.geteuid())
+
     def test_rejects_non_regular_file(self):
         with self.assertRaisesRegex(PreflightConfigError, "not_regular"):
             load_preflight_target(str(self.directory.name), required_uid=os.geteuid())
