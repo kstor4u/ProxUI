@@ -119,7 +119,7 @@ snapshot_id="$(jq -r 'select(.message_type == "summary") | .snapshot_id // empty
 [[ "$snapshot_id" =~ ^[0-9a-f]{8,64}$ ]] || fail "restic did not confirm a snapshot ID."
 
 printf 'Applying configured retention policy...\n'
-restic forget --tag proxui --host "$backup_host" \
+restic forget --group-by host,tags --tag proxui --host "$backup_host" \
   --keep-daily "$keep_daily" --keep-weekly "$keep_weekly" --keep-monthly "$keep_monthly" --prune
 
 completed_at="$(date -u +%FT%TZ)"
