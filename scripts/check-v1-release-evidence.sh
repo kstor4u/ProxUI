@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-evidence="\${1:-docs/V1_RELEASE_CANDIDATE_EVIDENCE.md}"
-expected_sha="\${2:-\${GITHUB_SHA:-}}"
+evidence="${1:-docs/V1_RELEASE_CANDIDATE_EVIDENCE.md}"
+expected_sha="${2:-${GITHUB_SHA:-}}"
 
 [[ -f "$evidence" ]] || { echo "V1 evidence record not found: $evidence" >&2; exit 2; }
 [[ "$expected_sha" =~ ^[0-9a-f]{40}$ ]] || {
@@ -60,14 +60,14 @@ required_fields=(
   "Evidence bundle SHA-256:"
   "Conditions / accepted risks:"
 )
-for field in "\${required_fields[@]}"; do
+for field in "${required_fields[@]}"; do
   field_count="$(awk -v prefix="$field" 'index($0, prefix) == 1 { count++ } END { print count + 0 }' "$evidence")"
   if [[ "$field_count" -ne 1 ]]; then
     echo "V1 release blocked: required evidence field is missing or duplicated: $field" >&2
     exit 1
   fi
   value="$(awk -v prefix="$field" 'index($0, prefix) == 1 { value = substr($0, length(prefix) + 1); sub(/^[[:space:]]+/, "", value); print value; exit }' "$evidence")"
-  normalized_value="\${value,,}"
+  normalized_value="${value,,}"
   if [[ -z "$value" || "$normalized_value" == pending* || "$normalized_value" == tbd* || "$value" == *"["* || "$value" == *"]"* || "$normalized_value" == *"todo"* || "$normalized_value" == *"to be completed"* ]]; then
     echo "V1 release blocked: missing or placeholder evidence field: $field" >&2
     exit 1
