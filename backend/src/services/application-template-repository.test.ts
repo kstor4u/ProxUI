@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { find, countDocuments, create } = vi.hoisted(() => ({
-  find: vi.fn(), countDocuments: vi.fn(), create: vi.fn(),
+const { find, countDocuments, create, findOneAndUpdate } = vi.hoisted(() => ({
+  find: vi.fn(), countDocuments: vi.fn(), create: vi.fn(), findOneAndUpdate: vi.fn(),
 }))
 vi.mock('../models/ApplicationDeploymentTemplate.js', () => ({
-  ApplicationDeploymentTemplate: { find, countDocuments, create },
+  ApplicationDeploymentTemplate: { find, countDocuments, create, findOneAndUpdate },
 }))
 
-import { createApplicationDeploymentTemplate, listApplicationDeploymentTemplates } from './application-template-repository.js'
+import { createApplicationDeploymentTemplate, decideApplicationDeploymentTemplateTrust, listApplicationDeploymentTemplates } from './application-template-repository.js'
 
 const ownerId = '507f1f77bcf86cd799439011'
 const actorId = '507f1f77bcf86cd799439012'
@@ -44,6 +44,43 @@ describe('application template repository', () => {
     const result = await createApplicationDeploymentTemplate(ownerId, actorId, template)
     expect(create).toHaveBeenCalledWith(expect.objectContaining({ ownerId, createdBy: actorId, trustState: 'unverified', executionAvailable: false }))
     expect(result.executionAvailable).toBe(false)
+  })
+
+  it('binds trust decisions to owner, immutable version and exact specification digest', async () => {
+    const updated = { templateId: 'paperless-default', trustState: 'trusted' }
+    findOneAndUpdate.mockReturnValue(query(updated))
+    await expect(decideApplicationDeploymentTemplateTrust({
+      ownerId, templateId: 'paperless-default', appVersion: '2.14.7',
+      specDigest: 'a'.repeat(64), decision: 'trust',
+    })).resolves.toEqual(updated)
+    expect(findOneAndUpdate).toHaveBeenCalledWith({
+      ownerId, templateId: 'paperless-default', appVersion: '2.14.7', specDigest: 'a'.repeat(64),
+    }, { $set: { trustState: 'trusted' } }, { new: true, runValidators: true })
+  })
+
+  it('rejects malformed trust-decision identities and digests before querying', async () => {
+    const invalid = [
+      { ownerId: 'bad' },
+      { templateId: '../paperless' },
+      { appVersion: '2.14' },
+      { specDigest: 'not-a-digest' },
+      { decision: 'execute' },
+    ]
+    for (const patch of invalid) {
+      await expect(decideApplicationDeploymentTemplateTrust({
+        ownerId, templateId: 'paperless-default', appVersion: '2.14.7',
+        specDigest: 'a'.repeat(64), decision: 'trust', ...patch,
+      } as Parameters<typeof decideApplicationDeploymentTemplateTrust>[0])).rejects.toThrow()
+    }
+    expect(findOneAndUpdate).not.toHaveBeenCalled()
+  })
+
+  it('does not trust a changed or missing template when the digest compare-and-set matches no row', async () => {
+    findOneAndUpdate.mockReturnValue(query(null))
+    await expect(decideApplicationDeploymentTemplateTrust({
+      ownerId, templateId: 'paperless-default', appVersion: '2.14.7',
+      specDigest: 'b'.repeat(64), decision: 'trust',
+    })).resolves.toBeNull()
   })
 
   it('rejects invalid owner and actor IDs before persistence', async () => {
