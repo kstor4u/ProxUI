@@ -12,7 +12,7 @@ if (( major < 1 )); then
   echo "V1.0 roadmap gates do not apply to $tag."
   exit 0
 fi
-[[ -f "$roadmap" ]] || { echo "V1.0 roadmap not found: $roadmap" >&2; exit 2; }
+[[ ! -L "$roadmap" && -f "$roadmap" ]] || { echo "V1.0 roadmap not found or is not a regular non-symlink file: $roadmap" >&2; exit 2; }
 
 section="$(awk '
   /^## V1.0 — production readiness$/ { in_section = 1; found = 1; next }
