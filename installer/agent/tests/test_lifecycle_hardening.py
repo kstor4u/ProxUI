@@ -171,5 +171,44 @@ class CheckConfigTests(unittest.TestCase):
             self.assertNotIn(forbidden, commands)
 
 
+
+class RuntimePathHardeningTests(unittest.TestCase):
+    def _material(self, root):
+        secure = Path(root) / "secure"
+        secure.mkdir(mode=0o700)
+        files = []
+        for name in ("server.crt", "server.key", "client-ca.crt"):
+            path = secure / name
+            path.write_text("test", encoding="utf-8")
+            path.chmod(0o600)
+            files.append(path)
+        state = Path(root) / "state"
+        state.mkdir(mode=0o700)
+        return secure, files, state / "jobs.sqlite3"
+
+    def _validate(self, db, cert, key, ca):
+        with mock.patch.object(server.os, "geteuid", return_value=0):
+            server.validate_runtime_paths(str(db), str(cert), str(key), str(ca))
+
+    def test_rejects_symlinked_certificate_parent(self):
+        with tempfile.TemporaryDirectory() as root:
+            secure, files, db = self._material(root)
+            alias = Path(root) / "cert-alias"
+            alias.symlink_to(secure, target_is_directory=True)
+            with self.assertRaisesRegex(RuntimeError, "symlink_invalid"):
+                self._validate(db, alias / files[0].name, files[1], files[2])
+
+    def test_rejects_symlinked_database_parent_before_creating_database(self):
+        with tempfile.TemporaryDirectory() as root:
+            secure, files, _ = self._material(root)
+            destination = Path(root) / "redirected-state"
+            destination.mkdir(mode=0o700)
+            alias = Path(root) / "state-alias"
+            alias.symlink_to(destination, target_is_directory=True)
+            with self.assertRaisesRegex(RuntimeError, "symlink_invalid"):
+                self._validate(alias / "jobs.sqlite3", *files)
+            self.assertFalse((destination / "jobs.sqlite3").exists())
+
+
 if __name__ == "__main__":
     unittest.main()
