@@ -37,7 +37,12 @@ case "$1" in
     cat >/dev/null
     printf '{"message_type":"summary","snapshot_id":"0123456789abcdef"}\n'
     ;;
-  forget) ;;
+  forget)
+    [[ "$*" == "forget --tag proxui --host proxui-ci --keep-daily 14 --keep-weekly 8 --keep-monthly 12 --prune" ]] || {
+      echo "Restic retention arguments differ from the configured policy: $*" >&2
+      exit 3
+    }
+    ;;
   *) exit 2 ;;
 esac
 STUB
