@@ -44,6 +44,7 @@ STUB
 chmod +x "$tmp/bin/docker" "$tmp/bin/restic"
 
 run_backup() {
+  local state_dir="${1:-$tmp/state}"
   sudo env \
     PATH="$tmp/bin:$PATH" \
     RESTIC_REPOSITORY="sftp:backup@example.test:/srv/restic/proxui" \
@@ -51,7 +52,7 @@ run_backup() {
     PROXUI_COMPOSE_DIR="$tmp/compose" \
     PROXUI_BACKUP_DATABASE=proxos \
     PROXUI_BACKUP_HOST=proxui-ci \
-    PROXUI_BACKUP_STATE_DIR="$tmp/state" \
+    PROXUI_BACKUP_STATE_DIR="$state_dir" \
     PROXUI_BACKUP_TMP_DIR="$tmp_runtime" \
     PROXUI_BACKUP_KEEP_DAILY=14 \
     PROXUI_BACKUP_KEEP_WEEKLY=8 \
@@ -87,5 +88,17 @@ if run_backup >/dev/null 2>&1; then
   echo "World-readable restic password file was accepted." >&2
   exit 1
 fi
+
+
+sudo install -d -o root -g root -m 0755 "$tmp/state-target"
+sudo ln -s "$tmp/state-target" "$tmp/state-link"
+if run_backup "$tmp/state-link" >/dev/null 2>&1; then
+  echo "Symlinked backup state directory was accepted." >&2
+  exit 1
+fi
+[[ "$(sudo stat -c '%a' "$tmp/state-target")" == "755" ]] || {
+  echo "Rejected state-directory symlink still changed the target permissions." >&2
+  exit 1
+}
 
 echo "PASS: off-site backup runner enforces remote storage, protected credentials and private evidence."
