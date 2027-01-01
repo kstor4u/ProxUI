@@ -4,7 +4,34 @@ set -euo pipefail
 evidence="${1:-docs/V1_RELEASE_CANDIDATE_EVIDENCE.md}"
 expected_sha="${2:-${GITHUB_SHA:-}}"
 
-[[ ! -L "$evidence" && -f "$evidence" ]] || { echo "V1 evidence record not found or is not a regular non-symlink file: $evidence" >&2; exit 2; }
+assert_safe_regular_file_path() {
+  local raw_path="$1"
+  local label="$2"
+  local absolute="$raw_path"
+  [[ "$absolute" == /* ]] || absolute="$PWD/$absolute"
+  local IFS='/'
+  local -a components
+  read -r -a components <<< "$absolute"
+  local current="/"
+  local component
+  for component in "${components[@]}"; do
+    case "$component" in
+      ""|".") continue ;;
+      "..") echo "$label path must not contain '..'." >&2; return 1 ;;
+    esac
+    current="${current%/}/$component"
+    [[ ! -L "$current" ]] || {
+      echo "$label path contains a symlinked component." >&2
+      return 1
+    }
+  done
+  [[ -f "$absolute" ]] || {
+    echo "$label path is not a regular file." >&2
+    return 1
+  }
+}
+
+assert_safe_regular_file_path "$evidence" "V1 evidence record" || exit 2
 [[ "$expected_sha" =~ ^[0-9a-f]{40}$ ]] || {
   echo "Expected release commit SHA must be a full 40-character lowercase SHA." >&2
   exit 2
