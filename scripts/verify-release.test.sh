@@ -76,4 +76,17 @@ fi
 rm "$release"
 mv "$tmp/actual-release" "$release"
 
+# Reject a symlinked ancestor even when the final release directory is real.
+mkdir -p "$tmp/real-parent"
+mv "$release" "$tmp/real-parent/release"
+ln -s "$tmp/real-parent" "$tmp/release-parent-alias"
+release="$tmp/release-parent-alias/release"
+expect_rejected "symlinked release directory ancestor"
+
+# Reject lexical traversal rather than silently normalising it.
+if bash "$root/scripts/verify-release.sh" "$tmp/real-parent/../real-parent/release" "$tag" >/dev/null 2>&1; then
+  echo "Expected verifier to reject a release path containing '..'." >&2
+  exit 1
+fi
+
 echo "Release verifier strict manifest and path tests passed."
