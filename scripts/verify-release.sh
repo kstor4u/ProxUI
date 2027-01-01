@@ -12,7 +12,23 @@ tag="$2"
 while [[ "$release_dir" != "/" && "$release_dir" == */ ]]; do
   release_dir="${release_dir%/}"
 done
-[[ ! -L "$release_dir" && -d "$release_dir" ]] || usage
+# Check every lexical component before any verifier command follows the path.
+# A real final directory is not sufficient if one of its parents is a symlink.
+[[ "$release_dir" == /* ]] || release_dir="$PWD/$release_dir"
+IFS='/' read -r -a release_components <<< "$release_dir"
+current="/"
+for component in "${release_components[@]}"; do
+  case "$component" in
+    ""|".") continue ;;
+    "..") echo "Release directory path must not contain '..'." >&2; exit 1 ;;
+  esac
+  current="${current%/}/$component"
+  [[ ! -L "$current" ]] || {
+    echo "Symlinked release path components are not allowed." >&2
+    exit 1
+  }
+done
+[[ -d "$release_dir" ]] || usage
 [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.-]+)?$ ]] || usage
 command -v cosign >/dev/null 2>&1 || { echo "cosign is required." >&2; exit 1; }
 command -v sha256sum >/dev/null 2>&1 || { echo "sha256sum is required." >&2; exit 1; }
