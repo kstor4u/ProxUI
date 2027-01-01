@@ -106,6 +106,36 @@ class CertificateIssuerTests(unittest.TestCase):
         self.assertNotEqual(cn_result.returncode, 0)
         self.assertFalse((self.root / "bad-cn").exists())
 
+    def test_rejects_symlinked_output_parent(self):
+        real_parent = self.root / "real-parent"
+        real_parent.mkdir()
+        linked_parent = self.root / "linked-parent"
+        linked_parent.symlink_to(real_parent, target_is_directory=True)
+        result = self.issue(output=linked_parent / "issued")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Symlinked path components", result.stderr)
+        self.assertFalse((real_parent / "issued").exists())
+
+    def test_rejects_symlinked_ca_parent(self):
+        real_parent = self.root / "real-ca"
+        real_parent.mkdir()
+        linked_parent = self.root / "linked-ca"
+        linked_parent.symlink_to(real_parent, target_is_directory=True)
+        linked_cert = linked_parent / "ca.crt"
+        linked_key = linked_parent / "ca.key"
+        linked_cert.write_bytes(self.ca_cert.read_bytes())
+        linked_key.write_bytes(self.ca_key.read_bytes())
+        linked_key.chmod(0o600)
+        original_cert, original_key = self.ca_cert, self.ca_key
+        try:
+            self.ca_cert, self.ca_key = linked_cert, linked_key
+            result = self.issue()
+        finally:
+            self.ca_cert, self.ca_key = original_cert, original_key
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Symlinked path components", result.stderr)
+        self.assertFalse(self.output.exists())
+
     def test_refuses_to_overwrite_an_existing_output_directory(self):
         self.output.mkdir(mode=0o700)
         result = self.issue()
