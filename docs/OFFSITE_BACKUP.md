@@ -7,7 +7,7 @@ ProxUI provides a Restic-backed runner and a systemd timer. The runner creates a
 - A dedicated off-host SFTP, S3, REST, B2, Azure, GCS or rclone Restic repository in a separate failure domain.
 - Restic, jq, Docker Compose and the ProxUI deployment installed on the host.
 - A dedicated remote backup identity with least-privilege access.
-- A Restic password file owned by root with mode 0600 or 0400.
+- A Restic password file owned by root with mode 0600 or 0400; every existing component of its path and the Compose directory/file path must be a real, non-symlink path.
 - For SFTP: a dedicated SSH key and a host key verified out of band. Do not disable host-key checking.
 
 ## Configure
