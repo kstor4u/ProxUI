@@ -9,6 +9,9 @@ usage() {
 [[ $# -eq 2 ]] || usage
 release_dir="$1"
 tag="$2"
+while [[ "$release_dir" != "/" && "$release_dir" == */ ]]; do
+  release_dir="${release_dir%/}"
+done
 [[ ! -L "$release_dir" && -d "$release_dir" ]] || usage
 [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.-]+)?$ ]] || usage
 command -v cosign >/dev/null 2>&1 || { echo "cosign is required." >&2; exit 1; }
