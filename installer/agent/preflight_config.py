@@ -53,6 +53,14 @@ def load_preflight_target(
         directory_fd = os.open(os.sep, directory_flags)
         for component in components[:-1]:
             next_fd = os.open(component, directory_flags, dir_fd=directory_fd)
+            parent_info = os.fstat(next_fd)
+            if (
+                not stat.S_ISDIR(parent_info.st_mode)
+                or parent_info.st_uid != required_uid
+                or parent_info.st_mode & 0o022
+            ):
+                os.close(next_fd)
+                raise PreflightConfigError("preflight_config_parent_permissions_invalid")
             os.close(directory_fd)
             directory_fd = next_fd
         descriptor = os.open(components[-1], flags, dir_fd=directory_fd)
