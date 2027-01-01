@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-root="$(cd "$(dirname "\${BASH_SOURCE[0]}")/../.." && pwd)"
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 version="$(sed -n 's/^SCRIPT_VERSION="\([^"]*\)"/\1/p' "$root/installer/core/00-config.sh")"
 [[ -n "$version" ]] || { echo "Unable to read installer version." >&2; exit 1; }
-grep -Fq "(\${version})." "$root/installer/README.md" || { echo "Installer README version is stale." >&2; exit 1; }
+grep -Fq "(${version})." "$root/installer/README.md" || { echo "Installer README version is stale." >&2; exit 1; }
 bash "$root/installer/build.sh" > /dev/null
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
