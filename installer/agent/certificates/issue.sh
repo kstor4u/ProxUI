@@ -58,6 +58,50 @@ command -v openssl >/dev/null 2>&1 || { echo "OpenSSL is required." >&2; exit 1;
 command -v python3 >/dev/null 2>&1 || { echo "Python 3 is required for strict IP validation." >&2; exit 1; }
 command -v install >/dev/null 2>&1 || { echo "The install utility is required." >&2; exit 1; }
 
+# Reject symlink traversal in every existing component, not only the final
+# certificate/key/output path. Resolve relative paths lexically without
+# following links so the checks cover the path the caller supplied.
+python3 - "$CA_CERT" "$CA_KEY" "$OUT_DIR" <<'PY'
+import os
+import stat
+import sys
+from pathlib import Path
+
+
+def checked_path(raw, *, must_exist):
+    supplied = Path(raw)
+    if any(part == ".." for part in supplied.parts):
+        raise SystemExit("Certificate and output paths must not contain '..'.")
+    path = supplied if supplied.is_absolute() else Path.cwd() / supplied
+    path = Path(os.path.normpath(str(path)))
+    current = Path(path.anchor)
+    parts = path.parts[1:]
+    for index, part in enumerate(parts):
+        current = current / part
+        try:
+            info = current.lstat()
+        except FileNotFoundError:
+            if must_exist or index < len(parts) - 1:
+                raise SystemExit("A required path component is missing.")
+            break
+        except OSError:
+            raise SystemExit("A path component cannot be inspected.")
+        if stat.S_ISLNK(info.st_mode):
+            raise SystemExit("Symlinked path components are not allowed.")
+        if index < len(parts) - 1 and not stat.S_ISDIR(info.st_mode):
+            raise SystemExit("A path parent is not a directory.")
+        if index == len(parts) - 1 and must_exist and not stat.S_ISREG(info.st_mode):
+            raise SystemExit("CA certificate and key must be regular files.")
+        if index == len(parts) - 1 and not must_exist:
+            raise SystemExit("Output directory already exists; choose a new path.")
+    return path
+
+
+checked_path(sys.argv[1], must_exist=True)
+checked_path(sys.argv[2], must_exist=True)
+checked_path(sys.argv[3], must_exist=False)
+PY
+
 python3 - "$SERVER_IP" <<'PY'
 import ipaddress
 import sys
