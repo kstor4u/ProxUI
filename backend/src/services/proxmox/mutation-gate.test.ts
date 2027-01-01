@@ -72,6 +72,25 @@ describe('Proxmox mutation safety gate', () => {
     }
   })
 
+  it('uses the same lock decision for the middleware and status helper', () => {
+    const cases = [
+      { nodeEnv: 'production', lock: undefined, locked: true },
+      { nodeEnv: 'production', lock: 'invalid', locked: true },
+      { nodeEnv: 'production', lock: 'false', locked: false },
+      { nodeEnv: 'test', lock: undefined, locked: false },
+      { nodeEnv: 'test', lock: 'true', locked: true },
+    ]
+    for (const testCase of cases) {
+      vi.stubEnv('NODE_ENV', testCase.nodeEnv)
+      if (testCase.lock === undefined) vi.stubEnv('PROXMOX_MUTATIONS_DISABLED', '')
+      else vi.stubEnv('PROXMOX_MUTATIONS_DISABLED', testCase.lock)
+      expect(isProxmoxMutationLocked()).toBe(testCase.locked)
+      const { response, next } = invoke('POST')
+      expect(response.status).toHaveBeenCalledTimes(testCase.locked ? 1 : 0)
+      expect(next).toHaveBeenCalledTimes(testCase.locked ? 0 : 1)
+    }
+  })
+
   it('ships with the mutation lock enabled in the backend environment template', () => {
     const example = readFileSync(new URL('../../../.env.example', import.meta.url), 'utf8')
     expect(example).toMatch(/^PROXMOX_MUTATIONS_DISABLED=true$/m)
