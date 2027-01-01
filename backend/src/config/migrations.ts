@@ -13,6 +13,7 @@ type MigrationCollection = {
   createIndex(keys: Record<string, 1 | -1>, options: { unique?: boolean; name?: string }): Promise<unknown>
   findOne(filter: Record<string, unknown>): Promise<MigrationRecord | null>
   insertOne(document: MigrationRecord): Promise<unknown>
+  indexes(): Promise<Array<{ name?: string; expireAfterSeconds?: number }>>
 }
 
 type MigrationDatabase = {
@@ -101,5 +102,13 @@ export async function runDatabaseMigrations(overrides: {
         throw new Error(`Concurrent migration record for ${migration.id} is inconsistent.`)
       }
     }
+  }
+
+  // createIndexes() does not remove obsolete indexes. A legacy TTL index would
+  // silently delete idempotency receipts and could make a delayed mutation new.
+  const mutationIndexes = await database.collection('proxmoxmutations').indexes()
+  const ttlIndex = mutationIndexes.find(index => typeof index.expireAfterSeconds === 'number')
+  if (ttlIndex) {
+    throw new Error('Proxmox mutation ledger contains a TTL index; refusing startup because receipts must not expire.')
   }
 }
