@@ -54,7 +54,9 @@ verify_schema_migrations() {
     for (const record of records) {
       if (expected[record.id] !== record.checksum) quit(1);
     }
-    const indexNames = database.proxmoxmutations.getIndexes().map(index => index.name);
+    const mutationIndexes = database.proxmoxmutations.getIndexes();
+    if (mutationIndexes.some(index => typeof index.expireAfterSeconds === "number")) quit(1);
+    const indexNames = mutationIndexes.map(index => index.name);
     for (const name of [
       "uniq_proxmox_mutation_scope_key",
       "proxmox_mutations_owner_server_state",
