@@ -89,7 +89,7 @@ if run_backup >/dev/null 2>&1; then
   exit 1
 fi
 
-
+sudo chmod 0600 "$tmp/restic-password"
 sudo install -d -o root -g root -m 0755 "$tmp/state-target"
 sudo ln -s "$tmp/state-target" "$tmp/state-link"
 if run_backup "$tmp/state-link" >/dev/null 2>&1; then
