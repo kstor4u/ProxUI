@@ -69,7 +69,10 @@ printf 'archive\n' > "$release/$archive"
 # The release directory itself must be a real directory, not a symlink.
 mv "$release" "$tmp/actual-release"
 ln -s "$tmp/actual-release" "$release"
-expect_rejected "symlinked release directory"
+if bash "$root/scripts/verify-release.sh" "$release/" "$tag" >/dev/null 2>&1; then
+  echo "Expected verifier to reject a symlinked release directory with a trailing slash." >&2
+  exit 1
+fi
 rm "$release"
 mv "$tmp/actual-release" "$release"
 
