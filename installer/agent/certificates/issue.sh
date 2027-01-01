@@ -68,7 +68,7 @@ import sys
 from pathlib import Path
 
 
-def checked_path(raw, *, must_exist):
+def checked_path(raw, *, must_exist, private_key=False):
     supplied = Path(raw)
     if any(part == ".." for part in supplied.parts):
         raise SystemExit("Certificate and output paths must not contain '..'.")
@@ -88,17 +88,29 @@ def checked_path(raw, *, must_exist):
             raise SystemExit("A path component cannot be inspected.")
         if stat.S_ISLNK(info.st_mode):
             raise SystemExit("Symlinked path components are not allowed.")
-        if index < len(parts) - 1 and not stat.S_ISDIR(info.st_mode):
-            raise SystemExit("A path parent is not a directory.")
-        if index == len(parts) - 1 and must_exist and not stat.S_ISREG(info.st_mode):
-            raise SystemExit("CA certificate and key must be regular files.")
-        if index == len(parts) - 1 and not must_exist:
+        if index < len(parts) - 1:
+            if not stat.S_ISDIR(info.st_mode):
+                raise SystemExit("A path parent is not a directory.")
+            trusted_sticky_root = info.st_uid == 0 and bool(info.st_mode & stat.S_ISVTX)
+            if (
+                info.st_uid not in {0, os.geteuid()}
+                or (info.st_mode & 0o022 and not trusted_sticky_root)
+            ):
+                raise SystemExit("A path parent has untrusted ownership or permissions.")
+        elif must_exist:
+            if not stat.S_ISREG(info.st_mode):
+                raise SystemExit("CA certificate and key must be regular files.")
+            if info.st_uid not in {0, os.geteuid()} or info.st_mode & 0o022:
+                raise SystemExit("CA certificate/key has untrusted ownership or permissions.")
+            if private_key and info.st_mode & 0o077:
+                raise SystemExit("Offline CA private key must have mode 0600 or stricter.")
+        else:
             raise SystemExit("Output directory already exists; choose a new path.")
     return path
 
 
 checked_path(sys.argv[1], must_exist=True)
-checked_path(sys.argv[2], must_exist=True)
+checked_path(sys.argv[2], must_exist=True, private_key=True)
 checked_path(sys.argv[3], must_exist=False)
 PY
 
