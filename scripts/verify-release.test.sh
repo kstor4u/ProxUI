@@ -57,4 +57,23 @@ printf '\n' >> "$release/IMAGE_DIGESTS.txt"
 write_checksums
 expect_rejected "blank extra record"
 
-echo "Release verifier strict image digest manifest tests passed."
+# Reject symlinked artifacts even when their targets have valid checksums.
+printf 'outside archive\n' > "$tmp/outside-archive"
+rm "$release/$archive"
+ln -s "$tmp/outside-archive" "$release/$archive"
+write_checksums
+expect_rejected "symlinked release archive"
+rm "$release/$archive"
+printf 'archive\n' > "$release/$archive"
+
+# The release directory itself must be a real directory, not a symlink.
+mv "$release" "$tmp/actual-release"
+ln -s "$tmp/actual-release" "$release"
+if bash "$root/scripts/verify-release.sh" "$release/" "$tag" >/dev/null 2>&1; then
+  echo "Expected verifier to reject a symlinked release directory with a trailing slash." >&2
+  exit 1
+fi
+rm "$release"
+mv "$tmp/actual-release" "$release"
+
+echo "Release verifier strict manifest and path tests passed."

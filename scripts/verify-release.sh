@@ -9,7 +9,10 @@ usage() {
 [[ $# -eq 2 ]] || usage
 release_dir="$1"
 tag="$2"
-[[ -d "$release_dir" ]] || usage
+while [[ "$release_dir" != "/" && "$release_dir" == */ ]]; do
+  release_dir="${release_dir%/}"
+done
+[[ ! -L "$release_dir" && -d "$release_dir" ]] || usage
 [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.-]+)?$ ]] || usage
 command -v cosign >/dev/null 2>&1 || { echo "cosign is required." >&2; exit 1; }
 command -v sha256sum >/dev/null 2>&1 || { echo "sha256sum is required." >&2; exit 1; }
@@ -20,7 +23,10 @@ identity="https://github.com/kstor4u/ProxUI/.github/workflows/release.yml@refs/t
 issuer="https://token.actions.githubusercontent.com"
 
 for file in "$archive" "$sbom" IMAGE_DIGESTS.txt V1_RELEASE_CANDIDATE_EVIDENCE.md SHA256SUMS SHA256SUMS.sig SHA256SUMS.pem "$sbom.sig" "$sbom.pem" "$archive.sig" "$archive.pem"; do
-  [[ -s "$release_dir/$file" ]] || { echo "Missing release artifact: $file" >&2; exit 1; }
+  [[ ! -L "$release_dir/$file" && -f "$release_dir/$file" && -s "$release_dir/$file" ]] || {
+    echo "Missing, non-regular or symlinked release artifact: $file" >&2
+    exit 1
+  }
 done
 
 cosign verify-blob \

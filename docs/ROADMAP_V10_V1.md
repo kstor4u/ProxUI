@@ -66,6 +66,7 @@ This document defines the remaining integration and release work after the V0.9 
 - [x] Produce source SBOM, SHA-256 checksums, immutable backend/frontend image digests and keyless Cosign signatures. The signed annotated tag procedure is documented and remains a release-owner step.
 - [x] Publish a configuration reference, operational limitations, a Proxmox compatibility/certification matrix and auto-generated GitHub release notes. Exact Proxmox builds remain uncertified until a release-specific validation record is attached.
 - [x] Enforce the V1.0 roadmap as a release-time gate; CI tests that unchecked or missing gates block publication. The exact-commit evidence checker also rejects contradictory release decisions, descriptive pending/TBD values and bracketed template placeholders.
+- [x] Harden the local release-artifact verifier against symlinked release directories and symlinked/non-regular required artifacts; CI regression tests ensure checksum-valid symlink targets are still rejected.
 - [ ] Perform a release-candidate installation and smoke test before publishing V1.0.
 
 ## Non-negotiable release invariants
