@@ -26,6 +26,12 @@ cat > "$tmp/closed.md" <<'EOF'
 EOF
 bash "$checker" v1.0.0 "$tmp/closed.md" >/dev/null
 
+ln -s "$tmp/closed.md" "$tmp/closed-symlink.md"
+if bash "$checker" v1.0.0 "$tmp/closed-symlink.md" >/dev/null 2>&1; then
+  echo "Expected a symlinked V1.0 roadmap to fail closed." >&2
+  exit 1
+fi
+
 # Earlier release lines must not be blocked by V1.0-only gates.
 bash "$checker" v0.10.0 "$tmp/open.md" >/dev/null
 
