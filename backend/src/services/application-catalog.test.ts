@@ -120,4 +120,29 @@ describe('ProxUI application catalog contract', () => {
     }
   })
 
+
+  it('canonicalizes equivalent catalog payloads before computing the definition digest', () => {
+    const original = input()
+    const reordered = Object.fromEntries(Object.entries(original).reverse()) as typeof original
+    reordered.resources = {
+      recommended: { ...original.resources.recommended },
+      minimum: { ...original.resources.minimum },
+    }
+    reordered.source = {
+      digest: original.source.digest,
+      locator: original.source.locator,
+      kind: original.source.kind,
+    }
+
+    const first = buildApplicationCatalogEntry(original)
+    const equivalent = buildApplicationCatalogEntry(reordered)
+    const changed = buildApplicationCatalogEntry({
+      ...original,
+      displayName: 'Paperless-ngx Community',
+    })
+
+    expect(equivalent.definitionDigest).toBe(first.definitionDigest)
+    expect(changed.definitionDigest).not.toBe(first.definitionDigest)
+  })
+
 })
