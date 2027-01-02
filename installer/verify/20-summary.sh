@@ -261,6 +261,7 @@ show_summary() {
         echo "  CTID      : ${PROXUI_ID}  (${PROXUI_IP})"
         echo "  Adresse   : https://${PROXUI_SUBDOMAIN}.${DOMAIN} (HTTPS via SWAG)"
         echo "  Gestion   : ./install.sh --run proxui_status | proxui_update | proxui_bootstrap_disable"
+        echo "             ./install.sh --run proxui_mutations_status | proxui_mutations_enable | proxui_mutations_disable"
         echo
     fi
 

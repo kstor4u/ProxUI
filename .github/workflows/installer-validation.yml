@@ -41,6 +41,9 @@ jobs:
       - name: Test ProxUI live remote access gateway
         shell: bash
         run: bash tests/test-proxui-remote-access.sh
+      - name: Test ProxUI mutation lock and branch
+        shell: bash
+        run: bash tests/test-proxui-mutations.sh
       - name: Test all host-agent probes
         shell: bash
         run: |

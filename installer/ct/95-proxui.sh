@@ -6,6 +6,43 @@
 # avec Proxmox par l'API HTTPS ; aucun socket Docker ni accès root hôte n'est monté.
 # L'interface est publiée uniquement derrière SWAG (HTTPS).
 
+# La préproduction teste la branche preprod, la production suit main.
+proxui_branch() { if is_preprod; then echo preprod; else echo main; fi; }
+
+# ProxUI refuse toute action sur les VM/CT tant que PROXMOX_MUTATIONS_DISABLED ne vaut pas false.
+# On n'écrase jamais une valeur existante : un verrou posé pendant une restauration doit rester.
+proxui_mutations_ensure() {
+    pct exec "$PROXUI_ID" -- bash -c 'f=/opt/proxui/source/backend/.env; grep -q "^PROXMOX_MUTATIONS_DISABLED=" "$f" || printf "\nPROXMOX_MUTATIONS_DISABLED=true\n" >> "$f"'
+}
+
+proxui_mutations_status() {
+    pct status "$PROXUI_ID" >/dev/null 2>&1 || die "CT ProxUI ${PROXUI_ID} absent."
+    if pct exec "$PROXUI_ID" -- grep -qx 'PROXMOX_MUTATIONS_DISABLED=false' /opt/proxui/source/backend/.env; then
+        info "ProxUI : actions sur les VM/CT AUTORISÉES."
+    else
+        warn "ProxUI : actions sur les VM/CT VERROUILLÉES (lecture seule). Pour les autoriser : ./install.sh --run proxui_mutations_enable"
+    fi
+}
+
+proxui_mutations_set() {
+    pct status "$PROXUI_ID" >/dev/null 2>&1 || die "CT ProxUI ${PROXUI_ID} absent."
+    pct exec "$PROXUI_ID" -- env "LOCKED=$1" bash -c '
+        set -e
+        f=/opt/proxui/source/backend/.env
+        if grep -q "^PROXMOX_MUTATIONS_DISABLED=" "$f"; then sed -i "s/^PROXMOX_MUTATIONS_DISABLED=.*/PROXMOX_MUTATIONS_DISABLED=${LOCKED}/" "$f"; else printf "\nPROXMOX_MUTATIONS_DISABLED=%s\n" "$LOCKED" >> "$f"; fi
+        cd /opt/proxui/source/deployment
+        docker compose up -d --force-recreate backend
+    ' || die "ProxUI : changement du verrou des actions échoué."
+    proxui_mutations_status
+}
+
+proxui_mutations_enable() {
+    warn "Après une restauration de la base ProxUI, vérifie d'abord les actions en cours (docs/PRODUCTION_RUNBOOK_V1.md)."
+    proxui_mutations_set false
+}
+
+proxui_mutations_disable() { proxui_mutations_set true; }
+
 create_proxui_ct() {
     if pct status "$PROXUI_ID" >/dev/null 2>&1; then
         warn "CT ProxUI ${PROXUI_ID} existe déjà : synchronisation des gestionnaires privés et des certificats."
@@ -77,6 +114,7 @@ SESSION_SECRET=${session_secret}
 SESSION_MAX_AGE_MS=86400000
 BOOTSTRAP_ADMIN_ENABLED=true
 PROXMOX_TEST_ENDPOINT_ENABLED=false
+PROXMOX_MUTATIONS_DISABLED=true
 PROXMOX_ALLOWED_CIDRS=${PRIVATE_GW}/32
 PROXOS_ENCRYPTION_KEY=${encryption_key}
 TELEGRAM_BOT_TOKEN=
@@ -98,7 +136,7 @@ echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.
 apt-get update
 apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
 mkdir -p /opt/proxui/backend
-git clone --depth 1 https://github.com/kstor4u/ProxUI.git /opt/proxui/source
+git clone --depth 1 --branch "$1" https://github.com/kstor4u/ProxUI.git /opt/proxui/source
 cp /root/proxui.env /opt/proxui/source/backend/.env
 chmod 600 /opt/proxui/source/backend/.env
 mkdir -p /opt/proxui/source/deployment/secrets
@@ -118,7 +156,7 @@ EOF_INSTALL
     pct push "$PROXUI_ID" "${work}/install-proxui.sh" /root/install-proxui.sh
     pct exec "$PROXUI_ID" -- chmod 700 /root/install-proxui.sh
     rm -rf "$work"
-    pct exec "$PROXUI_ID" -- bash /root/install-proxui.sh \
+    pct exec "$PROXUI_ID" -- bash /root/install-proxui.sh "$(proxui_branch)" \
         || die "Installation ProxUI échouée. Diagnostic : pct exec ${PROXUI_ID} -- bash -lc 'cd /opt/proxui/source/deployment && docker compose logs --tail=100'."
 
     info "ProxUI installé dans le CT ${PROXUI_ID}. URL HTTPS prévue : ${origin}"
@@ -127,6 +165,7 @@ EOF_INSTALL
     if [[ "$ENABLE_SWAG" == "true" ]]; then
         repair_swag_subdomains || die "ProxUI installé, mais le coupe-circuit SWAG n’a pas pu être provisionné. Accès distant non considéré comme sécurisé."
     fi
+    proxui_mutations_status
     verify_proxui
 }
 
@@ -161,6 +200,7 @@ reconfigure_proxui() {
         gateway_token="$(openssl rand -hex 32)"
         pct exec "$PROXUI_ID" -- bash -lc "printf '\\nPROXUI_GATEWAY_TOKEN=%s\\n' '$gateway_token' >> /opt/proxui/source/backend/.env"
     fi
+    proxui_mutations_ensure
     # Le générateur SWAG lit cette variable globale lors de repair_swag_subdomains.
     PROXUI_GATEWAY_TOKEN="$gateway_token"
     info "ProxUI : synchronisation des origines navigateur, du jeton SWAG et du reverse proxy."
@@ -185,7 +225,26 @@ reconfigure_proxui() {
 
 proxui_update() {
     pct status "$PROXUI_ID" >/dev/null 2>&1 || die "CT ProxUI ${PROXUI_ID} absent."
-    pct exec "$PROXUI_ID" -- bash -lc 'mkdir -p /opt/proxui/source/deployment/secrets; [[ -f /opt/proxui/source/deployment/secrets/manager-ca.pem ]] || : > /opt/proxui/source/deployment/secrets/manager-ca.pem; chmod 644 /opt/proxui/source/deployment/secrets/manager-ca.pem; cd /opt/proxui/source && git pull --ff-only && cd deployment && docker compose up -d --build'
+    pct exec "$PROXUI_ID" -- env "BRANCH=$(proxui_branch)" bash -c '
+        set -e
+        mkdir -p /opt/proxui/source/deployment/secrets
+        [[ -f /opt/proxui/source/deployment/secrets/manager-ca.pem ]] || : > /opt/proxui/source/deployment/secrets/manager-ca.pem
+        chmod 644 /opt/proxui/source/deployment/secrets/manager-ca.pem
+        cd /opt/proxui/source
+        if [[ "$(git rev-parse --abbrev-ref HEAD)" == "$BRANCH" ]]; then
+            git pull --ff-only
+        else
+            git fetch --depth 50 origin "$BRANCH"
+            git checkout -B "$BRANCH" FETCH_HEAD
+            git config "branch.${BRANCH}.remote" origin
+            git config "branch.${BRANCH}.merge" "refs/heads/${BRANCH}"
+            git remote set-branches --add origin "$BRANCH"
+        fi
+    ' || die "ProxUI : mise à jour du code échouée."
+    proxui_mutations_ensure
+    pct exec "$PROXUI_ID" -- bash -c 'cd /opt/proxui/source/deployment && docker compose up -d --build' \
+        || die "ProxUI : reconstruction échouée."
+    proxui_mutations_status
     verify_proxui
 }
 

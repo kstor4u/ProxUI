@@ -1,4 +1,4 @@
-# MAP — proxmox-homelab-install v2.69.0 (modulaire, générée par split-modules.py)
+# MAP — proxmox-homelab-install v2.70.0 (modulaire, générée par split-modules.py)
 
 Chargement dans l'ordre de `MANIFEST` (`install.sh`). `./build.sh > fichier.sh` produit le script monolithique.
 
