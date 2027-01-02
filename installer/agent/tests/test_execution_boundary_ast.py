@@ -65,6 +65,7 @@ def execution_boundary_violations(source: str) -> list[str]:
     builtins_modules = {"builtins"}
     blocked_names = set(DYNAMIC_CODE_CALLS)
     subprocess_names = set(SUBPROCESS_COMMANDS)
+    unsafe_star_import_lines: list[int] = []
 
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
@@ -80,6 +81,8 @@ def execution_boundary_violations(source: str) -> list[str]:
                 elif alias.name == "pty":
                     pty_modules.add(alias.asname or alias.name)
         elif isinstance(node, ast.ImportFrom):
+            if node.module in {"os", "subprocess", "asyncio", "pty", "builtins"} and any(alias.name == "*" for alias in node.names):
+                unsafe_star_import_lines.append(node.lineno)
             for alias in node.names:
                 local_name = alias.asname or alias.name
                 if node.module == "os" and alias.name in OS_SHELL_HELPERS:
@@ -95,7 +98,10 @@ def execution_boundary_violations(source: str) -> list[str]:
                 elif node.module == "pty" and alias.name == "spawn":
                     blocked_names.add(local_name)
 
-    violations: list[str] = []
+    violations: list[str] = [
+        f"line {line}: star imports from process, shell or dynamic-code modules are forbidden"
+        for line in unsafe_star_import_lines
+    ]
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call):
             continue
@@ -200,6 +206,10 @@ class InstallerAgentExecutionBoundaryTests(unittest.TestCase):
             "from pty import spawn as launch\nlaunch(command)",
             "import builtins\nbuiltins.eval(source)",
             "import os.path\nos.system(command)",
+            "from os import *\nsystem(command)",
+            "from subprocess import *\nrun(command)",
+            "from asyncio import *\ncreate_subprocess_shell(command)",
+            "from builtins import *\neval(source)",
         )
         for source in forbidden_examples:
             with self.subTest(source=source):
