@@ -4,6 +4,8 @@ This runbook turns the remaining V1.0 operational gates into a reproducible evid
 
 ## 1. Candidate identity and freeze
 
+Freeze the candidate commit first, then complete this evidence record in a subsequent commit on `main`. The record must name the frozen candidate's full SHA; do not try to write a commit's own SHA into that same commit (that would be self-referential). The release workflow reads the approved record from the current `main` branch and checks that its SHA exactly matches the tagged candidate. Keep the candidate tag on the frozen code commit, not on the later evidence-record commit.
+
 Record before testing:
 
 - Candidate commit SHA (40 hex): 
@@ -143,6 +145,8 @@ All of the following must be true:
 - [ ] Release owner signs the exact commit, tag, image digests and evidence bundle digest.
 
 ## 11. Evidence index
+
+Package the sanitized evidence artifacts into the approved restricted bundle, compute its SHA-256 after the bundle is finalized, and record both its immutable location and digest in `V1_RELEASE_CANDIDATE_EVIDENCE.md`. The release gate rejects a missing or malformed digest, and the published release includes the approved record in its signed checksum manifest.
 
 | Gate | Artifact path/URL | SHA-256 | Operator | Reviewer | Result |
 |---|---|---|---|---|---|

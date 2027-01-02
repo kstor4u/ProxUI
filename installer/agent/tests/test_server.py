@@ -162,6 +162,17 @@ class AllowedClientsTests(unittest.TestCase):
         self.path.symlink_to(target)
         self.assertEqual(self.clients()(), frozenset())
 
+    def test_symlinked_parent_is_refused(self):
+        real_directory = Path(self.directory.name) / "real-directory"
+        real_directory.mkdir(mode=0o700)
+        target = real_directory / "allowed-clients"
+        target.write_text("proxui-prod\n", encoding="utf-8")
+        target.chmod(0o600)
+        alias = Path(self.directory.name) / "directory-alias"
+        alias.symlink_to(real_directory, target_is_directory=True)
+        self.path = alias / "allowed-clients"
+        self.assertEqual(self.clients()(), frozenset())
+
 
 class RateLimiterTests(unittest.TestCase):
     def test_burst_then_refill(self):

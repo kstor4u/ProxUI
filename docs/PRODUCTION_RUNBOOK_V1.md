@@ -79,6 +79,8 @@ Do not assume database schema changes are reversible. If a release introduces a 
 
 ## 4. MongoDB backup and restore
 
+For scheduled encrypted off-host backups, install the Restic runner and systemd timer using [the dedicated off-site backup guide](OFFSITE_BACKUP.md). The local logical dump/restore smoke in CI does not replace a remote restore drill.
+
 MongoDB is private to the Compose network and persists in the mongodb_data volume. Use database-aware backups; copying a live volume directory is not a substitute.
 
 Create a compressed logical backup:
@@ -86,8 +88,9 @@ Create a compressed logical backup:
 ~~~bash
 cd deployment
 umask 077
-docker compose exec -T mongodb mongodump --db proxos --archive --gzip > "proxui-proxos-$(date -u +%Y%m%dT%H%M%SZ).archive.gz"
-sha256sum proxui-proxos-*.archive.gz
+archive="proxui-proxos-$(date -u +%Y%m%dT%H%M%SZ).archive.gz"
+docker compose exec -T mongodb mongodump --db proxos --archive --gzip > "$archive"
+sha256sum "$archive" > "$archive.sha256"
 ~~~
 
 Copy the archive and checksum to encrypted off-host storage. Perform scheduled restore drills on an isolated disposable instance.
@@ -95,26 +98,37 @@ Copy the archive and checksum to encrypted off-host storage. Perform scheduled r
 Restore procedure (destructive to the target database):
 
 1. Set `PROXMOX_MUTATIONS_DISABLED=true` in `backend/.env` **before** stopping or restoring anything. In production, the backend also fails closed when this variable is missing or malformed; only the explicit value `false` enables mutations.
-2. Stop the backend so no application writes occur.
-3. Preserve a copy of the current backup and confirm the restore archive checksum.
-4. Restore into the intended database:
+2. Recreate the backend container so Docker Compose loads the new environment value. Run from the repository's `deployment/` directory:
+
+   ~~~bash
+   docker compose up -d --force-recreate backend
+   ~~~
+
+   Do not use `docker compose start` to apply an `.env` change: it starts the existing container with its previous environment. Confirm the mutation lock is active before proceeding; every guest mutation route must return HTTP 423 while read-only GET routes remain available.
+3. Stop the backend and keep it stopped throughout the database restore:
 
    ~~~bash
    docker compose stop backend
+   ~~~
+
+4. Preserve a copy of the current backup and its checksum sidecar. From the directory containing both files, run `sha256sum --check proxui-proxos-YYYYMMDDTHHMMSSZ.archive.gz.sha256`; do not continue unless it reports `OK`.
+5. Restore into the intended database (replace the archive filename with the verified file):
+
+   ~~~bash
    docker compose exec -T mongodb mongorestore --drop --gzip --archive < proxui-proxos-YYYYMMDDTHHMMSSZ.archive.gz
    docker compose start backend
    ~~~
 
-5. With the mutation lock still enabled, verify readiness, user login, server ownership boundaries, inventory reads and audit records. Verify every guest mutation route returns HTTP 423 while read-only GET routes remain available.
-6. Reconcile mutation receipts against Proxmox task history and current guest state. Preserve ambiguous receipts as unresolved; never redispatch them automatically.
-7. Keep the mutation lock enabled until ledger continuity is proven and an operator signs off. Only then set `PROXMOX_MUTATIONS_DISABLED=false` and recreate the backend container.
-8. Keep the failed instance isolated until recovery is confirmed.
+6. With the mutation lock still enabled, verify readiness, user login, server ownership boundaries, inventory reads and audit records. Reconfirm that every guest mutation route returns HTTP 423 while read-only GET routes remain available.
+7. Reconcile mutation receipts against Proxmox task history and current guest state. Preserve ambiguous receipts as unresolved; never redispatch them automatically.
+8. Keep the mutation lock enabled until ledger continuity is proven and an operator signs off. Only then set `PROXMOX_MUTATIONS_DISABLED=false` and recreate the backend container with `docker compose up -d --force-recreate backend`.
+9. Keep the failed instance isolated until recovery is confirmed.
 
 A backup is not considered operationally valid until a restore drill succeeds and the resulting application passes the smoke checks. CI exercises a local logical dump/restore path; production still requires scheduled encrypted off-host backups and an operator-led restore drill.
 
 ### Off-host backup acceptance and restore evidence
 
-A local archive or a successful CI restore is not an off-host recovery strategy. Before production acceptance, configure an encrypted destination outside the ProxUI host and its failure domain (for example, a separately administered backup server or object-storage account with immutable retention). Use a dedicated backup identity with write-only upload permissions where supported; keep restore credentials separately controlled.
+A local archive or a successful CI restore is not an off-host recovery strategy. Before production acceptance, configure an encrypted destination outside the ProxUI host and its failure domain (for example, a separately administered backup server or object-storage account with immutable retention). Use a dedicated backup identity restricted to this repository; the current Restic runner needs read and delete permissions for snapshot discovery and retention pruning. Keep restore credentials separately controlled. If provider-side immutable retention or write-only upload permissions are required, use a separately managed retention/restore workflow and verify that it is compatible with Restic pruning before enabling it.
 
 For each scheduled backup, record the UTC completion time, database name, archive byte size, SHA-256, destination object/version identifier, encryption/retention policy and job result. Alert on missed schedules, upload failures, checksum mismatches and backups older than the agreed recovery-point objective. Never put credentials, encryption keys or unredacted connection strings in the evidence record.
 

@@ -7,7 +7,7 @@ from pathlib import Path
 
 class CertificateIssuerTests(unittest.TestCase):
     def setUp(self):
-        self.temp_dir = tempfile.TemporaryDirectory()
+        self.temp_dir = tempfile.TemporaryDirectory(dir="/tmp")
         self.root = Path(self.temp_dir.name)
         self.ca_key = self.root / "ca.key"
         self.ca_cert = self.root / "ca.crt"
@@ -105,6 +105,71 @@ class CertificateIssuerTests(unittest.TestCase):
         cn_result = self.issue(client_cn="proxui/production", output=self.root / "bad-cn")
         self.assertNotEqual(cn_result.returncode, 0)
         self.assertFalse((self.root / "bad-cn").exists())
+
+    def test_rejects_symlinked_output_parent(self):
+        real_parent = self.root / "real-parent"
+        real_parent.mkdir()
+        linked_parent = self.root / "linked-parent"
+        linked_parent.symlink_to(real_parent, target_is_directory=True)
+        result = self.issue(output=linked_parent / "issued")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Symlinked path components", result.stderr)
+        self.assertFalse((real_parent / "issued").exists())
+
+    def test_rejects_symlinked_ca_parent(self):
+        real_parent = self.root / "real-ca"
+        real_parent.mkdir()
+        linked_parent = self.root / "linked-ca"
+        linked_parent.symlink_to(real_parent, target_is_directory=True)
+        linked_cert = linked_parent / "ca.crt"
+        linked_key = linked_parent / "ca.key"
+        linked_cert.write_bytes(self.ca_cert.read_bytes())
+        linked_key.write_bytes(self.ca_key.read_bytes())
+        linked_key.chmod(0o600)
+        original_cert, original_key = self.ca_cert, self.ca_key
+        try:
+            self.ca_cert, self.ca_key = linked_cert, linked_key
+            result = self.issue()
+        finally:
+            self.ca_cert, self.ca_key = original_cert, original_key
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Symlinked path components", result.stderr)
+        self.assertFalse(self.output.exists())
+
+    def test_rejects_writable_grandparent_of_ca_material(self):
+        unsafe = self.root / "unsafe-ca-parent"
+        nested = unsafe / "nested"
+        nested.mkdir(parents=True, mode=0o700)
+        os.chmod(unsafe, 0o777)
+        cert = nested / "ca.crt"
+        key = nested / "ca.key"
+        cert.write_bytes(self.ca_cert.read_bytes())
+        key.write_bytes(self.ca_key.read_bytes())
+        cert.chmod(0o644)
+        key.chmod(0o600)
+        original_cert, original_key = self.ca_cert, self.ca_key
+        try:
+            self.ca_cert, self.ca_key = cert, key
+            result = self.issue()
+        finally:
+            self.ca_cert, self.ca_key = original_cert, original_key
+            os.chmod(unsafe, 0o700)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("untrusted ownership or permissions", result.stderr)
+        self.assertFalse(self.output.exists())
+
+    def test_rejects_writable_grandparent_of_output_directory(self):
+        unsafe = self.root / "unsafe-output-parent"
+        nested = unsafe / "nested"
+        nested.mkdir(parents=True, mode=0o700)
+        os.chmod(unsafe, 0o777)
+        try:
+            result = self.issue(output=nested / "issued")
+        finally:
+            os.chmod(unsafe, 0o700)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("untrusted ownership or permissions", result.stderr)
+        self.assertFalse((nested / "issued").exists())
 
     def test_refuses_to_overwrite_an_existing_output_directory(self):
         self.output.mkdir(mode=0o700)

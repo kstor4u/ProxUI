@@ -10,6 +10,7 @@ import hashlib
 import json
 import re
 import sqlite3
+import stat
 import uuid
 from contextlib import closing
 from datetime import datetime, timezone
@@ -36,6 +37,29 @@ SHA256 = re.compile(r"[a-f0-9]{64}")
 
 class OperationStoreError(ValueError):
     """A lifecycle operation violated its durable state contract."""
+
+
+def _assert_safe_database_path(path: str | Path) -> Path:
+    """Reject relative, traversing and symlinked SQLite path components."""
+    candidate = Path(path)
+    if not candidate.is_absolute() or ".." in candidate.parts:
+        raise OperationStoreError("operation_store_path_invalid")
+    current = Path(candidate.anchor)
+    for component in candidate.parts[1:]:
+        current = current / component
+        try:
+            info = current.lstat()
+        except FileNotFoundError:
+            continue
+        except OSError as exc:
+            raise OperationStoreError("operation_store_path_invalid") from exc
+        if stat.S_ISLNK(info.st_mode):
+            raise OperationStoreError("operation_store_path_invalid")
+        if current != candidate and not stat.S_ISDIR(info.st_mode):
+            raise OperationStoreError("operation_store_path_invalid")
+        if current == candidate and not stat.S_ISREG(info.st_mode):
+            raise OperationStoreError("operation_store_path_invalid")
+    return candidate
 
 
 def _utc_now() -> datetime:
@@ -142,8 +166,11 @@ class OperationStore:
     """SQLite state machine for signed V2 operation envelopes; no command runner."""
 
     def __init__(self, database_path: str | Path):
-        self.database_path = str(database_path)
-        Path(self.database_path).parent.mkdir(parents=True, exist_ok=True)
+        safe_path = _assert_safe_database_path(database_path)
+        safe_path.parent.mkdir(parents=True, exist_ok=True)
+        # Re-check after directory creation so newly introduced or replaced
+        # ancestors cannot be followed by SQLite during initialisation.
+        self.database_path = str(_assert_safe_database_path(safe_path))
         with closing(self._connect()) as connection:
             connection.execute("PRAGMA journal_mode = WAL")
             connection.execute(

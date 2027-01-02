@@ -8,12 +8,9 @@ export function isProxmoxMutationLocked(): boolean {
 }
 
 export function requireProxmoxMutationGate(req: Request, res: Response, next: NextFunction): void {
-  const explicitlyLocked = process.env.PROXMOX_MUTATIONS_DISABLED === 'true'
-  // Production is fail-closed: only an explicit operator override to `false`
-  // can enable mutations. Missing or malformed values remain locked.
-  const productionDefaultLock = process.env.NODE_ENV === 'production'
-    && process.env.PROXMOX_MUTATIONS_DISABLED !== 'false'
-  if ((explicitlyLocked || productionDefaultLock) && !READ_ONLY_METHODS.has(req.method.toUpperCase())) {
+  // Keep the middleware decision identical to the exported status helper so
+  // health/status surfaces and the actual route guard cannot drift apart.
+  if (isProxmoxMutationLocked() && !READ_ONLY_METHODS.has(req.method.toUpperCase())) {
     res.setHeader('Cache-Control', 'no-store')
     res.status(423).json({
       error: 'Les mutations Proxmox sont verrouillées par la configuration de sécurité.',

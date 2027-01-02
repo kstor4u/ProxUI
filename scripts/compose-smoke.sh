@@ -12,7 +12,7 @@ cleanup() {
     docker compose --env-file "$deployment_env" -f "$compose_file" logs --no-color backend frontend mongodb || true
   fi
   docker compose --env-file "$deployment_env" -f "$compose_file" down -v --remove-orphans || true
-  rm -f "$backend_env" "$deployment_env" "$root_dir/.compose-readiness.json" "$root_dir/.compose-backup.archive.gz" "$root_dir/.compose-admin.cookies" "$root_dir/.compose-user.cookies" "$root_dir/.compose-cleanup.cookies" "$root_dir/.compose-csrf.headers" "$root_dir/.compose-api-response.json" "$root_dir/.catalog-runner.key" "$root_dir/.catalog-runner.pub" "$root_dir/.catalog-signing-payload.json" "$root_dir/.catalog-signature.bin"
+  rm -f "$backend_env" "$deployment_env" "$root_dir/.compose-readiness.json" "$root_dir/.compose-backup.archive.gz" "$root_dir/.compose-admin.cookies" "$root_dir/.compose-user.cookies" "$root_dir/.compose-cleanup.cookies" "$root_dir/.compose-csrf.headers" "$root_dir/.compose-api-response.json" "$root_dir/.compose-secret.headers" "$root_dir/.catalog-runner.key" "$root_dir/.catalog-runner.pub" "$root_dir/.catalog-signing-payload.json" "$root_dir/.catalog-signature.bin"
   exit "$status"
 }
 trap cleanup EXIT
@@ -34,9 +34,37 @@ PROXOS_ENCRYPTION_KEY=$encryption_key
 PROXOS_ENCRYPTION_KEYRING_JSON={}
 PROXOS_ENCRYPTION_ACTIVE_KEY_ID=legacy
 PROXMOX_ALLOWED_CIDRS=10.254.254.1/32
+PROXMOX_MUTATIONS_DISABLED=true
 PROXUI_CATALOG_TRUST_KEYS_JSON='$catalog_keyring'
 HIS_PREPROD_RUNNER_TRUST_KEYS_JSON={}
 EOF
+}
+
+verify_schema_migrations() {
+  docker compose --env-file "$deployment_env" -f "$compose_file" exec -T mongodb mongosh --quiet --eval '
+    const database = db.getSiblingDB("proxos");
+    const expected = {
+      "2026-12-23-001-model-indexes": "5ec31128c7397a5956912ac92a7163ef038f55a05d8665d489a92c45d9b2741e",
+      "2026-12-24-001-proxmox-mutation-ledger-indexes": "98878d3434e51eac2bf3c333f9776e0f05da64cd3b1c71b37984eef92185d966",
+      "2026-12-24-002-proxmox-mutation-reconciliation-index": "f2288c72a7f3f0ca2c2dbe58d00968f6b8465168080c98b875ac36c69c8a8c20"
+    };
+    const ids = Object.keys(expected);
+    const records = database.schema_migrations.find({ id: { $in: ids } }).toArray();
+    if (records.length !== ids.length) quit(1);
+    for (const record of records) {
+      if (expected[record.id] !== record.checksum) quit(1);
+    }
+    const mutationIndexes = database.proxmoxmutations.getIndexes();
+    if (mutationIndexes.some(index => typeof index.expireAfterSeconds === "number")) quit(1);
+    const indexNames = mutationIndexes.map(index => index.name);
+    for (const name of [
+      "uniq_proxmox_mutation_scope_key",
+      "proxmox_mutations_owner_server_state",
+      "proxmox_mutations_owner_created"
+    ]) {
+      if (!indexNames.includes(name)) quit(1);
+    }
+  '
 }
 
 cat > "$backend_env" <<EOF
@@ -85,7 +113,7 @@ curl --fail --silent --show-error http://127.0.0.1:8080/api/health | jq -e '.sta
 docker compose --env-file "$deployment_env" -f "$compose_file" exec -T mongodb mongosh --quiet --eval "const indexes = db.getSiblingDB('proxos').users.getIndexes(); if (!indexes.some((index) => index.name === 'email_1' && index.unique === true)) quit(1)"
 
 # Verify the versioned migration was recorded with its immutable checksum exactly once.
-docker compose --env-file "$deployment_env" -f "$compose_file" exec -T mongodb mongosh --quiet --eval "const records = db.getSiblingDB('proxos').schema_migrations.find({id: '2026-12-23-001-model-indexes'}).toArray(); if (records.length !== 1 || records[0].checksum !== '5ec31128c7397a5956912ac92a7163ef038f55a05d8665d489a92c45d9b2741e') quit(1)"
+verify_schema_migrations
 
 # Restart the backend and verify an already-applied migration is not duplicated.
 docker compose --env-file "$deployment_env" -f "$compose_file" restart backend
@@ -103,7 +131,7 @@ if [[ "$migration_restart_ready" -ne 1 ]]; then
   echo "Backend did not recover readiness after a migration-safe restart." >&2
   exit 1
 fi
-docker compose --env-file "$deployment_env" -f "$compose_file" exec -T mongodb mongosh --quiet --eval "const records = db.getSiblingDB('proxos').schema_migrations.find({id: '2026-12-23-001-model-indexes'}).toArray(); if (records.length !== 1 || records[0].checksum !== '5ec31128c7397a5956912ac92a7163ef038f55a05d8665d489a92c45d9b2741e') quit(1)"
+verify_schema_migrations
 
 # Confirm database writes survive an outage and automatic reconnection.
 docker compose --env-file "$deployment_env" -f "$compose_file" exec -T mongodb mongosh --quiet --eval "db.getSiblingDB('proxos').runtime_smoke.insertOne({_id: 'ci-smoke'}).acknowledged"
@@ -117,7 +145,8 @@ if [[ ! -s "$root_dir/.compose-backup.archive.gz" ]]; then
 fi
 docker compose --env-file "$deployment_env" -f "$compose_file" exec -T mongodb mongosh --quiet --eval "db.getSiblingDB('proxos').runtime_smoke.drop()"
 docker compose --env-file "$deployment_env" -f "$compose_file" exec -T mongodb mongorestore --drop --gzip --archive < "$root_dir/.compose-backup.archive.gz"
-docker compose --env-file "$deployment_env" -f "$compose_file" exec -T mongodb mongosh --quiet --eval "if (!db.getSiblingDB('proxos').runtime_smoke.findOne({_id: 'ci-smoke'})) quit(1); const migration = db.getSiblingDB('proxos').schema_migrations.findOne({id: '2026-12-23-001-model-indexes'}); if (!migration || migration.checksum !== '5ec31128c7397a5956912ac92a7163ef038f55a05d8665d489a92c45d9b2741e') quit(1)"
+docker compose --env-file "$deployment_env" -f "$compose_file" exec -T mongodb mongosh --quiet --eval "if (!db.getSiblingDB('proxos').runtime_smoke.findOne({_id: 'ci-smoke'})) quit(1)"
+verify_schema_migrations
 docker compose --env-file "$deployment_env" -f "$compose_file" stop mongodb
 
 unavailable=0
@@ -191,6 +220,14 @@ status="$(curl --silent --show-error --output "$response_file" --write-out '%{ht
   -H 'Content-Type: application/json' --data "$(jq -cn --arg email "$admin_email" --arg password "$admin_password" '{email:$email,password:$password}')" \
   "$api/auth/bootstrap")"
 [[ "$status" == "201" ]] || { echo "Admin bootstrap failed: HTTP $status" >&2; cat "$response_file"; exit 1; }
+
+# Exercise the mounted mutation gate with an authenticated admin and valid CSRF signals.
+status="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' \
+  --cookie "$admin_cookie" -H "$origin_header" -H "$csrf_header" \
+  -H 'Content-Type: application/json' --data '{}' \
+  "$api/proxmox/servers/ci/guests/pve/qemu/100/actions")"
+[[ "$status" == "423" ]] || { echo "Proxmox mutation gate did not fail closed for an authenticated admin: HTTP $status" >&2; cat "$response_file"; exit 1; }
+jq -e '.code == "proxmox_mutations_disabled"' "$response_file" >/dev/null || { echo "Proxmox mutation gate returned an unexpected response." >&2; exit 1; }
 
 # CSRF rejection must still carry the API no-store policy.
 csrf_headers="$root_dir/.compose-csrf.headers"
@@ -292,13 +329,15 @@ jq -e '.verification.trustState == "trusted" and .entry.trustState == "trusted" 
 
 # Verify application secret creation returns metadata only and persists authenticated ciphertext.
 application_secret_value="$(openssl rand -hex 24)"
-status="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' \
+status="$(curl --silent --show-error --dump-header "$root_dir/.compose-secret.headers" --output "$response_file" --write-out '%{http_code}' \
   --cookie-jar "$admin_cookie" --cookie "$admin_cookie" -H "$origin_header" -H "$csrf_header" \
   -H 'Content-Type: application/json' --data "$(jq -cn --arg value "$application_secret_value" '{name:"CI secret",value:$value}')" \
   "$api/catalog/secrets")"
 [[ "$status" == "201" ]] || { echo "Application secret creation failed: HTTP $status" >&2; cat "$response_file"; exit 1; }
 secret_ref="$(jq -r '.secret.secretRef' "$response_file")"
+jq -e '.secret | has("secretRef") and has("name") and (has("ciphertext") | not) and (has("iv") | not) and (has("authTag") | not) and (has("value") | not) and (has("plaintext") | not)' "$response_file" >/dev/null
 if grep -q "$application_secret_value" "$response_file"; then echo "Application secret plaintext was returned by the API." >&2; exit 1; fi
+grep -Eiq '^Cache-Control:[[:space:]]*no-store' "$root_dir/.compose-secret.headers" || { echo "Application secret creation response was cacheable." >&2; exit 1; }
 docker compose --env-file "$deployment_env" -f "$compose_file" exec -T mongodb mongosh --quiet --eval "const s = db.getSiblingDB('proxos').applicationsecrets.findOne({secretRef:'$secret_ref'}); if (!s || !s.ciphertext || !s.iv || !s.authTag || s.value || s.plaintext) quit(1)"
 curl --fail --silent --show-error --cookie "$admin_cookie" "$api/catalog/secrets" > "$response_file"
 jq -e --arg ref "$secret_ref" '.secrets | length == 1 and .[0].secretRef == $ref and all(.[]; (has("ciphertext") | not) and (has("iv") | not) and (has("authTag") | not) and (has("value") | not))' "$response_file" >/dev/null

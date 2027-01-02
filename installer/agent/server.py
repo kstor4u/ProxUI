@@ -113,12 +113,25 @@ class AllowedClients:
             return self._static
         with self._lock:
             try:
+                _assert_no_symlink_components(self._path, "allowed_client_file")
                 info = os.lstat(self._path)
-                if not stat.S_ISREG(info.st_mode) or info.st_uid != self._required_uid or info.st_mode & 0o022:
+                parent_info = Path(self._path).parent.stat()
+                if (
+                    not stat.S_ISREG(info.st_mode) or info.st_uid != self._required_uid or info.st_mode & 0o022
+                    or parent_info.st_uid != self._required_uid or parent_info.st_mode & 0o022
+                ):
                     raise OSError("permissions")
                 stamp = (info.st_mtime_ns, info.st_size, info.st_ino)
                 if stamp != self._stamp:
-                    with open(self._path, "r", encoding="utf-8") as handle:
+                    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+                    descriptor = os.open(self._path, flags)
+                    with os.fdopen(descriptor, "r", encoding="utf-8") as handle:
+                        opened = os.fstat(handle.fileno())
+                        if (
+                            not stat.S_ISREG(opened.st_mode) or opened.st_uid != self._required_uid
+                            or opened.st_mode & 0o022 or (opened.st_dev, opened.st_ino) != (info.st_dev, info.st_ino)
+                        ):
+                            raise OSError("permissions")
                         text = handle.read(16384)
                     names = set()
                     for line in text.splitlines():
@@ -128,7 +141,7 @@ class AllowedClients:
                     self._names = frozenset(names)
                     self._stamp = stamp
                 return self._names
-            except (OSError, UnicodeDecodeError):
+            except (OSError, RuntimeError, UnicodeDecodeError):
                 self._stamp = None
                 self._names = frozenset()
                 return self._names
@@ -166,14 +179,33 @@ def build_tls_context(ca_file: str, cert_file: str, key_file: str) -> ssl.SSLCon
     return context
 
 
+def _assert_no_symlink_components(value: str | Path, label: str, *, allow_missing: bool = False) -> None:
+    """Reject symlinks in every existing component of an absolute runtime path."""
+    path = Path(value)
+    if not path.is_absolute():
+        raise RuntimeError(label + "_path_must_be_absolute")
+    current = Path("/")
+    for component in path.parts[1:]:
+        current = current / component
+        try:
+            info = current.lstat()
+        except FileNotFoundError:
+            if allow_missing:
+                continue
+            raise RuntimeError(label + "_path_missing")
+        except OSError as exc:
+            raise RuntimeError(label + "_path_invalid") from exc
+        if stat.S_ISLNK(info.st_mode):
+            raise RuntimeError(label + "_symlink_invalid")
+
+
 def validate_runtime_paths(db_path: str, cert_file: str, key_file: str, ca_file: str, *, create: bool = True) -> None:
     """Fail closed unless privileged runtime material is root-owned and private."""
     if os.geteuid() != 0:
         raise RuntimeError("agent_must_run_as_root")
     for value, label in ((cert_file, "server_certificate"), (key_file, "server_private_key"), (ca_file, "client_ca")):
+        _assert_no_symlink_components(value, label)
         path = Path(value)
-        if path.is_symlink():
-            raise RuntimeError(label + "_permissions_invalid")
         info = path.lstat()
         if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
             raise RuntimeError(label + "_permissions_invalid")
@@ -184,17 +216,18 @@ def validate_runtime_paths(db_path: str, cert_file: str, key_file: str, ca_file:
     key_mode = Path(key_file).stat().st_mode & 0o777
     if key_mode & 0o077:
         raise RuntimeError("server_private_key_permissions_invalid")
-    db_parent = Path(db_path).parent
+    db_file = Path(db_path)
+    db_parent = db_file.parent
+    _assert_no_symlink_components(db_parent, "database_directory", allow_missing=create)
     if create:
         db_parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    _assert_no_symlink_components(db_parent, "database_directory")
     if not db_parent.is_dir():
         raise RuntimeError("database_directory_missing")
     info = db_parent.stat()
     if info.st_uid != 0 or info.st_mode & 0o077:
         raise RuntimeError("database_directory_permissions_invalid")
-    db_file = Path(db_path)
-    if db_file.is_symlink():
-        raise RuntimeError("database_file_permissions_invalid")
+    _assert_no_symlink_components(db_file, "database_file", allow_missing=True)
     if db_file.exists():
         db_info = db_file.stat()
         if not stat.S_ISREG(db_info.st_mode) or db_info.st_uid != 0 or db_info.st_mode & 0o077:

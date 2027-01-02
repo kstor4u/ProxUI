@@ -216,3 +216,16 @@ La matrice de livraison détaillée est maintenue dans [docs/ROADMAP_V09_STATUS.
 La V1.0 est en phase de fermeture des gates de sécurité, fiabilité, exploitation et release engineering. Les contrôles automatisés déjà intégrés ne remplacent pas les validations externes requises : revue de sécurité indépendante, préproduction Proxmox jetable, restauration depuis une sauvegarde off-host, installation/mise à niveau/rollback et approbation humaine.
 
 Le suivi exhaustif des gates est maintenu dans [docs/ROADMAP_V10_V1.md](ROADMAP_V10_V1.md), avec la [checklist de publication](RELEASE_CHECKLIST_V1.md) et le [dossier de preuves candidat](V1_RELEASE_CANDIDATE_EVIDENCE.md). Tant que les preuves obligatoires ne sont pas attachées au commit candidat exact, V1.0 ne doit pas être publiée comme prête pour la production. L'exécution distante mutatrice reste désactivée.
+
+## V1.1 — Services auto-hébergés supplémentaires
+
+### Forge Git — alternative auto-hébergée à GitHub
+
+- [ ] Ajouter **Forgejo** au catalogue des services installables HIS/ProxUI comme forge Git auto-hébergée de référence (dépôts Git, interface web, utilisateurs, organisations/équipes, issues et pull requests).
+- [ ] Définir le profil de déploiement : CT LXC dédié ou VM Docker selon le modèle de service retenu, stockage persistant des dépôts et des données, ressources minimales et stratégie de sauvegarde/restauration.
+- [ ] Prévoir les accès HTTPS derrière SWAG et SSH Git via le VPN uniquement par défaut ; toute exposition publique doit être explicite, documentée et validée par l'opérateur.
+- [ ] Intégrer le service au cycle de vie HIS : dépendances, paramètres typés, secrets, préflight, état runtime, mise à jour, sauvegarde, restauration et suppression avec prévisualisation.
+- [ ] Documenter et tester la synchronisation optionnelle avec GitHub (miroirs/push-mirror) sans rendre GitHub nécessaire au fonctionnement de la forge.
+- [ ] Ajouter les tests du catalogue, de l'installateur, des sauvegardes et des règles d'exposition avant d'autoriser son installation depuis ProxUI.
+
+**Choix initial :** Forgejo est la solution de référence à évaluer et intégrer. Gitea pourra rester une alternative si une contrainte de compatibilité ou de maintenance le justifie. Ce chantier est planifié après la stabilisation V1.0 ; il ne modifie pas les gates de publication V1.0.

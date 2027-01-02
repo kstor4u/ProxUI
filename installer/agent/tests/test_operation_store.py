@@ -58,6 +58,32 @@ class OperationStoreTests(unittest.TestCase):
     def tearDown(self):
         self.directory.cleanup()
 
+    def test_database_path_rejects_symlinked_ancestor(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            real_parent = root / "real"
+            real_parent.mkdir()
+            linked_parent = root / "linked"
+            linked_parent.symlink_to(real_parent, target_is_directory=True)
+            with self.assertRaisesRegex(OperationStoreError, "operation_store_path_invalid"):
+                OperationStore(linked_parent / "operations.sqlite3")
+            self.assertFalse((real_parent / "operations.sqlite3").exists())
+
+    def test_database_path_rejects_symlinked_database_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            target = root / "target.sqlite3"
+            target.write_bytes(b"not a database")
+            linked_database = root / "operations.sqlite3"
+            linked_database.symlink_to(target)
+            with self.assertRaisesRegex(OperationStoreError, "operation_store_path_invalid"):
+                OperationStore(linked_database)
+            self.assertEqual(target.read_bytes(), b"not a database")
+
+    def test_database_path_rejects_relative_paths(self):
+        with self.assertRaisesRegex(OperationStoreError, "operation_store_path_invalid"):
+            OperationStore("relative/operations.sqlite3")
+
     def _queued(self):
         accepted, created = self.store.accept(self.manifest, self.digest)
         self.assertTrue(created)

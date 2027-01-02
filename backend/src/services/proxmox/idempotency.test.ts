@@ -20,6 +20,7 @@ import {
   reserveProxmoxMutation,
   recordProxmoxMutationReconciliation,
   listUnknownProxmoxMutationReceipts,
+  markProxmoxMutationUnknown,
   validateIdempotencyKey,
 } from './idempotency.js'
 
@@ -204,6 +205,12 @@ describe('Proxmox mutation idempotency primitives', () => {
     )
   })
 
+  it('rejects invalid UPIDs when recording an unknown receipt', async () => {
+    await expect(markProxmoxMutationUnknown('operation-1', 'upstream_outcome_unknown', 'not-a-upid'))
+      .rejects.toMatchObject({ status: 400 })
+    expect(ProxmoxMutation.updateOne).not.toHaveBeenCalled()
+  })
+
   it('marks an ambiguous upstream failure unknown and never retries it', async () => {
     const created = record()
     vi.mocked(ProxmoxMutation.updateOne).mockResolvedValue({ upsertedCount: 1, modifiedCount: 1 } as never)
@@ -273,7 +280,7 @@ describe('Proxmox mutation idempotency primitives', () => {
 
   it('turns a lost success receipt into unknown and blocks the same key from dispatching again', async () => {
     const created = record()
-    const unknown = record({ state: 'unknown', errorCode: 'upstream_outcome_unknown' })
+    const unknown = record({ state: 'unknown', errorCode: 'upstream_outcome_unknown', taskId: 'UPID:pve-1:abc' })
     const receiptFailure = new Error('receipt database write failed')
     vi.mocked(ProxmoxMutation.updateOne)
       .mockResolvedValueOnce({ upsertedCount: 1 } as never)
@@ -290,6 +297,11 @@ describe('Proxmox mutation idempotency primitives', () => {
     await expect(reserveProxmoxMutation(scope, key, { action: 'start' }))
       .resolves.toMatchObject({ kind: 'unknown', receipt: { state: 'unknown' } })
     expect(dispatch).toHaveBeenCalledOnce()
+    expect(ProxmoxMutation.updateOne).toHaveBeenNthCalledWith(
+      3,
+      { operationId: created.operationId, state: 'dispatching' },
+      { $set: expect.objectContaining({ state: 'unknown', errorCode: 'upstream_outcome_unknown', taskId: 'UPID:pve-1:abc' }) },
+    )
     expect(ProxmoxMutation.findOneAndUpdate).toHaveBeenCalledOnce()
   })
 
@@ -409,12 +421,12 @@ describe('Proxmox unknown receipt queue', () => {
   beforeEach(() => vi.clearAllMocks())
 
   it('lists only owner/server-scoped unknown receipts with a bounded limit', async () => {
-    const unknown = record({ state: 'unknown', errorCode: 'upstream_outcome_unknown' })
+    const unknown = record({ state: 'unknown', errorCode: 'upstream_outcome_unknown', taskId: 'UPID:pve-1:abc' })
     const pending = query([unknown])
     vi.mocked(ProxmoxMutation.find).mockReturnValue(pending as never)
 
     await expect(listUnknownProxmoxMutationReceipts(scope.ownerId, scope.serverId, 500))
-      .resolves.toMatchObject([{ operationId: unknown.operationId, state: 'unknown' }])
+      .resolves.toMatchObject([{ operationId: unknown.operationId, state: 'unknown', taskId: 'UPID:pve-1:abc' }])
     expect(ProxmoxMutation.find).toHaveBeenCalledWith({
       ownerId: scope.ownerId,
       serverId: scope.serverId,
